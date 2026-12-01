@@ -142,7 +142,7 @@ public sealed class StaffFinancialExclusionAcceptanceTests
                 publicDescription = "A durable end-grain board.",
             }),
         };
-        AddMutationHeaders(request);
+        await AddMutationHeadersAsync(request, ownerClient);
 
         using HttpResponseMessage response = await ownerClient.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -166,7 +166,7 @@ public sealed class StaffFinancialExclusionAcceptanceTests
                 wholesalePrice = 29.99m,
             }),
         };
-        AddMutationHeaders(request);
+        await AddMutationHeadersAsync(request, ownerClient);
 
         using HttpResponseMessage response = await ownerClient.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -175,8 +175,11 @@ public sealed class StaffFinancialExclusionAcceptanceTests
         return (body.GetProperty("id").GetGuid(), sku);
     }
 
-    private static void AddMutationHeaders(HttpRequestMessage request) =>
+    private static async Task AddMutationHeadersAsync(HttpRequestMessage request, HttpClient client)
+    {
+        request.Headers.Add("X-CSRF-TOKEN", await AcceptanceApiSession.FetchCsrfTokenAsync(client));
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+    }
 
     private static async Task<JsonElement> GetJsonAsync(HttpClient client, string requestUri)
     {

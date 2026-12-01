@@ -28,6 +28,9 @@ public sealed record ProductVariantView
     /// <summary>The variant's unique SKU.</summary>
     public required string Sku { get; init; }
 
+    /// <summary>The optional display name, or <see langword="null"/> when none is set.</summary>
+    public string? Name { get; init; }
+
     /// <summary>The optional barcode, unique when present.</summary>
     public string? Barcode { get; init; }
 

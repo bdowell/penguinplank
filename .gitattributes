@@ -21,6 +21,9 @@
 *.yaml text eol=lf
 *.sh text eol=lf
 
+# Test fixtures: keep the exact committed bytes (CRLF records, embedded line breaks, no BOM).
+tests/Fixtures/**/*.csv -text
+
 # Binary assets: never normalize.
 *.png binary
 *.jpg binary

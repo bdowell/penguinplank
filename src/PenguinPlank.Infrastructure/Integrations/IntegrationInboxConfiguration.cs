@@ -53,6 +53,9 @@ internal sealed class IntegrationInboxConfiguration : IEntityTypeConfiguration<I
         builder.Property(item => item.LeaseExpiresAtUtc)
             .HasColumnType("datetimeoffset");
 
+        builder.Property(item => item.LastError)
+            .HasMaxLength(2000);
+
         builder.Property(item => item.ReceivedAtUtc)
             .HasColumnType("datetimeoffset");
 

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PenguinPlank.Api.Workers;
+using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Integrations;
 using PenguinPlank.Application.Integrations.Worker;
 using PenguinPlank.Infrastructure.Integrations;
@@ -47,7 +48,10 @@ public static class IntegrationWorkerServiceCollectionExtensions
             _ => new BackoffRetryScheduler(retryOptions, _ => Random.Shared.NextDouble()));
         services.TryAddSingleton<IIntegrationHttpTransport, DisabledIntegrationHttpTransport>();
         services.TryAddSingleton<IWorkItemDispatcher, DisabledConnectorDispatcher>();
+        services.TryAddSingleton<IIdentifierGenerator, GuidIdentifierGenerator>();
+        services.TryAddSingleton<IWorkerEventLog, LoggerWorkerEventLog>();
         services.TryAddScoped<IWorkLeaseStore, EfWorkLeaseStore>();
+        services.TryAddScoped<IAbandonedWorkReporter, SyncExceptionAbandonedWorkReporter>();
         services.TryAddScoped<WorkItemProcessor>();
 
         // Without a database there is nothing to lease; skip the loop so a build-only host starts.

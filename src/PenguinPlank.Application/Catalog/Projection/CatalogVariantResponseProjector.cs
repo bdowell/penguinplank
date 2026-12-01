@@ -57,7 +57,8 @@ public sealed class CatalogVariantResponseProjector
                 source.CareProfileId,
                 source.WoodComposition,
                 source.IsActive,
-                source.ETagToken),
+                source.ETagToken,
+                source.Name),
 
             // Staff and any non-Owner authenticated role receive the role-safe base shape only. No
             // Owner-only financial field is read or carried; the base holds only sale prices and
@@ -77,7 +78,8 @@ public sealed class CatalogVariantResponseProjector
                 source.CareProfileId,
                 source.WoodComposition,
                 source.IsActive,
-                source.ETagToken),
+                source.ETagToken,
+                source.Name),
 
             _ => throw new System.ComponentModel.InvalidEnumArgumentException(
                 nameof(role),

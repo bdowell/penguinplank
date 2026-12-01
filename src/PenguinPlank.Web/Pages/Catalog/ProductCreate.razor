@@ -1,0 +1,129 @@
+@page "/catalog/products/new"
+@implements IDisposable
+@inject ICatalogApiClient CatalogApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject NavigationManager Navigation
+
+<CatalogPage Title="Add product">
+    <p><a href="catalog/products">Back to products</a></p>
+
+    <p id="product-create-draft-note">A new product is created in Draft and is not public.</p>
+
+    <CatalogBanner Message="@Session.Message" IsError="@Session.HasUnsavedCreate" Tone="@Tone">
+        <Actions>
+            @if (Session.Status == CatalogCreateStatus.Unsaved)
+            {
+                <button type="button" class="cp-button secondary" @onclick="SaveAsync">Try again</button>
+            }
+        </Actions>
+    </CatalogBanner>
+
+    @if (_problems.Count > 0)
+    {
+        <div class="cp-banner error cp-status" role="alert">
+            <p>Fix these before saving:</p>
+            <ul>
+                @foreach (string problem in _problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <form novalidate @onsubmit="SaveAsync" aria-busy="@(Session.Status == CatalogCreateStatus.Saving ? "true" : "false")">
+        <fieldset disabled="@(Session.Status == CatalogCreateStatus.Saving)">
+            <legend>Product details</legend>
+            <div class="cp-field">
+                <label for="product-name">Name (required)</label>
+                <input id="product-name" @ref="_nameInput" aria-required="true" maxlength="@ProductDraft.MaximumNameLength"
+                       aria-invalid="@(_problems.Count > 0 ? "true" : null)"
+                       @bind="_draft.Name" @bind:event="oninput" />
+            </div>
+            <div class="cp-field">
+                <label for="product-category">Category</label>
+                <input id="product-category" @bind="_draft.Category" @bind:event="oninput" />
+            </div>
+            <div class="cp-field">
+                <label for="product-description">Public description</label>
+                <textarea id="product-description" rows="4" aria-describedby="product-description-hint"
+                          @bind="_draft.PublicDescription" @bind:event="oninput"></textarea>
+                <span id="product-description-hint" class="cp-hint">Shown to customers once the product is approved for publication.</span>
+            </div>
+            <div class="cp-field">
+                <label for="product-notes">Internal notes</label>
+                <textarea id="product-notes" rows="3" aria-describedby="product-notes-hint"
+                          @bind="_draft.InternalNotes" @bind:event="oninput"></textarea>
+                <span id="product-notes-hint" class="cp-hint">Never shown to customers.</span>
+            </div>
+        </fieldset>
+        <button type="submit" class="cp-button" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
+    </form>
+</CatalogPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private CatalogCreateSession<CreateProductContract>? _session;
+    private ProductCreateDraft _draft = new();
+    private IReadOnlyList<string> _problems = [];
+    private ElementReference _nameInput;
+    private bool _focusFirstInvalidField;
+
+    private CatalogCreateSession<CreateProductContract> Session => _session ??= new CatalogCreateSession<CreateProductContract>(KeyGenerator);
+
+    private string Tone => Session.Status switch
+    {
+        CatalogCreateStatus.Unsaved => "warning",
+        CatalogCreateStatus.Rejected => "error",
+        _ => "success",
+    };
+
+    private string SaveLabel => Session.Status switch
+    {
+        CatalogCreateStatus.Saving => "Saving...",
+        CatalogCreateStatus.Unsaved => "Try again",
+        _ => "Create product",
+    };
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusFirstInvalidField)
+        {
+            _focusFirstInvalidField = false;
+            await _nameInput.FocusAsync();
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _problems = _draft.Validate();
+        if (_problems.Count > 0)
+        {
+            // Name is the only field the form can find invalid without the server.
+            _focusFirstInvalidField = true;
+            return;
+        }
+
+        try
+        {
+            bool created = await Session.SubmitAsync(
+                _draft.ToContract(),
+                (request, key, ct) => CatalogApi.CreateProductAsync(request, key, ct),
+                _cts.Token);
+            if (created && Session.CreatedId is { } id)
+            {
+                Navigation.NavigateTo($"catalog/products/{id}");
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the create finished.
+        }
+    }
+}

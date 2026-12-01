@@ -1,0 +1,348 @@
+@page "/catalog/variants/new"
+@using PenguinPlank.Contracts.Common
+@implements IDisposable
+@inject ICatalogApiClient CatalogApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject NavigationManager Navigation
+
+<CatalogPage Title="Add variant">
+    <p><a href="catalog/variants">Back to variants</a></p>
+
+    <p id="variant-create-tracking-note">Tracking mode cannot be changed after stock history exists for the variant.</p>
+
+    @if (_productsError is not null)
+    {
+        <CatalogBanner Message="@CatalogMessages.DescribeLoad(_productsError)" IsError="true" Tone="error">
+            <Actions>
+                <button type="button" class="cp-button secondary" @onclick="LoadProductsAsync">Try again</button>
+            </Actions>
+        </CatalogBanner>
+    }
+
+    <CatalogBanner Message="@BannerMessage" IsError="@Session.HasUnsavedCreate" Tone="@Tone">
+        <Actions>
+            @if (Session.Status == CatalogCreateStatus.Unsaved)
+            {
+                <button type="button" class="cp-button secondary" @onclick="SaveAsync">Try again</button>
+            }
+        </Actions>
+    </CatalogBanner>
+
+    @if (_problems.Count > 0)
+    {
+        <div class="cp-banner error cp-status" role="alert">
+            <p>Fix these before saving:</p>
+            <ul>
+                @foreach (string problem in _problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <form novalidate @onsubmit="SaveAsync" aria-busy="@(Session.Status == CatalogCreateStatus.Saving ? "true" : "false")">
+        <fieldset disabled="@(Session.Status == CatalogCreateStatus.Saving)">
+            <legend>Variant details</legend>
+            <div class="cp-field">
+                <label for="variant-product">Product (required)</label>
+                <select id="variant-product" @ref="_productInput" aria-required="true"
+                        aria-invalid="@(Invalid(VariantCreateField.Product))"
+                        aria-describedby="@(_fieldError?.Field == VariantCreateField.Product ? "variant-product-error" : null)"
+                        value="@(_draft.ProductId?.ToString() ?? string.Empty)"
+                        @onchange="OnProductChanged">
+                    <option value="">Select a product</option>
+                    @foreach (ProductResponse product in _products)
+                    {
+                        <option value="@product.ProductId">@product.Name</option>
+                    }
+                </select>
+                @if (_productNotAvailable)
+                {
+                    <span class="cp-hint">The product in the link is archived or could not be found. Choose another product.</span>
+                }
+                @FieldErrorFor(VariantCreateField.Product, "variant-product-error")
+            </div>
+            <div class="cp-form-grid">
+                <div class="cp-field">
+                    <label for="variant-name">Variant name</label>
+                    <input id="variant-name" @ref="_nameInput" maxlength="@VariantCreateDraft.MaximumNameLength"
+                           aria-invalid="@(Invalid(VariantCreateField.Name))"
+                           @bind="_draft.Name" @bind:event="oninput" />
+                </div>
+                <div class="cp-field">
+                    <label for="variant-sku">SKU (required)</label>
+                    <input id="variant-sku" @ref="_skuInput" aria-required="true"
+                           aria-invalid="@(Invalid(VariantCreateField.Sku))"
+                           aria-describedby="@(_fieldError?.Field == VariantCreateField.Sku ? "variant-sku-error" : null)"
+                           @bind="_draft.Sku" @bind:event="oninput" />
+                    @FieldErrorFor(VariantCreateField.Sku, "variant-sku-error")
+                </div>
+                <div class="cp-field">
+                    <label for="variant-tracking">Tracking mode (required)</label>
+                    <select id="variant-tracking" @ref="_trackingInput" aria-required="true"
+                            aria-invalid="@(Invalid(VariantCreateField.TrackingMode))"
+                            aria-describedby="variant-create-tracking-note"
+                            value="@(_draft.TrackingMode ?? string.Empty)"
+                            @onchange="OnTrackingModeChanged">
+                        <option value="">Select a tracking mode</option>
+                        <option value="Serialized">Serialized (each piece tracked)</option>
+                        <option value="Quantity">Quantity (counted in bulk)</option>
+                    </select>
+                </div>
+                <div class="cp-field">
+                    <label for="variant-unit">Unit of measure (required)</label>
+                    <input id="variant-unit" @ref="_unitInput" aria-required="true"
+                           aria-invalid="@(Invalid(VariantCreateField.UnitOfMeasure))"
+                           @bind="_draft.UnitOfMeasure" @bind:event="oninput" />
+                </div>
+                <div class="cp-field">
+                    <label for="variant-barcode">Barcode</label>
+                    <input id="variant-barcode" @ref="_barcodeInput"
+                           aria-invalid="@(Invalid(VariantCreateField.Barcode))"
+                           aria-describedby="@(_fieldError?.Field == VariantCreateField.Barcode ? "variant-barcode-error" : null)"
+                           @bind="_draft.Barcode" @bind:event="oninput" />
+                    @FieldErrorFor(VariantCreateField.Barcode, "variant-barcode-error")
+                </div>
+                <div class="cp-field">
+                    <label for="variant-finish">Finish</label>
+                    <input id="variant-finish" @bind="_draft.Finish" @bind:event="oninput" />
+                </div>
+                <div class="cp-field">
+                    <label for="variant-case-pack">Case pack</label>
+                    <input id="variant-case-pack" @ref="_casePackInput" type="number" min="1" step="1"
+                           aria-invalid="@(Invalid(VariantCreateField.CasePack))"
+                           @bind="_draft.CasePack" />
+                </div>
+                <div class="cp-field">
+                    <label for="variant-retail">Retail price (USD)</label>
+                    <input id="variant-retail" @ref="_retailInput" type="number" min="0" step="0.01" inputmode="decimal"
+                           aria-invalid="@(Invalid(VariantCreateField.RetailPrice))"
+                           @bind="_draft.RetailPrice" />
+                </div>
+                <div class="cp-field">
+                    <label for="variant-wholesale">Wholesale price (USD)</label>
+                    <input id="variant-wholesale" @ref="_wholesaleInput" type="number" min="0" step="0.01" inputmode="decimal"
+                           aria-invalid="@(Invalid(VariantCreateField.WholesalePrice))"
+                           @bind="_draft.WholesalePrice" />
+                </div>
+                <div class="cp-field">
+                    <label for="variant-care-profile">Care profile ID</label>
+                    <input id="variant-care-profile" aria-describedby="variant-care-profile-hint"
+                           @bind="_draft.CareProfileId" />
+                    <span id="variant-care-profile-hint" class="cp-hint">Optional. Leave blank when the variant has no care profile.</span>
+                </div>
+            </div>
+            <fieldset>
+                <legend>Dimensions</legend>
+                <div class="cp-form-grid">
+                    <div class="cp-field">
+                        <label for="variant-length">Length</label>
+                        <input id="variant-length" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Length" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="variant-width">Width</label>
+                        <input id="variant-width" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Width" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="variant-thickness">Thickness</label>
+                        <input id="variant-thickness" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Thickness" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="variant-diameter">Diameter (round products)</label>
+                        <input id="variant-diameter" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Diameter" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="variant-dimension-unit">Dimension unit</label>
+                        <input id="variant-dimension-unit" @ref="_dimensionUnitInput" aria-describedby="variant-dimension-unit-hint"
+                               aria-invalid="@(Invalid(VariantCreateField.Dimensions))"
+                               @bind="_draft.DimensionUnit" @bind:event="oninput" />
+                        <span id="variant-dimension-unit-hint" class="cp-hint">For example in or cm. Required when any dimension is entered.</span>
+                    </div>
+                </div>
+            </fieldset>
+        </fieldset>
+        <button type="submit" class="cp-button" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
+    </form>
+</CatalogPage>
+
+@code {
+    private const string DuplicateSkuCode = "DuplicateSku";
+    private const string DuplicateBarcodeCode = "DuplicateBarcode";
+    private const string ArchivedRecordCode = "ArchivedRecord";
+    private const int ProductPageSize = 100;
+
+    private readonly CancellationTokenSource _cts = new();
+    private CatalogCreateSession<CreateVariantContract>? _session;
+    private VariantCreateDraft _draft = new();
+    private IReadOnlyList<string> _problems = [];
+    private IReadOnlyList<ProductResponse> _products = [];
+    private ApiError? _productsError;
+    private bool _productNotAvailable;
+    private FieldError? _fieldError;
+    private VariantCreateField? _focusField;
+
+    private ElementReference _productInput;
+    private ElementReference _nameInput;
+    private ElementReference _skuInput;
+    private ElementReference _trackingInput;
+    private ElementReference _unitInput;
+    private ElementReference _barcodeInput;
+    private ElementReference _casePackInput;
+    private ElementReference _retailInput;
+    private ElementReference _wholesaleInput;
+    private ElementReference _dimensionUnitInput;
+
+    /// <summary>Gets or sets the product to preselect, from the <c>productId</c> query value.</summary>
+    [SupplyParameterFromQuery(Name = "productId")]
+    public Guid? ProductId { get; set; }
+
+    private CatalogCreateSession<CreateVariantContract> Session => _session ??= new CatalogCreateSession<CreateVariantContract>(KeyGenerator);
+
+    private string? BannerMessage => _fieldError is null || Session.Status != CatalogCreateStatus.Rejected ? Session.Message : null;
+
+    private string Tone => Session.Status switch
+    {
+        CatalogCreateStatus.Unsaved => "warning",
+        CatalogCreateStatus.Rejected => "error",
+        _ => "success",
+    };
+
+    private string SaveLabel => Session.Status switch
+    {
+        CatalogCreateStatus.Saving => "Saving...",
+        CatalogCreateStatus.Unsaved => "Try again",
+        _ => "Create variant",
+    };
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _draft.ProductId = ProductId;
+        await LoadProductsAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusField is { } field)
+        {
+            _focusField = null;
+            await ElementFor(field).FocusAsync();
+        }
+    }
+
+    private static FieldError? MapFieldError(ApiError error) => error.ErrorCode switch
+    {
+        DuplicateSkuCode => new FieldError(VariantCreateField.Sku, "This SKU is already used by another variant. Enter a different SKU."),
+        DuplicateBarcodeCode => new FieldError(VariantCreateField.Barcode, "This barcode is already used by another variant. Enter a different barcode."),
+        ArchivedRecordCode => new FieldError(VariantCreateField.Product, "This product is archived and cannot take new variants. Choose another product."),
+        _ => null,
+    };
+
+    private string? Invalid(VariantCreateField field) =>
+        (_problems.Count > 0 && _draft.FirstInvalidField() == field) || _fieldError?.Field == field ? "true" : null;
+
+    private RenderFragment FieldErrorFor(VariantCreateField field, string id) => builder =>
+    {
+        if (_fieldError is { } error && error.Field == field)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "id", id);
+            builder.AddAttribute(2, "class", "cp-hint cp-field-error");
+            builder.AddAttribute(3, "role", "alert");
+            builder.AddContent(4, error.Message);
+            builder.CloseElement();
+        }
+    };
+
+    private ElementReference ElementFor(VariantCreateField field) => field switch
+    {
+        VariantCreateField.Product => _productInput,
+        VariantCreateField.Name => _nameInput,
+        VariantCreateField.Sku => _skuInput,
+        VariantCreateField.TrackingMode => _trackingInput,
+        VariantCreateField.UnitOfMeasure => _unitInput,
+        VariantCreateField.Barcode => _barcodeInput,
+        VariantCreateField.CasePack => _casePackInput,
+        VariantCreateField.RetailPrice => _retailInput,
+        VariantCreateField.WholesalePrice => _wholesaleInput,
+        _ => _dimensionUnitInput,
+    };
+
+    private void OnProductChanged(ChangeEventArgs args)
+    {
+        _draft.ProductId = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null;
+    }
+
+    private void OnTrackingModeChanged(ChangeEventArgs args)
+    {
+        string? value = args.Value?.ToString();
+        _draft.TrackingMode = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        ApiResult<PagedResponse<ProductResponse>> result;
+        try
+        {
+            // The list excludes archived products unless asked, so only active products are offered.
+            result = await CatalogApi.ListProductsAsync(
+                new ProductListQuery { Paging = new PagingOptions(PageSize: ProductPageSize) },
+                _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _productsError = result.Error;
+        if (result.Value is { } page)
+        {
+            _products = page.Items.Where(product => product.IsActive).ToList();
+            if (_draft.ProductId is { } selected && _products.All(product => product.ProductId != selected))
+            {
+                _productNotAvailable = true;
+                _draft.ProductId = null;
+            }
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _fieldError = null;
+        _problems = _draft.Validate();
+        if (_problems.Count > 0)
+        {
+            _focusField = _draft.FirstInvalidField();
+            return;
+        }
+
+        try
+        {
+            bool created = await Session.SubmitAsync(
+                _draft.ToContract(),
+                (request, key, ct) => CatalogApi.CreateVariantAsync(request, key, ct),
+                _cts.Token);
+            if (created && Session.CreatedId is { } id)
+            {
+                Navigation.NavigateTo($"catalog/variants/{id}");
+            }
+            else if (Session.Status == CatalogCreateStatus.Rejected && Session.Error is { } error)
+            {
+                _fieldError = MapFieldError(error);
+                _focusField = _fieldError?.Field;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the create finished.
+        }
+    }
+
+    private sealed record FieldError(VariantCreateField Field, string Message);
+}

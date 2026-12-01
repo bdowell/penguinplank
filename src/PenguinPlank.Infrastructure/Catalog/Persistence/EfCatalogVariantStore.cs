@@ -116,6 +116,7 @@ public sealed class EfCatalogVariantStore : ICatalogVariantStore
             Id = record.VariantId,
             ProductId = record.ProductId,
             Sku = record.Sku,
+            Name = record.Name,
             Barcode = record.Barcode,
             TrackingMode = record.TrackingMode,
             UnitOfMeasure = record.UnitOfMeasure,

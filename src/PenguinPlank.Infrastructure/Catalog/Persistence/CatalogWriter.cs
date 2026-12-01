@@ -251,8 +251,19 @@ public sealed class CatalogWriter : ICatalogWriter
             return barcodeResult;
         }
 
+        Result<string?> nameResult = VariantNamePolicy.ResolveForUpdate(variant.Name, request.Name);
+        if (nameResult.IsFailure)
+        {
+            return Result.Failure(nameResult.Error);
+        }
+
+        string? previousName = variant.Name;
+        string? resolvedName = nameResult.Value;
+        bool nameChanged = !string.Equals(previousName, resolvedName, StringComparison.Ordinal);
+
         DateTimeOffset updatedAtUtc = _timeProvider.GetUtcNow();
 
+        variant.Name = resolvedName;
         variant.Barcode = request.Barcode;
         variant.UnitOfMeasure = request.UnitOfMeasure;
         variant.Length = request.Dimensions?.Length;
@@ -277,7 +288,17 @@ public sealed class CatalogWriter : ICatalogWriter
         }
 
         await RecordAuditAsync(
-            new AuditChange(nameof(ProductVariant), variant.Id, AuditOperation.Updated),
+            nameChanged
+                ? new AuditChange(
+                    nameof(ProductVariant),
+                    variant.Id,
+                    AuditOperation.Updated,
+                    permittedDetails: new Dictionary<string, string>
+                    {
+                        [AuditPermittedDetailKeys.VariantNameOld] = previousName ?? string.Empty,
+                        [AuditPermittedDetailKeys.VariantNameNew] = resolvedName ?? string.Empty,
+                    })
+                : new AuditChange(nameof(ProductVariant), variant.Id, AuditOperation.Updated),
             actor,
             updatedAtUtc,
             cancellationToken).ConfigureAwait(false);

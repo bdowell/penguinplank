@@ -35,6 +35,19 @@ DENY CREATE TABLE TO [$(LoginName)];
 DENY BACKUP DATABASE TO [$(LoginName)];
 GO
 
+-- Append-only tables. The runtime keeps INSERT and SELECT (from db_datawriter / db_datareader) but is
+-- denied UPDATE and DELETE, so a compromised or buggy API process cannot rewrite or remove them.
+-- A table-level DENY wins over the db_datawriter membership above. The application only inserts into
+-- these tables (the audit interceptor/sink and the care-version store); no code path updates or
+-- deletes them. Re-running is safe: DENY of an already-denied permission is a no-op.
+--   AuditEntries         - the audit trail (requirement 6.7)
+--   CareProfileVersions  - immutable care guidance versions (requirements 2.3, 2.5)
+IF OBJECT_ID(N'[dbo].[AuditEntries]', N'U') IS NOT NULL
+    DENY UPDATE, DELETE ON OBJECT::[dbo].[AuditEntries] TO [$(LoginName)];
+IF OBJECT_ID(N'[dbo].[CareProfileVersions]', N'U') IS NOT NULL
+    DENY UPDATE, DELETE ON OBJECT::[dbo].[CareProfileVersions] TO [$(LoginName)];
+GO
+
 -- Verification (should list only db_datareader and db_datawriter; must not list db_owner).
 SELECT r.name AS RoleName
 FROM sys.database_role_members AS m

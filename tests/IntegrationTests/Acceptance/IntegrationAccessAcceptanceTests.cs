@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Domain.Integrations;
 using PenguinPlank.Infrastructure.Persistence;
@@ -56,6 +57,7 @@ public sealed class IntegrationAccessAcceptanceTests
     [InlineData("/connections")]
     [InlineData("/mappings")]
     [InlineData("/sync-runs")]
+    [InlineData("/sync-runs/summary")]
     [InlineData("/exceptions")]
     public async Task IntegrationManagement_AsStaff_IsForbiddenAsync(string path)
     {
@@ -94,6 +96,7 @@ public sealed class IntegrationAccessAcceptanceTests
     [InlineData("/connections")]
     [InlineData("/mappings")]
     [InlineData("/sync-runs")]
+    [InlineData("/sync-runs/summary")]
     [InlineData("/exceptions")]
     public async Task IntegrationManagement_Anonymous_IsDeniedAsync(string path)
     {
@@ -102,6 +105,46 @@ public sealed class IntegrationAccessAcceptanceTests
         using HttpResponseMessage response = await anonymous.GetAsync(IntegrationsRoot + path);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task WebhookEndpoint_PastPerProviderRateLimit_Returns429ProblemAndRecordsNothingAsync()
+    {
+        // Arrange: a host that allows two callbacks per provider and client address per window.
+        await SeedConnectionAsync("Etsy");
+        long inboxBefore = await CountInboxAsync();
+        using WebApplicationFactory<Program> limited = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("RateLimiting:WebhookPermitLimit", "2");
+            builder.UseSetting("RateLimiting:WebhookWindowSeconds", "600");
+        });
+        using HttpClient client = limited.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+        });
+
+        // Act
+        List<HttpStatusCode> statuses = [];
+        string? thirdContentType = null;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            using HttpRequestMessage request = new(HttpMethod.Post, "/api/integrations/webhooks/etsy")
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Add("X-Signature", "sha256=deadbeef");
+            using HttpResponseMessage response = await client.SendAsync(request);
+            statuses.Add(response.StatusCode);
+            thirdContentType = response.Content.Headers.ContentType?.MediaType;
+        }
+
+        // Assert: the first two pass the limiter (and fail authentication); the third is throttled.
+        Assert.Equal(
+            [HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests],
+            statuses);
+        Assert.Equal("application/problem+json", thirdContentType);
+        Assert.Equal(inboxBefore, await CountInboxAsync());
     }
 
     private async Task<Guid> SeedConnectionAsync(string platform)

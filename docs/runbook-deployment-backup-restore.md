@@ -21,6 +21,7 @@ The off-host copy must always hold the latest set. Treat a failed off-host copy 
 4. **Media folder** (`FileStore__RootPath`): a dedicated folder outside the web root. Grant the API service account modify rights and nobody else. Back up this folder with the database (section 4).
 5. **Reverse proxy or firewall.** Allow inbound 443 only from the private network or VPN. If a proxy terminates TLS, configure forwarded headers so rate limiting sees real client addresses.
 6. **Run the API** as a Windows service under a dedicated non-admin account.
+7. **Catalog import settings.** The Shopify CSV import reads the `CatalogImport` section of `appsettings.Production.json` (file and row limits, `PreviewRetentionHours` default 24). All values must be positive or the API refuses to start. Before the first import, the Owner must create a Shopify connection record. See [catalog-csv-import.md](catalog-csv-import.md) sections 2 and 11.
 
 ### Database accounts (least privilege)
 
@@ -29,7 +30,7 @@ Create the empty database first, then run the SQL scripts with `sqlcmd` as a sys
 | Account | Script | Rights | Used by |
 |---|---|---|---|
 | Migration login | `deploy/sql/01-create-migration-principal.sql` | `db_ddladmin`, `db_datareader`, `db_datawriter` (not `db_owner`) | `deploy/Apply-Migrations.ps1` only |
-| Runtime login | `deploy/sql/02-create-runtime-principal.sql` | `db_datareader`, `db_datawriter`; DENY on DDL, user/role management, and backup | The API at run time |
+| Runtime login | `deploy/sql/02-create-runtime-principal.sql` | `db_datareader`, `db_datawriter`; DENY on DDL, user/role management, and backup; DENY UPDATE and DELETE on `AuditEntries` and `CareProfileVersions` | The API at run time |
 | Backup account (Windows) | `deploy/sql/03-create-backup-principal.sql` | `db_backupoperator`, `VIEW ANY DEFINITION` | Scheduled tasks |
 
 Order for a new deployment:
@@ -38,6 +39,8 @@ Order for a new deployment:
 2. Run `02` after the migrations, then start the API with the runtime connection string.
 3. Run `03` for the backup account.
 4. Verify the output of `02` lists only `db_datareader` and `db_datawriter`. If a migration ever fails for lack of permission, grant the specific permission to the migration login. Do not add `db_owner`.
+
+**Append-only tables.** `02` denies the runtime login `UPDATE` and `DELETE` on `dbo.AuditEntries` (the audit trail) and `dbo.CareProfileVersions` (immutable care guidance). The login keeps `INSERT` and `SELECT`. A table-level DENY overrides the `db_datawriter` membership, so a compromised or faulty API process cannot rewrite or remove these rows. The application only inserts into these tables. The script is safe to re-run, and it must be re-run after a restore into a new database (step 3 of section 6). To correct or purge audit data deliberately, use a separate administrative login. Do not lift the DENY for the runtime login. If a future migration adds another append-only table, add a matching DENY to `02` and to its integration test.
 
 ## 3. Rate limiting
 
@@ -52,7 +55,7 @@ Tune under the `RateLimiting` configuration section. A request with no remote ad
 
 ## 4. Backup
 
-**What is backed up.** Each nightly run produces one set `ppbackup-<UTC stamp>` containing `database.bak` (full backup with checksum, verified with `RESTORE VERIFYONLY`), `media\` (copy of the file store), and `manifest.json` (hash of the backup, media file count). Database and media are one unit: restoring one without the other is not supported.
+**What is backed up.** Each nightly run produces one set `ppbackup-<UTC stamp>` containing `database.bak` (full backup with checksum, verified with `RESTORE VERIFYONLY`), `media\` (copy of the file store), and `manifest.json` (hash of the backup, media file count). Database and media are one unit: restoring one without the other is not supported. Catalog import previews live in the database, so an unexpired preview and the uploaded CSV it holds are in the set (see [catalog-csv-import.md](catalog-csv-import.md) section 11).
 
 **Consistency.** The database is backed up first, the media second. Media files are write-once with randomized keys, so every media row in the backup has its file. A file uploaded between the two steps shows up only as an orphan; the media orphan/missing-media detection (task 17.1) reports it after a restore.
 
@@ -100,10 +103,27 @@ Restore to a new database name and an empty media folder. Never restore over pro
    .\deploy\backup\Restore-PenguinPlank.ps1 -BackupSetPath '<path\ppbackup-stamp>' -TargetDatabase '<NewDbName>' -TargetMediaRoot '<EmptyFolder>'
    ```
    The script checks the manifest hash and media count, refuses to overwrite an existing database or a non-empty media folder unless `-Force` is passed, restores the database, and copies the media.
+
+   The backup and restore scripts also run on PowerShell 7 on Linux against SQL authentication, which is how CI exercises them (acceptance scenario #14, `RestoreToFreshEnvironmentAcceptanceTests`): when `SQLCMDUSER` and `SQLCMDPASSWORD` are set, `sqlcmd` uses that login instead of Windows authentication. Production does not set them. The SQL Server must see the backup folder at the same path as the script, so the CI job mounts one folder into the SQL Server 2025 container at an identical path.
 3. Run `deploy/sql/02-create-runtime-principal.sql` against the restored database to re-map the runtime login.
 4. Point the API at the restored database (`ConnectionStrings__PenguinPlankDatabase`) and media folder (`FileStore__RootPath`), then start it.
 5. Apply any migrations newer than the backup with `Apply-Migrations.ps1`.
-6. **Smoke check:** sign in as the Owner, read a product list, open a media item (download succeeds), make a harmless edit (the write succeeds), and run the media orphan/missing-media detection. A missing-media finding is a failed restore; orphans are expected only for uploads made after the database backup.
+6. **Smoke check:** sign in as the Owner, read a product list, open a media item (download succeeds), make a harmless edit (the write succeeds), and run the media integrity check (below). A missing-media finding is a failed restore; orphans are expected only for uploads made after the database backup.
+
+   The check is the Owner-only, read-only endpoint `GET /api/v1/admin/media-integrity`. It lists stored files with no metadata (`orphanFileKeys`) and metadata with no stored file (`missingFileKeys`) by opaque storage key, with counts and `isClean`. It deletes nothing. Staff get 403 and anonymous callers get 401. Example, from the host (replace the URL and credentials; the password comes from a secure prompt):
+
+   ```powershell
+   $base = 'https://localhost'
+   $session = $null
+   $csrf = (Invoke-RestMethod -Uri "$base/api/v1/auth/csrf" -SessionVariable session).requestToken
+   $cred = Get-Credential -Message 'Owner sign-in'
+   $login = @{ email = $cred.UserName; password = $cred.GetNetworkCredential().Password } | ConvertTo-Json
+   Invoke-RestMethod -Method Post -Uri "$base/api/v1/auth/login" -WebSession $session `
+       -Headers @{ 'X-CSRF-TOKEN' = $csrf } -ContentType 'application/json' -Body $login | Out-Null
+   $report = Invoke-RestMethod -Uri "$base/api/v1/admin/media-integrity" -WebSession $session
+   $report | ConvertTo-Json -Depth 4
+   if ($report.missingFileCount -gt 0) { throw 'Restore failed: media files are missing.' }
+   ```
 7. Record the elapsed time against the 4-hour RTO and the age of the set against the 24-hour RPO.
 
 Rehearse quarterly on a non-production instance and after any change to these scripts. The automated restore-to-fresh-environment smoke test is task 17.4.
@@ -136,6 +156,7 @@ The API hosts the Blazor WebAssembly client (`PenguinPlank.Web`) from the same o
    Invoke-RestMethod https://localhost:7086/api/v1/owner-bootstrap -Method Post -WebSession $pp -Headers @{ 'X-CSRF-TOKEN' = $csrf.requestToken }
    ```
    Then sign in through the client with the Owner email and password.
+6. **Optional: try the Shopify CSV import.** Create the Shopify connection, then use **Import catalog** in the Owner menu. The steps, including the connection call, are in [catalog-csv-import.md](catalog-csv-import.md).
 
 ## 8. Failure handling
 

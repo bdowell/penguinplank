@@ -50,7 +50,8 @@ public static class WebhookEndpoints
                 return ToResult(outcome, httpContext);
             })
             .AllowAnonymous()
-            .DisableAntiforgery();
+            .DisableAntiforgery()
+            .RequireRateLimiting(PenguinPlank.Api.Composition.RateLimitingOptions.WebhookPolicyName);
 
         return routes;
     }
@@ -69,7 +70,9 @@ public static class WebhookEndpoints
                 => Microsoft.AspNetCore.Http.Results.Accepted(),
             WebhookIntakeOutcome.PayloadTooLarge
                 => Fail(StatusCodes.Status413PayloadTooLarge, "The callback body exceeds the allowed size.", httpContext),
-            WebhookIntakeOutcome.UnknownProvider or WebhookIntakeOutcome.UnknownConnection
+            WebhookIntakeOutcome.UnknownProvider
+                or WebhookIntakeOutcome.UnknownConnection
+                or WebhookIntakeOutcome.ConnectionUnavailable
                 => Fail(StatusCodes.Status404NotFound, "No such provider endpoint.", httpContext),
             _ => Fail(StatusCodes.Status401Unauthorized, "The callback could not be authenticated.", httpContext),
         };

@@ -107,6 +107,83 @@ public sealed class CoreWorkflowSmokeTests
     }
 
     [Fact]
+    public async Task Logout_SignedInOwner_ReturnsToLoginAndBlocksCatalogAsync()
+    {
+        // Arrange
+        await using IBrowserContext context = await _fixture.NewContextAsync();
+        IPage page = await context.NewPageAsync();
+        await _fixture.SignInAsync(page, BrowserApiFactory.OwnerEmail, BrowserApiFactory.OwnerPassword);
+
+        // Act
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Sign out" }).ClickAsync();
+
+        // Assert: the sign-in form is shown, and a protected page now sends the visitor back to it.
+        await page.WaitForURLAsync(new Regex("/login$"));
+        await Assertions.Expect(page.Locator("#login-email")).ToBeVisibleAsync();
+
+        await page.GotoAsync($"{_fixture.BaseUrl}/catalog/products");
+        await page.WaitForURLAsync(new Regex(@"/login\?returnUrl="));
+        await Assertions.Expect(page.Locator("#login-email")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task ProductEdit_OwnerChangesNameAndCategory_PersistsAndShowsSavedAsync()
+    {
+        // Arrange
+        SeedApiClient seed = _fixture.Seed;
+        Guid productId = await seed.CreateProductAsync(Unique("Product edit"));
+        string newName = Unique("Renamed product");
+
+        await using IBrowserContext context = await _fixture.NewContextAsync();
+        IPage page = await context.NewPageAsync();
+        await _fixture.SignInAsync(page, BrowserApiFactory.OwnerEmail, BrowserApiFactory.OwnerPassword);
+
+        // Act
+        await page.GotoAsync($"{_fixture.BaseUrl}/catalog/products/{productId}");
+        await Assertions.Expect(page.Locator("#product-name")).ToBeVisibleAsync();
+        await page.Locator("#product-name").FillAsync(newName);
+        await page.Locator("#product-category").FillAsync("Cutting boards");
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Save changes" }).ClickAsync();
+
+        // Assert
+        await Assertions.Expect(page.GetByRole(AriaRole.Status).Filter(new LocatorFilterOptions { HasText = "Saved." }))
+            .ToBeVisibleAsync();
+
+        ProductResponse persisted = await seed.GetProductAsync(productId);
+        Assert.Equal(newName, persisted.Name);
+        Assert.Equal("Cutting boards", persisted.Category);
+    }
+
+    [Fact]
+    public async Task PieceEdit_OwnerChangesFinishAndStatus_PersistsAndShowsSavedAsync()
+    {
+        // Arrange: a serialized variant with one piece, all created through the API.
+        SeedApiClient seed = _fixture.Seed;
+        Guid productId = await seed.CreateProductAsync(Unique("Piece board"));
+        Guid variantId = await seed.CreateSerializedVariantAsync(productId, Unique("SKU-PIECE"));
+        Guid pieceId = await seed.CreatePieceAsync(variantId, Unique("PC"));
+
+        await using IBrowserContext context = await _fixture.NewContextAsync();
+        IPage page = await context.NewPageAsync();
+        await _fixture.SignInAsync(page, BrowserApiFactory.OwnerEmail, BrowserApiFactory.OwnerPassword);
+
+        // Act
+        await page.GotoAsync($"{_fixture.BaseUrl}/catalog/pieces/{pieceId}");
+        await Assertions.Expect(page.Locator("#piece-finish")).ToBeVisibleAsync();
+        await page.Locator("#piece-finish").FillAsync("Hand-rubbed oil");
+        await page.Locator("#piece-status").FillAsync("Ready to list");
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Save changes" }).ClickAsync();
+
+        // Assert
+        await Assertions.Expect(page.GetByRole(AriaRole.Status).Filter(new LocatorFilterOptions { HasText = "Saved." }))
+            .ToBeVisibleAsync();
+
+        PieceResponse persisted = await seed.GetPieceAsync(pieceId);
+        Assert.Equal("Hand-rubbed oil", persisted.Finish);
+        Assert.Equal("Ready to list", persisted.Status);
+    }
+
+    [Fact]
     public async Task CatalogFlow_NarrowViewport_ListsAndEditsWithoutHorizontalScrollAsync()
     {
         // Arrange

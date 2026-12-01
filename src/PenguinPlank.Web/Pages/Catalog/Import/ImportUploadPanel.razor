@@ -1,0 +1,195 @@
+@implements IDisposable
+
+<section class="import-panel" aria-labelledby="import-upload-heading">
+    <h2 id="import-upload-heading">Upload a Shopify export</h2>
+    <p id="import-limits" class="cp-hint">@ImportUploadLimits.LimitsStatement</p>
+
+    @if (IsLoadingConnections)
+    {
+        <p role="status">Loading Shopify connections...</p>
+    }
+    else if (!string.IsNullOrEmpty(ConnectionsError))
+    {
+        <div class="cp-banner error cp-status" role="alert">
+            <p>@ConnectionsError</p>
+            <div class="cp-banner-actions">
+                <button type="button" class="cp-button secondary" @onclick="OnRetryConnections">Try again</button>
+            </div>
+        </div>
+    }
+    else if (_shopifyConnections.Count == 0)
+    {
+        <div class="cp-banner warning cp-status" role="status">
+            <p>@ImportConnectionChoices.NoShopifyConnectionMessage</p>
+        </div>
+    }
+
+    @if (_problems.Count > 0)
+    {
+        <div class="cp-banner error cp-status" role="alert">
+            <p>Fix these before uploading:</p>
+            <ul>
+                @foreach (string problem in _problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <form novalidate @onsubmit="SubmitAsync" aria-busy="@(IsBusy ? "true" : "false")">
+        <fieldset disabled="@(!CanEdit)">
+            <legend class="import-visually-hidden">Upload options</legend>
+            <div class="import-form-grid">
+                <div class="cp-field">
+                    <label for="import-connection">Shopify connection (required)</label>
+                    <select id="import-connection" aria-required="true" @bind="_draft.ConnectionId">
+                        <option value="">Choose a connection</option>
+                        @foreach (ConnectionResponse connection in _shopifyConnections)
+                        {
+                            <option value="@connection.Id">@connection.Account</option>
+                        }
+                    </select>
+                </div>
+                <div class="cp-field">
+                    <label for="import-unit">Unit of measure for new variants (required)</label>
+                    <input id="import-unit" aria-required="true" @bind="_draft.UnitOfMeasure" @bind:event="oninput" />
+                </div>
+            </div>
+            <div class="cp-field">
+                <label for="import-archived">
+                    <input id="import-archived" type="checkbox" aria-describedby="import-archived-hint" @bind="_draft.IncludeArchived" />
+                    Include archived products
+                </label>
+                <span id="import-archived-hint" class="cp-hint">Archived Shopify products are skipped unless this is checked.</span>
+            </div>
+            <div class="cp-field">
+                <label for="import-file">CSV file (required)</label>
+                @* The key changes after a rejected file so the browser forgets the rejected choice. *@
+                <InputFile @key="_fileInputKey" id="import-file" OnChange="OnFileChosen" accept=".csv,text/csv"
+                           aria-describedby="import-limits import-file-status" />
+                <span id="import-file-status" class="cp-hint" role="status">
+                    @if (_fileError is not null)
+                    {
+                        <span class="import-file-error">@_fileError</span>
+                    }
+                    else if (_file is not null)
+                    {
+                        <span>Selected: @_file.Name (@_file.Size.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) bytes)</span>
+                    }
+                    else
+                    {
+                        <span>No file chosen.</span>
+                    }
+                </span>
+            </div>
+        </fieldset>
+        <button type="submit" class="cp-button" disabled="@(!CanEdit)">@(IsBusy ? "Uploading..." : "Upload and preview")</button>
+    </form>
+</section>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly ImportUploadDraft _draft = new();
+    private IReadOnlyList<ConnectionResponse> _shopifyConnections = [];
+    private IReadOnlyList<string> _problems = [];
+    private IBrowserFile? _file;
+    private string? _fileError;
+    private int _fileInputKey;
+
+    /// <summary>Gets or sets all connections the server returned, or <see langword="null"/> until they are loaded. Only Shopify connections are offered.</summary>
+    [Parameter]
+    public IReadOnlyList<ConnectionResponse>? Connections { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the connections are still loading.</summary>
+    [Parameter]
+    public bool IsLoadingConnections { get; set; }
+
+    /// <summary>Gets or sets the message shown when the connections could not be loaded.</summary>
+    [Parameter]
+    public string? ConnectionsError { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether an upload is in progress.</summary>
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    /// <summary>Raised when the Owner asks to reload the connections after a failure.</summary>
+    [Parameter]
+    public EventCallback OnRetryConnections { get; set; }
+
+    /// <summary>Raised with a validated file and its options. Never raised for a file over the size limit.</summary>
+    [Parameter]
+    public EventCallback<ImportUploadSubmission> OnUpload { get; set; }
+
+    private bool CanEdit => !IsBusy && !IsLoadingConnections && string.IsNullOrEmpty(ConnectionsError) && _shopifyConnections.Count > 0;
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override void OnParametersSet()
+    {
+        _shopifyConnections = Connections is null ? [] : ImportConnectionChoices.ShopifyOnly(Connections);
+        if (_draft.ConnectionId is { } chosen && _shopifyConnections.All(connection => connection.Id != chosen))
+        {
+            _draft.ConnectionId = null;
+        }
+
+        // A single Shopify connection is the only possible choice.
+        if (_draft.ConnectionId is null && _shopifyConnections.Count == 1)
+        {
+            _draft.ConnectionId = _shopifyConnections[0].Id;
+        }
+    }
+
+    private void OnFileChosen(InputFileChangeEventArgs args)
+    {
+        _problems = [];
+        _fileError = null;
+        _file = null;
+
+        IBrowserFile chosen = args.File;
+        if (ImportUploadLimits.IsTooLarge(chosen.Size))
+        {
+            // No request is made and the content is never read.
+            _fileError = ImportUploadLimits.DescribeTooLarge(chosen.Size);
+            _fileInputKey++;
+            return;
+        }
+
+        _file = chosen;
+    }
+
+    private async Task SubmitAsync()
+    {
+        _problems = _draft.Validate(_file?.Size);
+        if (_problems.Count > 0 || _file is null)
+        {
+            return;
+        }
+
+        byte[] content;
+        try
+        {
+            await using Stream stream = _file.OpenReadStream(ImportUploadLimits.MaxFileBytes, _cts.Token);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, _cts.Token);
+            content = buffer.ToArray();
+        }
+        catch (IOException)
+        {
+            _file = null;
+            _fileError = "The file could not be read. Choose the file again.";
+            _fileInputKey++;
+            return;
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await OnUpload.InvokeAsync(new ImportUploadSubmission(content, _draft.ToOptions(_file.Name)));
+    }
+}

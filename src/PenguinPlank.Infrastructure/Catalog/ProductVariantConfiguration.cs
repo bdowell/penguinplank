@@ -33,6 +33,9 @@ internal sealed class ProductVariantConfiguration : IEntityTypeConfiguration<Pro
         builder.Property(variant => variant.Barcode)
             .HasMaxLength(64);
 
+        builder.Property(variant => variant.Name)
+            .HasMaxLength(200);
+
         builder.Property(variant => variant.UnitOfMeasure)
             .IsRequired()
             .HasMaxLength(32);

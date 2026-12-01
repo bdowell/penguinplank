@@ -35,17 +35,42 @@ public sealed class AuditChange
     /// The names of the properties that changed. Names only — never values. For a create or delete
     /// this may be empty; for an update it lists the modified columns at a safe granularity.
     /// </param>
-    /// <exception cref="System.ArgumentException">Thrown when <paramref name="entityType"/> is null or whitespace.</exception>
+    /// <param name="permittedDetails">
+    /// Optional named details. Every key must appear in <see cref="AuditPermittedDetailKeys"/>.
+    /// </param>
+    /// <exception cref="System.ArgumentException">
+    /// Thrown when <paramref name="entityType"/> is null or whitespace, or when
+    /// <paramref name="permittedDetails"/> contains a key outside the allowlist.
+    /// </exception>
     public AuditChange(
         string entityType,
         System.Guid entityId,
         AuditOperation operation,
-        IEnumerable<string>? changedPropertyNames = null)
+        IEnumerable<string>? changedPropertyNames = null,
+        IReadOnlyDictionary<string, string>? permittedDetails = null)
     {
         if (string.IsNullOrWhiteSpace(entityType))
         {
             throw new System.ArgumentException("An audit change requires a non-empty entity type.", nameof(entityType));
         }
+
+        Dictionary<string, string> details = new(System.StringComparer.Ordinal);
+        if (permittedDetails is not null)
+        {
+            foreach (KeyValuePair<string, string> detail in permittedDetails)
+            {
+                if (!AuditPermittedDetailKeys.IsAllowed(detail.Key))
+                {
+                    throw new System.ArgumentException(
+                        $"The audit detail key '{detail.Key}' is not permitted.",
+                        nameof(permittedDetails));
+                }
+
+                details[detail.Key] = detail.Value ?? string.Empty;
+            }
+        }
+
+        PermittedDetails = new ReadOnlyDictionary<string, string>(details);
 
         EntityType = entityType;
         EntityId = entityId;
@@ -75,4 +100,9 @@ public sealed class AuditChange
     /// for a create or delete.
     /// </summary>
     public IReadOnlyList<string> ChangedPropertyNames { get; }
+
+    /// <summary>
+    /// Allowlisted named details (never arbitrary values). Empty when none were supplied.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> PermittedDetails { get; }
 }

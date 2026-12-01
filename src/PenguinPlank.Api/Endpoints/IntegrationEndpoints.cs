@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Antiforgery;
 using PenguinPlank.Application.Abstractions;
+using PenguinPlank.Application.Common;
 using PenguinPlank.Application.Idempotency;
 using PenguinPlank.Application.IdentityAdministration.Authorization;
 using PenguinPlank.Application.Integrations;
+using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Integrations;
 using PenguinPlank.Domain.Common;
 
@@ -159,27 +161,29 @@ public static class IntegrationEndpoints
     {
         RouteGroupBuilder mappings = group.MapGroup("/mappings");
 
+        // A paged list. Every filter is optional and exact; platform, account, and externalId
+        // together are the exact lookup and yield at most one item.
         mappings.MapGet("/", async (
             HttpContext httpContext,
-            IEntityMappingStore store,
+            IEntityMappingReader reader,
+            Guid? connectionId,
             string? platform,
             string? account,
-            string? externalId) =>
+            string? ownerType,
+            string? externalId,
+            int? page = null,
+            int? pageSize = null) =>
         {
-            if (string.IsNullOrWhiteSpace(platform)
-                || string.IsNullOrWhiteSpace(account)
-                || string.IsNullOrWhiteSpace(externalId))
-            {
-                return ValidationProblem(httpContext, "The 'platform', 'account', and 'externalId' query values are required.");
-            }
+            PageRequest pageRequest = CatalogQueryBinder.BuildPageRequest(page, pageSize, sort: null, desc: false);
+            var query = new EntityMappingQuery(pageRequest, connectionId, platform, account, ownerType, externalId);
 
-            EntityMappingRecord? record = await store
-                .FindAsync(platform, account, externalId, httpContext.RequestAborted)
+            Page<EntityMappingRecord> result = await reader
+                .ListAsync(query, httpContext.RequestAborted)
                 .ConfigureAwait(false);
 
-            return record is null
-                ? CatalogResults.NotFound(httpContext, "No mapping exists for that platform, account, and external identifier.")
-                : Microsoft.AspNetCore.Http.Results.Ok(IntegrationContractMapper.ToResponse(record));
+            PagedResponse<MappingResponse> response =
+                CatalogContractMapper.ToPagedResponse(result, IntegrationContractMapper.ToResponse);
+            return Microsoft.AspNetCore.Http.Results.Ok(response);
         });
 
         mappings.MapPost("/", async (
@@ -218,7 +222,27 @@ public static class IntegrationEndpoints
     {
         // Sync history is read-only here: runs are recorded by the Background_Worker, which is
         // disabled for every connector in Phase A, so there is no Owner "start a run" command.
-        group.MapGet("/sync-runs", async (HttpContext httpContext, SyncHistoryService service, Guid? connectionId) =>
+        // The list is paged, newest run first, optionally for one connection.
+        group.MapGet("/sync-runs", async (
+            HttpContext httpContext,
+            ISyncRunReader reader,
+            Guid? connectionId,
+            int? page = null,
+            int? pageSize = null) =>
+        {
+            PageRequest pageRequest = CatalogQueryBinder.BuildPageRequest(page, pageSize, sort: null, desc: false);
+
+            Page<SyncRunView> result = await reader
+                .ListAsync(new SyncRunQuery(pageRequest, connectionId), httpContext.RequestAborted)
+                .ConfigureAwait(false);
+
+            PagedResponse<SyncRunResponse> response =
+                CatalogContractMapper.ToPagedResponse(result, IntegrationContractMapper.ToResponse);
+            return Microsoft.AspNetCore.Http.Results.Ok(response);
+        });
+
+        // The headline figures (pause state, last success, backlog, failed items) for one connection.
+        group.MapGet("/sync-runs/summary", async (HttpContext httpContext, SyncHistoryService service, Guid? connectionId) =>
         {
             if (connectionId is null)
             {
@@ -300,7 +324,7 @@ public static class IntegrationEndpoints
                 bool found = await transition(token).ConfigureAwait(false);
                 return found
                     ? Result.Success(connectionId)
-                    : Result.Failure<Guid>(ErrorCode.Validation, "The connection does not exist.");
+                    : Result.Failure<Guid>(ErrorCode.NotFound, "The connection does not exist.");
             },
             referenceFor: id => id.ToString(),
             onExecuted: _ => Microsoft.AspNetCore.Http.Results.NoContent(),

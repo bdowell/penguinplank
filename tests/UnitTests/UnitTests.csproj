@@ -56,6 +56,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The synthetic Shopify export shared by the catalog import tests (design: Filesystem and fixtures). -->
+    <None Include="..\Fixtures\CatalogImport\shopify-products-synthetic.csv" Link="Fixtures\CatalogImport\shopify-products-synthetic.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\PenguinPlank.Domain\PenguinPlank.Domain.csproj" />
     <ProjectReference Include="..\..\src\PenguinPlank.Application\PenguinPlank.Application.csproj" />
     <ProjectReference Include="..\..\src\PenguinPlank.Infrastructure\PenguinPlank.Infrastructure.csproj" />

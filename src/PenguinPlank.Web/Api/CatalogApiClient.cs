@@ -4,7 +4,7 @@ using PenguinPlank.Contracts.Common;
 namespace PenguinPlank.Web.Api;
 
 /// <summary>Default <see cref="ICatalogApiClient"/> over <see cref="ApiRequestSender"/>.</summary>
-public sealed class CatalogApiClient : ICatalogApiClient
+public sealed class CatalogApiClient : ICatalogApiClient, IPieceEditApiClient
 {
     private const string Products = "api/v1/products";
     private const string Variants = "api/v1/variants";
@@ -90,6 +90,14 @@ public sealed class CatalogApiClient : ICatalogApiClient
     {
         ArgumentNullException.ThrowIfNull(request);
         return _sender.SendAsync<CreatePieceContract, CreatedResource>(HttpMethod.Post, Pieces, request, ifMatch: null, idempotencyKey, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ApiResult> UpdatePieceAsync(Guid pieceId, UpdatePieceContract request, string eTag, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(eTag);
+        return _sender.SendAsync(HttpMethod.Patch, $"{Pieces}/{pieceId:D}", request, eTag, idempotencyKey, cancellationToken);
     }
 
     /// <inheritdoc />

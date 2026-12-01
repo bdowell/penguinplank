@@ -23,6 +23,9 @@ public static class NavigationCatalog
         new("Wholesale", "wholesale", IsPlaceholder: true),
     ];
 
+    /// <summary>The owner-only catalog import entry, shown directly after Products &amp; Stock.</summary>
+    private static readonly NavigationItem s_importCatalogItem = new("Import catalog", "catalog/import");
+
     private static readonly NavigationItem[] s_ownerItems =
     [
         new("Integrations", "integrations", IsPlaceholder: true),
@@ -39,7 +42,19 @@ public static class NavigationCatalog
             return [];
         }
 
-        return IsOwner(role) ? [.. s_commonItems, .. s_ownerItems] : s_commonItems;
+        if (!IsOwner(role))
+        {
+            return s_commonItems;
+        }
+
+        int productsIndex = Array.FindIndex(s_commonItems, item => item.Href == ProductsRoute);
+        return
+        [
+            .. s_commonItems[..(productsIndex + 1)],
+            s_importCatalogItem,
+            .. s_commonItems[(productsIndex + 1)..],
+            .. s_ownerItems,
+        ];
     }
 
     /// <summary>Determines whether a role string denotes the owner.</summary>

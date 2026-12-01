@@ -28,6 +28,7 @@ public sealed record CatalogVariantInternalView
     /// <param name="currency">The ISO 4217 currency code for all monetary values.</param>
     /// <param name="unitCost">The internal unit cost (Owner-only financial field).</param>
     /// <param name="wholesaleCost">The internal wholesale cost (Owner-only financial field).</param>
+    /// <param name="name">The optional variant display name (role-safe).</param>
     /// <exception cref="System.ArgumentException">
     /// Thrown when <paramref name="sku"/>, <paramref name="productName"/>, or
     /// <paramref name="currency"/> is null or blank.
@@ -39,7 +40,8 @@ public sealed record CatalogVariantInternalView
         decimal retailPrice,
         string currency,
         decimal unitCost,
-        decimal wholesaleCost)
+        decimal wholesaleCost,
+        string? name = null)
     {
         if (string.IsNullOrWhiteSpace(sku))
         {
@@ -63,7 +65,11 @@ public sealed record CatalogVariantInternalView
         Currency = currency;
         UnitCost = unitCost;
         WholesaleCost = wholesaleCost;
+        Name = name;
     }
+
+    /// <summary>The optional variant display name (role-safe).</summary>
+    public string? Name { get; }
 
     /// <summary>The variant's stable identifier (role-safe).</summary>
     public System.Guid VariantId { get; }

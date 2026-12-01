@@ -73,7 +73,13 @@ public sealed class CreateVariantUseCase
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
 
-        // 1. Validate inputs with the pure dimension and wood policies (no I/O yet).
+        // 1. Validate inputs with the pure name, dimension, and wood policies (no I/O yet).
+        Result<string?> nameResult = VariantNamePolicy.NormalizeForCreate(request.Name);
+        if (nameResult.IsFailure)
+        {
+            return Result.Failure<Guid>(nameResult.Error);
+        }
+
         Result dimensionResult = ValidateDimensions(request.Dimensions);
         if (dimensionResult.IsFailure)
         {
@@ -137,6 +143,7 @@ public sealed class CreateVariantUseCase
             VariantId = variantId,
             ProductId = request.ProductId,
             Sku = request.Sku,
+            Name = nameResult.Value,
             TrackingMode = request.TrackingMode,
             UnitOfMeasure = request.UnitOfMeasure,
             PublicationState = PublicationPolicy.InitialState,

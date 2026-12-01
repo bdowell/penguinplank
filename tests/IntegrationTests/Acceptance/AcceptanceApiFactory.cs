@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using IntegrationTests.Support;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
@@ -34,8 +35,7 @@ namespace IntegrationTests.Acceptance;
 /// </remarks>
 public sealed class AcceptanceApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private const string ServerConnectionString =
-        "Server=localhost\\SQLEXPRESS;Integrated Security=True;TrustServerCertificate=True";
+    private static string ServerConnectionString => SqlServerTestEnvironment.ServerConnectionString;
 
     private readonly string _databaseName =
         $"PenguinPlank_IntegrationTests_{Guid.NewGuid():N}";
@@ -54,6 +54,9 @@ public sealed class AcceptanceApiFactory : WebApplicationFactory<Program>, IAsyn
     /// (length ≥ 12, upper/lower/digit/non-alphanumeric, ≥ 4 unique characters).
     /// </summary>
     public const string OwnerPassword = "Owner!Bootstrap#2025";
+
+    /// <summary>The throwaway media-store root, so a test can place or remove stored files.</summary>
+    public string MediaRootPath => _mediaRootPath;
 
     /// <summary>The connection string targeting the isolated per-run database.</summary>
     public string ConnectionString { get; private set; } = string.Empty;

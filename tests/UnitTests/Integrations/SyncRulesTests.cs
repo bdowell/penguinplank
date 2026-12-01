@@ -161,6 +161,7 @@ public class SyncRulesTests
         Result result = await service.ApplyActionAsync(Guid.NewGuid(), SyncExceptionAction.Retry, CancellationToken.None);
 
         Assert.True(result.IsFailure);
+        Assert.Equal(ErrorCode.NotFound, result.Error.Code);
     }
 
     [Fact]

@@ -89,6 +89,12 @@ public static class ServiceCollectionExtensions
         // the identifier-generator/TimeProvider seams it needs are already present.
         services.AddPenguinPlankCatalogPersistence();
 
+        // Catalog CSV import (task 12.2): validated options, stores, transaction runner, and use
+        // cases. After catalog persistence, idempotency, auditing, and the entity-mapping store
+        // are registered. The entity-mapping extension runs later; resolution is lazy so order
+        // between registrations does not matter.
+        services.AddCatalogImport(configuration);
+
         // Media metadata store + media use cases (task 9.2), isolated in its own extension. All
         // scoped (the EF metadata store captures the scoped DbContext); registered after
         // AddPenguinPlankMediaStorage so the IFileStore seam it composes is already present, and

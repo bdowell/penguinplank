@@ -9,13 +9,17 @@ namespace PenguinPlank.Web.Api;
 /// <param name="Title">A short caller-safe title.</param>
 /// <param name="Detail">A caller-safe description suitable for display, when supplied.</param>
 /// <param name="CorrelationId">The per-request correlation id the user can quote, when supplied.</param>
+/// <param name="Rows">The input rows the failure names (the ProblemDetails <c>rows</c> extension), possibly a subset.</param>
+/// <param name="RowCount">The total number of rows the failure names (the <c>rowCount</c> extension); zero when none.</param>
 public sealed record ApiError(
     ApiErrorKind Kind,
     int? StatusCode,
     string? ErrorCode,
     string Title,
     string? Detail,
-    string? CorrelationId)
+    string? CorrelationId,
+    IReadOnlyList<ApiErrorRow>? Rows = null,
+    int RowCount = 0)
 {
     /// <summary>Gets a value indicating whether the edit was rejected because the record changed.</summary>
     public bool IsStaleVersion => Kind == ApiErrorKind.StaleVersion;

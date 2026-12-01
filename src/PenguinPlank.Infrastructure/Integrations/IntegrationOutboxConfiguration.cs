@@ -49,6 +49,9 @@ internal sealed class IntegrationOutboxConfiguration : IEntityTypeConfiguration<
         builder.Property(job => job.LeaseExpiresAtUtc)
             .HasColumnType("datetimeoffset");
 
+        builder.Property(job => job.LastError)
+            .HasMaxLength(2000);
+
         builder.HasIndex(job => job.OperationKey)
             .IsUnique();
 

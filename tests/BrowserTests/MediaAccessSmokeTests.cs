@@ -20,6 +20,7 @@ public sealed class MediaAccessSmokeTests
 {
     private const string PngContentType = "image/png";
     private const string UploadFieldName = "file";
+    private const string CsrfHeaderName = "X-CSRF-TOKEN";
 
     // A valid 1x1 PNG: it carries the PNG magic-byte signature the upload policy requires.
     private static readonly byte[] s_pngBytes = Convert.FromBase64String(
@@ -80,15 +81,31 @@ public sealed class MediaAccessSmokeTests
 
     private async Task<Guid> UploadPngAsync(IAPIRequestContext request)
     {
+        string csrfToken = await FetchCsrfTokenAsync(request);
         IAPIResponse response = await request.PostAsync(
             $"{_fixture.BaseUrl}/api/v1/media",
-            new APIRequestContextOptions { Multipart = BuildPngForm(request) });
+            new APIRequestContextOptions
+            {
+                Headers = new Dictionary<string, string> { [CsrfHeaderName] = csrfToken },
+                Multipart = BuildPngForm(request),
+            });
 
         Assert.Equal((int)HttpStatusCode.Created, response.Status);
 
         JsonElement? body = await response.JsonAsync();
         Assert.NotNull(body);
         return body.Value.GetProperty("mediaAssetId").GetGuid();
+    }
+
+    private async Task<string> FetchCsrfTokenAsync(IAPIRequestContext request)
+    {
+        IAPIResponse response = await request.GetAsync($"{_fixture.BaseUrl}/api/v1/auth/csrf");
+        Assert.Equal((int)HttpStatusCode.OK, response.Status);
+
+        JsonElement? body = await response.JsonAsync();
+        Assert.NotNull(body);
+        return body.Value.GetProperty("requestToken").GetString()
+            ?? throw new InvalidOperationException("The CSRF endpoint returned no request token.");
     }
 
     private static IFormData BuildPngForm(IAPIRequestContext request) =>

@@ -16,6 +16,13 @@ public sealed record UpdateVariantContract
     /// <summary>The explicit unit the variant's quantity is counted or measured in. Required.</summary>
     public required string UnitOfMeasure { get; init; }
 
+    /// <summary>
+    /// The optional readable variant name. Omitted or <see langword="null"/> leaves the existing
+    /// name unchanged; a blank value clears it; any other value is trimmed and must be at most 200
+    /// characters (requirements 20.2, 20.3, 20.4).
+    /// </summary>
+    public string? Name { get; init; }
+
     /// <summary>The optional barcode. Unique when supplied.</summary>
     public string? Barcode { get; init; }
 

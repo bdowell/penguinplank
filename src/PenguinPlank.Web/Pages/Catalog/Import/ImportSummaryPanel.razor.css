@@ -1,0 +1,47 @@
+.import-summary {
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.import-summary h2 {
+    margin: 0 0 0.4rem;
+    font-size: 1.25rem;
+}
+
+.import-summary h3 {
+    margin: 1rem 0 0.4rem;
+    font-size: 1rem;
+}
+
+.import-summary-meta {
+    margin: 0 0 0.5rem;
+    overflow-wrap: anywhere;
+}
+
+.import-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+.import-chips li {
+    padding: 0.2rem 0.6rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 1rem;
+    background: #f2f2f2;
+    overflow-wrap: anywhere;
+}
+
+.import-stock-note {
+    padding: 0.75rem 1rem;
+    border: 2px solid #0b3d91;
+    border-left-width: 0.6rem;
+    border-radius: 0.4rem;
+    background: #fff;
+}

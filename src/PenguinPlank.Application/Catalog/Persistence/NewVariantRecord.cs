@@ -39,6 +39,9 @@ public sealed record NewVariantRecord
     /// <summary>The instant the variant was created, resolved from the injected time provider.</summary>
     public required DateTimeOffset CreatedAtUtc { get; init; }
 
+    /// <summary>The accepted normalized display name, when supplied.</summary>
+    public string? Name { get; init; }
+
     /// <summary>The accepted barcode, when supplied.</summary>
     public string? Barcode { get; init; }
 

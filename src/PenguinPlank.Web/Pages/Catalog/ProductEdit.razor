@@ -5,6 +5,7 @@
 
 <CatalogPage Title="@(_product?.Name ?? "Edit product")">
     <p><a href="catalog/products">Back to products</a></p>
+    <p><a class="cp-button secondary" href="catalog/variants/new?productId=@ProductId">Add variant</a></p>
 
     @if (_loadError is not null)
     {

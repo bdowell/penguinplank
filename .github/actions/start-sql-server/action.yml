@@ -1,0 +1,93 @@
+name: Start SQL Server
+description: >-
+  Starts a throwaway SQL Server 2025 container with a random per-run sa password and exports the
+  connection settings for the later steps of the job. The password is generated here, masked in the
+  logs, and never committed. A GitHub Actions service container cannot be used because it starts
+  before any step runs, so the password could not be generated first.
+
+inputs:
+  image:
+    description: SQL Server container image. 2025-latest is the official Microsoft image for SQL Server 2025.
+    required: false
+    default: mcr.microsoft.com/mssql/server:2025-latest
+  install-sqlcmd:
+    description: >-
+      Install sqlcmd (mssql-tools18) on the runner when it is missing. The restore drill runs the
+      backup and restore scripts on the runner and they call sqlcmd.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Generate sa password and start SQL Server
+      shell: bash
+      env:
+        SQL_IMAGE: ${{ inputs.image }}
+      run: |
+        set -euo pipefail
+
+        # 32 hex characters plus a fixed prefix that satisfies the SQL Server password complexity
+        # rules. Mask before anything else can print it.
+        password="Pp1!$(openssl rand -hex 16)"
+        echo "::add-mask::${password}"
+
+        data_dir="${RUNNER_TEMP}/pp-sql-data"
+        drill_dir="${RUNNER_TEMP}/pp-restore-drill"
+        mkdir -p "${data_dir}" "${drill_dir}"
+
+        # Run as the runner's uid (group 0) so that every file SQL Server writes, including database
+        # backups, is readable by the test process. The restore drill folder is mounted at the
+        # identical path inside the container, because the scripts hand the same path to the
+        # runner (file copy, hashing) and to SQL Server (BACKUP/RESTORE ... DISK = ...).
+        export MSSQL_SA_PASSWORD="${password}"
+        docker run --detach --name pp-sqlserver \
+          --user "$(id -u):0" \
+          -e ACCEPT_EULA=Y \
+          -e MSSQL_PID=Developer \
+          -e MSSQL_SA_PASSWORD \
+          -p 1433:1433 \
+          -v "${data_dir}:/var/opt/mssql" \
+          -v "${drill_dir}:${drill_dir}" \
+          "${SQL_IMAGE}" > /dev/null
+
+        # Readiness is read from the server log, so it does not depend on sqlcmd being present in the image.
+        for attempt in $(seq 1 60); do
+          if docker logs pp-sqlserver 2>&1 | grep -q "SQL Server is now ready for client connections"; then
+            ready=1
+            break
+          fi
+          if [ "$(docker inspect --format '{{.State.Running}}' pp-sqlserver)" != "true" ]; then
+            break
+          fi
+          sleep 3
+        done
+        if [ "${ready:-0}" != "1" ]; then
+          echo "SQL Server did not become ready. Last container log lines (the password is masked):"
+          docker logs --tail 50 pp-sqlserver 2>&1 || true
+          exit 1
+        fi
+
+        # Tests read the server connection from here; each test creates its own database.
+        {
+          echo "ConnectionStrings__SqlServer=Server=localhost,1433;Database=PenguinPlank_CI;User Id=sa;Password=${password};TrustServerCertificate=True;Encrypt=True"
+          echo "SQLCMDUSER=sa"
+          echo "SQLCMDPASSWORD=${password}"
+          echo "PP_RESTORE_DRILL_ROOT=${drill_dir}"
+        } >> "${GITHUB_ENV}"
+
+    - name: Install sqlcmd
+      if: inputs.install-sqlcmd == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if command -v sqlcmd > /dev/null 2>&1; then
+          command -v sqlcmd
+          exit 0
+        fi
+        release="$(lsb_release -rs)"
+        curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc > /dev/null
+        curl -sSL "https://packages.microsoft.com/config/ubuntu/${release}/prod.list" | sudo tee /etc/apt/sources.list.d/mssql-release.list > /dev/null
+        sudo apt-get update
+        sudo ACCEPT_EULA=Y apt-get install -y mssql-tools18 unixodbc-dev
+        echo "/opt/mssql-tools18/bin" >> "${GITHUB_PATH}"

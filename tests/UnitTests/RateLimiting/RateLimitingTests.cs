@@ -36,6 +36,79 @@ public class RateLimitingTests
         Assert.False(options.IsValid());
     }
 
+    [Theory]
+    [InlineData(0, 60)]
+    [InlineData(10, 0)]
+    [InlineData(-1, 60)]
+    public void IsValid_NonPositiveWebhookValue_ReturnsFalse(int webhookLimit, int webhookWindow)
+    {
+        var options = new RateLimitingOptions
+        {
+            WebhookPermitLimit = webhookLimit,
+            WebhookWindowSeconds = webhookWindow,
+        };
+
+        Assert.False(options.IsValid());
+    }
+
+    [Fact]
+    public void ResolveWebhookKey_ProviderAndAddress_PartitionsPerProviderAndClient()
+    {
+        DefaultHttpContext first = WebhookContext("Shopify", "203.0.113.5");
+        DefaultHttpContext sameClientOtherProvider = WebhookContext("square", "203.0.113.5");
+        DefaultHttpContext otherClient = WebhookContext("shopify", "203.0.113.6");
+
+        Assert.Equal("webhook:shopify:203.0.113.5", RateLimitingServiceCollectionExtensions.ResolveWebhookKey(first));
+        Assert.NotEqual(
+            RateLimitingServiceCollectionExtensions.ResolveWebhookKey(first),
+            RateLimitingServiceCollectionExtensions.ResolveWebhookKey(sameClientOtherProvider));
+        Assert.NotEqual(
+            RateLimitingServiceCollectionExtensions.ResolveWebhookKey(first),
+            RateLimitingServiceCollectionExtensions.ResolveWebhookKey(otherClient));
+    }
+
+    [Theory]
+    [InlineData("../etc")]
+    [InlineData("made up!")]
+    [InlineData(null)]
+    public void ResolveWebhookKey_MalformedProvider_SharesOneBucketPerAddress(string? provider)
+    {
+        DefaultHttpContext context = WebhookContext(provider, "203.0.113.5");
+
+        Assert.Equal("webhook:invalid:203.0.113.5", RateLimitingServiceCollectionExtensions.ResolveWebhookKey(context));
+    }
+
+    [Fact]
+    public void ResolveWebhookKey_NoRemoteAddress_StillYieldsALimitedKey()
+    {
+        DefaultHttpContext context = WebhookContext("shopify", null);
+
+        string key = RateLimitingServiceCollectionExtensions.ResolveWebhookKey(context);
+        RateLimitPartition<string> partition = RateLimitingServiceCollectionExtensions.CreatePartition(key, 1, 60);
+        using RateLimiter limiter = partition.Factory(key);
+        using RateLimitLease first = limiter.AttemptAcquire();
+        using RateLimitLease second = limiter.AttemptAcquire();
+
+        Assert.True(first.IsAcquired);
+        Assert.False(second.IsAcquired);
+    }
+
+    private static DefaultHttpContext WebhookContext(string? provider, string? address)
+    {
+        var context = new DefaultHttpContext();
+        if (provider is not null)
+        {
+            context.Request.RouteValues["provider"] = provider;
+        }
+
+        if (address is not null)
+        {
+            context.Connection.RemoteIpAddress = IPAddress.Parse(address);
+        }
+
+        return context;
+    }
+
     [Fact]
     public void CreatePartition_ExceedingPermitLimit_RejectsExtraRequest()
     {

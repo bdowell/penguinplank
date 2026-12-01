@@ -354,6 +354,192 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.ToTable("ChannelListings", (string)null);
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Catalog.Import.ImportPreview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("ColumnCount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DecisionsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("FileSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OutcomeCountsJson")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("RecordCount")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("UnitOfMeasure")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConnectionId", "FileSha256");
+
+                    b.HasIndex("Status", "ExpiresAtUtc");
+
+                    b.ToTable("ImportPreviews", (string)null);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Catalog.Import.ImportPreviewContent", b =>
+                {
+                    b.Property<Guid>("PreviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("FormatVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("PlanBlob")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<byte[]>("RecordsBlob")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("PreviewId");
+
+                    b.ToTable("ImportPreviewContents", (string)null);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Catalog.Import.ImportRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("AppliedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("AppliedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("ExternalRefsCreated")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("FileSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("MappingsCreated")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PreviewCreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PreviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ProductsCreated")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductsUpdated")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RowsNotSelected")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RowsUnchanged")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("VariantsCreated")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VariantsUpdated")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("PreviewId")
+                        .IsUnique();
+
+                    b.ToTable("ImportRuns", (string)null);
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.Catalog.PieceWood", b =>
                 {
                     b.Property<Guid>("PieceId")
@@ -548,6 +734,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("VariantId");
 
+                    b.HasIndex("ActiveFlag", "CreatedAtUtc", "Id")
+                        .HasDatabaseName("IX_ProductPieces_ActiveFlag_CreatedAtUtc_Id");
+
                     b.ToTable("ProductPieces", (string)null);
                 });
 
@@ -590,6 +779,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("Length")
                         .HasPrecision(12, 4)
                         .HasColumnType("decimal(12,4)");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
@@ -1224,6 +1417,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<DateTimeOffset?>("LeaseExpiresAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -1284,6 +1481,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<DateTimeOffset?>("LeaseExpiresAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -3036,6 +3237,33 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Catalog.Import.ImportPreview", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Integrations.IntegrationConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Catalog.Import.ImportPreviewContent", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Catalog.Import.ImportPreview", null)
+                        .WithOne()
+                        .HasForeignKey("PenguinPlank.Domain.Catalog.Import.ImportPreviewContent", "PreviewId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Catalog.Import.ImportRun", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Catalog.Import.ImportPreview", null)
+                        .WithMany()
+                        .HasForeignKey("PreviewId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

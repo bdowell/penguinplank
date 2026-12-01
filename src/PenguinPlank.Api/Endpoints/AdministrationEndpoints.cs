@@ -55,6 +55,7 @@ public static class AdministrationEndpoints
         MapSettingsEndpoints(group);
         MapUserEndpoints(group);
         MapAuditEndpoints(group);
+        MapMediaIntegrityEndpoint(group);
 
         // The one-time Owner bootstrap is mapped OUTSIDE the Owner-only group: on first run no
         // Owner exists yet, so requiring the Owner role would make it unreachable (a chicken-and-egg
@@ -189,6 +190,24 @@ public static class AdministrationEndpoints
                 PageSize = result.PageSize,
             };
             return Microsoft.AspNetCore.Http.Results.Ok(response);
+        })
+        .RequireRateLimiting(PenguinPlank.Api.Composition.RateLimitingOptions.CostlyPolicyName);
+    }
+
+    private static void MapMediaIntegrityEndpoint(RouteGroupBuilder group)
+    {
+        // Read-only report of media metadata with no backing file and stored files with no metadata
+        // (requirement 8.7 / A6). It never deletes or repairs. An I/O or database fault propagates to
+        // the global exception handler, which returns a generic 500 ProblemDetails with no detail.
+        group.MapGet("/admin/media-integrity", async (
+            HttpContext httpContext,
+            PenguinPlank.Application.Media.UseCases.DetectMediaIntegrityIssuesUseCase useCase) =>
+        {
+            PenguinPlank.Domain.Media.MediaIntegrityReport report = await useCase
+                .ExecuteAsync(httpContext.RequestAborted)
+                .ConfigureAwait(false);
+
+            return Microsoft.AspNetCore.Http.Results.Ok(MediaIntegrityContractMapper.ToResponse(report));
         })
         .RequireRateLimiting(PenguinPlank.Api.Composition.RateLimitingOptions.CostlyPolicyName);
     }

@@ -1,0 +1,45 @@
+.import-counts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+    gap: 0.6rem;
+    margin: 0 0 1rem;
+}
+
+.import-count {
+    display: flex;
+    flex-direction: column;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #5a5a5a;
+    border-left-width: 0.45rem;
+    border-radius: 0.4rem;
+    background: #fff;
+}
+
+.import-count dt {
+    color: #333;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.import-count dd {
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.import-count[data-tone="create"] {
+    border-left-color: #1b6e2d;
+}
+
+.import-count[data-tone="update"] {
+    border-left-color: #0b3d91;
+}
+
+.import-count[data-tone="warning"] {
+    border-left-color: #8a5a00;
+}
+
+.import-count[data-tone="error"] {
+    border-left-color: #a30000;
+}

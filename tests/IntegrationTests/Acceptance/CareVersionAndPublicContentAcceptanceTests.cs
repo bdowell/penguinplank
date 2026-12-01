@@ -203,6 +203,7 @@ public sealed class CareVersionAndPublicContentAcceptanceTests
             {
                 Content = JsonContent.Create(new { guidance }),
             };
+        request.Headers.Add("X-CSRF-TOKEN", await AcceptanceApiSession.FetchCsrfTokenAsync(owner));
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
 
         using HttpResponseMessage response = await owner.SendAsync(request);
@@ -222,6 +223,7 @@ public sealed class CareVersionAndPublicContentAcceptanceTests
                 pieceCode = $"PC-ACC12-{Guid.NewGuid():N}",
             }),
         };
+        request.Headers.Add("X-CSRF-TOKEN", await AcceptanceApiSession.FetchCsrfTokenAsync(owner));
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
 
         using HttpResponseMessage response = await owner.SendAsync(request);
@@ -242,6 +244,7 @@ public sealed class CareVersionAndPublicContentAcceptanceTests
                 internalNotes = InternalSecretNote,
             }),
         };
+        request.Headers.Add("X-CSRF-TOKEN", await AcceptanceApiSession.FetchCsrfTokenAsync(owner));
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
 
         using HttpResponseMessage response = await owner.SendAsync(request);

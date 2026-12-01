@@ -1,0 +1,78 @@
+<section class="import-result" aria-labelledby="import-result-heading">
+    <h2 id="import-result-heading" tabindex="-1" @ref="_heading">Import complete</h2>
+    <p role="status">
+        Applied on @Run.AppliedAtUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture).
+        Nothing was published. New products and variants are in Draft. Stock quantities are not part of this import, so enter them later.
+    </p>
+
+    <h3 id="import-result-products">Products</h3>
+    <div role="group" aria-labelledby="import-result-products">
+        <ImportCountGrid Items="_productCounts" />
+    </div>
+
+    <h3 id="import-result-variants">Variants</h3>
+    <div role="group" aria-labelledby="import-result-variants">
+        <ImportCountGrid Items="_variantCounts" />
+    </div>
+
+    <h3 id="import-result-other">Other</h3>
+    <div role="group" aria-labelledby="import-result-other">
+        <ImportCountGrid Items="_otherCounts" />
+    </div>
+
+    <p class="import-result-actions">
+        <a class="cp-button" href="catalog/products">View products</a>
+        @if (OnStartAnother.HasDelegate)
+        {
+            <button type="button" class="cp-button secondary" @onclick="OnStartAnother">Import another file</button>
+        }
+    </p>
+</section>
+
+@code {
+    private ElementReference _heading;
+    private bool _focusHeading = true;
+    private IReadOnlyList<ImportCountItem> _productCounts = [];
+    private IReadOnlyList<ImportCountItem> _variantCounts = [];
+    private IReadOnlyList<ImportCountItem> _otherCounts = [];
+
+    /// <summary>Gets or sets the run to show.</summary>
+    [Parameter, EditorRequired]
+    public ImportRunResponse Run { get; set; } = default!;
+
+    /// <summary>Raised when the Owner asks to start over. The button is shown only when a handler is supplied.</summary>
+    [Parameter]
+    public EventCallback OnStartAnother { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        ArgumentNullException.ThrowIfNull(Run);
+        _productCounts =
+        [
+            new ImportCountItem("Created", Run.ProductsCreated, "create"),
+            new ImportCountItem("Updated", Run.ProductsUpdated, "update"),
+            new ImportCountItem("Unchanged", Run.ProductsUnchanged),
+        ];
+        _variantCounts =
+        [
+            new ImportCountItem("Created", Run.VariantsCreated, "create"),
+            new ImportCountItem("Updated", Run.VariantsUpdated, "update"),
+            new ImportCountItem("Unchanged", Run.VariantsUnchanged),
+        ];
+        _otherCounts =
+        [
+            new ImportCountItem("Mappings created", Run.MappingsCreated),
+            new ImportCountItem("Rows not selected", Run.RowsNotSelected),
+        ];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Move focus to the result so screen reader users hear that the apply finished.
+        if (_focusHeading)
+        {
+            _focusHeading = false;
+            await _heading.FocusAsync();
+        }
+    }
+}

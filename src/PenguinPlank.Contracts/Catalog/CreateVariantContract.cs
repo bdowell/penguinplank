@@ -26,6 +26,12 @@ public sealed record CreateVariantContract
     /// <summary>The explicit unit the variant's quantity is counted or measured in. Required.</summary>
     public required string UnitOfMeasure { get; init; }
 
+    /// <summary>
+    /// The optional readable variant name, such as "Walnut / Small". Trimmed; a blank value is
+    /// stored as absent; at most 200 characters (requirements 20.2, 20.4).
+    /// </summary>
+    public string? Name { get; init; }
+
     /// <summary>The optional barcode. Unique when supplied.</summary>
     public string? Barcode { get; init; }
 

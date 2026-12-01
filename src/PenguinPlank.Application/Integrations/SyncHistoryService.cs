@@ -55,7 +55,10 @@ public sealed class SyncHistoryService
     /// <param name="exceptionId">The exception.</param>
     /// <param name="action">The requested action.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
-    /// <returns>Success, or a validation failure when the exception is missing or the action is unavailable.</returns>
+    /// <returns>
+    /// Success, <see cref="ErrorCode.NotFound"/> when the exception is missing, or a validation
+    /// failure when the action is unavailable.
+    /// </returns>
     public async Task<Result> ApplyActionAsync(
         Guid exceptionId,
         SyncExceptionAction action,
@@ -67,7 +70,7 @@ public sealed class SyncHistoryService
 
         if (record is null)
         {
-            return Result.Failure(ErrorCode.Validation, "The sync exception does not exist.");
+            return Result.Failure(ErrorCode.NotFound, "The sync exception does not exist.");
         }
 
         SyncExceptionStatus? next = SyncExceptionActions.Apply(record.Status, action);
@@ -83,6 +86,6 @@ public sealed class SyncHistoryService
 
         return updated
             ? Result.Success()
-            : Result.Failure(ErrorCode.Validation, "The sync exception does not exist.");
+            : Result.Failure(ErrorCode.NotFound, "The sync exception does not exist.");
     }
 }

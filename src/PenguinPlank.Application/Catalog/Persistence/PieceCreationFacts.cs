@@ -36,7 +36,7 @@ public sealed record PieceCreationFacts
     public required IReadOnlyList<CareProfileVersion> CareProfileVersions { get; init; }
 
     /// <summary>
-    /// The business piece codes already held by existing pieces, for the uniqueness check
+    /// The existing piece codes that equal the candidate code once trimmed (not the whole catalog), for the uniqueness check
     /// (requirement 1.7). Never <see langword="null"/>; may be empty.
     /// </summary>
     public required IReadOnlyCollection<string?> ExistingPieceCodes { get; init; }

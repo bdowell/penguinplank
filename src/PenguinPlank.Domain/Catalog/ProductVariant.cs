@@ -39,6 +39,12 @@ public class ProductVariant : VersionedEntity
     public string? Barcode { get; set; }
 
     /// <summary>
+    /// An optional display name for the variant (for example, "Large walnut"). At most 200
+    /// characters; null when no name has been set (requirement 20.1).
+    /// </summary>
+    public string? Name { get; set; }
+
+    /// <summary>
     /// Whether individual pieces are tracked (<see cref="TrackingMode.Serialized"/>) or units
     /// are counted (<see cref="TrackingMode.Quantity"/>). Required (requirement 1.1).
     /// </summary>

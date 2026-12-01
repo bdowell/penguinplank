@@ -21,6 +21,9 @@ public static class ApiClientServiceCollectionExtensions
         services.AddScoped<ApiRequestSender>();
         services.AddScoped<IAuthApiClient, AuthApiClient>();
         services.AddScoped<ICatalogApiClient, CatalogApiClient>();
+        services.AddScoped<IPieceEditApiClient, CatalogApiClient>();
+        services.AddScoped<IImportApiClient, ImportApiClient>();
+        services.AddScoped<IIntegrationConnectionsApiClient, IntegrationConnectionsApiClient>();
         return services;
     }
 }

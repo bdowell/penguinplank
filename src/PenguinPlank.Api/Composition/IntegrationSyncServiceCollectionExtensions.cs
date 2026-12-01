@@ -21,6 +21,7 @@ public static class IntegrationSyncServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<ISyncCheckpointStore, EfSyncCheckpointStore>();
         services.TryAddScoped<ISyncHistoryStore, EfSyncHistoryStore>();
+        services.TryAddScoped<ISyncRunReader, EfSyncRunReader>();
         services.TryAddScoped<IConnectionPauseStore, EfConnectionPauseStore>();
         services.TryAddScoped<SyncHistoryService>();
         return services;

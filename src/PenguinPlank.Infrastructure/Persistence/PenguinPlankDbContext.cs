@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PenguinPlank.Domain.Auditing;
 using PenguinPlank.Domain.Catalog;
+using PenguinPlank.Domain.Catalog.Import;
 using PenguinPlank.Domain.Channel;
 using PenguinPlank.Domain.Common;
 using PenguinPlank.Domain.Costing;
@@ -104,6 +105,20 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
 
     /// <summary>Typed external references owned by variants.</summary>
     public DbSet<VariantExternalRef> VariantExternalRefs => Set<VariantExternalRef>();
+
+    // ---------------------------------------------------------------------
+    // Catalog CSV import. Preview headers are kept after expiry; the content
+    // blobs are deleted on expiry or apply; a run records one successful apply.
+    // ---------------------------------------------------------------------
+
+    /// <summary>Stored catalog import preview headers.</summary>
+    public DbSet<ImportPreview> ImportPreviews => Set<ImportPreview>();
+
+    /// <summary>Compressed records and plan blobs of catalog import previews.</summary>
+    public DbSet<ImportPreviewContent> ImportPreviewContents => Set<ImportPreviewContent>();
+
+    /// <summary>Successful catalog import applies (at most one per preview).</summary>
+    public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
 
     // ---------------------------------------------------------------------
     // Media (A4). Metadata records plus explicit per-owner-type join tables;

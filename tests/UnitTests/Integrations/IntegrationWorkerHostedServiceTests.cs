@@ -116,6 +116,8 @@ public class IntegrationWorkerHostedServiceTests
         services.AddScoped<IActorContextAccessor, AmbientActorContextAccessor>();
         services.AddScoped<IWorkLeaseStore>(createStore);
         services.AddScoped<IWorkItemDispatcher>(createDispatcher);
+        services.AddSingleton<IAbandonedWorkReporter>(new RecordingAbandonedWorkReporter());
+        services.AddSingleton<IWorkerEventLog>(new RecordingWorkerEventLog());
         services.AddScoped<WorkItemProcessor>();
         return services.BuildServiceProvider();
     }

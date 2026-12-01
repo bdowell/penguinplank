@@ -208,15 +208,32 @@ public sealed class EfCatalogReader : ICatalogReader
 
         long totalCount = await filtered.LongCountAsync(cancellationToken).ConfigureAwait(false);
 
-        List<ProductPiece> pieces = await filtered
+        // Page over the keys only so the skipped rows are read from the covering paging index
+        // (ActiveFlag, CreatedAtUtc, Id) instead of one table lookup per skipped row, then load just
+        // the page's rows.
+        List<Guid> pageIds = await filtered
             .OrderBy(piece => piece.CreatedAtUtc)
             .ThenBy(piece => piece.Id)
             .Skip(page.Skip)
             .Take(page.Take)
+            .Select(piece => piece.Id)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        List<ProductPieceView> items = [.. pieces.Select(MapPiece)];
+        Dictionary<Guid, ProductPiece> piecesById = pageIds.Count == 0
+            ? []
+            : await _dbContext.ProductPieces
+                .AsNoTracking()
+                .Where(piece => pageIds.Contains(piece.Id))
+                .ToDictionaryAsync(piece => piece.Id, cancellationToken)
+                .ConfigureAwait(false);
+
+        List<ProductPieceView> items =
+        [
+            .. pageIds
+                .Where(piecesById.ContainsKey)
+                .Select(pieceId => MapPiece(piecesById[pieceId])),
+        ];
 
         return Page.Create(items, totalCount, page);
     }
@@ -290,6 +307,7 @@ public sealed class EfCatalogReader : ICatalogReader
             VariantId = variant.Id,
             ProductId = variant.ProductId,
             Sku = variant.Sku,
+            Name = variant.Name,
             Barcode = variant.Barcode,
             TrackingMode = variant.TrackingMode,
             UnitOfMeasure = variant.UnitOfMeasure,

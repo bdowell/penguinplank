@@ -30,6 +30,9 @@ public sealed record CreateVariantRequest
     /// <summary>The stock-keeping unit code. Required and unique across all variants (requirements 1.1, 1.2).</summary>
     public required string Sku { get; init; }
 
+    /// <summary>The optional display name; trimmed, blank is absent, at most 200 characters (requirement 20.2).</summary>
+    public string? Name { get; init; }
+
     /// <summary>Whether pieces are tracked individually or units are counted. Required (requirement 1.1).</summary>
     public required TrackingMode TrackingMode { get; init; }
 

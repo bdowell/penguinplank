@@ -1378,6 +1378,16 @@
         "executionId": "303d431e-795d-4aca-82d9-398052ddf98c",
         "chatSessionId": "sess_a7d64314-f77e-41e4-b7a1-354c93fed3b0",
         "timestamp": 1794937389826
+      },
+      {
+        "executionId": "2f20f1b9-c1a9-4864-b242-f93f775e922f",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796136737282
+      },
+      {
+        "executionId": "2f20f1b9-c1a9-4864-b242-f93f775e922f",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796136872243
       }
     ],
     "12.1 Implement bounded retry backoff policy (pure)": [
@@ -1479,6 +1489,16 @@
         "executionId": "70682765-e2a2-4e05-aa31-024f6ef09ded",
         "chatSessionId": "sess_db560f36-6273-4d56-b2f9-e6a954a78679",
         "timestamp": 1794937829748
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796143805031
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796144692102
       }
     ],
     "12.4 Write use-case tests for worker leasing and crash-safe reclaim": [
@@ -1543,6 +1563,16 @@
         "executionId": "70682765-e2a2-4e05-aa31-024f6ef09ded",
         "chatSessionId": "sess_db560f36-6273-4d56-b2f9-e6a954a78679",
         "timestamp": 1794938789327
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796143201933
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796143804385
       }
     ],
     "13.2 Write property test for forged callbacks": [
@@ -1607,6 +1637,16 @@
         "executionId": "70682765-e2a2-4e05-aa31-024f6ef09ded",
         "chatSessionId": "sess_db560f36-6273-4d56-b2f9-e6a954a78679",
         "timestamp": 1794938789542
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796145310055
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796146053993
       }
     ],
     "13.4 Write integration test for acceptance scenario #21": [
@@ -1836,6 +1876,16 @@
         "executionId": "70682765-e2a2-4e05-aa31-024f6ef09ded",
         "chatSessionId": "sess_db560f36-6273-4d56-b2f9-e6a954a78679",
         "timestamp": 1794940825875
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796146689782
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796147956606
       }
     ],
     "16.4 Write bUnit component tests": [
@@ -1871,11 +1921,6 @@
       }
     ],
     "16.5 Write Playwright core-workflow smoke tests": [
-      {
-        "executionId": "a36899ea-2c25-46f2-9c0c-2505b8e12799",
-        "chatSessionId": "sess_a7d64314-f77e-41e4-b7a1-354c93fed3b0",
-        "timestamp": 1794930284564
-      },
       {
         "executionId": "70682765-e2a2-4e05-aa31-024f6ef09ded",
         "chatSessionId": "sess_db560f36-6273-4d56-b2f9-e6a954a78679",
@@ -1920,6 +1965,11 @@
         "executionId": "dd1b2fea-7c24-42ad-8f33-dcdf91bf448b",
         "chatSessionId": "sess_460b5053-c833-4584-8f25-b8381a173cb8",
         "timestamp": 1794953758219
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796147956752
       }
     ],
     "17.1 Implement orphan/missing media detection": [
@@ -1952,6 +2002,16 @@
         "executionId": "70682765-e2a2-4e05-aa31-024f6ef09ded",
         "chatSessionId": "sess_db560f36-6273-4d56-b2f9-e6a954a78679",
         "timestamp": 1794942395376
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796145043369
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796145309499
       }
     ],
     "17.2 Write property test for orphan/missing media detection": [
@@ -2016,6 +2076,16 @@
         "executionId": "70682765-e2a2-4e05-aa31-024f6ef09ded",
         "chatSessionId": "sess_db560f36-6273-4d56-b2f9-e6a954a78679",
         "timestamp": 1794942396150
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796144692285
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796145042709
       }
     ],
     "17.4 Write restore-to-fresh-environment smoke test (acceptance scenario #14)": [
@@ -2048,6 +2118,16 @@
         "executionId": "dd1b2fea-7c24-42ad-8f33-dcdf91bf448b",
         "chatSessionId": "sess_460b5053-c833-4584-8f25-b8381a173cb8",
         "timestamp": 1794954830681
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796148211033
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796148995950
       }
     ],
     "17.5 Implement a seedable catalog performance dataset and latency verification harness": [
@@ -2080,6 +2160,16 @@
         "executionId": "70682765-e2a2-4e05-aa31-024f6ef09ded",
         "chatSessionId": "sess_db560f36-6273-4d56-b2f9-e6a954a78679",
         "timestamp": 1794942395222
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796146054534
+      },
+      {
+        "executionId": "4c1bbd32-27f7-47fe-91d2-fab71914577e",
+        "chatSessionId": "sess_aad81914-033c-4702-8d8d-15babd2bcee6",
+        "timestamp": 1796146689106
       }
     ],
     "18. Final checkpoint — Phase A acceptance": [

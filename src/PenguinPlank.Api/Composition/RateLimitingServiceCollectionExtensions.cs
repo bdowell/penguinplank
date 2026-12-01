@@ -40,6 +40,7 @@ public static class RateLimitingServiceCollectionExtensions
         services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            limiter.OnRejected = WriteRejectionProblemAsync;
         });
 
         // Policies read the validated options when the limiter options are first resolved, so they
@@ -56,6 +57,12 @@ public static class RateLimitingServiceCollectionExtensions
                         values.LoginPermitLimit,
                         values.LoginWindowSeconds));
 
+                limiter.AddPolicy(RateLimitingOptions.WebhookPolicyName, context =>
+                    CreatePartition(
+                        ResolveWebhookKey(context),
+                        values.WebhookPermitLimit,
+                        values.WebhookWindowSeconds));
+
                 limiter.AddPolicy(RateLimitingOptions.CostlyPolicyName, context =>
                     CreatePartition(
                         ResolveClientKey(context, useUser: true),
@@ -64,6 +71,40 @@ public static class RateLimitingServiceCollectionExtensions
             });
 
         return services;
+    }
+
+    /// <summary>
+    /// Renders a rejected request as a <c>429</c> ProblemDetails body (with the correlation id
+    /// stamped by the shared ProblemDetails customization), adding <c>Retry-After</c> when known.
+    /// </summary>
+    /// <param name="context">The rejection context.</param>
+    /// <param name="cancellationToken">A token to cancel the write.</param>
+    /// <returns>A task that completes when the response is written.</returns>
+    public static async ValueTask WriteRejectionProblemAsync(
+        Microsoft.AspNetCore.RateLimiting.OnRejectedContext context,
+        CancellationToken cancellationToken)
+    {
+        System.ArgumentNullException.ThrowIfNull(context);
+
+        HttpContext httpContext = context.HttpContext;
+        httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter))
+        {
+            httpContext.Response.Headers.RetryAfter =
+                ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        IProblemDetailsService problems = httpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+        await problems.WriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = httpContext,
+            ProblemDetails =
+            {
+                Status = StatusCodes.Status429TooManyRequests,
+                Title = PenguinPlank.Api.Errors.ProblemDetailsBuilder.TitleFor(StatusCodes.Status429TooManyRequests),
+                Detail = "Too many requests. Try again later.",
+            },
+        }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -92,6 +133,28 @@ public static class RateLimitingServiceCollectionExtensions
                 QueueLimit = 0,
                 AutoReplenishment = true,
             });
+    }
+
+    /// <summary>
+    /// Chooses the partition key for a webhook callback: provider plus remote address. A malformed
+    /// provider shares one <c>invalid</c> bucket per address so a caller cannot create unbounded
+    /// partitions with made-up names. A request with no remote address still gets a (shared)
+    /// bucket, because this surface is anonymous.
+    /// </summary>
+    /// <param name="context">The HTTP context.</param>
+    /// <returns>A stable partition key.</returns>
+    public static string ResolveWebhookKey(HttpContext context)
+    {
+        System.ArgumentNullException.ThrowIfNull(context);
+
+        string? provider = context.GetRouteValue("provider") as string;
+        string providerKey = provider is not null
+            && PenguinPlank.Application.Integrations.Webhooks.WebhookPayloadReference.IsValidProvider(provider)
+                ? provider.ToLowerInvariant()
+                : "invalid";
+        string? address = context.Connection.RemoteIpAddress?.ToString();
+
+        return $"webhook:{providerKey}:{(string.IsNullOrEmpty(address) ? "unknown" : address)}";
     }
 
     /// <summary>

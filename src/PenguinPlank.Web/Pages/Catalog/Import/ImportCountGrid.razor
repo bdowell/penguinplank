@@ -1,0 +1,16 @@
+@* A grid of labelled counts. Presentation only; every value is rendered as encoded text. *@
+<dl class="import-counts">
+    @foreach (ImportCountItem item in Items)
+    {
+        <div class="import-count" data-tone="@item.Tone">
+            <dt>@item.Label</dt>
+            <dd>@item.Value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)</dd>
+        </div>
+    }
+</dl>
+
+@code {
+    /// <summary>Gets or sets the counts to show, in display order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ImportCountItem> Items { get; set; } = [];
+}

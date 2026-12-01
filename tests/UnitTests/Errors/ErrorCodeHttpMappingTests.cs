@@ -28,6 +28,12 @@ public class ErrorCodeHttpMappingTests
     [InlineData(ErrorCode.MappingConflict, 409)]
     [InlineData(ErrorCode.StaleVersion, 412)]
     [InlineData(ErrorCode.UploadRejected, 413)]
+    [InlineData(ErrorCode.ImportFileRejected, 400)]
+    [InlineData(ErrorCode.ImportPreviewNotFound, 404)]
+    [InlineData(ErrorCode.ImportStalePreview, 409)]
+    [InlineData(ErrorCode.ImportApplyRejected, 409)]
+    [InlineData(ErrorCode.ImportAlreadyApplied, 409)]
+    [InlineData(ErrorCode.NotFound, 404)]
     public void Map_KnownErrorCode_ReturnsExpectedStatus(ErrorCode errorCode, int expectedStatus)
     {
         ErrorCodeHttpMapping mapping = ErrorCodeHttpMapping.Map(errorCode);

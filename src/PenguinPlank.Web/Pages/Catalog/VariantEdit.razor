@@ -5,6 +5,10 @@
 
 <CatalogPage Title="@(_variant?.Sku ?? "Edit variant")">
     <p><a href="catalog/variants">Back to variants</a></p>
+    @if (_variant is { TrackingMode: "Serialized" })
+    {
+        <p><a class="cp-button secondary" href="catalog/pieces/new?variantId=@_variant.VariantId">Add piece</a></p>
+    }
 
     @if (_loadError is not null)
     {
@@ -48,10 +52,16 @@
                 <dl>
                     <dt>SKU</dt>
                     <dd>@_variant.Sku</dd>
+                    <dt>Name</dt>
+                    <dd>@(string.IsNullOrWhiteSpace(_variant.Name) ? "None" : _variant.Name)</dd>
                     <dt>Tracking mode</dt>
                     <dd>@_variant.TrackingMode</dd>
                 </dl>
                 <div class="cp-form-grid">
+                    <div class="cp-field">
+                        <label for="variant-name">Name</label>
+                        <input id="variant-name" maxlength="@VariantDraft.MaximumNameLength" @bind="_draft.Name" @bind:event="oninput" />
+                    </div>
                     <div class="cp-field">
                         <label for="variant-unit">Unit of measure (required)</label>
                         <input id="variant-unit" required aria-required="true" @bind="_draft.UnitOfMeasure" @bind:event="oninput" />

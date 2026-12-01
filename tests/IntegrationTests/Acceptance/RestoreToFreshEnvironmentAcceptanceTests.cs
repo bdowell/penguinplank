@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using IntegrationTests.Support;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
@@ -33,17 +34,20 @@ namespace IntegrationTests.Acceptance;
 /// integrity report, and no pending migrations.
 /// </para>
 /// <para>
-/// It needs a real local SQL Server instance (the same <c>localhost\SQLEXPRESS</c> the other
-/// integration tests use), <c>sqlcmd</c>, Windows PowerShell and <c>robocopy</c>, because the
-/// scripts shell out to them and SQL Server must read and write the backup files on this machine. On
-/// any other platform the test is skipped (see <see cref="WindowsRestoreDrillFactAttribute"/>).
+/// It runs in two environments. Locally on Windows it uses the SQL Server instance the other
+/// integration tests use (<c>localhost\SQLEXPRESS</c>, Windows authentication), Windows PowerShell and
+/// <c>robocopy</c>. In CI it uses the SQL Server 2025 Linux container from
+/// <c>ConnectionStrings__SqlServer</c> (SQL authentication), PowerShell 7 and <c>sqlcmd</c> on the
+/// runner. The scripts shell out to <c>sqlcmd</c> and SQL Server itself reads and writes the backup
+/// files, so the work folder must be visible to the server at the same path: on Windows that is the
+/// temp folder, and with a container it is the folder named by <c>PP_RESTORE_DRILL_ROOT</c>, which CI
+/// bind-mounts into the container at the identical path. Missing prerequisites skip the test with the
+/// reason, unless <c>PENGUINPLANK_REQUIRE_RESTORE_DRILL=1</c> (set by CI) turns that into a failure
+/// (see <see cref="RestoreDrillFactAttribute"/>).
 /// </para>
 /// </remarks>
 public sealed class RestoreToFreshEnvironmentAcceptanceTests
 {
-    private const string SqlInstance = "localhost\\SQLEXPRESS";
-    private const string ServerConnectionString =
-        "Server=localhost\\SQLEXPRESS;Integrated Security=True;TrustServerCertificate=True";
     private const string CsrfHeaderName = "X-CSRF-TOKEN";
     private const string SeededProductName = "Restore drill board";
     private static readonly TimeSpan s_scriptTimeout = TimeSpan.FromMinutes(5);
@@ -52,14 +56,19 @@ public sealed class RestoreToFreshEnvironmentAcceptanceTests
     private static readonly byte[] s_pngBytes = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
-    [WindowsRestoreDrillFact]
+    [RestoreDrillFact]
     public async Task RestoredBackupSet_InFreshEnvironment_PassesReadWriteSmokeCheckAsync()
     {
+        // Without PENGUINPLANK_REQUIRE_RESTORE_DRILL a missing prerequisite skipped the test before here;
+        // with it (CI) the drill must not pass vacuously, so fail with the reason.
+        string? missingPrerequisite = RestoreDrillEnvironment.FindMissingPrerequisite();
+        Assert.True(missingPrerequisite is null, missingPrerequisite);
+
         // Arrange: unique names and folders for the source environment, backup areas, and target.
         string runId = Guid.NewGuid().ToString("N");
         string sourceDatabase = $"PenguinPlank_RestoreSrc_{runId}";
         string restoredDatabase = $"PenguinPlank_RestoreDst_{runId}";
-        string workRoot = Path.Combine(Path.GetTempPath(), $"pp-restore-drill-{runId}");
+        string workRoot = Path.Combine(RestoreDrillEnvironment.WorkParentFolder(), $"pp-restore-drill-{runId}");
         string sourceMedia = Path.Combine(workRoot, "source-media");
         string backupRoot = Path.Combine(workRoot, "backup");
         string offHostRoot = Path.Combine(workRoot, "offhost");
@@ -214,6 +223,7 @@ public sealed class RestoreToFreshEnvironmentAcceptanceTests
         {
             Content = JsonContent.Create(new { name, publicDescription = "Restore drill product." }),
         };
+        request.Headers.Add(CsrfHeaderName, await AcceptanceApiSession.FetchCsrfTokenAsync(owner));
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
 
         using HttpResponseMessage response = await owner.SendAsync(request);
@@ -227,7 +237,10 @@ public sealed class RestoreToFreshEnvironmentAcceptanceTests
         file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         using MultipartFormDataContent form = new() { { file, "file", "pixel.png" } };
 
-        using HttpResponseMessage response = await owner.PostAsync("/api/v1/media", form);
+        using HttpRequestMessage request = new(HttpMethod.Post, "/api/v1/media") { Content = form };
+        request.Headers.Add(CsrfHeaderName, await AcceptanceApiSession.FetchCsrfTokenAsync(owner));
+
+        using HttpResponseMessage response = await owner.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadJsonAsync(response)).GetProperty("mediaAssetId").GetGuid();
     }
@@ -243,8 +256,13 @@ public sealed class RestoreToFreshEnvironmentAcceptanceTests
     // SQL Server and script plumbing.
     // =====================================================================================
 
+    private static string ServerConnectionString => SqlServerTestEnvironment.ServerConnectionString;
+
+    /// <summary>The server name the scripts pass to <c>sqlcmd -S</c>, taken from the test connection.</summary>
+    private static string SqlInstance => new SqlConnectionStringBuilder(ServerConnectionString).DataSource;
+
     private static string ConnectionStringFor(string database) =>
-        new SqlConnectionStringBuilder(ServerConnectionString) { InitialCatalog = database }.ConnectionString;
+        SqlServerTestEnvironment.ForDatabase(ServerConnectionString, database);
 
     private static async Task CreateMigratedDatabaseAsync(string database)
     {
@@ -278,11 +296,17 @@ public sealed class RestoreToFreshEnvironmentAcceptanceTests
 
     /// <summary>
     /// Lets the SQL Server service account write backups into, and read them from, the work folder
-    /// (the runbook requires the same for the real staging folder).
+    /// (the runbook requires the same for the real staging folder). Only needed for a local Windows
+    /// instance; a container reads the folder through the bind mount CI creates for it.
     /// </summary>
     private static async Task GrantSqlServerAccessAsync(string folder)
     {
         Directory.CreateDirectory(folder);
+        if (!RestoreDrillEnvironment.UsesLocalWindowsInstance)
+        {
+            return;
+        }
+
         (int exitCode, string output) = await RunProcessAsync(
             "icacls.exe",
             [folder, "/grant", "NT SERVICE\\MSSQL$SQLEXPRESS:(OI)(CI)F", "/T"]);
@@ -294,9 +318,13 @@ public sealed class RestoreToFreshEnvironmentAcceptanceTests
         string scriptPath = Path.Combine(FindRepositoryRoot(), "deploy", "backup", scriptName);
         string command = $"& {Quote(scriptPath)} {arguments}; exit $LASTEXITCODE";
 
+        string[] shellArguments = OperatingSystem.IsWindows()
+            ? ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command]
+            : ["-NoProfile", "-NonInteractive", "-Command", command];
+
         (int exitCode, string output) = await RunProcessAsync(
-            "powershell.exe",
-            ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command]);
+            OperatingSystem.IsWindows() ? "powershell.exe" : "pwsh",
+            shellArguments);
 
         Assert.True(exitCode == 0, $"{scriptName} failed (exit {exitCode}): {output}");
     }
@@ -310,6 +338,16 @@ public sealed class RestoreToFreshEnvironmentAcceptanceTests
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+
+        // SQL authentication for the scripts: sqlcmd reads these itself, so the password never
+        // appears in an argument list. Windows authentication needs neither.
+        SqlConnectionStringBuilder server = new(ServerConnectionString);
+        if (!server.IntegratedSecurity && !string.IsNullOrEmpty(server.UserID))
+        {
+            startInfo.Environment["SQLCMDUSER"] = server.UserID;
+            startInfo.Environment["SQLCMDPASSWORD"] = server.Password;
+        }
+
         foreach (string argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -411,25 +449,99 @@ public sealed class RestoreToFreshEnvironmentAcceptanceTests
 }
 
 /// <summary>
-/// Marks the restore drill as a Windows-only test: the scripts under test use Windows PowerShell,
-/// <c>robocopy</c>, <c>sqlcmd</c> and a local SQL Server that reads and writes files on this host.
-/// The test is skipped elsewhere (for example the Linux CI job) rather than failing for a reason
-/// unrelated to the code under test.
+/// Marks the restore drill. The test is skipped, with the reason, only when a prerequisite is
+/// genuinely missing on the machine (see <see cref="RestoreDrillEnvironment"/>). When
+/// <c>PENGUINPLANK_REQUIRE_RESTORE_DRILL=1</c> (CI sets it) a missing prerequisite is not skipped:
+/// the test runs and fails with the reason, so the drill can never silently stop running in CI.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class WindowsRestoreDrillFactAttribute : FactAttribute
+public sealed class RestoreDrillFactAttribute : FactAttribute
 {
-    /// <summary>Initializes the attribute, skipping the test when the platform cannot run the scripts.</summary>
-    public WindowsRestoreDrillFactAttribute()
+    /// <summary>Initializes the attribute, skipping the test when a prerequisite is missing and not required.</summary>
+    public RestoreDrillFactAttribute()
     {
-        if (!OperatingSystem.IsWindows())
+        string? missing = RestoreDrillEnvironment.FindMissingPrerequisite();
+        if (missing is not null && !RestoreDrillEnvironment.IsRequired)
         {
-            Skip = "The restore drill runs the Windows PowerShell backup/restore scripts against a local SQL Server.";
+            Skip = missing;
         }
-        else if (!IsOnPath("sqlcmd.exe"))
+    }
+}
+
+/// <summary>
+/// What the restore drill needs from the machine: a SQL Server that can read and write the drill's
+/// work folder, <c>sqlcmd</c>, and a PowerShell to run the scripts.
+/// </summary>
+internal static class RestoreDrillEnvironment
+{
+    /// <summary>
+    /// Folder, visible to the SQL Server at the identical path, that holds the drill's work files.
+    /// Needed when the server is not a local Windows instance (for example a container in CI).
+    /// </summary>
+    public const string WorkRootVariable = "PP_RESTORE_DRILL_ROOT";
+
+    /// <summary>When set to <c>1</c>, a missing prerequisite fails the drill instead of skipping it.</summary>
+    public const string RequireVariable = "PENGUINPLANK_REQUIRE_RESTORE_DRILL";
+
+    /// <summary>True when the server is a local Windows instance using Windows authentication.</summary>
+    public static bool UsesLocalWindowsInstance =>
+        OperatingSystem.IsWindows()
+        && new SqlConnectionStringBuilder(SqlServerTestEnvironment.ServerConnectionString).IntegratedSecurity;
+
+    /// <summary>True when the environment demands the drill run (CI).</summary>
+    public static bool IsRequired =>
+        string.Equals(Environment.GetEnvironmentVariable(RequireVariable), "1", StringComparison.Ordinal);
+
+    /// <summary>The folder under which the drill creates its per-run work folder.</summary>
+    public static string WorkParentFolder() =>
+        Environment.GetEnvironmentVariable(WorkRootVariable) is { Length: > 0 } shared
+            ? shared
+            : Path.GetTempPath();
+
+    /// <summary>Checks this machine; returns the reason the drill cannot run, or <see langword="null"/>.</summary>
+    public static string? FindMissingPrerequisite() =>
+        FindMissingPrerequisite(
+            OperatingSystem.IsWindows(),
+            UsesLocalWindowsInstance,
+            Environment.GetEnvironmentVariable(WorkRootVariable),
+            IsOnPath);
+
+    /// <summary>
+    /// Decides, from explicit inputs, why the drill cannot run. The server must share the work folder
+    /// with the test process, and the scripts need <c>sqlcmd</c> and a PowerShell.
+    /// </summary>
+    /// <param name="isWindows">Whether the test runs on Windows.</param>
+    /// <param name="usesLocalWindowsInstance">Whether the server is a local Windows instance.</param>
+    /// <param name="sharedWorkRoot">The value of <see cref="WorkRootVariable"/>, if any.</param>
+    /// <param name="isOnPath">Whether an executable file name can be found on PATH.</param>
+    public static string? FindMissingPrerequisite(
+        bool isWindows,
+        bool usesLocalWindowsInstance,
+        string? sharedWorkRoot,
+        Func<string, bool> isOnPath)
+    {
+        ArgumentNullException.ThrowIfNull(isOnPath);
+
+        if (string.IsNullOrWhiteSpace(sharedWorkRoot) && !usesLocalWindowsInstance)
         {
-            Skip = "The restore drill needs sqlcmd.exe on PATH (the backup and restore scripts call it).";
+            return $"The restore drill needs the SQL Server to read and write its work folder. Set {WorkRootVariable} "
+                + "to a folder that is mounted into the server at the same path (CI does this), or use a local "
+                + "Windows SQL Server instance with Windows authentication.";
         }
+
+        string sqlcmd = isWindows ? "sqlcmd.exe" : "sqlcmd";
+        if (!isOnPath(sqlcmd))
+        {
+            return $"The restore drill needs {sqlcmd} on PATH (the backup and restore scripts call it).";
+        }
+
+        string shell = isWindows ? "powershell.exe" : "pwsh";
+        if (!isOnPath(shell))
+        {
+            return $"The restore drill needs {shell} on PATH (it runs the backup and restore scripts).";
+        }
+
+        return null;
     }
 
     private static bool IsOnPath(string fileName) =>

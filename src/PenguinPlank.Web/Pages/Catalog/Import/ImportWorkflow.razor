@@ -1,0 +1,539 @@
+@using PenguinPlank.Contracts.Common
+@implements IDisposable
+@inject IImportApiClient ImportApi
+@inject IIntegrationConnectionsApiClient ConnectionsApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject ITextFileSaver FileSaver
+
+<div class="import-workflow">
+    <p class="import-intro">
+        Bring products from a Shopify export into the catalog. You review every change before anything is applied,
+        and nothing is published.
+    </p>
+
+    <ol class="import-steps" aria-label="Import progress">
+        @for (int index = 0; index < s_stepLabels.Length; index++)
+        {
+            int step = index;
+            <li class="@StepClass(step)" aria-current="@(step == _state.CurrentStep ? "step" : null)">
+                <span class="import-step-number" aria-hidden="true">@(step + 1)</span>
+                <span class="import-step-label">@s_stepLabels[step]</span>
+                @if (step < _state.CurrentStep)
+                {
+                    <span class="import-visually-hidden">(done)</span>
+                }
+            </li>
+        }
+    </ol>
+
+    @switch (_state.Status)
+    {
+        case ImportPageStatus.Idle:
+        case ImportPageStatus.Uploading:
+            if (_state.Failure is { } uploadFailure)
+            {
+                <ImportFailurePanel Failure="uploadFailure" />
+            }
+
+            <ImportUploadPanel Connections="_connections"
+                               IsLoadingConnections="_isLoadingConnections"
+                               ConnectionsError="@_connectionsError"
+                               IsBusy="@(_state.Status == ImportPageStatus.Uploading)"
+                               OnUpload="UploadAsync"
+                               OnRetryConnections="LoadConnectionsAsync" />
+            break;
+
+        case ImportPageStatus.ApplyRejected:
+            if (_state.Failure is { } rejection)
+            {
+                <ImportFailurePanel Failure="rejection">
+                    <Actions>
+                        @if (rejection.Kind == ImportFailureKind.AlreadyApplied && _existingRunUnavailable)
+                        {
+                            <button type="button" class="cp-button secondary" @onclick="LoadExistingRunAsync">Show the earlier run</button>
+                        }
+                        @if (_state.CanReturnToReview)
+                        {
+                            <button type="button" class="cp-button secondary" @onclick="ReturnToReview">Back to review</button>
+                        }
+                        <button type="button" class="cp-button" @onclick="StartOver">Create a new preview</button>
+                    </Actions>
+                </ImportFailurePanel>
+            }
+            break;
+
+        case ImportPageStatus.Applied:
+            if (_state.IsExistingRun)
+            {
+                <div class="cp-banner warning cp-status" role="status">
+                    <p>This preview was already applied. The original import run is shown.</p>
+                </div>
+            }
+
+            if (_state.Run is { } run)
+            {
+                <ImportResultPanel Run="run" OnStartAnother="StartOver" />
+            }
+            break;
+
+        default:
+            if (_state.Status == ImportPageStatus.ApplyUnknown)
+            {
+                <section class="import-unknown cp-banner warning" role="alert" aria-labelledby="import-unknown-heading">
+                    <h2 id="import-unknown-heading">The result is unknown</h2>
+                    <p>
+                        The connection was lost while the import was being applied, so it is not known whether it finished.
+                        Nothing is lost by trying again: the retry uses the same request, so it can never apply the import twice.
+                    </p>
+                    @if (_state.Failure is { Detail: { Length: > 0 } unknownDetail })
+                    {
+                        <p class="cp-hint">@unknownDetail</p>
+                    }
+                    <div class="cp-banner-actions">
+                        <button type="button" class="cp-button" @onclick="RetryApplyAsync">Retry the apply</button>
+                    </div>
+
+                    <form class="import-lookup" @onsubmit="LookUpRunAsync" aria-busy="@(_isLookingUp ? "true" : "false")">
+                        <div class="cp-field">
+                            <label for="import-run-id">Or look up an import run by its id</label>
+                            <input id="import-run-id" @bind="_runIdText" @bind:event="oninput" autocomplete="off"
+                                   aria-describedby="import-run-id-hint" />
+                            <span id="import-run-id-hint" class="cp-hint">Use this if you were given the run id, for example by a second browser window.</span>
+                        </div>
+                        <button type="submit" class="cp-button secondary" disabled="@_isLookingUp">@(_isLookingUp ? "Looking up..." : "Look up run")</button>
+                        @if (_lookupMessage is not null)
+                        {
+                            <p role="alert">@_lookupMessage</p>
+                        }
+                    </form>
+                </section>
+            }
+
+            if (_state.ShowsReview && _state.Preview is { } preview)
+            {
+                <CatalogBanner Message="@_state.Notice" IsError="@_state.NoticeIsError" Tone="@(_state.NoticeIsError ? "error" : "success")" />
+
+                <ImportSummaryPanel Preview="preview" OnDownloadReport="DownloadReportAsync" IsDownloadingReport="_isDownloading" />
+
+                <section class="import-section" aria-labelledby="import-types-heading">
+                    <h2 id="import-types-heading">Shopify types</h2>
+                    <ImportTypeTable Rows="preview.TypeTracking" Decisions="preview.Decisions"
+                                     IsDisabled="IsBusy" OnChoose="ChooseTypeAsync" />
+                </section>
+
+                <ImportRowList Rows="_rows" Filter="_filter" PageNumber="_pageNumber" TotalCount="_totalCount"
+                               HasPrevious="@(_pageNumber > 1)" HasNext="@HasNextPage"
+                               IsLoading="_isLoadingRows" IsBusy="IsBusy"
+                               OnFilterChanged="ChangeFilterAsync"
+                               OnPrevious="GoPreviousAsync" OnNext="GoNextAsync"
+                               OnSelectionChanged="ChangeSelectionAsync"
+                               OnSuggestionDecided="DecideSuggestionAsync" />
+
+                <section class="import-apply-bar" aria-labelledby="import-apply-heading">
+                    <h2 id="import-apply-heading">Apply to the catalog</h2>
+                    <p>
+                        @preview.SelectedCreateCount.ToString("N0", s_invariant) Create and
+                        @preview.SelectedUpdateCount.ToString("N0", s_invariant) Update rows are selected.
+                        Nothing is published.
+                    </p>
+                    <button type="button" class="cp-button" aria-describedby="import-apply-reason"
+                            disabled="@(!ApplyAvailability.CanApply || _isSaving)" @onclick="RequestConfirmation">
+                        Review and apply
+                    </button>
+                    <p id="import-apply-reason" class="cp-hint" role="status">@ApplyAvailability.Reason</p>
+                </section>
+
+                <ImportConfirmDialog IsOpen="_state.IsConfirmationOpen"
+                                     Counts="ImportConfirmationCounts.From(preview)"
+                                     IsApplying="_state.IsApplying"
+                                     OnConfirm="ConfirmApplyAsync"
+                                     OnCancel="CancelConfirmation" />
+            }
+            break;
+    }
+</div>
+
+@code {
+    private const int PageSize = 25;
+    private static readonly string[] s_stepLabels = ["Upload", "Review", "Confirm", "Result"];
+    private static readonly System.Globalization.CultureInfo s_invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    private readonly CancellationTokenSource _cts = new();
+    private ImportPageState _state = default!;
+    private IReadOnlyList<ConnectionResponse>? _connections;
+    private string? _connectionsError;
+    private bool _isLoadingConnections = true;
+    private IReadOnlyList<ImportPreviewRowResponse> _rows = [];
+    private ImportRowFilter _filter = new();
+    private int _pageNumber = 1;
+    private long _totalCount;
+    private bool _isLoadingRows;
+    private bool _isSaving;
+    private bool _isDownloading;
+    private bool _isLookingUp;
+    private bool _existingRunUnavailable;
+    private string _runIdText = string.Empty;
+    private string? _lookupMessage;
+
+    private bool IsBusy => _isSaving || !_state.CanEditDecisions;
+
+    private bool HasNextPage => (long)_pageNumber * PageSize < _totalCount;
+
+    private ImportApplyAvailability ApplyAvailability => _state.ApplyAvailability;
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _state = new ImportPageState(KeyGenerator);
+        await LoadConnectionsAsync();
+    }
+
+    private static ApiError MissingBody() =>
+        new(ApiErrorKind.Unexpected, null, null, "Unexpected response", "The server response was empty.", null);
+
+    private string StepClass(int step) =>
+        step == _state.CurrentStep ? "import-step current" : step < _state.CurrentStep ? "import-step done" : "import-step";
+
+    private async Task LoadConnectionsAsync()
+    {
+        _isLoadingConnections = true;
+        _connectionsError = null;
+        try
+        {
+            ApiResult<IReadOnlyList<ConnectionResponse>> result = await ConnectionsApi.ListConnectionsAsync(_cts.Token);
+            if (result.IsSuccess && result.Value is { } connections)
+            {
+                _connections = connections;
+            }
+            else
+            {
+                _connectionsError = result.Error?.Detail ?? "The Shopify connections could not be loaded.";
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _isLoadingConnections = false;
+    }
+
+    private async Task UploadAsync(ImportUploadSubmission submission)
+    {
+        if (!_state.BeginUpload())
+        {
+            return;
+        }
+
+        _rows = [];
+        _filter = new ImportRowFilter();
+        _pageNumber = 1;
+        _totalCount = 0;
+        _lookupMessage = null;
+        _existingRunUnavailable = false;
+        try
+        {
+            ApiResult<ImportPreviewResponse> result = await ImportApi.CreatePreviewAsync(
+                submission.Content.ToArray(), submission.Options, idempotencyKey: null, _cts.Token);
+            if (result.IsSuccess && result.Value is { } preview)
+            {
+                _state.CompleteUpload(preview);
+                await LoadRowsAsync(1);
+            }
+            else
+            {
+                _state.FailUpload(result.Error ?? MissingBody());
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the upload finished.
+        }
+    }
+
+    private async Task LoadRowsAsync(int page)
+    {
+        if (_state.Preview is not { } preview)
+        {
+            return;
+        }
+
+        _isLoadingRows = true;
+        try
+        {
+            ApiResult<PagedResponse<ImportPreviewRowResponse>> result = await ImportApi.ListRowsAsync(
+                preview.PreviewId, _filter.ToQuery(page, PageSize), _cts.Token);
+            if (result.IsSuccess && result.Value is { } paged)
+            {
+                if (paged.Items.Count == 0 && page > 1 && paged.TotalCount > 0)
+                {
+                    // Rows left the filter after a decision, so the page no longer exists. Show the last one.
+                    await LoadRowsAsync((int)Math.Min(int.MaxValue, (paged.TotalCount + PageSize - 1) / PageSize));
+                    return;
+                }
+
+                _rows = paged.Items;
+                _pageNumber = paged.PageNumber;
+                _totalCount = paged.TotalCount;
+            }
+            else
+            {
+                _state.FailReview(result.Error ?? MissingBody());
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the rows loaded.
+        }
+        finally
+        {
+            _isLoadingRows = false;
+        }
+    }
+
+    private Task ChangeFilterAsync(ImportRowFilter filter)
+    {
+        _filter = filter;
+        return LoadRowsAsync(1);
+    }
+
+    private Task GoPreviousAsync() => LoadRowsAsync(Math.Max(1, _pageNumber - 1));
+
+    private Task GoNextAsync() => LoadRowsAsync(_pageNumber + 1);
+
+    private Task ChangeSelectionAsync(ImportRowSelectionChange change) =>
+        SaveDecisionsAsync(decisions => ImportDecisionEditor.WithSelection(decisions, change.Row, change.IsSelected));
+
+    private Task DecideSuggestionAsync(ImportSuggestionChange change) =>
+        SaveDecisionsAsync(decisions => ImportDecisionEditor.WithSuggestion(decisions, change.RecordNumber, change.IsAccepted));
+
+    private Task ChooseTypeAsync(ImportTypeChoice choice) =>
+        SaveDecisionsAsync(decisions => ImportDecisionEditor.WithTypeTracking(decisions, choice.TypeKey, choice.TrackingMode));
+
+    private async Task SaveDecisionsAsync(Func<ImportDecisionsContract, ImportDecisionsContract> edit)
+    {
+        if (_isSaving || !_state.CanEditDecisions || _state.Preview is not { } preview)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        _state.SetNotice(null, isError: false);
+        try
+        {
+            ApiResult<ImportPreviewResponse> result = await ImportApi.UpdateDecisionsAsync(
+                preview.PreviewId, edit(preview.Decisions), preview.ETag, idempotencyKey: null, _cts.Token);
+            if (result.IsSuccess && result.Value is { } updated)
+            {
+                _state.ReplacePreview(updated);
+                await LoadRowsAsync(_pageNumber);
+            }
+            else
+            {
+                await HandleDecisionFailureAsync(preview.PreviewId, result.Error ?? MissingBody());
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the decision was saved.
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task HandleDecisionFailureAsync(Guid previewId, ApiError error)
+    {
+        if (!error.IsStaleVersion)
+        {
+            _state.FailReview(error);
+            return;
+        }
+
+        // Another change reached the preview first. Show the current preview and let the Owner repeat the edit.
+        ApiResult<ImportPreviewResponse> reloaded = await ImportApi.GetPreviewAsync(previewId, _cts.Token);
+        if (reloaded.IsSuccess && reloaded.Value is { } current)
+        {
+            _state.ReplacePreview(current);
+            _state.SetNotice("The preview changed since you last saw it. It was reloaded. Make your change again.", isError: true);
+            await LoadRowsAsync(_pageNumber);
+        }
+        else
+        {
+            _state.FailReview(reloaded.Error ?? MissingBody());
+        }
+    }
+
+    private async Task DownloadReportAsync()
+    {
+        if (_isDownloading || _state.Preview is not { } preview)
+        {
+            return;
+        }
+
+        _isDownloading = true;
+        try
+        {
+            ApiResult<string> result = await ImportApi.GetReportAsync(preview.PreviewId, _cts.Token);
+            if (result.IsSuccess && result.Value is { } report)
+            {
+                await FileSaver.SaveAsync(ReportFileName(preview.FileName), report, "text/csv", _cts.Token);
+            }
+            else
+            {
+                _state.FailReview(result.Error ?? MissingBody());
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the report was saved.
+        }
+        catch (JSException)
+        {
+            _state.SetNotice("The browser could not save the report. Try again.", isError: true);
+        }
+        finally
+        {
+            _isDownloading = false;
+        }
+    }
+
+    private static string ReportFileName(string uploadedName)
+    {
+        string stem = Path.GetFileNameWithoutExtension(uploadedName);
+        return string.IsNullOrWhiteSpace(stem) ? "import-errors.csv" : $"{stem}-errors.csv";
+    }
+
+    private void RequestConfirmation() => _state.RequestConfirmation();
+
+    private void CancelConfirmation() => _state.CancelConfirmation();
+
+    private async Task ConfirmApplyAsync()
+    {
+        if (_state.BeginApply())
+        {
+            await SendApplyAsync();
+        }
+    }
+
+    private async Task RetryApplyAsync()
+    {
+        _lookupMessage = null;
+        if (_state.RetryApply())
+        {
+            await SendApplyAsync();
+        }
+    }
+
+    private async Task SendApplyAsync()
+    {
+        if (_state.Preview is not { } preview || _state.BuildApplyRequest() is not { } request)
+        {
+            return;
+        }
+
+        try
+        {
+            // The key was created when the Owner confirmed. A retry sends the same key.
+            ApiResult<ImportRunResponse> result = await ImportApi.ApplyAsync(preview.PreviewId, request, _state.ApplyKey, _cts.Token);
+            if (result.IsSuccess && result.Value is { } run)
+            {
+                _state.CompleteApply(run);
+                return;
+            }
+
+            _state.FailApply(result.Error ?? MissingBody());
+            if (_state.Failure is { Kind: ImportFailureKind.AlreadyApplied, ExistingRunId: { } runId })
+            {
+                await ShowRunAsync(runId);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left. Retrying with the same key later is safe.
+        }
+    }
+
+    private async Task LoadExistingRunAsync()
+    {
+        if (_state.Failure?.ExistingRunId is { } runId)
+        {
+            await ShowRunAsync(runId);
+        }
+    }
+
+    private async Task ShowRunAsync(Guid runId)
+    {
+        ApiResult<ImportRunResponse> lookup = await ImportApi.GetRunAsync(runId, _cts.Token);
+        if (lookup.IsSuccess && lookup.Value is { } existing)
+        {
+            _state.ShowExistingRun(existing);
+            _existingRunUnavailable = false;
+        }
+        else
+        {
+            _existingRunUnavailable = true;
+        }
+    }
+
+    private async Task LookUpRunAsync()
+    {
+        _lookupMessage = null;
+        if (!Guid.TryParse(_runIdText.Trim(), out Guid runId))
+        {
+            _lookupMessage = "Enter the run id exactly as it was given to you.";
+            return;
+        }
+
+        _isLookingUp = true;
+        try
+        {
+            ApiResult<ImportRunResponse> lookup = await ImportApi.GetRunAsync(runId, _cts.Token);
+            if (lookup.IsSuccess && lookup.Value is { } run)
+            {
+                _state.ShowExistingRun(run);
+            }
+            else
+            {
+                _lookupMessage = lookup.Error?.Kind == ApiErrorKind.NotFound
+                    ? "No import run has that id."
+                    : lookup.Error?.Detail ?? "The run could not be looked up. Try again.";
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the lookup finished.
+        }
+        finally
+        {
+            _isLookingUp = false;
+        }
+    }
+
+    private async Task ReturnToReview()
+    {
+        if (_state.ReturnToReview())
+        {
+            await LoadRowsAsync(_pageNumber);
+        }
+    }
+
+    private void StartOver()
+    {
+        if (_state.Reset())
+        {
+            _rows = [];
+            _filter = new ImportRowFilter();
+            _pageNumber = 1;
+            _totalCount = 0;
+            _existingRunUnavailable = false;
+            _lookupMessage = null;
+        }
+    }
+}

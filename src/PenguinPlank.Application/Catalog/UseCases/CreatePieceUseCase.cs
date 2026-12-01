@@ -83,7 +83,7 @@ public sealed class CreatePieceUseCase
 
         // 2. Load the owning variant's facts and the existing piece codes.
         PieceCreationFacts? facts = await _pieceStore
-            .GetPieceCreationFactsAsync(request.VariantId, cancellationToken)
+            .GetPieceCreationFactsAsync(request.VariantId, request.PieceCode, cancellationToken)
             .ConfigureAwait(false);
 
         if (facts is null)

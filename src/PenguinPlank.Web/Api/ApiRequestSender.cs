@@ -91,6 +91,48 @@ public sealed class ApiRequestSender
         return ReadBody<TResponse>(raw);
     }
 
+    /// <summary>Sends a <c>GET</c> and returns the response body as text (for example a CSV download).</summary>
+    /// <param name="path">The relative path and query.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The response text, or the typed failure.</returns>
+    public async Task<ApiResult<string>> GetTextAsync(string path, CancellationToken cancellationToken)
+    {
+        RawResponse raw = await ExecuteAsync(HttpMethod.Get, path, content: null, ifMatch: null, idempotencyKey: null, cancellationToken)
+            .ConfigureAwait(false);
+        return raw.Error is null
+            ? ApiResult.Success(raw.Content)
+            : ApiResult.Failure<string>(raw.Error);
+    }
+
+    /// <summary>Sends a mutating request with a raw byte body and reads the JSON response body.</summary>
+    /// <typeparam name="TResponse">The response DTO type.</typeparam>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The relative path and query.</param>
+    /// <param name="body">The raw request body.</param>
+    /// <param name="contentType">The media type of the body, for example <c>text/csv</c>.</param>
+    /// <param name="idempotencyKey">The key to send; a new one is generated when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The typed result.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="body"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="contentType"/> is empty or not a valid media type.</exception>
+    public async Task<ApiResult<TResponse>> SendBytesAsync<TResponse>(
+        HttpMethod method,
+        string path,
+        byte[] body,
+        string contentType,
+        string? idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
+
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+        RawResponse raw = await ExecuteAsync(method, path, content, ifMatch: null, idempotencyKey, cancellationToken)
+            .ConfigureAwait(false);
+        return ReadBody<TResponse>(raw);
+    }
+
     /// <summary>Sends a mutating request with a JSON body and no response body.</summary>
     /// <typeparam name="TBody">The request DTO type.</typeparam>
     /// <param name="method">The HTTP method.</param>

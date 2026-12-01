@@ -4,6 +4,7 @@ using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Catalog;
 using PenguinPlank.Application.Catalog.Persistence;
 using PenguinPlank.Application.Catalog.UseCases;
+using PenguinPlank.Domain.Auditing;
 using PenguinPlank.Domain.Catalog;
 using PenguinPlank.Domain.Common;
 using PenguinPlank.Infrastructure.Auditing;
@@ -106,6 +107,75 @@ public sealed class CatalogPersistenceTests
         Assert.Equal("PC-WRITER-1", storedPiece.PieceCode);
         Assert.Equal(variantId, storedPiece.VariantId);
         Assert.Equal(PublicationState.Draft, storedPiece.PublicationState);
+    }
+
+    [Fact]
+    public async Task VariantName_CreateThenUpdate_PersistsUnchangedAndClearedNameAndAuditsChangeAsync()
+    {
+        Guid variantId;
+
+        await using (PenguinPlankDbContext context = _fixture.CreateContext())
+        {
+            CatalogWriter writer = CreateWriter(context);
+            Guid productId = (await writer.CreateProductAsync(
+                new CreateProductRequest { Name = "Cheese board" }, s_owner, CancellationToken.None)).Value;
+
+            variantId = (await writer.CreateVariantAsync(
+                new CreateVariantRequest
+                {
+                    ProductId = productId,
+                    Sku = "SKU-NAME-1",
+                    Name = "  Large walnut  ",
+                    TrackingMode = TrackingMode.Quantity,
+                    UnitOfMeasure = "each",
+                },
+                s_owner,
+                CancellationToken.None)).Value;
+        }
+
+        // Create stores the trimmed name, and the reader returns it.
+        await using (PenguinPlankDbContext read = _fixture.CreateContext())
+        {
+            ProductVariantView? view = await new EfCatalogReader(read).GetVariantAsync(variantId, CancellationToken.None);
+            Assert.Equal("Large walnut", view?.Name);
+        }
+
+        // An update that omits the name leaves it unchanged and records no name detail.
+        await using (PenguinPlankDbContext context = _fixture.CreateContext())
+        {
+            Result result = await CreateWriter(context).UpdateVariantAsync(
+                await UpdateRequestForAsync(variantId, name: null),
+                s_owner,
+                CancellationToken.None);
+
+            Assert.True(result.IsSuccess);
+            AuditEntry audit = PendingVariantUpdateAudit(context, variantId);
+            Assert.DoesNotContain("VariantName", audit.PermittedChangeSummary, StringComparison.Ordinal);
+        }
+
+        await using (PenguinPlankDbContext verify = _fixture.CreateContext())
+        {
+            ProductVariant stored = await verify.ProductVariants.AsNoTracking().SingleAsync(v => v.Id == variantId);
+            Assert.Equal("Large walnut", stored.Name);
+        }
+
+        // A blank name clears it and records the old and new name.
+        await using (PenguinPlankDbContext context = _fixture.CreateContext())
+        {
+            Result result = await CreateWriter(context).UpdateVariantAsync(
+                await UpdateRequestForAsync(variantId, name: "   "),
+                s_owner,
+                CancellationToken.None);
+
+            Assert.True(result.IsSuccess);
+            AuditEntry audit = PendingVariantUpdateAudit(context, variantId);
+            Assert.Contains("VariantName.Old=Large walnut", audit.PermittedChangeSummary, StringComparison.Ordinal);
+            Assert.Contains("VariantName.New=", audit.PermittedChangeSummary, StringComparison.Ordinal);
+        }
+
+        await using PenguinPlankDbContext confirm = _fixture.CreateContext();
+        ProductVariant cleared = await confirm.ProductVariants.AsNoTracking().SingleAsync(v => v.Id == variantId);
+        Assert.Null(cleared.Name);
     }
 
     [Fact]
@@ -317,6 +387,30 @@ public sealed class CatalogPersistenceTests
         Assert.True(IsUniqueConstraintViolation(exception));
     }
 
+    [Fact]
+    public async Task GetPieceCreationFacts_CandidateCode_ReturnsOnlyCollidingCodesAsync()
+    {
+        Guid variantId = await InsertSerializedVariantRowAsync();
+        await using (PenguinPlankDbContext seedContext = _fixture.CreateContext())
+        {
+            var seedStore = new EfCatalogPieceStore(seedContext);
+            await seedStore.InsertPieceAsync(NewPieceRecordFor(variantId, "PC-FACTS-A"), CancellationToken.None);
+            await seedStore.InsertPieceAsync(NewPieceRecordFor(variantId, "PC-FACTS-B"), CancellationToken.None);
+        }
+
+        await using PenguinPlankDbContext context = _fixture.CreateContext();
+        var store = new EfCatalogPieceStore(context);
+
+        PieceCreationFacts? colliding = await store.GetPieceCreationFactsAsync(variantId, "  pc-facts-a ", CancellationToken.None);
+        PieceCreationFacts? unrelated = await store.GetPieceCreationFactsAsync(variantId, "PC-FACTS-NEW", CancellationToken.None);
+        PieceCreationFacts? noCode = await store.GetPieceCreationFactsAsync(variantId, null, CancellationToken.None);
+
+        Assert.NotNull(colliding);
+        Assert.Equal("PC-FACTS-A", Assert.Single(colliding.ExistingPieceCodes));
+        Assert.Empty(Assert.IsType<PieceCreationFacts>(unrelated).ExistingPieceCodes);
+        Assert.Empty(Assert.IsType<PieceCreationFacts>(noCode).ExistingPieceCodes);
+    }
+
     // =========================================================================================
     // Care-version immutability enforced at the ROW level (requirements 2.3, 2.5): an existing
     // CareProfileVersion row cannot be updated or deleted per the insert-only mapping. The entity
@@ -444,6 +538,27 @@ public sealed class CatalogPersistenceTests
             identifierGenerator,
             auditSink,
             timeProvider);
+    }
+
+    // The writer enlists its domain audit summary after the row-version save, so it is still
+    // pending in the change tracker when the update returns.
+    private static AuditEntry PendingVariantUpdateAudit(PenguinPlankDbContext context, Guid variantId) =>
+        Assert.Single(
+            context.ChangeTracker.Entries<AuditEntry>(),
+            entry => entry.State == EntityState.Added && entry.Entity.EntityId == variantId).Entity;
+
+    private async Task<UpdateVariantRequest> UpdateRequestForAsync(Guid variantId, string? name)
+    {
+        await using PenguinPlankDbContext read = _fixture.CreateContext();
+        ProductVariant current = await read.ProductVariants.AsNoTracking().SingleAsync(v => v.Id == variantId);
+
+        return new UpdateVariantRequest
+        {
+            VariantId = variantId,
+            ExpectedVersion = ETag.Encode(current.RowVersion),
+            Name = name,
+            UnitOfMeasure = current.UnitOfMeasure,
+        };
     }
 
     private static AddCareVersionUseCase CreateAddCareVersionUseCase(PenguinPlankDbContext context) =>

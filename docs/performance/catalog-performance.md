@@ -75,7 +75,7 @@ Before the measured window each user runs 5 unmeasured warm-up iterations (JIT, 
 - Percentiles use the **nearest-rank** method (`LatencyStatistics.Percentile`): the sample at rank `ceil(p/100 * n)` of the sorted samples. The value is always an observed latency. The function is pure and unit tested.
 - Only successful requests (the expected status code) contribute latencies. Any request that returns an unexpected status fails the run, so an error response cannot pass as a fast one.
 - A run that observes no reads or no mutations fails.
-- The test asserts read p95 < 500 ms and mutation p95 < 1 s and writes a Markdown report (environment, dataset, per-operation n/mean/p50/p95/p99/max, verdicts).
+- The test evaluates the p95 of **each endpoint separately** (`CatalogLatencyTargets.EvaluateEndpoints`): every read endpoint must be under 500 ms and every mutation endpoint under 1 s. Pooling all reads would let cheap by-id reads hide a slow paging endpoint. A failure message lists every endpoint's p95, passing or not. A run with no successful read or no successful mutation fails. The test writes a Markdown report (environment, dataset, per-operation n/mean/p50/p95/p99/max, per-endpoint verdicts).
 
 ## 7. Running the harness
 
@@ -97,8 +97,11 @@ dotnet test tests/IntegrationTests -c Release --filter "Category=Performance" --
 Optional settings: `PENGUINPLANK_PERF_SCALE=smoke` (small dataset, for a quick check; not valid evidence),
 `PENGUINPLANK_PERF_ITERATIONS` (default 40), `PENGUINPLANK_PERF_REPORT_DIR` (default: the temp directory).
 
-Run in `Release`, on an otherwise idle machine, with SQL Server running locally. CI jobs opt in by
-setting the environment variable; the default CI integration job does not.
+Run in `Release`, on an otherwise idle machine, with SQL Server running locally.
+
+### In CI
+
+The `catalog-performance` job in `.github/workflows/ci.yml` runs the harness in `Release` with `PENGUINPLANK_RUN_PERFORMANCE=1`. It uses the same SQL Server 2025 container (started by a step with a random per-run `sa` password) and `ConnectionStrings__SqlServer` as the integration job, and uploads the TRX and Markdown report as the `catalog-performance-results` artifact. It runs only on a manual dispatch (Actions, CI, Run workflow) and on a nightly schedule (03:00 UTC). It does not run on push or pull request, and the manual and scheduled triggers skip the other jobs. Hosted runners are slower and noisier than the Reference_Environment, so a CI failure is a prompt to investigate, and the Reference_Environment results in section 8 remain the A9 evidence.
 
 ## 8. Verified runs
 

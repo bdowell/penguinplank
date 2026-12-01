@@ -43,6 +43,7 @@ public sealed record OwnerCatalogVariantResponseView : CatalogVariantResponseVie
     /// <param name="woodComposition">The variant's wood composition; empty when none is recorded.</param>
     /// <param name="isActive">Whether the variant is active.</param>
     /// <param name="eTagToken">The opaque concurrency token to echo on a subsequent edit.</param>
+    /// <param name="name">The optional variant display name.</param>
     public OwnerCatalogVariantResponseView(
         System.Guid variantId,
         System.Guid productId,
@@ -58,7 +59,8 @@ public sealed record OwnerCatalogVariantResponseView : CatalogVariantResponseVie
         System.Guid? careProfileId,
         IReadOnlyList<WoodComponent> woodComposition,
         bool isActive,
-        string eTagToken)
+        string eTagToken,
+        string? name = null)
         : base(
             variantId,
             productId,
@@ -74,7 +76,8 @@ public sealed record OwnerCatalogVariantResponseView : CatalogVariantResponseVie
             careProfileId,
             woodComposition,
             isActive,
-            eTagToken)
+            eTagToken,
+            name)
     {
     }
 }

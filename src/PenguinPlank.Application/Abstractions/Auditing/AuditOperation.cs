@@ -15,4 +15,10 @@ public enum AuditOperation
 
     /// <summary>An entity row was deleted.</summary>
     Deleted = 2,
+
+    /// <summary>A new entity was inserted by a catalog CSV import apply.</summary>
+    ImportCreated = 3,
+
+    /// <summary>An existing entity was updated by a catalog CSV import apply.</summary>
+    ImportUpdated = 4,
 }

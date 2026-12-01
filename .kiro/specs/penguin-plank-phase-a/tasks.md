@@ -310,7 +310,7 @@ Conventions used below:
   - [x] 16.4 Write bUnit component tests
     - Catalog editing behavior and the stale-edit conflict/refresh flow (acceptance scenario #13 at the component layer).
     - _Requirements: A5 (7.6, 7.7)_
-  - [x] 16.5 Write Playwright core-workflow smoke tests
+  - [-] 16.5 Write Playwright core-workflow smoke tests
     - Login, create/edit a variant, authorized media upload/download, narrow-width catalog flow; acceptance scenario #13 end-to-end.
     - _Requirements: A5 (7.5, 7.6, 7.7), A4 (6.11)_
 

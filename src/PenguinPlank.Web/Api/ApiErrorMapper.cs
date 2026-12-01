@@ -14,6 +14,12 @@ public static class ApiErrorMapper
     /// <summary>The ProblemDetails extension holding the per-request correlation id.</summary>
     public const string CorrelationIdMember = "correlationId";
 
+    /// <summary>The ProblemDetails extension listing the rows a failure concerns.</summary>
+    public const string RowsMember = "rows";
+
+    /// <summary>The ProblemDetails extension holding the total number of rows a failure concerns.</summary>
+    public const string RowCountMember = "rowCount";
+
     private const string StaleVersionCode = "StaleVersion";
 
     /// <summary>
@@ -29,6 +35,8 @@ public static class ApiErrorMapper
         string? detail = null;
         string? errorCode = null;
         string? correlationId = null;
+        List<ApiErrorRow>? rows = null;
+        int rowCount = 0;
 
         if (!string.IsNullOrWhiteSpace(body))
         {
@@ -42,6 +50,8 @@ public static class ApiErrorMapper
                     detail = ReadString(root, "detail");
                     errorCode = ReadString(root, ErrorCodeMember);
                     correlationId = ReadString(root, CorrelationIdMember);
+                    rows = ReadRows(root);
+                    rowCount = ReadInt(root, RowCountMember) ?? rows?.Count ?? 0;
                 }
             }
             catch (JsonException)
@@ -52,7 +62,7 @@ public static class ApiErrorMapper
         }
 
         ApiErrorKind kind = KindFor(statusCode, errorCode);
-        return new ApiError(kind, statusCode, errorCode, title ?? DefaultTitle(kind), detail, correlationId);
+        return new ApiError(kind, statusCode, errorCode, title ?? DefaultTitle(kind), detail, correlationId, rows, rowCount);
     }
 
     /// <summary>
@@ -116,6 +126,51 @@ public static class ApiErrorMapper
         ApiErrorKind.Server => "Internal server error",
         _ => "Error",
     };
+
+    private static List<ApiErrorRow>? ReadRows(JsonElement root)
+    {
+        JsonElement? array = FindProperty(root, RowsMember);
+        if (array is not { ValueKind: JsonValueKind.Array })
+        {
+            return null;
+        }
+
+        var rows = new List<ApiErrorRow>();
+        foreach (JsonElement item in array.Value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            rows.Add(new ApiErrorRow(
+                ReadInt(item, "recordNumber") ?? 0,
+                ReadInt(item, "lineNumber") ?? 0,
+                ReadString(item, "handle"),
+                ReadString(item, "sku"),
+                ReadString(item, "code")));
+        }
+
+        return rows;
+    }
+
+    private static int? ReadInt(JsonElement root, string name) =>
+        FindProperty(root, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out int number)
+            ? number
+            : null;
+
+    private static JsonElement? FindProperty(JsonElement root, string name)
+    {
+        foreach (JsonProperty property in root.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value;
+            }
+        }
+
+        return null;
+    }
 
     private static string? ReadString(JsonElement root, string name)
     {

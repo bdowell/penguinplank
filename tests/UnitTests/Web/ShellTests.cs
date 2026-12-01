@@ -45,8 +45,25 @@ public sealed class ShellTests
         string[] labels = [.. NavigationCatalog.GetItems("Owner").Select(i => i.Label)];
 
         Assert.Equal(
-            ["Dashboard", "Products & Stock", "Workshop", "Markets", "Costing", "Photos & Listings", "Wholesale", "Integrations", "Settings"],
+            ["Dashboard", "Products & Stock", "Import catalog", "Workshop", "Markets", "Costing", "Photos & Listings", "Wholesale", "Integrations", "Settings"],
             labels);
+    }
+
+    [Fact]
+    public void GetItems_Owner_PlacesImportCatalogDirectlyAfterProductsAndStock()
+    {
+        NavigationItem[] items = [.. NavigationCatalog.GetItems("Owner")];
+        int productsIndex = Array.FindIndex(items, i => i.Label == "Products & Stock");
+
+        Assert.Equal(new NavigationItem("Import catalog", "catalog/import"), items[productsIndex + 1]);
+    }
+
+    [Fact]
+    public void GetItems_Staff_DoesNotIncludeImportCatalog()
+    {
+        string[] labels = [.. NavigationCatalog.GetItems("Staff").Select(i => i.Label)];
+
+        Assert.DoesNotContain("Import catalog", labels);
     }
 
     [Fact]

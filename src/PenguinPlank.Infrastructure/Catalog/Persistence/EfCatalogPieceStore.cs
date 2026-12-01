@@ -35,7 +35,7 @@ public sealed class EfCatalogPieceStore : ICatalogPieceStore
     }
 
     /// <inheritdoc />
-    public async Task<PieceCreationFacts?> GetPieceCreationFactsAsync(Guid variantId, CancellationToken cancellationToken)
+    public async Task<PieceCreationFacts?> GetPieceCreationFactsAsync(Guid variantId, string? candidatePieceCode, CancellationToken cancellationToken)
     {
         var variant = await _dbContext.ProductVariants
             .AsNoTracking()
@@ -63,12 +63,12 @@ public sealed class EfCatalogPieceStore : ICatalogPieceStore
                 .ConfigureAwait(false)
             : [];
 
-        List<string?> existingPieceCodes = await _dbContext.ProductPieces
-            .AsNoTracking()
-            .Where(piece => piece.PieceCode != null)
-            .Select(piece => piece.PieceCode)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+        // Only codes that collide with the candidate cross the boundary. The comparison is done by
+        // SQL Server (trimmed, under the column collation) so the 50,000-code catalog is never
+        // materialized; the pure policy still makes the final decision over the returned codes.
+        IReadOnlyCollection<string?> existingPieceCodes = string.IsNullOrWhiteSpace(candidatePieceCode)
+            ? []
+            : await FindCollidingPieceCodesAsync(candidatePieceCode.Trim(), cancellationToken).ConfigureAwait(false);
 
         return new PieceCreationFacts
         {
@@ -78,6 +78,20 @@ public sealed class EfCatalogPieceStore : ICatalogPieceStore
             CareProfileVersions = careProfileVersions,
             ExistingPieceCodes = existingPieceCodes,
         };
+    }
+
+    private async Task<IReadOnlyCollection<string?>> FindCollidingPieceCodesAsync(
+        string normalizedCandidate,
+        CancellationToken cancellationToken)
+    {
+        List<string?> colliding = await _dbContext.ProductPieces
+            .AsNoTracking()
+            .Where(piece => piece.PieceCode != null && piece.PieceCode.Trim() == normalizedCandidate)
+            .Select(piece => piece.PieceCode)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return colliding;
     }
 
     /// <inheritdoc />

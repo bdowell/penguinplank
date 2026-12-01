@@ -159,7 +159,7 @@ public sealed class EfWorkLeaseStoreTests
         LeasedWorkItem lease = Assert.Single(await LeaseAsync(WorkerA, clock));
         DateTimeOffset retryAt = clock.GetUtcNow() + TimeSpan.FromMinutes(2);
         Assert.True(await ExecuteAsStoreAsync(
-            store => store.RescheduleAsync(lease, WorkerA, retryAt, clock.GetUtcNow(), CancellationToken.None)));
+            store => store.RescheduleAsync(lease, WorkerA, retryAt, clock.GetUtcNow(), "cause", CancellationToken.None)));
 
         clock.Advance(TimeSpan.FromMinutes(1));
         IReadOnlyList<LeasedWorkItem> early = await LeaseAsync(WorkerB, clock);
@@ -295,19 +295,199 @@ public sealed class EfWorkLeaseStoreTests
         Assert.All(entries, entry => Assert.Equal(ActorContext.SystemWorkerId, entry.ActorId));
     }
 
-    private async Task<WorkBatchResult> RunCycleAsync(string owner, FakeTimeProvider clock, DispatchOutcome outcome)
+    [Fact]
+    public async Task RescheduleAsync_WithCause_StoresItOnTheItemAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        Guid connectionId = await ArrangeConnectionAsync();
+        Guid itemId = await InsertOutboxAsync(connectionId);
+        LeasedWorkItem lease = Assert.Single(await LeaseAsync(WorkerA, clock));
+
+        Assert.True(await ExecuteAsStoreAsync(store => store.RescheduleAsync(
+            lease, WorkerA, clock.GetUtcNow().AddMinutes(1), clock.GetUtcNow(), "redacted cause", CancellationToken.None)));
+
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        IntegrationOutbox row = await verify.IntegrationOutbox.SingleAsync(r => r.Id == itemId);
+        Assert.Equal(OutboxStatus.Failed, row.Status);
+        Assert.Equal("redacted cause", row.LastError);
+    }
+
+    [Fact]
+    public async Task ExtendLeaseAsync_CurrentHolder_MovesTheExpiryAndStaleWorkerCannotAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        Guid connectionId = await ArrangeConnectionAsync();
+        Guid itemId = await InsertInboxAsync(connectionId);
+        LeasedWorkItem lease = Assert.Single(await LeaseAsync(WorkerA, clock));
+        DateTimeOffset extended = s_start.AddMinutes(20);
+
+        bool byHolder = await ExecuteAsStoreAsync(
+            store => store.ExtendLeaseAsync(lease, WorkerA, extended, clock.GetUtcNow(), CancellationToken.None));
+        bool byOther = await ExecuteAsStoreAsync(
+            store => store.ExtendLeaseAsync(lease, WorkerB, s_start.AddMinutes(40), clock.GetUtcNow(), CancellationToken.None));
+
+        Assert.True(byHolder);
+        Assert.False(byOther);
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        Assert.Equal(extended, (await verify.IntegrationInbox.SingleAsync(r => r.Id == itemId)).LeaseExpiresAtUtc);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_DispatcherThrows_LogsEventAndStoresRedactedCauseOnTheItemAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        Guid connectionId = await ArrangeConnectionAsync();
+        Guid itemId = await InsertOutboxAsync(connectionId);
+        var log = new RecordingEventLog();
+        var dispatcher = new DelegateDispatcher(_ =>
+            throw new InvalidOperationException("provider said password=hunter2"));
+
+        WorkBatchResult result = await RunCycleAsync(WorkerA, clock, dispatcher, log);
+
+        Assert.Equal(new WorkBatchResult(1, 0, 1, 0), result);
+        Assert.Equal(["DispatchFailed"], log.Events);
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        IntegrationOutbox row = await verify.IntegrationOutbox.SingleAsync(r => r.Id == itemId);
+        Assert.Equal(OutboxStatus.Failed, row.Status);
+        Assert.NotNull(row.LastError);
+        Assert.Contains(nameof(InvalidOperationException), row.LastError);
+        Assert.DoesNotContain("hunter2", row.LastError);
+        Assert.DoesNotContain("hunter2", Assert.Single(log.Causes));
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_FinalAttemptFails_AbandonsItemAndQueuesSyncExceptionAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        Guid connectionId = await ArrangeConnectionAsync();
+        Guid itemId = await InsertOutboxAsync(connectionId, attempts: MaxAttempts - 1, status: OutboxStatus.Failed);
+
+        WorkBatchResult result = await RunCycleAsync(WorkerA, clock, DispatchOutcome.TransientFailure);
+
+        Assert.Equal(new WorkBatchResult(1, 0, 0, 0, Lost: 0, Abandoned: 1), result);
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        IntegrationOutbox row = await verify.IntegrationOutbox.SingleAsync(r => r.Id == itemId);
+        Assert.Equal(OutboxStatus.Abandoned, row.Status);
+        Assert.Equal(MaxAttempts, row.Attempts);
+        Assert.Null(row.LeaseOwner);
+        Assert.NotNull(row.LastError);
+        SyncException exception = await verify.SyncExceptions.SingleAsync(e => e.AffectedResource == $"outbox:{itemId}");
+        Assert.Equal(SyncExceptionStatus.Open, exception.Status);
+        Assert.Contains($"{MaxAttempts} attempts", exception.RedactedError);
+        SyncRun run = await verify.SyncRuns.SingleAsync(r => r.Id == exception.SyncRunId);
+        Assert.Equal(connectionId, run.ConnectionId);
+        Assert.Equal(1, run.FailedCount);
+        Assert.Empty(await LeaseAsync(WorkerB, clock));
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_CrashedOnFinalAttempt_BecomesTerminalOnReclaimAndRaisesExceptionOnceAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        Guid connectionId = await ArrangeConnectionAsync();
+        Guid itemId = await InsertInboxAsync(connectionId, attempts: MaxAttempts - 1, status: InboxStatus.Failed);
+        // The final attempt is leased, then the worker crashes before recording an outcome.
+        LeasedWorkItem crashed = Assert.Single(await LeaseAsync(WorkerA, clock));
+        Assert.Equal(MaxAttempts, crashed.AttemptNumber);
+        clock.Advance(s_leaseDuration);
+
+        WorkBatchResult first = await RunCycleAsync(WorkerB, clock, DispatchOutcome.Succeeded);
+        WorkBatchResult second = await RunCycleAsync(WorkerB, clock, DispatchOutcome.Succeeded);
+
+        Assert.Equal(0, first.Leased);
+        Assert.True(first.Abandoned >= 1);
+        Assert.Equal(0, second.Abandoned);
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        IntegrationInbox row = await verify.IntegrationInbox.SingleAsync(r => r.Id == itemId);
+        Assert.Equal(InboxStatus.Abandoned, row.Status);
+        Assert.Null(row.LeaseOwner);
+        Assert.Null(row.LeaseExpiresAtUtc);
+        Assert.NotNull(row.LastError);
+        SyncException exception = await verify.SyncExceptions.SingleAsync(e => e.AffectedResource == $"inbox:{itemId}");
+        Assert.Equal(SyncExceptionStatus.Open, exception.Status);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_DispatchOutlastsTimeout_RescheduledWithTimeoutCauseAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        Guid connectionId = await ArrangeConnectionAsync();
+        Guid itemId = await InsertOutboxAsync(connectionId);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var never = new TaskCompletionSource<DispatchOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var log = new RecordingEventLog();
+        var dispatcher = new DelegateDispatcher(_ =>
+        {
+            started.TrySetResult();
+            return never.Task;
+        });
+
+        Task<WorkBatchResult> run = RunCycleAsync(WorkerA, clock, dispatcher, log);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        while (!run.IsCompleted)
+        {
+            clock.Advance(TimeSpan.FromMinutes(2));
+            await Task.Delay(10);
+        }
+
+        WorkBatchResult result = await run.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(new WorkBatchResult(1, 0, 1, 0), result);
+        Assert.Equal(["DispatchTimedOut"], log.Events);
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        IntegrationOutbox row = await verify.IntegrationOutbox.SingleAsync(r => r.Id == itemId);
+        Assert.Equal(OutboxStatus.Failed, row.Status);
+        Assert.Contains("timed out", row.LastError);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_LeaseReclaimedDuringDispatch_CountsLostAndLeavesNewHolderInChargeAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        Guid connectionId = await ArrangeConnectionAsync();
+        Guid itemId = await InsertOutboxAsync(connectionId);
+        var log = new RecordingEventLog();
+        var dispatcher = new DelegateDispatcher(async _ =>
+        {
+            // The dispatch "returns" only after the lease has run out and another worker took it.
+            clock.Advance(s_leaseDuration + TimeSpan.FromSeconds(1));
+            Assert.Single(await LeaseAsync(WorkerB, clock));
+            return DispatchOutcome.Succeeded;
+        });
+
+        WorkBatchResult result = await RunCycleAsync(WorkerA, clock, dispatcher, log);
+
+        Assert.Equal(new WorkBatchResult(1, 0, 0, 0, Lost: 1, Abandoned: 0), result);
+        Assert.Equal(["LeaseLost:completion"], log.Events);
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        IntegrationOutbox row = await verify.IntegrationOutbox.SingleAsync(r => r.Id == itemId);
+        Assert.Equal(OutboxStatus.Dispatching, row.Status);
+        Assert.Equal(WorkerB, row.LeaseOwner);
+        Assert.Equal(2, row.Attempts);
+    }
+    private Task<WorkBatchResult> RunCycleAsync(string owner, FakeTimeProvider clock, DispatchOutcome outcome)
+    {
+        return RunCycleAsync(owner, clock, new FixedOutcomeDispatcher(outcome));
+    }
+
+    private async Task<WorkBatchResult> RunCycleAsync(
+        string owner,
+        FakeTimeProvider clock,
+        IWorkItemDispatcher dispatcher,
+        RecordingEventLog? eventLog = null)
     {
         await using PenguinPlankDbContext context = CreateWorkerContext(clock);
         var processor = new WorkItemProcessor(
             new EfWorkLeaseStore(context),
-            new FixedOutcomeDispatcher(outcome),
+            dispatcher,
             new FixedRetryScheduler(MaxAttempts, TimeSpan.FromMinutes(1)),
+            new SyncExceptionAbandonedWorkReporter(new EfSyncHistoryStore(context), new GuidIdentifierGenerator()),
+            eventLog ?? new RecordingEventLog(),
             clock,
-            new WorkerOptions(TimeSpan.FromSeconds(30), s_leaseDuration, LargeBatch));
+            new WorkerOptions(TimeSpan.FromSeconds(30), s_leaseDuration, LargeBatch, TimeSpan.FromMinutes(2)));
 
         return await processor.ProcessBatchAsync(owner, CancellationToken.None);
     }
-
     private async Task<IReadOnlyList<LeasedWorkItem>> LeaseAsync(
         string owner,
         FakeTimeProvider clock,
@@ -405,7 +585,10 @@ public sealed class EfWorkLeaseStoreTests
         return row.Id;
     }
 
-    private async Task<Guid> InsertOutboxAsync(Guid connectionId)
+    private async Task<Guid> InsertOutboxAsync(
+        Guid connectionId,
+        int attempts = 0,
+        OutboxStatus status = OutboxStatus.Pending)
     {
         await using PenguinPlankDbContext context = _fixture.CreateContext();
         var row = new IntegrationOutbox
@@ -414,12 +597,48 @@ public sealed class EfWorkLeaseStoreTests
             ConnectionId = connectionId,
             OperationKey = $"op-{Guid.NewGuid():N}",
             PayloadReference = "payload-1",
+            Status = status,
+            Attempts = attempts,
             CreatedAtUtc = s_start.AddMinutes(-10),
             UpdatedAtUtc = s_start.AddMinutes(-10),
         };
         context.IntegrationOutbox.Add(row);
         await context.SaveChangesAsync();
         return row.Id;
+    }
+
+    private sealed class RecordingEventLog : IWorkerEventLog
+    {
+        public List<string> Events { get; } = [];
+
+        public List<string> Causes { get; } = [];
+
+        public void DispatchFailed(LeasedWorkItem item, string exceptionType, string redactedCause)
+        {
+            Events.Add("DispatchFailed");
+            Causes.Add(redactedCause);
+        }
+
+        public void DispatchTimedOut(LeasedWorkItem item, TimeSpan timeout) => Events.Add("DispatchTimedOut");
+
+        public void LeaseLost(LeasedWorkItem item, string stage) => Events.Add("LeaseLost:" + stage);
+
+        public void ItemAbandoned(LeasedWorkItem item, string redactedCause) => Events.Add("ItemAbandoned");
+    }
+
+    private sealed class DelegateDispatcher : IWorkItemDispatcher
+    {
+        private readonly Func<CancellationToken, Task<DispatchOutcome>> _dispatch;
+
+        public DelegateDispatcher(Func<CancellationToken, Task<DispatchOutcome>> dispatch)
+        {
+            _dispatch = dispatch;
+        }
+
+        public Task<DispatchOutcome> DispatchAsync(LeasedWorkItem item, CancellationToken cancellationToken)
+        {
+            return _dispatch(cancellationToken);
+        }
     }
 
     private sealed class FixedOutcomeDispatcher : IWorkItemDispatcher

@@ -47,6 +47,7 @@ public record CatalogVariantResponseView
     /// <param name="woodComposition">The variant's wood composition; empty when none is recorded.</param>
     /// <param name="isActive">Whether the variant is active.</param>
     /// <param name="eTagToken">The opaque concurrency token to echo on a subsequent edit.</param>
+    /// <param name="name">The optional variant display name. Role-safe.</param>
     public CatalogVariantResponseView(
         System.Guid variantId,
         System.Guid productId,
@@ -62,7 +63,8 @@ public record CatalogVariantResponseView
         System.Guid? careProfileId,
         IReadOnlyList<WoodComponent> woodComposition,
         bool isActive,
-        string eTagToken)
+        string eTagToken,
+        string? name = null)
     {
         System.ArgumentNullException.ThrowIfNull(woodComposition);
 
@@ -81,7 +83,11 @@ public record CatalogVariantResponseView
         WoodComposition = woodComposition;
         IsActive = isActive;
         ETagToken = eTagToken;
+        Name = name;
     }
+
+    /// <summary>The optional variant display name. Role-safe — Staff may see it.</summary>
+    public string? Name { get; }
 
     /// <summary>The variant's stable identifier.</summary>
     public System.Guid VariantId { get; }

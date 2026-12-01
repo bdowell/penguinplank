@@ -24,13 +24,14 @@ namespace PenguinPlank.Application.Catalog.Persistence;
 public interface ICatalogPieceStore
 {
     /// <summary>
-    /// Loads the owning variant's facts, its care-profile versions, and the catalog's existing
-    /// piece codes, or <see langword="null"/> when no variant matches.
+    /// Loads the owning variant's facts, its care-profile versions, and any existing
+    /// piece codes that collide with the candidate, or <see langword="null"/> when no variant matches.
     /// </summary>
     /// <param name="variantId">The owning variant the new piece references.</param>
+    /// <param name="candidatePieceCode">The piece code being created, or <see langword="null"/>; only existing codes that equal it after trimming are returned, so the whole catalog is never loaded.</param>
     /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
     /// <returns>The creation facts, or <see langword="null"/> when no variant matches.</returns>
-    Task<PieceCreationFacts?> GetPieceCreationFactsAsync(Guid variantId, CancellationToken cancellationToken);
+    Task<PieceCreationFacts?> GetPieceCreationFactsAsync(Guid variantId, string? candidatePieceCode, CancellationToken cancellationToken);
 
     /// <summary>Inserts an accepted new piece exactly as the use case decided it.</summary>
     /// <param name="record">The fully decided piece values to persist.</param>

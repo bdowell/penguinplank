@@ -184,6 +184,102 @@ public class CatalogContractMapperTests
     }
 
     [Theory]
+    [InlineData("Walnut / Small")]
+    [InlineData(null)]
+    public void ToResponse_VariantView_MapsName(string? name)
+    {
+        var view = new ProductVariantView
+        {
+            VariantId = Guid.NewGuid(),
+            ProductId = Guid.NewGuid(),
+            Sku = "SKU-1",
+            Name = name,
+            TrackingMode = TrackingMode.Quantity,
+            UnitOfMeasure = "each",
+            IsActive = true,
+            ETagToken = "v-token",
+        };
+
+        VariantResponse response = CatalogContractMapper.ToResponse(view);
+
+        Assert.Equal(name, response.Name);
+    }
+
+    [Fact]
+    public void ToResponse_ProjectedVariantView_MapsName()
+    {
+        var view = new PenguinPlank.Application.Catalog.Projection.CatalogVariantResponseView(
+            variantId: Guid.NewGuid(),
+            productId: Guid.NewGuid(),
+            sku: "SKU-2",
+            barcode: null,
+            trackingMode: TrackingMode.Quantity,
+            unitOfMeasure: "each",
+            dimensions: null,
+            finish: null,
+            retailPrice: null,
+            wholesalePrice: null,
+            casePack: null,
+            careProfileId: null,
+            woodComposition: [],
+            isActive: true,
+            eTagToken: "v-token",
+            name: "Maple / Large");
+
+        VariantResponse response = CatalogContractMapper.ToResponse(view);
+
+        Assert.Equal("Maple / Large", response.Name);
+    }
+
+    [Fact]
+    public void ToRequest_CreateVariant_CarriesName()
+    {
+        var contract = new CreateVariantContract
+        {
+            ProductId = Guid.NewGuid(),
+            Sku = "SKU-8",
+            Name = "  Walnut / Small  ",
+            TrackingMode = "Quantity",
+            UnitOfMeasure = "each",
+        };
+
+        CreateVariantRequest request = CatalogContractMapper.ToRequest(contract);
+
+        // Trimming and blank-to-absent normalization belong to the use case (VariantNamePolicy).
+        Assert.Equal("  Walnut / Small  ", request.Name);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Walnut / Small")]
+    public void ToRequest_UpdateVariant_PassesNameThroughUnchanged(string? name)
+    {
+        // Null means "leave unchanged" and blank means "clear"; the mapper must keep the two apart.
+        var contract = new UpdateVariantContract { UnitOfMeasure = "each", Name = name };
+
+        UpdateVariantRequest request = CatalogContractMapper.ToRequest(contract, Guid.NewGuid(), "if-match-token");
+
+        Assert.Equal(name, request.Name);
+    }
+
+    [Fact]
+    public void UpdateVariantContract_JsonWithoutName_DeserializesWithNullName()
+    {
+        // A client built before requirement 20 omits Name; the update must leave the name unchanged.
+        const string json = """{"unitOfMeasure":"each","finish":"oiled"}""";
+
+        UpdateVariantContract? contract = System.Text.Json.JsonSerializer.Deserialize<UpdateVariantContract>(
+            json,
+            System.Text.Json.JsonSerializerOptions.Web);
+
+        Assert.NotNull(contract);
+        Assert.Null(contract.Name);
+        Assert.Equal("oiled", contract.Finish);
+    }
+
+    [Theory]
     [InlineData("Serialized", TrackingMode.Serialized)]
     [InlineData("serialized", TrackingMode.Serialized)]
     [InlineData("Quantity", TrackingMode.Quantity)]

@@ -1,0 +1,41 @@
+.import-failure {
+    margin-bottom: 1.5rem;
+}
+
+.import-failure h2 {
+    margin: 0 0 0.4rem;
+    font-size: 1.25rem;
+}
+
+.import-failure-detail {
+    overflow-wrap: anywhere;
+}
+
+.import-failure-table-wrap {
+    max-width: 100%;
+    margin-bottom: 0.75rem;
+    overflow-x: auto;
+}
+
+.import-failure-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.import-failure-table caption {
+    padding: 0.3rem 0;
+    font-weight: 600;
+    text-align: left;
+}
+
+.import-failure-table th,
+.import-failure-table td {
+    padding: 0.4rem 0.6rem;
+    border: 1px solid #5a5a5a;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.import-failure-table thead th {
+    background: #f2f2f2;
+}

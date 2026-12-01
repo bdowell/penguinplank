@@ -93,11 +93,7 @@ public sealed class CatalogLatencyHarnessTests
                 await RunUsersAsync(sessions, recorder, spec, sample, runId: "run", iterations, failures);
 
                 // Assert
-                IReadOnlyList<TargetEvaluation> evaluations =
-                [
-                    CatalogLatencyTargets.Evaluate(OperationKind.Read, Summarize(recorder, OperationKind.Read)),
-                    CatalogLatencyTargets.Evaluate(OperationKind.Mutation, Summarize(recorder, OperationKind.Mutation)),
-                ];
+                IReadOnlyList<TargetEvaluation> evaluations = CatalogLatencyTargets.EvaluateEndpoints(recorder.Samples);
 
                 PerformanceRun run = new(
                     ReferenceEnvironmentInfo.Capture(sqlVersion), spec, users, iterations, recorder.Samples, evaluations);
@@ -108,7 +104,9 @@ public sealed class CatalogLatencyHarnessTests
                     recorder.FailureCount() == 0,
                     $"{recorder.FailureCount()} request(s) did not return the expected status, so the latencies are not valid evidence. First failures: "
                     + string.Join(" | ", failures.Take(5)));
-                Assert.All(evaluations, evaluation => Assert.True(evaluation.Passed, evaluation.Message));
+                Assert.True(
+                    evaluations.All(evaluation => evaluation.Passed),
+                    CatalogLatencyTargets.DescribeAll(evaluations));
             }
             finally
             {
@@ -123,12 +121,6 @@ public sealed class CatalogLatencyHarnessTests
             // Resolves to AcceptanceApiFactory.DisposeAsync(), which also drops the throw-away database.
             await factory.DisposeAsync();
         }
-    }
-
-    private static LatencySummary? Summarize(LatencyRecorder recorder, OperationKind kind)
-    {
-        IReadOnlyList<TimeSpan> latencies = recorder.SuccessfulLatencies(kind);
-        return latencies.Count == 0 ? null : LatencyStatistics.Summarize(latencies);
     }
 
     private static async Task RunUsersAsync(

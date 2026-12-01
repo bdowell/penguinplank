@@ -212,18 +212,24 @@ public class ErrorCodeStabilityTests
     [InlineData(ErrorCode.UploadRejected, 10)]
     [InlineData(ErrorCode.Forbidden, 11)]
     [InlineData(ErrorCode.MappingConflict, 12)]
+    [InlineData(ErrorCode.ImportFileRejected, 13)]
+    [InlineData(ErrorCode.ImportPreviewNotFound, 14)]
+    [InlineData(ErrorCode.ImportStalePreview, 15)]
+    [InlineData(ErrorCode.ImportApplyRejected, 16)]
+    [InlineData(ErrorCode.ImportAlreadyApplied, 17)]
+    [InlineData(ErrorCode.NotFound, 18)]
     public void ErrorCode_Member_HasStableNumericValue(ErrorCode code, int expectedValue)
     {
         Assert.Equal(expectedValue, (int)code);
     }
 
     [Fact]
-    public void ErrorCode_Catalog_ContainsExactlyThirteenKnownMembers()
+    public void ErrorCode_Catalog_ContainsExactlyNineteenKnownMembers()
     {
         // Guards against an accidental addition or removal of a member without a
         // corresponding stable-value assertion above.
         ErrorCode[] members = Enum.GetValues<ErrorCode>();
 
-        Assert.Equal(13, members.Length);
+        Assert.Equal(19, members.Length);
     }
 }

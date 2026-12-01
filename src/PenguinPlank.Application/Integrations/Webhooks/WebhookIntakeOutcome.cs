@@ -20,4 +20,7 @@ public enum WebhookIntakeOutcome
 
     /// <summary>The callback was authentic but no connection exists for the provider. Nothing was recorded.</summary>
     UnknownConnection,
+
+    /// <summary>The callback was authentic but its connection is disabled or paused. Nothing was recorded.</summary>
+    ConnectionUnavailable,
 }

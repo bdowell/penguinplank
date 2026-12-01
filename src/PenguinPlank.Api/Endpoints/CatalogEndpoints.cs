@@ -2,6 +2,7 @@ using Microsoft.Net.Http.Headers;
 using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Catalog;
 using PenguinPlank.Application.Catalog.Projection;
+using PenguinPlank.Application.Catalog.UseCases;
 using PenguinPlank.Application.Common;
 using PenguinPlank.Application.Idempotency;
 using PenguinPlank.Application.IdentityAdministration.Authorization;
@@ -118,8 +119,15 @@ public static class CatalogEndpoints
             return Microsoft.AspNetCore.Http.Results.Ok(CatalogContractMapper.ToResponse(view));
         });
 
-        products.MapPost("/", async (HttpContext httpContext, ICatalogWriter writer, IdempotencyPipeline idempotency, CreateProductContract body) =>
+        products.MapPost("/", async (HttpContext httpContext, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, ICatalogWriter writer, IdempotencyPipeline idempotency, CreateProductContract body) =>
         {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
             if (body is null)
             {
                 return MalformedRequest(httpContext, new CatalogContractFormatException("A request body is required."));
@@ -134,8 +142,15 @@ public static class CatalogEndpoints
                 locationFor: id => $"{RoutePrefix}/products/{id}").ConfigureAwait(false);
         });
 
-        products.MapPatch("/{id:guid}", async (HttpContext httpContext, ICatalogWriter writer, IdempotencyPipeline idempotency, Guid id, UpdateProductContract body) =>
+        products.MapPatch("/{id:guid}", async (HttpContext httpContext, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, ICatalogWriter writer, IdempotencyPipeline idempotency, Guid id, UpdateProductContract body) =>
         {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
             if (body is null)
             {
                 return MalformedRequest(httpContext, new CatalogContractFormatException("A request body is required."));
@@ -221,8 +236,15 @@ public static class CatalogEndpoints
             return Microsoft.AspNetCore.Http.Results.Ok(CatalogContractMapper.ToResponse(projected));
         });
 
-        variants.MapPost("/", async (HttpContext httpContext, ICatalogWriter writer, IdempotencyPipeline idempotency, CreateVariantContract body) =>
+        variants.MapPost("/", async (HttpContext httpContext, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, ICatalogWriter writer, IdempotencyPipeline idempotency, CreateVariantContract body) =>
         {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
             if (body is null)
             {
                 return MalformedRequest(httpContext, new CatalogContractFormatException("A request body is required."));
@@ -247,8 +269,15 @@ public static class CatalogEndpoints
                 locationFor: id => $"{RoutePrefix}/variants/{id}").ConfigureAwait(false);
         });
 
-        variants.MapPatch("/{id:guid}", async (HttpContext httpContext, ICatalogWriter writer, IdempotencyPipeline idempotency, Guid id, UpdateVariantContract body) =>
+        variants.MapPatch("/{id:guid}", async (HttpContext httpContext, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, ICatalogWriter writer, IdempotencyPipeline idempotency, Guid id, UpdateVariantContract body) =>
         {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
             if (body is null)
             {
                 return MalformedRequest(httpContext, new CatalogContractFormatException("A request body is required."));
@@ -318,8 +347,15 @@ public static class CatalogEndpoints
             return Microsoft.AspNetCore.Http.Results.Ok(CatalogContractMapper.ToResponse(view));
         });
 
-        pieces.MapPost("/", async (HttpContext httpContext, ICatalogWriter writer, IdempotencyPipeline idempotency, CreatePieceContract body) =>
+        pieces.MapPost("/", async (HttpContext httpContext, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, ICatalogWriter writer, IdempotencyPipeline idempotency, CreatePieceContract body) =>
         {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
             if (body is null)
             {
                 return MalformedRequest(httpContext, new CatalogContractFormatException("A request body is required."));
@@ -332,6 +368,35 @@ public static class CatalogEndpoints
                 payload: body,
                 command: token => writer.CreatePieceAsync(CatalogContractMapper.ToRequest(body), ResolveActor(httpContext), token),
                 locationFor: id => $"{RoutePrefix}/pieces/{id}").ConfigureAwait(false);
+        });
+
+        pieces.MapPatch("/{id:guid}", async (HttpContext httpContext, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, UpdatePieceUseCase useCase, IdempotencyPipeline idempotency, Guid id, UpdatePieceContract body) =>
+        {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
+            if (body is null)
+            {
+                return MalformedRequest(httpContext, new CatalogContractFormatException("A request body is required."));
+            }
+
+            if (!MutationHeaders.TryGetIfMatch(httpContext, out string? expectedVersion))
+            {
+                return MissingIfMatch(httpContext);
+            }
+
+            return await RunIdempotentUpdateAsync(
+                httpContext,
+                idempotency,
+                operation: "UpdatePiece",
+                targetId: id,
+                payload: new { id, expectedVersion, body },
+                command: token => useCase.ExecuteAsync(
+                    CatalogContractMapper.ToRequest(body, id, expectedVersion!), ResolveActor(httpContext), token)).ConfigureAwait(false);
         });
     }
 
@@ -365,8 +430,15 @@ public static class CatalogEndpoints
             return Microsoft.AspNetCore.Http.Results.Ok(response);
         });
 
-        careProfiles.MapPost("/{id:guid}/versions", async (HttpContext httpContext, ICareProfileStore store, IdempotencyPipeline idempotency, Guid id, AddCareVersionContract body) =>
+        careProfiles.MapPost("/{id:guid}/versions", async (HttpContext httpContext, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, ICareProfileStore store, IdempotencyPipeline idempotency, Guid id, AddCareVersionContract body) =>
         {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
             if (body is null || string.IsNullOrWhiteSpace(body.Guidance))
             {
                 return MalformedRequest(httpContext, new CatalogContractFormatException("A care version requires non-empty guidance."));

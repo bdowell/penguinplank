@@ -68,6 +68,44 @@ public sealed class CreateVariantUseCaseTests
         AuditEntryAssertions.AssertSingleCreated(_auditSink, nameof(ProductVariant), s_newVariantId, CatalogUseCaseFakes.FixedNow, s_actor);
     }
 
+    [Theory]
+    [InlineData("  Large walnut  ", "Large walnut")]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    public async Task ExecuteAsync_SuppliedName_PersistsNormalizedNameAsync(string? requestedName, string? expectedName)
+    {
+        // Arrange
+        _variantStore.ProductActiveResult = true;
+        CreateVariantUseCase useCase = CreateUseCase();
+        CreateVariantRequest request = ValidRequest() with { Name = requestedName };
+
+        // Act
+        Result<Guid> result = await useCase.ExecuteAsync(request, s_actor, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        NewVariantRecord inserted = Assert.IsType<NewVariantRecord>(_variantStore.InsertedRecord);
+        Assert.Equal(expectedName, inserted.Name);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_NameOverMaximumLength_RejectsCreationWithoutPersistingAsync()
+    {
+        // Arrange
+        _variantStore.ProductActiveResult = true;
+        CreateVariantUseCase useCase = CreateUseCase();
+        CreateVariantRequest request = ValidRequest() with { Name = new string('n', VariantNamePolicy.MaximumLength + 1) };
+
+        // Act
+        Result<Guid> result = await useCase.ExecuteAsync(request, s_actor, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorCode.Validation, result.Error.Code);
+        Assert.Null(_variantStore.InsertedRecord);
+        Assert.Empty(_auditSink.Entries);
+    }
+
     [Fact]
     public async Task ExecuteAsync_DuplicateSku_RejectsCreationWithoutPersistingAsync()
     {

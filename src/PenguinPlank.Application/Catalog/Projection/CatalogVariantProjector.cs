@@ -48,7 +48,8 @@ public sealed class CatalogVariantProjector
                 source.Currency,
                 source.UnitCost,
                 source.WholesaleCost,
-                source.Margin),
+                source.Margin,
+                source.Name),
 
             // Staff and any non-Owner authenticated role receive the role-safe base shape
             // only. No financial field is read or carried.
@@ -57,7 +58,8 @@ public sealed class CatalogVariantProjector
                 source.Sku,
                 source.ProductName,
                 source.RetailPrice,
-                source.Currency),
+                source.Currency,
+                source.Name),
 
             _ => throw new System.ComponentModel.InvalidEnumArgumentException(
                 nameof(role),

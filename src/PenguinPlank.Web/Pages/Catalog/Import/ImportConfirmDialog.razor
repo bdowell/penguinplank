@@ -1,0 +1,66 @@
+@if (IsOpen)
+{
+    <div class="import-dialog-backdrop" @onkeydown="OnKeyDownAsync">
+        <div class="import-dialog" role="dialog" aria-modal="true"
+             aria-labelledby="import-confirm-title" aria-describedby="import-confirm-body">
+            <h2 id="import-confirm-title">Apply this import?</h2>
+            <div id="import-confirm-body">
+                <p>This will change the catalog:</p>
+                <ul>
+                    <li>Create @Plural(Counts.ProductsToCreate, "product") and @Plural(Counts.VariantsToCreate, "variant").</li>
+                    <li>Update @Plural(Counts.ProductsToUpdate, "product") and @Plural(Counts.VariantsToUpdate, "variant").</li>
+                    <li>Create @Plural(Counts.MappingsToCreate, "mapping") to Shopify.</li>
+                </ul>
+                <p><strong>Nothing is published.</strong> New products and variants stay in Draft and are not public.</p>
+            </div>
+            <div class="import-dialog-actions">
+                <button type="button" class="cp-button secondary" @ref="_cancelButton" disabled="@IsApplying" @onclick="OnCancel">Cancel</button>
+                <button type="button" class="cp-button" disabled="@IsApplying" @onclick="OnConfirm">
+                    @(IsApplying ? "Applying..." : "Apply import")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private ElementReference _cancelButton;
+    private bool _wasOpen;
+
+    /// <summary>Gets or sets a value indicating whether the dialog is shown.</summary>
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    /// <summary>Gets or sets the numbers the dialog states.</summary>
+    [Parameter, EditorRequired]
+    public ImportConfirmationCounts Counts { get; set; } = new(0, 0, 0, 0, 0);
+
+    /// <summary>Gets or sets a value indicating whether an apply request is in progress. Both actions are disabled.</summary>
+    [Parameter]
+    public bool IsApplying { get; set; }
+
+    /// <summary>Raised when the Owner confirms. The page sends the apply request only after this.</summary>
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    /// <summary>Raised when the Owner cancels, by button or the Escape key.</summary>
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Cancel is the safe default, so keyboard focus starts there when the dialog opens.
+        if (IsOpen && !_wasOpen)
+        {
+            await _cancelButton.FocusAsync();
+        }
+
+        _wasOpen = IsOpen;
+    }
+
+    private static string Plural(int count, string noun) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{count:N0} {noun}{(count == 1 ? string.Empty : "s")}");
+
+    private Task OnKeyDownAsync(KeyboardEventArgs args) =>
+        args.Key == "Escape" && !IsApplying ? OnCancel.InvokeAsync() : Task.CompletedTask;
+}

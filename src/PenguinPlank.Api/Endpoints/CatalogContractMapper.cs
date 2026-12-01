@@ -68,6 +68,7 @@ public static class CatalogContractMapper
             VariantId = view.VariantId,
             ProductId = view.ProductId,
             Sku = view.Sku,
+            Name = view.Name,
             Barcode = view.Barcode,
             TrackingMode = view.TrackingMode.ToString(),
             UnitOfMeasure = view.UnitOfMeasure,
@@ -108,6 +109,7 @@ public static class CatalogContractMapper
             VariantId = view.VariantId,
             ProductId = view.ProductId,
             Sku = view.Sku,
+            Name = view.Name,
             Barcode = view.Barcode,
             TrackingMode = view.TrackingMode.ToString(),
             UnitOfMeasure = view.UnitOfMeasure,
@@ -244,6 +246,7 @@ public static class CatalogContractMapper
         {
             ProductId = contract.ProductId,
             Sku = contract.Sku,
+            Name = contract.Name,
             TrackingMode = ParseTrackingMode(contract.TrackingMode),
             UnitOfMeasure = contract.UnitOfMeasure,
             Barcode = contract.Barcode,
@@ -271,6 +274,7 @@ public static class CatalogContractMapper
         {
             VariantId = variantId,
             ExpectedVersion = expectedVersion,
+            Name = contract.Name,
             Barcode = contract.Barcode,
             UnitOfMeasure = contract.UnitOfMeasure,
             Dimensions = ToRequest(contract.Dimensions),
@@ -299,6 +303,27 @@ public static class CatalogContractMapper
             Story = contract.Story,
             Status = contract.Status,
             ProductionDate = contract.ProductionDate,
+        };
+    }
+
+    /// <summary>Maps the update-piece request DTO (plus route id and If-Match token) to the Application request record.</summary>
+    /// <param name="contract">The update-piece request body.</param>
+    /// <param name="pieceId">The piece identifier from the route.</param>
+    /// <param name="expectedVersion">The concurrency token from the <c>If-Match</c> header.</param>
+    /// <returns>The Application update-piece request.</returns>
+    /// <exception cref="System.ArgumentNullException">Thrown when <paramref name="contract"/> is <see langword="null"/>.</exception>
+    public static UpdatePieceRequest ToRequest(UpdatePieceContract contract, Guid pieceId, string expectedVersion)
+    {
+        System.ArgumentNullException.ThrowIfNull(contract);
+
+        return new UpdatePieceRequest
+        {
+            PieceId = pieceId,
+            ExpectedVersion = expectedVersion,
+            Dimensions = ToRequest(contract.Dimensions),
+            Finish = contract.Finish,
+            Story = contract.Story,
+            Status = contract.Status,
         };
     }
 

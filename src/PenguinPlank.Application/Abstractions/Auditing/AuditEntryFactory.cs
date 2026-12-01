@@ -86,11 +86,19 @@ public static class AuditEntryFactory
     {
         // Permitted detail only: operation plus changed property NAMES — never values
         // (requirement A4 §6.7). For a create/delete there are no changed-name details.
-        if (change.Operation == AuditOperation.Updated && change.ChangedPropertyNames.Count > 0)
+        string summary = change.Operation.ToString();
+        if (change.Operation is AuditOperation.Updated or AuditOperation.ImportUpdated
+            && change.ChangedPropertyNames.Count > 0)
         {
-            return $"{change.Operation}: {string.Join(", ", change.ChangedPropertyNames)}";
+            summary = $"{change.Operation}: {string.Join(", ", change.ChangedPropertyNames)}";
         }
 
-        return change.Operation.ToString();
+        // Allowlisted details are appended in sorted key order as "; Key=Value".
+        foreach (KeyValuePair<string, string> detail in change.PermittedDetails.OrderBy(d => d.Key, System.StringComparer.Ordinal))
+        {
+            summary += $"; {detail.Key}={detail.Value}";
+        }
+
+        return summary;
     }
 }

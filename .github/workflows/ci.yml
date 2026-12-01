@@ -10,6 +10,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Manual run, and a nightly run (03:00 UTC) that only the catalog-performance job reacts to.
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
 
 # Cancel superseded runs on the same ref to save CI minutes.
 concurrency:
@@ -34,6 +38,9 @@ jobs:
   # ---------------------------------------------------------------------------
   build-and-format:
     name: Build & format gate
+    # The unit, integration and browser jobs depend on this job, so skipping it on a
+    # manual or scheduled run also skips them; only catalog-performance runs then.
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -104,34 +111,32 @@ jobs:
   # ---------------------------------------------------------------------------
   # Gate 3: integration tests against a REAL SQL Server (coding-standards §7:
   # EF InMemory is not evidence of relational correctness). Uses the official
-  # SQL Server 2022 image as a service container; migrations are applied by the
-  # tests. Switch to the 2025 image once it is published if parity is required.
+  # SQL Server 2025 image (mcr.microsoft.com/mssql/server:2025-latest) started by a step with a
+  # random per-run sa password; migrations are applied by the tests. The job also runs the
+  # restore-to-fresh-environment drill (acceptance scenario #14) against that container: the
+  # backup/restore scripts run on the runner under PowerShell 7 with sqlcmd, and the drill's work
+  # folder is bind-mounted into the container at the same path.
   # ---------------------------------------------------------------------------
   integration-tests:
     name: Integration tests (SQL Server)
     runs-on: ubuntu-latest
     needs: build-and-format
-    services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        env:
-          ACCEPT_EULA: "Y"
-          MSSQL_SA_PASSWORD: "Your_Strong!Passw0rd"
-          MSSQL_PID: Developer
-        ports:
-          - 1433:1433
-        options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Your_Strong!Passw0rd' -Q 'SELECT 1'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 20
-          --health-start-period 30s
     env:
-      # Consumed by IntegrationTests to build an isolated test database per run.
-      ConnectionStrings__SqlServer: "Server=localhost,1433;Database=PenguinPlank_CI;User Id=sa;Password=Your_Strong!Passw0rd;TrustServerCertificate=True;Encrypt=True"
+      # CI must run the restore drill (acceptance scenario #14): a missing prerequisite fails it
+      # instead of skipping it.
+      PENGUINPLANK_REQUIRE_RESTORE_DRILL: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # SQL Server 2025 in a container started by a step, so the sa password can be generated per
+      # run (a service container starts before any step). It is masked in the logs, exported as
+      # ConnectionStrings__SqlServer, and never committed. See .github/actions/start-sql-server.
+      - name: Start SQL Server 2025
+        uses: ./.github/actions/start-sql-server
+        with:
+          # The restore drill runs the backup/restore scripts on the runner; they call sqlcmd.
+          install-sqlcmd: "true"
 
       - name: Setup .NET ${{ env.DOTNET_VERSION }}
         uses: actions/setup-dotnet@v4
@@ -168,29 +173,17 @@ jobs:
     name: Browser tests (Playwright)
     runs-on: ubuntu-latest
     needs: build-and-format
-    # The browser fixture hosts the real API on an isolated, migrated SQL Server database.
-    services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        env:
-          ACCEPT_EULA: "Y"
-          MSSQL_SA_PASSWORD: "Your_Strong!Passw0rd"
-          MSSQL_PID: Developer
-        ports:
-          - 1433:1433
-        options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Your_Strong!Passw0rd' -Q 'SELECT 1'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 20
-          --health-start-period 30s
-    env:
-      # Consumed by BrowserApiFactory; it replaces the catalog with a per-run database name.
-      ConnectionStrings__SqlServer: "Server=localhost,1433;Database=PenguinPlank_CI;User Id=sa;Password=Your_Strong!Passw0rd;TrustServerCertificate=True;Encrypt=True"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The browser fixture hosts the real API on an isolated, migrated SQL Server database;
+      # BrowserApiFactory reads ConnectionStrings__SqlServer and replaces the catalog per run.
+      # SQL Server 2025 in a container started by a step, so the sa password can be generated per
+      # run (a service container starts before any step). It is masked in the logs, exported as
+      # ConnectionStrings__SqlServer, and never committed. See .github/actions/start-sql-server.
+      - name: Start SQL Server 2025
+        uses: ./.github/actions/start-sql-server
       - name: Setup .NET ${{ env.DOTNET_VERSION }}
         uses: actions/setup-dotnet@v4
         with:
@@ -229,4 +222,57 @@ jobs:
         with:
           name: browser-test-results
           path: ${{ github.workspace }}/test-results/browser
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # Opt-in: catalog latency verification (requirement A9, docs/performance/
+  # catalog-performance.md). Runs only on a manual dispatch or the nightly
+  # schedule, never on push or pull request, so per-push builds stay fast.
+  # Release build, 50,000-piece reference dataset, ten concurrent users, real
+  # SQL Server (the same SQL Server 2025 container step as the integration-tests job).
+  # ---------------------------------------------------------------------------
+  catalog-performance:
+    name: Catalog performance (SQL Server, Release)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PENGUINPLANK_RUN_PERFORMANCE: "1"
+      PENGUINPLANK_PERF_REPORT_DIR: ${{ github.workspace }}/test-results/performance
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # SQL Server 2025 in a container started by a step, so the sa password can be generated per
+      # run (a service container starts before any step). It is masked in the logs, exported as
+      # ConnectionStrings__SqlServer, and never committed. See .github/actions/start-sql-server.
+      - name: Start SQL Server 2025
+        uses: ./.github/actions/start-sql-server
+      - name: Setup .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore ${{ env.SOLUTION }}
+
+      - name: Run catalog latency harness
+        shell: pwsh
+        run: |
+          $proj = Get-ChildItem -Recurse -Filter 'IntegrationTests.csproj' | Select-Object -First 1
+          if (-not $proj) { throw 'IntegrationTests.csproj not found.' }
+          dotnet test $proj.FullName `
+            --configuration ${{ env.BUILD_CONFIGURATION }} `
+            --no-restore `
+            --filter "Category=Performance" `
+            --logger "trx;LogFileName=performance.trx" `
+            --logger "console;verbosity=detailed" `
+            --results-directory ${{ github.workspace }}/test-results/performance
+
+      - name: Upload performance results and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-performance-results
+          path: ${{ github.workspace }}/test-results/performance
           if-no-files-found: ignore

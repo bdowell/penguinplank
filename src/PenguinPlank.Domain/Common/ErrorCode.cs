@@ -97,4 +97,36 @@ public enum ErrorCode
     /// (requirement R11 / 3.4).
     /// </summary>
     MappingConflict = 12,
+
+    /// <summary>
+    /// A catalog CSV import file was rejected as a whole, for example because of its encoding,
+    /// size, record count, column count, field length, or missing required columns.
+    /// </summary>
+    ImportFileRejected = 13,
+
+    /// <summary>
+    /// An import preview does not exist, or it has expired and its content was purged.
+    /// </summary>
+    ImportPreviewNotFound = 14,
+
+    /// <summary>
+    /// An import preview no longer matches the current catalog and must be regenerated.
+    /// </summary>
+    ImportStalePreview = 15,
+
+    /// <summary>
+    /// Applying an import preview was rejected because a precondition failed.
+    /// </summary>
+    ImportApplyRejected = 16,
+
+    /// <summary>
+    /// An import preview was already applied. Maps to a conflict response.
+    /// </summary>
+    ImportAlreadyApplied = 17,
+
+    /// <summary>
+    /// The addressed record does not exist (for example an unknown integration connection or sync
+    /// exception). Maps to a not-found response.
+    /// </summary>
+    NotFound = 18,
 }

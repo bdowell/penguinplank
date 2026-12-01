@@ -1,0 +1,151 @@
+.import-rows {
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.import-rows h2 {
+    margin: 0 0 0.4rem;
+    font-size: 1.25rem;
+}
+
+.import-muted {
+    color: #444;
+    font-size: 0.9rem;
+}
+
+/* Outcome badges carry the outcome as text; colour only reinforces it. */
+.import-badge {
+    display: inline-block;
+    padding: 0.1rem 0.55rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 1rem;
+    background: #f2f2f2;
+    font-size: 0.85rem;
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+.import-badge[data-outcome="Create"] {
+    border-color: #1b6e2d;
+    background: #eaf6ec;
+}
+
+.import-badge[data-outcome="Update"] {
+    border-color: #0b3d91;
+    background: #eaf0fb;
+}
+
+.import-badge[data-outcome="Error"] {
+    border-color: #a30000;
+    background: #fbeaea;
+}
+
+.import-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+input[type="checkbox"] {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
+/* Wide layout: table. */
+.import-table-wrap {
+    margin-bottom: 1rem;
+    overflow-x: auto;
+}
+
+.import-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.import-table th,
+.import-table td {
+    padding: 0.5rem 0.65rem;
+    border-bottom: 1px solid #c4c4c4;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.import-table thead th {
+    border-bottom: 2px solid #5a5a5a;
+    background: #f2f2f2;
+    white-space: nowrap;
+}
+
+.import-table tbody:nth-of-type(even) {
+    background: #fafafa;
+}
+
+.import-table .import-details-row td {
+    padding-top: 0;
+}
+
+/* Narrow layout: a card per row. */
+.import-cards {
+    display: none;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+.import-card {
+    margin-bottom: 0.75rem;
+    padding: 0.8rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.import-card h3 {
+    margin: 0 0 0.4rem;
+    font-size: 1.1rem;
+}
+
+.import-card dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.2rem 0.75rem;
+    margin: 0 0 0.6rem;
+}
+
+.import-card dt {
+    font-weight: 600;
+}
+
+.import-card dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.import-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    margin-bottom: 0.4rem;
+    cursor: pointer;
+}
+
+@media (max-width: 47.99rem) {
+    .import-table-wrap {
+        display: none;
+    }
+
+    .import-cards {
+        display: block;
+    }
+}

@@ -16,7 +16,8 @@ public class WorkItemProcessorTests
     private static readonly WorkerOptions s_options = new(
         PollInterval: TimeSpan.FromSeconds(30),
         LeaseDuration: TimeSpan.FromMinutes(5),
-        BatchSize: 7);
+        BatchSize: 7,
+        DispatchTimeout: TimeSpan.FromMinutes(2));
 
     [Fact]
     public async Task ProcessBatchAsync_AnyBatch_LeasesWithNowLeaseExpiryBatchSizeAndAttemptLimitAsync()
@@ -63,7 +64,7 @@ public class WorkItemProcessorTests
             clock.Advance(TimeSpan.FromSeconds(3));
             return DispatchOutcome.Succeeded;
         });
-        var processor = new WorkItemProcessor(store, dispatcher, new FixedRetryScheduler(3, TimeSpan.FromMinutes(1)), clock, s_options);
+        WorkItemProcessor processor = Build(store, dispatcher, clock);
 
         WorkBatchResult result = await processor.ProcessBatchAsync(Owner, CancellationToken.None);
 
@@ -92,20 +93,6 @@ public class WorkItemProcessorTests
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_AttemptsExhausted_SchedulesNoRetryAsync()
-    {
-        var clock = new FakeTimeProvider(s_start);
-        LeasedWorkItem item = Item(WorkItemKind.Inbox, attemptNumber: 3);
-        var store = new RecordingWorkLeaseStore([item]);
-        WorkItemProcessor processor = CreateProcessor(store, _ => DispatchOutcome.TransientFailure, clock, maxTotalAttempts: 3);
-
-        await processor.ProcessBatchAsync(Owner, CancellationToken.None);
-
-        OutcomeCall outcome = Assert.Single(store.Outcomes);
-        Assert.Equal(DateTimeOffset.MaxValue, outcome.RetryAtUtc);
-    }
-
-    [Fact]
     public async Task ProcessBatchAsync_ConnectorDisabled_ReleasesWithoutCountingAnAttemptAsync()
     {
         LeasedWorkItem item = Item(WorkItemKind.Outbox, attemptNumber: 1);
@@ -127,8 +114,7 @@ public class WorkItemProcessorTests
         var dispatcher = new ScriptedDispatcher(item => item.Id == faulty.Id
             ? throw new InvalidOperationException("connector fault")
             : DispatchOutcome.Succeeded);
-        var processor = new WorkItemProcessor(
-            store, dispatcher, new FixedRetryScheduler(3, TimeSpan.FromMinutes(1)), new FakeTimeProvider(s_start), s_options);
+        WorkItemProcessor processor = Build(store, dispatcher, new FakeTimeProvider(s_start));
 
         WorkBatchResult result = await processor.ProcessBatchAsync(Owner, CancellationToken.None);
 
@@ -175,8 +161,7 @@ public class WorkItemProcessorTests
         LeasedWorkItem item = Item(WorkItemKind.Inbox, 1);
         var store = new RecordingWorkLeaseStore([item]);
         var dispatcher = new ScriptedDispatcher(_ => throw new OperationCanceledException());
-        var processor = new WorkItemProcessor(
-            store, dispatcher, new FixedRetryScheduler(3, TimeSpan.FromMinutes(1)), new FakeTimeProvider(s_start), s_options);
+        WorkItemProcessor processor = Build(store, dispatcher, new FakeTimeProvider(s_start));
 
         await Assert.ThrowsAsync<OperationCanceledException>(
             () => processor.ProcessBatchAsync(Owner, CancellationToken.None));
@@ -184,6 +169,265 @@ public class WorkItemProcessorTests
         Assert.Empty(store.Outcomes);
     }
 
+    [Fact]
+    public async Task ProcessBatchAsync_AttemptsExhausted_ReportsThenAbandonsInsteadOfReschedulingAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        LeasedWorkItem item = Item(WorkItemKind.Inbox, attemptNumber: 3);
+        var store = new RecordingWorkLeaseStore([item]);
+        var reporter = new RecordingAbandonedWorkReporter(store.CallOrder);
+        var log = new RecordingWorkerEventLog();
+        WorkItemProcessor processor = Build(
+            store, new ScriptedDispatcher(_ => DispatchOutcome.TransientFailure), clock, reporter, log, maxTotalAttempts: 3);
+
+        WorkBatchResult result = await processor.ProcessBatchAsync(Owner, CancellationToken.None);
+
+        OutcomeCall outcome = Assert.Single(store.Outcomes);
+        Assert.Equal(nameof(IWorkLeaseStore.AbandonAsync), outcome.Method);
+        (LeasedWorkItem Item, string Cause, DateTimeOffset NowUtc) report = Assert.Single(reporter.Reports);
+        Assert.Equal(item, report.Item);
+        Assert.Equal(outcome.Cause, report.Cause);
+        Assert.Equal(
+            [nameof(IWorkLeaseStore.ExtendLeaseAsync), "Report", nameof(IWorkLeaseStore.AbandonAsync)],
+            store.CallOrder);
+        Assert.Contains("ItemAbandoned", log.Events);
+        Assert.Equal(new WorkBatchResult(1, 0, 0, 0, Lost: 0, Abandoned: 1), result);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_AttemptsExhaustedButLeaseLost_CountsLostAndDoesNotLogAbandonedAsync()
+    {
+        LeasedWorkItem item = Item(WorkItemKind.Outbox, attemptNumber: 3);
+        var store = new RecordingWorkLeaseStore([item]);
+        store.LostMethods.Add(nameof(IWorkLeaseStore.AbandonAsync));
+        var log = new RecordingWorkerEventLog();
+        WorkItemProcessor processor = Build(
+            store, new ScriptedDispatcher(_ => DispatchOutcome.TransientFailure), new FakeTimeProvider(s_start), eventLog: log);
+
+        WorkBatchResult result = await processor.ProcessBatchAsync(Owner, CancellationToken.None);
+
+        Assert.Equal(new WorkBatchResult(1, 0, 0, 0, Lost: 1, Abandoned: 0), result);
+        Assert.Equal(["LeaseLost:abandon"], log.Events);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_ReportFails_PropagatesAndLeavesTheItemUnabandonedAsync()
+    {
+        LeasedWorkItem item = Item(WorkItemKind.Inbox, attemptNumber: 3);
+        var store = new RecordingWorkLeaseStore([item]);
+        var reporter = new ThrowingReporter();
+        WorkItemProcessor processor = Build(
+            store, new ScriptedDispatcher(_ => DispatchOutcome.TransientFailure), new FakeTimeProvider(s_start), reporter);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => processor.ProcessBatchAsync(Owner, CancellationToken.None));
+
+        Assert.Empty(store.Outcomes);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_StuckItemsFromCrashedFinalAttempt_AreReportedAndAbandonedBeforeLeasingAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        LeasedWorkItem stuck = Item(WorkItemKind.Outbox, attemptNumber: 3);
+        var store = new RecordingWorkLeaseStore([]);
+        store.StuckItems.Add(stuck);
+        var reporter = new RecordingAbandonedWorkReporter(store.CallOrder);
+        var log = new RecordingWorkerEventLog();
+        WorkItemProcessor processor = Build(
+            store, new ScriptedDispatcher(_ => DispatchOutcome.Succeeded), clock, reporter, log);
+
+        WorkBatchResult result = await processor.ProcessBatchAsync(Owner, CancellationToken.None);
+
+        Assert.Equal(stuck, Assert.Single(reporter.Reports).Item);
+        OutcomeCall abandon = Assert.Single(store.ExpiredAbandons);
+        Assert.Equal(stuck, abandon.Item);
+        Assert.Equal(s_start, abandon.NowUtc);
+        Assert.False(string.IsNullOrWhiteSpace(abandon.Cause));
+        Assert.Equal(["Report", nameof(IWorkLeaseStore.AbandonExpiredAsync)], store.CallOrder);
+        Assert.Contains("ItemAbandoned", log.Events);
+        Assert.Equal(new WorkBatchResult(0, 0, 0, 0, Lost: 0, Abandoned: 1), result);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_DispatcherThrows_LogsRedactedCauseAndStoresItOnTheItemAsync()
+    {
+        LeasedWorkItem item = Item(WorkItemKind.Outbox, attemptNumber: 1);
+        var store = new RecordingWorkLeaseStore([item]);
+        var log = new RecordingWorkerEventLog();
+        var dispatcher = new ScriptedDispatcher(_ =>
+            throw new InvalidOperationException("rejected: password=hunter2 for owner@example.com"));
+        WorkItemProcessor processor = Build(store, dispatcher, new FakeTimeProvider(s_start), eventLog: log);
+
+        await processor.ProcessBatchAsync(Owner, CancellationToken.None);
+
+        OutcomeCall outcome = Assert.Single(store.Outcomes);
+        Assert.Equal(nameof(IWorkLeaseStore.RescheduleAsync), outcome.Method);
+        Assert.NotNull(outcome.Cause);
+        Assert.Contains(nameof(InvalidOperationException), outcome.Cause);
+        Assert.DoesNotContain("hunter2", outcome.Cause);
+        Assert.DoesNotContain("owner@example.com", outcome.Cause);
+        (LeasedWorkItem Item, string ExceptionType, string Cause) failure = Assert.Single(log.DispatchFailures);
+        Assert.Equal(item, failure.Item);
+        Assert.Equal(nameof(InvalidOperationException), failure.ExceptionType);
+        Assert.Equal(outcome.Cause, failure.Cause);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_DispatchOutlastsTimeout_CancelsItAndReschedulesWithTimeoutCauseAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        LeasedWorkItem item = Item(WorkItemKind.Outbox, attemptNumber: 1);
+        var store = new RecordingWorkLeaseStore([item]);
+        var log = new RecordingWorkerEventLog();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var never = new TaskCompletionSource<DispatchOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken seen = default;
+        var dispatcher = new AsyncScriptedDispatcher((_, token) =>
+        {
+            seen = token;
+            started.SetResult();
+            return never.Task;
+        });
+        WorkItemProcessor processor = Build(store, dispatcher, clock, eventLog: log);
+
+        Task<WorkBatchResult> run = processor.ProcessBatchAsync(Owner, CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        while (!run.IsCompleted)
+        {
+            clock.Advance(s_options.EffectiveDispatchTimeout);
+            await Task.Delay(10);
+        }
+
+        WorkBatchResult result = await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+        OutcomeCall outcome = Assert.Single(store.Outcomes);
+        Assert.Equal(nameof(IWorkLeaseStore.RescheduleAsync), outcome.Method);
+        Assert.Contains("timed out", outcome.Cause);
+        Assert.True(seen.IsCancellationRequested);
+        Assert.Equal(["DispatchTimedOut"], log.Events);
+        Assert.Equal(new WorkBatchResult(1, 0, 1, 0), result);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_StoppingTokenCancelledDuringDispatch_PropagatesWithoutRecordingAsync()
+    {
+        LeasedWorkItem item = Item(WorkItemKind.Inbox, attemptNumber: 1);
+        var store = new RecordingWorkLeaseStore([item]);
+        var log = new RecordingWorkerEventLog();
+        using var stopping = new CancellationTokenSource();
+        var dispatcher = new AsyncScriptedDispatcher(async (_, token) =>
+        {
+            await stopping.CancelAsync();
+            await Task.Delay(Timeout.Infinite, token);
+            return DispatchOutcome.Succeeded;
+        });
+        WorkItemProcessor processor = Build(store, dispatcher, new FakeTimeProvider(s_start), eventLog: log);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => processor.ProcessBatchAsync(Owner, stopping.Token));
+
+        Assert.Empty(store.Outcomes);
+        Assert.Empty(log.Events);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_EachItem_RenewsItsLeaseFromTheCurrentInstantAsync()
+    {
+        var clock = new FakeTimeProvider(s_start);
+        LeasedWorkItem first = Item(WorkItemKind.Inbox, 1);
+        LeasedWorkItem second = Item(WorkItemKind.Outbox, 1);
+        var store = new RecordingWorkLeaseStore([first, second]);
+        var dispatcher = new ScriptedDispatcher(_ =>
+        {
+            clock.Advance(TimeSpan.FromMinutes(1));
+            return DispatchOutcome.Succeeded;
+        });
+        WorkItemProcessor processor = Build(store, dispatcher, clock);
+
+        await processor.ProcessBatchAsync(Owner, CancellationToken.None);
+
+        Assert.Equal(
+            [(first, s_start + s_options.LeaseDuration, s_start), (second, s_start.AddMinutes(6), s_start.AddMinutes(1))],
+            store.Extensions);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_LeaseLostBeforeDispatch_SkipsTheItemAndCountsItLostAsync()
+    {
+        LeasedWorkItem lost = Item(WorkItemKind.Inbox, 2);
+        LeasedWorkItem next = Item(WorkItemKind.Outbox, 1);
+        var store = new RecordingWorkLeaseStore([lost, next]);
+        store.LostMethods.Add(nameof(IWorkLeaseStore.ExtendLeaseAsync));
+        var dispatcher = new ScriptedDispatcher(_ => DispatchOutcome.Succeeded);
+        var log = new RecordingWorkerEventLog();
+        WorkItemProcessor processor = Build(store, dispatcher, new FakeTimeProvider(s_start), eventLog: log);
+
+        WorkBatchResult result = await processor.ProcessBatchAsync(Owner, CancellationToken.None);
+
+        Assert.Empty(dispatcher.Dispatched);
+        Assert.Empty(store.Outcomes);
+        Assert.Equal(["LeaseLost:renewal", "LeaseLost:renewal"], log.Events);
+        Assert.Equal(new WorkBatchResult(2, 0, 0, 0, Lost: 2), result);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_CompletionReportsLeaseLost_CountsLostNotSucceededAndLogsAsync()
+    {
+        LeasedWorkItem item = Item(WorkItemKind.Outbox, 1);
+        var store = new RecordingWorkLeaseStore([item]);
+        store.LostMethods.Add(nameof(IWorkLeaseStore.CompleteAsync));
+        var log = new RecordingWorkerEventLog();
+        WorkItemProcessor processor = Build(
+            store, new ScriptedDispatcher(_ => DispatchOutcome.Succeeded), new FakeTimeProvider(s_start), eventLog: log);
+
+        WorkBatchResult result = await processor.ProcessBatchAsync(Owner, CancellationToken.None);
+
+        Assert.Equal(new WorkBatchResult(1, 0, 0, 0, Lost: 1), result);
+        Assert.Equal(["LeaseLost:completion"], log.Events);
+    }
+
+    [Theory]
+    [InlineData(nameof(IWorkLeaseStore.RescheduleAsync), DispatchOutcome.TransientFailure, "LeaseLost:reschedule")]
+    [InlineData(nameof(IWorkLeaseStore.ReleaseAsync), DispatchOutcome.ConnectorDisabled, "LeaseLost:release")]
+    public async Task ProcessBatchAsync_OutcomeWriteReportsLeaseLost_CountsLostAsync(
+        string lostMethod, DispatchOutcome outcome, string expectedEvent)
+    {
+        var store = new RecordingWorkLeaseStore([Item(WorkItemKind.Inbox, 1)]);
+        store.LostMethods.Add(lostMethod);
+        var log = new RecordingWorkerEventLog();
+        WorkItemProcessor processor = Build(
+            store, new ScriptedDispatcher(_ => outcome), new FakeTimeProvider(s_start), eventLog: log);
+
+        WorkBatchResult result = await processor.ProcessBatchAsync(Owner, CancellationToken.None);
+
+        Assert.Equal(new WorkBatchResult(1, 0, 0, 0, Lost: 1), result);
+        Assert.Equal([expectedEvent], log.Events);
+    }
+
+    [Fact]
+    public void Validate_DispatchTimeoutLongerThanHalfTheLease_Throws()
+    {
+        WorkerOptions invalid = s_options with { DispatchTimeout = TimeSpan.FromMinutes(3) };
+
+        Assert.Throws<ArgumentOutOfRangeException>(invalid.Validate);
+    }
+
+    [Fact]
+    public void Validate_NonPositiveDispatchTimeout_Throws()
+    {
+        WorkerOptions invalid = s_options with { DispatchTimeout = TimeSpan.Zero };
+
+        Assert.Throws<ArgumentOutOfRangeException>(invalid.Validate);
+    }
+
+    [Fact]
+    public void EffectiveDispatchTimeout_NotConfigured_IsHalfTheLease()
+    {
+        WorkerOptions options = s_options with { DispatchTimeout = null };
+
+        Assert.Equal(TimeSpan.FromMinutes(2.5), options.EffectiveDispatchTimeout);
+        options.Validate();
+    }
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -200,12 +444,11 @@ public class WorkItemProcessorTests
     {
         WorkerOptions invalid = s_options with { LeaseDuration = TimeSpan.Zero };
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => new WorkItemProcessor(
+        Assert.Throws<ArgumentOutOfRangeException>(() => Build(
             new RecordingWorkLeaseStore([]),
             new ScriptedDispatcher(_ => DispatchOutcome.Succeeded),
-            new FixedRetryScheduler(3, TimeSpan.FromMinutes(1)),
             new FakeTimeProvider(s_start),
-            invalid));
+            options: invalid));
     }
 
     private static LeasedWorkItem Item(WorkItemKind kind, int attemptNumber)
@@ -219,11 +462,34 @@ public class WorkItemProcessorTests
         FakeTimeProvider clock,
         int maxTotalAttempts = 3)
     {
+        return Build(store, new ScriptedDispatcher(script), clock, maxTotalAttempts: maxTotalAttempts);
+    }
+
+    private static WorkItemProcessor Build(
+        IWorkLeaseStore store,
+        IWorkItemDispatcher dispatcher,
+        FakeTimeProvider clock,
+        IAbandonedWorkReporter? reporter = null,
+        IWorkerEventLog? eventLog = null,
+        int maxTotalAttempts = 3,
+        WorkerOptions? options = null)
+    {
         return new WorkItemProcessor(
             store,
-            new ScriptedDispatcher(script),
+            dispatcher,
             new FixedRetryScheduler(maxTotalAttempts, TimeSpan.FromMinutes(1)),
+            reporter ?? new RecordingAbandonedWorkReporter(),
+            eventLog ?? new RecordingWorkerEventLog(),
             clock,
-            s_options);
+            options ?? s_options);
+    }
+
+    private sealed class ThrowingReporter : IAbandonedWorkReporter
+    {
+        public Task ReportAsync(
+            LeasedWorkItem item, string redactedCause, DateTimeOffset nowUtc, CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("queue unavailable");
+        }
     }
 }

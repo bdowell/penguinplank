@@ -99,6 +99,10 @@ app.MapAdministrationEndpoints();
 // credential reference or secret, and mutations require an Idempotency-Key.
 app.MapIntegrationEndpoints();
 
+// The thin Owner-only catalog CSV import endpoints (spec catalog-csv-import, task 12.4): preview
+// upload, review, decisions, error report, apply, and run lookup under /api/v1/catalog-imports.
+app.MapCatalogImportEndpoints();
+
 // The thin authentication/session endpoints (task 9.3): login, logout, current-actor, and the CSRF
 // token. Login/logout depend only on the IStaffAuthenticator abstraction so a future mobile client
 // can use OIDC+PKCE behind the same contract; the Phase A implementation is the secure HttpOnly

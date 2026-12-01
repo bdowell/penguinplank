@@ -14,7 +14,8 @@ public enum OperationKind
 /// <param name="Kind">The operation class that was evaluated.</param>
 /// <param name="Passed">Whether the observed p95 is strictly under the documented limit.</param>
 /// <param name="Message">A one-line human-readable explanation suitable for an assertion message.</param>
-public sealed record TargetEvaluation(OperationKind Kind, bool Passed, string Message);
+/// <param name="Operation">The endpoint label the evaluation covers, or <see langword="null"/> for a whole operation class.</param>
+public sealed record TargetEvaluation(OperationKind Kind, bool Passed, string Message, string? Operation = null);
 
 /// <summary>
 /// The documented Phase A planning envelope and latency targets (requirement A9 §11.1, §11.2),
@@ -85,5 +86,63 @@ public static class CatalogLatencyTargets
             $"{kind} p95 {summary.P95.TotalMilliseconds:F1} ms {verdict} the < {limit.TotalMilliseconds:F0} ms target " +
             $"(n={summary.Count}, max {summary.Max.TotalMilliseconds:F1} ms).";
         return new TargetEvaluation(kind, passed, message);
+    }
+
+    /// <summary>
+    /// Evaluates the p95 of every endpoint separately: read endpoints against the read target and
+    /// mutation endpoints against the mutation target. Pooling would let cheap by-id reads hide a
+    /// slow paging endpoint. Every endpoint is reported, passing or not, and a class with no
+    /// successful samples yields a failing evaluation.
+    /// </summary>
+    /// <param name="samples">Every recorded sample; failed requests are ignored.</param>
+    /// <returns>One evaluation per endpoint, ordered by kind then operation label.</returns>
+    public static IReadOnlyList<TargetEvaluation> EvaluateEndpoints(IReadOnlyCollection<LatencySample> samples)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+
+        List<TargetEvaluation> evaluations = [];
+        foreach (OperationKind kind in Enum.GetValues<OperationKind>())
+        {
+            List<IGrouping<string, LatencySample>> endpoints =
+            [
+                .. samples
+                    .Where(sample => sample.Kind == kind && sample.Succeeded)
+                    .GroupBy(sample => sample.Operation, StringComparer.Ordinal)
+                    .OrderBy(group => group.Key, StringComparer.Ordinal),
+            ];
+
+            if (endpoints.Count == 0)
+            {
+                evaluations.Add(Evaluate(kind, null));
+                continue;
+            }
+
+            foreach (IGrouping<string, LatencySample> endpoint in endpoints)
+            {
+                LatencySummary summary = LatencyStatistics.Summarize([.. endpoint.Select(sample => sample.Elapsed)]);
+                TargetEvaluation overall = Evaluate(kind, summary);
+                evaluations.Add(overall with
+                {
+                    Operation = endpoint.Key,
+                    Message = $"{endpoint.Key}: {overall.Message}",
+                });
+            }
+        }
+
+        return evaluations;
+    }
+
+    /// <summary>Builds an assertion message that lists every endpoint's evaluation, passing or failing.</summary>
+    /// <param name="evaluations">The per-endpoint evaluations.</param>
+    /// <returns>A multi-line message; the first line states how many endpoints exceed their target.</returns>
+    public static string DescribeAll(IReadOnlyCollection<TargetEvaluation> evaluations)
+    {
+        ArgumentNullException.ThrowIfNull(evaluations);
+
+        int failing = evaluations.Count(evaluation => !evaluation.Passed);
+        IEnumerable<string> lines = evaluations.Select(
+            evaluation => $"  {(evaluation.Passed ? "PASS" : "FAIL")} {evaluation.Message}");
+        return $"{failing} endpoint(s) exceed the latency target. All endpoints:{Environment.NewLine}"
+            + string.Join(Environment.NewLine, lines);
     }
 }

@@ -29,6 +29,7 @@ public class IntegrationEndpointsAuthorizationTests
         "GET /api/v1/integrations/mappings/",
         "POST /api/v1/integrations/mappings/",
         "GET /api/v1/integrations/sync-runs",
+        "GET /api/v1/integrations/sync-runs/summary",
         "GET /api/v1/integrations/exceptions/",
         "POST /api/v1/integrations/exceptions/{id:guid}/retry",
         "POST /api/v1/integrations/exceptions/{id:guid}/reconcile",

@@ -36,6 +36,7 @@ public class CatalogVariantResponseProjectorTests
             VariantId = Guid.NewGuid(),
             ProductId = Guid.NewGuid(),
             Sku = "BOARD-WAL-010",
+            Name = "Large walnut",
             Barcode = "0123456789012",
             TrackingMode = TrackingMode.Serialized,
             UnitOfMeasure = "each",
@@ -93,6 +94,7 @@ public class CatalogVariantResponseProjectorTests
         Assert.Equal(source.VariantId, result.VariantId);
         Assert.Equal(source.ProductId, result.ProductId);
         Assert.Equal(source.Sku, result.Sku);
+        Assert.Equal(source.Name, result.Name);
         Assert.Equal(source.Barcode, result.Barcode);
         Assert.Equal(source.TrackingMode, result.TrackingMode);
         Assert.Equal(source.UnitOfMeasure, result.UnitOfMeasure);
@@ -121,6 +123,7 @@ public class CatalogVariantResponseProjectorTests
             Assert.IsType<OwnerCatalogVariantResponseView>(result);
         Assert.Equal(source.VariantId, ownerView.VariantId);
         Assert.Equal(source.Sku, ownerView.Sku);
+        Assert.Equal(source.Name, ownerView.Name);
         Assert.Equal(source.RetailPrice, ownerView.RetailPrice);
         Assert.Equal(source.WholesalePrice, ownerView.WholesalePrice);
     }

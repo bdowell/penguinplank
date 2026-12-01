@@ -27,6 +27,13 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
+# Test fixtures are byte-exact inputs; editors must not rewrite them.
+[tests/Fixtures/**.csv]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = false
+
 # ===========================================================================
 # C# — formatting, style, and naming
 # ===========================================================================

@@ -86,6 +86,22 @@ public readonly record struct ErrorCodeHttpMapping(int StatusCode, string Code)
                 StatusCodes.Status409Conflict, nameof(ErrorCode.IdempotencyConflict)),
             ErrorCode.MappingConflict => new ErrorCodeHttpMapping(
                 StatusCodes.Status409Conflict, nameof(ErrorCode.MappingConflict)),
+            ErrorCode.ImportStalePreview => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.ImportStalePreview)),
+            ErrorCode.ImportApplyRejected => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.ImportApplyRejected)),
+            ErrorCode.ImportAlreadyApplied => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.ImportAlreadyApplied)),
+
+            // 400 / 404 — catalog CSV import: a rejected file, and a missing or expired preview.
+            ErrorCode.ImportFileRejected => new ErrorCodeHttpMapping(
+                StatusCodes.Status400BadRequest, nameof(ErrorCode.ImportFileRejected)),
+            ErrorCode.ImportPreviewNotFound => new ErrorCodeHttpMapping(
+                StatusCodes.Status404NotFound, nameof(ErrorCode.ImportPreviewNotFound)),
+
+            // 404 — the addressed record does not exist.
+            ErrorCode.NotFound => new ErrorCodeHttpMapping(
+                StatusCodes.Status404NotFound, nameof(ErrorCode.NotFound)),
 
             // 412 — an edit targeted a stale Row_Version via If-Match; the caller must refresh and
             // retry rather than silently overwrite newer state.

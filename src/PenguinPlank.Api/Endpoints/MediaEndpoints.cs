@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Antiforgery;
 using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Media;
 using PenguinPlank.Application.Media.UseCases;
@@ -60,8 +61,19 @@ public static class MediaEndpoints
 
     private static void MapUpload(RouteGroupBuilder media)
     {
-        media.MapPost("/", async (HttpContext httpContext, UploadMediaUseCase useCase, IFormFile? file) =>
+        media.MapPost("/", async (HttpContext httpContext, IAntiforgery antiforgery, UploadMediaUseCase useCase) =>
         {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
+            // The file is read only after the guard passes, so a request without a valid token is
+            // rejected before the file is bound or handed to the use case (design decision D10).
+            IFormFile? file = await ReadSingleFileAsync(httpContext).ConfigureAwait(false);
+
             if (file is null || file.Length <= 0)
             {
                 return CatalogResults.Problem(
@@ -136,8 +148,15 @@ public static class MediaEndpoints
 
     private static void MapUpdateMetadata(RouteGroupBuilder media)
     {
-        media.MapPatch("/{id:guid}", async (HttpContext httpContext, UpdateMediaMetadataUseCase useCase, Guid id, UpdateMediaMetadataContract body) =>
+        media.MapPatch("/{id:guid}", async (HttpContext httpContext, IAntiforgery antiforgery, UpdateMediaMetadataUseCase useCase, Guid id, UpdateMediaMetadataContract body) =>
         {
+            IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+
+            if (csrfFailure is not null)
+            {
+                return csrfFailure;
+            }
+
             if (body is null)
             {
                 return CatalogResults.Problem(
@@ -168,6 +187,20 @@ public static class MediaEndpoints
 
             return Microsoft.AspNetCore.Http.Results.Ok(MediaContractMapper.ToResponse(result.Value));
         });
+    }
+
+    private static async Task<IFormFile?> ReadSingleFileAsync(HttpContext httpContext)
+    {
+        if (!httpContext.Request.HasFormContentType)
+        {
+            return null;
+        }
+
+        IFormCollection form = await httpContext.Request
+            .ReadFormAsync(httpContext.RequestAborted)
+            .ConfigureAwait(false);
+
+        return form.Files.GetFile("file") ?? (form.Files.Count > 0 ? form.Files[0] : null);
     }
 
     private static ActorContext ResolveActor(HttpContext httpContext) =>

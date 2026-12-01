@@ -25,4 +25,9 @@ public enum InboxStatus
 
     /// <summary>A duplicate delivery that was reconciled rather than reapplied.</summary>
     Duplicate = 4,
+
+    /// <summary>
+    /// Ran out of attempts and will not be retried. An exception was queued for the Owner. Terminal.
+    /// </summary>
+    Abandoned = 5,
 }

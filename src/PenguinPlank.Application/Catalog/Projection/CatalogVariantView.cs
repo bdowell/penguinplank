@@ -25,19 +25,25 @@ public record CatalogVariantView
     /// <param name="productName">The owning product's display name.</param>
     /// <param name="retailPrice">The retail price (visible to every role).</param>
     /// <param name="currency">The ISO 4217 currency code for monetary values.</param>
+    /// <param name="name">The optional variant display name (visible to every role).</param>
     public CatalogVariantView(
         System.Guid variantId,
         string sku,
         string productName,
         decimal retailPrice,
-        string currency)
+        string currency,
+        string? name = null)
     {
         VariantId = variantId;
         Sku = sku;
         ProductName = productName;
         RetailPrice = retailPrice;
         Currency = currency;
+        Name = name;
     }
+
+    /// <summary>The optional variant display name, visible to every role.</summary>
+    public string? Name { get; }
 
     /// <summary>The variant's stable identifier.</summary>
     public System.Guid VariantId { get; }

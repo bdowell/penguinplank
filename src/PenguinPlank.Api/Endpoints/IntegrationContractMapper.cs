@@ -99,6 +99,26 @@ public static class IntegrationContractMapper
         };
     }
 
+    /// <summary>Projects a sync run onto its response.</summary>
+    /// <param name="run">The Application read model.</param>
+    /// <returns>The transport response.</returns>
+    /// <exception cref="System.ArgumentNullException">Thrown when <paramref name="run"/> is <see langword="null"/>.</exception>
+    public static SyncRunResponse ToResponse(SyncRunView run)
+    {
+        System.ArgumentNullException.ThrowIfNull(run);
+        return new SyncRunResponse
+        {
+            Id = run.Id,
+            ConnectionId = run.ConnectionId,
+            Resource = run.Resource,
+            ProcessedCount = run.ProcessedCount,
+            FailedCount = run.FailedCount,
+            StartedAtUtc = run.StartedAtUtc,
+            CompletedAtUtc = run.CompletedAtUtc,
+            LastSuccessAtUtc = run.LastSuccessAtUtc,
+        };
+    }
+
     /// <summary>Projects the sync-history headline figures onto their response.</summary>
     /// <param name="summary">The Application read model.</param>
     /// <returns>The transport response.</returns>

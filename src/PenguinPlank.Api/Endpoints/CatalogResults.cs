@@ -18,6 +18,12 @@ namespace PenguinPlank.Api.Endpoints;
 /// </remarks>
 public static class CatalogResults
 {
+    /// <summary>The ProblemDetails extension member listing the rows a failure concerns.</summary>
+    public const string RowsExtension = "rows";
+
+    /// <summary>The ProblemDetails extension member holding the total number of rows a failure concerns.</summary>
+    public const string RowCountExtension = "rowCount";
+
     /// <summary>
     /// Builds the ProblemDetails <see cref="IResult"/> for an expected business failure.
     /// </summary>
@@ -30,6 +36,15 @@ public static class CatalogResults
 
         string correlationId = CorrelationId.Resolve(httpContext);
         ProblemDetails problem = ProblemDetailsBuilder.FromBusinessError(error, correlationId);
+
+        // A failure that names input rows (an import apply that went stale or was rejected) lists at
+        // most 200 of them and states the total.
+        if (error.GetRowCount() > 0)
+        {
+            problem.Extensions[RowsExtension] = CatalogImportContractMapper.ToProblemRows(error.GetRows());
+            problem.Extensions[RowCountExtension] = error.GetRowCount();
+        }
+
         return Microsoft.AspNetCore.Http.Results.Problem(problem);
     }
 

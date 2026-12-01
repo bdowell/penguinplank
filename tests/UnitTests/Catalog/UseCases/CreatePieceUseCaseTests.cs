@@ -82,6 +82,20 @@ public sealed class CreatePieceUseCaseTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_PieceCodeSupplied_AsksStoreOnlyForCollisionsWithThatCodeAsync()
+    {
+        // Arrange
+        _pieceStore.CreationFactsResult = Facts();
+        CreatePieceUseCase useCase = CreateUseCase();
+
+        // Act
+        await useCase.ExecuteAsync(Request(pieceCode: "P-777"), s_actor, CancellationToken.None);
+
+        // Assert
+        Assert.Equal("P-777", _pieceStore.RequestedCandidatePieceCode);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WithCareProfile_PreservesVersionInEffectAtProductionTimeAsync()
     {
         // Arrange: two versions; the piece produced at FixedNow must preserve the earlier one that

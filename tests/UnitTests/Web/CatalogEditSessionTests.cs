@@ -148,6 +148,47 @@ public sealed class CatalogEditSessionTests
         Assert.Contains("Choose a unit for the dimensions.", variant.Validate());
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("  ", "")]
+    [InlineData(" Walnut board ", "Walnut board")]
+    public void ToContract_VariantName_KeepsUnchangedClearAndTrimmedValuesApart(string? name, string? expected)
+    {
+        UpdateVariantContract contract = new VariantDraft { UnitOfMeasure = "each", Name = name }.ToContract();
+
+        Assert.Equal(expected, contract.Name);
+    }
+
+    [Fact]
+    public void From_VariantWithName_CarriesNameIntoDraftAndContract()
+    {
+        var response = new VariantResponse
+        {
+            VariantId = Guid.NewGuid(),
+            ProductId = Guid.NewGuid(),
+            Sku = "SKU-1",
+            Name = "Walnut board",
+            TrackingMode = "Serialized",
+            UnitOfMeasure = "each",
+            Currency = "USD",
+            IsActive = true,
+            ETag = "etag",
+        };
+
+        VariantDraft draft = VariantDraft.From(response);
+
+        Assert.Equal("Walnut board", draft.Name);
+        Assert.Equal("Walnut board", draft.ToContract().Name);
+    }
+
+    [Fact]
+    public void Validate_OverlongVariantName_ReportsProblem()
+    {
+        var draft = new VariantDraft { UnitOfMeasure = "each", Name = new string('n', VariantDraft.MaximumNameLength + 1) };
+
+        Assert.Contains(draft.Validate(), problem => problem.StartsWith("Name must be", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ToContract_BlankOptionalText_BecomesAbsent()
     {

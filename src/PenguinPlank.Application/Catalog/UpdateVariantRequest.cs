@@ -26,6 +26,12 @@ public sealed record UpdateVariantRequest
     /// </summary>
     public required string ExpectedVersion { get; init; }
 
+    /// <summary>
+    /// The optional display name. <see langword="null"/> leaves the stored name unchanged; a blank
+    /// value clears it; any other value is trimmed (requirements 20.3, 20.4).
+    /// </summary>
+    public string? Name { get; init; }
+
     /// <summary>The optional barcode. Unique when supplied (design invariant 1).</summary>
     public string? Barcode { get; init; }
 

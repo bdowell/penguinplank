@@ -58,6 +58,12 @@ public class IntegrationInbox : Entity
     /// <summary>The instant the current lease expires, enabling crash-safe reclaim.</summary>
     public DateTimeOffset? LeaseExpiresAtUtc { get; set; }
 
+    /// <summary>
+    /// The redacted cause of the latest failed or abandoned attempt, or <see langword="null"/> when
+    /// none failed. Never holds secrets or raw provider text.
+    /// </summary>
+    public string? LastError { get; set; }
+
     /// <summary>The instant the notification was received and durably recorded.</summary>
     public DateTimeOffset ReceivedAtUtc { get; set; }
 }

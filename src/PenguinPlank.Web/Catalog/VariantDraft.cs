@@ -8,6 +8,12 @@ namespace PenguinPlank.Web.Catalog;
 /// </summary>
 public sealed class VariantDraft
 {
+    /// <summary>The longest variant name the server accepts (requirement 20.2).</summary>
+    public const int MaximumNameLength = 200;
+
+    /// <summary>Gets or sets the readable variant name. A blank value clears the name; <see langword="null"/> leaves it unchanged.</summary>
+    public string? Name { get; set; }
+
     /// <summary>Gets or sets the unit of measure.</summary>
     public string UnitOfMeasure { get; set; } = string.Empty;
 
@@ -55,6 +61,7 @@ public sealed class VariantDraft
         ArgumentNullException.ThrowIfNull(variant);
         return new VariantDraft
         {
+            Name = variant.Name,
             UnitOfMeasure = variant.UnitOfMeasure,
             Barcode = variant.Barcode,
             Finish = variant.Finish,
@@ -75,6 +82,11 @@ public sealed class VariantDraft
     public IReadOnlyList<string> Validate()
     {
         var problems = new List<string>();
+        if (Name is not null && Name.Trim().Length > MaximumNameLength)
+        {
+            problems.Add($"Name must be {MaximumNameLength} characters or fewer.");
+        }
+
         if (string.IsNullOrWhiteSpace(UnitOfMeasure))
         {
             problems.Add("Unit of measure is required.");
@@ -112,6 +124,8 @@ public sealed class VariantDraft
     /// <returns>The request.</returns>
     public UpdateVariantContract ToContract() => new()
     {
+        // Null means "leave unchanged" and blank means "clear", so the name is trimmed but never normalized to null.
+        Name = Name?.Trim(),
         UnitOfMeasure = UnitOfMeasure.Trim(),
         Barcode = DraftText.OrNull(Barcode),
         Finish = DraftText.OrNull(Finish),

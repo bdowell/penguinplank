@@ -145,9 +145,13 @@ internal sealed class FakeCatalogPieceStore : ICatalogPieceStore
     /// <summary>The piece record the use case decided and inserted, or <see langword="null"/> when none was.</summary>
     public NewPieceRecord? InsertedRecord { get; private set; }
 
-    public Task<PieceCreationFacts?> GetPieceCreationFactsAsync(Guid variantId, CancellationToken cancellationToken)
+    /// <summary>The candidate piece code the use case asked the store to check, or <see langword="null"/>.</summary>
+    public string? RequestedCandidatePieceCode { get; private set; }
+
+    public Task<PieceCreationFacts?> GetPieceCreationFactsAsync(Guid variantId, string? candidatePieceCode, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        RequestedCandidatePieceCode = candidatePieceCode;
         return Task.FromResult(CreationFactsResult);
     }
 

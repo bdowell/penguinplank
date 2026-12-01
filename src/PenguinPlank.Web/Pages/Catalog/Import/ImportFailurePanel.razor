@@ -1,0 +1,76 @@
+<section class="import-failure cp-banner error" role="alert" aria-labelledby="import-failure-heading">
+    <h2 id="import-failure-heading">@Failure.Title</h2>
+    <p>@Failure.Message</p>
+
+    @if (!string.IsNullOrWhiteSpace(Failure.Detail))
+    {
+        <p class="import-failure-detail">@Failure.Detail</p>
+    }
+
+    @if (Failure.Rows.Count > 0)
+    {
+        <div class="import-failure-table-wrap">
+            <table class="import-failure-table">
+                <caption>Affected rows</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Record</th>
+                        <th scope="col">Line</th>
+                        <th scope="col">Handle</th>
+                        <th scope="col">SKU</th>
+                        <th scope="col">Reason</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (ApiErrorRow row in Failure.Rows)
+                    {
+                        <tr>
+                            <th scope="row">@row.RecordNumber</th>
+                            <td>@row.LineNumber</td>
+                            <td>@Show(row.Handle)</td>
+                            <td>@Show(row.Sku)</td>
+                            <td>@DescribeCode(row.Code)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        if (Failure.UnlistedRowCount > 0)
+        {
+            <p>and @Failure.UnlistedRowCount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) more rows that are not listed here.</p>
+        }
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Failure.CorrelationId))
+    {
+        <p class="cp-hint">Reference for support: @Failure.CorrelationId</p>
+    }
+
+    @if (Actions is not null)
+    {
+        <div class="cp-banner-actions">@Actions</div>
+    }
+</section>
+
+@code {
+    /// <summary>Gets or sets the failure to explain.</summary>
+    [Parameter, EditorRequired]
+    public ImportFailure Failure { get; set; } = default!;
+
+    /// <summary>Gets or sets the actions offered with the failure, such as creating a new preview.</summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    protected override void OnParametersSet() => ArgumentNullException.ThrowIfNull(Failure);
+
+    private static string Show(string? value) => string.IsNullOrWhiteSpace(value) ? "None" : value;
+
+    private static string DescribeCode(string? code) => code switch
+    {
+        "ROW_CHANGED" => "The catalog row changed after the preview",
+        "ROW_REMOVED" => "The row is no longer part of the import",
+        "APPLY_ROW_FAILED" => "The row could not be applied",
+        null or "" => "No reason given",
+        _ => code,
+    };
+}

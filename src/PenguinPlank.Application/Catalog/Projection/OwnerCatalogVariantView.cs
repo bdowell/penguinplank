@@ -23,6 +23,7 @@ public sealed record OwnerCatalogVariantView : CatalogVariantView
     /// <param name="unitCost">The internal unit cost (Owner-only).</param>
     /// <param name="wholesaleCost">The internal wholesale cost (Owner-only).</param>
     /// <param name="margin">The derived gross margin (Owner-only).</param>
+    /// <param name="name">The optional variant display name.</param>
     public OwnerCatalogVariantView(
         System.Guid variantId,
         string sku,
@@ -31,8 +32,9 @@ public sealed record OwnerCatalogVariantView : CatalogVariantView
         string currency,
         decimal unitCost,
         decimal wholesaleCost,
-        decimal margin)
-        : base(variantId, sku, productName, retailPrice, currency)
+        decimal margin,
+        string? name = null)
+        : base(variantId, sku, productName, retailPrice, currency, name)
     {
         UnitCost = unitCost;
         WholesaleCost = wholesaleCost;

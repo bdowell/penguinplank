@@ -22,6 +22,7 @@ public static class IntegrationEntityMappingServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<IEntityMappingStore, EfEntityMappingStore>();
+        services.TryAddScoped<IEntityMappingReader, EfEntityMappingReader>();
 
         return services;
     }

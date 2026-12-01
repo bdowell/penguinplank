@@ -3,6 +3,8 @@
 @inject ICatalogApiClient CatalogApi
 
 <CatalogPage Title="Pieces">
+    <p><a class="cp-button" href="catalog/pieces/new">Add piece</a></p>
+
     <form class="cp-toolbar" role="search" @onsubmit="SearchAsync">
         <div class="cp-field">
             <label for="piece-search">Search pieces</label>

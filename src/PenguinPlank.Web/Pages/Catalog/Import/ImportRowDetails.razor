@@ -1,0 +1,109 @@
+@* The suggestion, field differences, and messages of one row. Every value is rendered as encoded text. *@
+@if (Row.Suggestion is { } suggestion)
+{
+    <div class="import-suggestion" role="group" aria-labelledby="@($"{IdPrefix}-suggestion")">
+        <p id="@($"{IdPrefix}-suggestion")">
+            <strong>Suggested match.</strong>
+            An existing variant with SKU <strong>@suggestion.Sku</strong> may be the same item.
+            Status: @suggestion.Decision.
+        </p>
+        <div class="import-suggestion-actions">
+            <button type="button" class="cp-button secondary" disabled="@IsBusy"
+                    aria-pressed="@(IsDecision(suggestion, ImportVocabulary.SuggestionAccepted))"
+                    aria-label="@($"Accept suggested match for row {Row.RecordNumber}")"
+                    @onclick="@(() => DecideAsync(true))">Accept</button>
+            <button type="button" class="cp-button secondary" disabled="@IsBusy"
+                    aria-pressed="@(IsDecision(suggestion, ImportVocabulary.SuggestionDeclined))"
+                    aria-label="@($"Decline suggested match for row {Row.RecordNumber}")"
+                    @onclick="@(() => DecideAsync(false))">Decline</button>
+        </div>
+    </div>
+}
+
+@if (Row.Differences.Count > 0)
+{
+    <table class="import-diff">
+        <caption>Changes for row @Row.RecordNumber</caption>
+        <thead>
+            <tr>
+                <th scope="col">Field</th>
+                <th scope="col">Existing value</th>
+                <th scope="col">New value</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (FieldDiffResponse difference in Row.Differences)
+            {
+                <tr>
+                    <th scope="row">@difference.Field</th>
+                    <td>
+                        @if (difference.Before is null)
+                        {
+                            <em>(not set)</em>
+                        }
+                        else
+                        {
+                            <text>@difference.Before</text>
+                        }
+                    </td>
+                    <td>
+                        @if (difference.After is null)
+                        {
+                            <em>(cleared)</em>
+                        }
+                        else
+                        {
+                            <text>@difference.After</text>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (Row.Messages.Count > 0)
+{
+    <ul class="import-messages" aria-label="@($"Messages for row {Row.RecordNumber}")">
+        @foreach (ImportMessageResponse message in Row.Messages)
+        {
+            <li data-severity="@message.Severity">
+                <strong>@message.Severity</strong>
+                <code>@message.Code</code>
+                @message.Description
+                <span class="import-message-where">(line @message.LineNumber@(message.Column is null ? string.Empty : $", column {message.Column}"))</span>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    /// <summary>Gets or sets the row to show.</summary>
+    [Parameter, EditorRequired]
+    public ImportPreviewRowResponse Row { get; set; } = default!;
+
+    /// <summary>Gets or sets a prefix that keeps element ids unique when the same row is rendered twice.</summary>
+    [Parameter, EditorRequired]
+    public string IdPrefix { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether decisions are disabled, for example while they save.</summary>
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    /// <summary>Raised when the Owner accepts or declines the row's SKU suggestion.</summary>
+    [Parameter]
+    public EventCallback<ImportSuggestionChange> OnSuggestionDecided { get; set; }
+
+    /// <summary>Gets a value indicating whether the row has anything to show here.</summary>
+    public static bool HasContent(ImportPreviewRowResponse row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return row.Suggestion is not null || row.Differences.Count > 0 || row.Messages.Count > 0;
+    }
+
+    private static string IsDecision(SkuSuggestionResponse suggestion, string decision) =>
+        string.Equals(suggestion.Decision, decision, StringComparison.Ordinal) ? "true" : "false";
+
+    private Task DecideAsync(bool isAccepted) =>
+        OnSuggestionDecided.InvokeAsync(new ImportSuggestionChange(Row.RecordNumber, isAccepted));
+}

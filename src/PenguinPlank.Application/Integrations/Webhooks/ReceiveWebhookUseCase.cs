@@ -14,6 +14,7 @@ public sealed class ReceiveWebhookUseCase
 {
     private readonly IWebhookSignatureVerifier _verifier;
     private readonly IIntegrationConnectionStore _connections;
+    private readonly IConnectionPauseStore _pauseStore;
     private readonly IWebhookPayloadStore _payloads;
     private readonly IInboxStore _inbox;
     private readonly WebhookIntakeOptions _options;
@@ -21,6 +22,7 @@ public sealed class ReceiveWebhookUseCase
     /// <summary>Creates the use case.</summary>
     /// <param name="verifier">The provider signature verifier.</param>
     /// <param name="connections">The connection store, used to resolve the owning connection.</param>
+    /// <param name="pauseStore">Reads the connection's live enabled and paused state.</param>
     /// <param name="payloads">The payload store.</param>
     /// <param name="inbox">The durable inbox.</param>
     /// <param name="options">The intake limits.</param>
@@ -28,18 +30,21 @@ public sealed class ReceiveWebhookUseCase
     public ReceiveWebhookUseCase(
         IWebhookSignatureVerifier verifier,
         IIntegrationConnectionStore connections,
+        IConnectionPauseStore pauseStore,
         IWebhookPayloadStore payloads,
         IInboxStore inbox,
         WebhookIntakeOptions options)
     {
         System.ArgumentNullException.ThrowIfNull(verifier);
         System.ArgumentNullException.ThrowIfNull(connections);
+        System.ArgumentNullException.ThrowIfNull(pauseStore);
         System.ArgumentNullException.ThrowIfNull(payloads);
         System.ArgumentNullException.ThrowIfNull(inbox);
         System.ArgumentNullException.ThrowIfNull(options);
 
         _verifier = verifier;
         _connections = connections;
+        _pauseStore = pauseStore;
         _payloads = payloads;
         _inbox = inbox;
         _options = options;
@@ -73,11 +78,25 @@ public sealed class ReceiveWebhookUseCase
 
         IReadOnlyList<IntegrationConnectionSummary> connections =
             await _connections.ListAsync(cancellationToken).ConfigureAwait(false);
-        IntegrationConnectionSummary? connection = connections.FirstOrDefault(
-            item => string.Equals(item.Platform, callback.Provider, System.StringComparison.OrdinalIgnoreCase));
+        IntegrationConnectionSummary? connection =
+            WebhookConnectionResolver.Resolve(connections, callback.Provider, verification.Account);
         if (connection is null)
         {
             return WebhookIntakeOutcome.UnknownConnection;
+        }
+
+        // Read the live enabled and paused flags; a disabled or paused connection records nothing.
+        OutgoingWorkState? state = await _pauseStore
+            .GetOutgoingWorkStateAsync(connection.Id, cancellationToken)
+            .ConfigureAwait(false);
+        if (state is null)
+        {
+            return WebhookIntakeOutcome.UnknownConnection;
+        }
+
+        if (!OutgoingWorkPolicy.CanStartOutgoingWork(state.Enabled, state.IsPaused))
+        {
+            return WebhookIntakeOutcome.ConnectionUnavailable;
         }
 
         PayloadRef reference = WebhookPayloadReference.For(callback.Provider, deliveryKey);

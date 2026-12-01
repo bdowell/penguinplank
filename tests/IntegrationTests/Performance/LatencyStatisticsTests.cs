@@ -136,6 +136,80 @@ public sealed class LatencyStatisticsTests
         Assert.False(CatalogLatencyTargets.Evaluate(OperationKind.Read, null).Passed);
     }
 
+    private static IEnumerable<LatencySample> Samples(string operation, OperationKind kind, int milliseconds, int count) =>
+        Enumerable.Repeat(new LatencySample(operation, kind, Ms(milliseconds), true), count);
+
+    [Fact]
+    public void EvaluateEndpoints_PooledP95Passes_ButOneEndpointExceeds_Fails()
+    {
+        // Pooled: 190 x 20 ms + 10 x 820 ms. 10/200 = 5% slow, so nearest-rank p95 (rank 190) is 20 ms and passes.
+        List<LatencySample> samples =
+        [
+            .. Samples("GET /fast", OperationKind.Read, 20, 190),
+            .. Samples("GET /slow", OperationKind.Read, 820, 10),
+            .. Samples("POST /x", OperationKind.Mutation, 100, 10),
+        ];
+        TimeSpan pooledP95 = LatencyStatistics.Summarize(
+            [.. samples.Where(sample => sample.Kind == OperationKind.Read).Select(sample => sample.Elapsed)]).P95;
+        Assert.True(pooledP95 < CatalogLatencyTargets.ReadP95Limit);
+
+        IReadOnlyList<TargetEvaluation> evaluations = CatalogLatencyTargets.EvaluateEndpoints(samples);
+
+        Assert.Contains(evaluations, evaluation => evaluation.Operation == "GET /slow" && !evaluation.Passed);
+        Assert.DoesNotContain(evaluations, evaluation => evaluation.Operation == "GET /fast" && !evaluation.Passed);
+    }
+
+    [Fact]
+    public void EvaluateEndpoints_SlowMutationEndpoint_UsesMutationLimitPerEndpoint()
+    {
+        List<LatencySample> samples =
+        [
+            .. Samples("GET /a", OperationKind.Read, 700, 20),
+            .. Samples("POST /fast", OperationKind.Mutation, 50, 20),
+            .. Samples("POST /slow", OperationKind.Mutation, 1100, 20),
+        ];
+
+        IReadOnlyList<TargetEvaluation> evaluations = CatalogLatencyTargets.EvaluateEndpoints(samples);
+
+        Assert.Contains(evaluations, evaluation => evaluation.Operation == "POST /slow" && !evaluation.Passed);
+        Assert.Contains(evaluations, evaluation => evaluation.Operation == "POST /fast" && evaluation.Passed);
+        Assert.Contains(evaluations, evaluation => evaluation.Operation == "GET /a" && !evaluation.Passed);
+    }
+
+    [Fact]
+    public void EvaluateEndpoints_FailedSamples_AreIgnoredAndMissingKindFails()
+    {
+        List<LatencySample> samples =
+        [
+            .. Samples("GET /a", OperationKind.Read, 10, 20),
+            new LatencySample("POST /b", OperationKind.Mutation, Ms(5000), false),
+        ];
+
+        IReadOnlyList<TargetEvaluation> evaluations = CatalogLatencyTargets.EvaluateEndpoints(samples);
+
+        Assert.Contains(evaluations, evaluation => evaluation.Operation == "GET /a" && evaluation.Passed);
+        Assert.Contains(evaluations, evaluation => evaluation.Kind == OperationKind.Mutation && !evaluation.Passed);
+    }
+
+    [Fact]
+    public void DescribeAll_MixedResults_ListsEveryEndpointP95()
+    {
+        List<LatencySample> samples =
+        [
+            .. Samples("GET /fast", OperationKind.Read, 20, 20),
+            .. Samples("GET /slow", OperationKind.Read, 820, 20),
+            .. Samples("POST /x", OperationKind.Mutation, 100, 20),
+        ];
+
+        string message = CatalogLatencyTargets.DescribeAll(CatalogLatencyTargets.EvaluateEndpoints(samples));
+
+        Assert.Contains("1 endpoint(s) exceed", message, StringComparison.Ordinal);
+        Assert.Contains("GET /fast", message, StringComparison.Ordinal);
+        Assert.Contains("GET /slow", message, StringComparison.Ordinal);
+        Assert.Contains("POST /x", message, StringComparison.Ordinal);
+        Assert.Contains("820.0 ms EXCEEDS", message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ReferenceDataset_MatchesDocumentedPlanningEnvelope()
     {

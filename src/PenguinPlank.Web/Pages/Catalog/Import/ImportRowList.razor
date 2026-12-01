@@ -1,0 +1,241 @@
+<section class="import-rows" aria-labelledby="import-rows-heading">
+    <h2 id="import-rows-heading">Rows in the file</h2>
+    <p class="cp-hint">
+        Create rows start selected and Update rows start unselected. Only selected rows are applied.
+        Unchanged, Skipped, and Error rows cannot be selected.
+    </p>
+
+    <form class="cp-toolbar" role="search" aria-label="Filter rows" @onsubmit="ApplyFilterAsync">
+        <div class="cp-field">
+            <label for="import-filter-outcome">Outcome</label>
+            <select id="import-filter-outcome" @bind="_outcome">
+                <option value="">All outcomes</option>
+                @foreach (string outcome in ImportVocabulary.Outcomes)
+                {
+                    <option value="@outcome">@outcome</option>
+                }
+            </select>
+        </div>
+        <div class="cp-field">
+            <label for="import-filter-severity">Message severity</label>
+            <select id="import-filter-severity" @bind="_severity">
+                <option value="">All severities</option>
+                @foreach (string severity in ImportVocabulary.Severities)
+                {
+                    <option value="@severity">@severity</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="cp-button" disabled="@IsLoading">Apply filters</button>
+        <button type="button" class="cp-button secondary" disabled="@(IsLoading || !HasFilterInputs)" @onclick="ClearFilterAsync">Clear filters</button>
+    </form>
+
+    <div aria-busy="@(IsLoading ? "true" : "false")">
+        @if (IsLoading && Rows.Count == 0)
+        {
+            <p role="status">Loading rows...</p>
+        }
+        else if (Rows.Count == 0)
+        {
+            <p role="status">@(Filter.IsActive ? "No rows match the filters." : "The file has no rows.")</p>
+        }
+        else
+        {
+            @* Wide widths: a real table. Narrow widths: a card per row. CSS shows one and hides the other. *@
+            <div class="import-table-wrap">
+                <table class="import-table">
+                    <caption class="import-visually-hidden">Planned import rows</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Use</th>
+                            <th scope="col">Row</th>
+                            <th scope="col">Outcome</th>
+                            <th scope="col">Handle</th>
+                            <th scope="col">SKU</th>
+                            <th scope="col">Shopify type</th>
+                            <th scope="col">New variant name</th>
+                        </tr>
+                    </thead>
+                    @foreach (ImportPreviewRowResponse row in Rows)
+                    {
+                        <tbody @key="row.RecordNumber">
+                            <tr>
+                                <td>
+                                    @if (ImportRowRules.IsSelectable(row.Outcome))
+                                    {
+                                        <input type="checkbox" checked="@row.IsSelected" disabled="@IsBusy"
+                                               aria-label="@ImportRowRules.SelectionLabel(row)"
+                                               @onchange="@(args => ToggleAsync(row, args))" />
+                                    }
+                                    else
+                                    {
+                                        <span class="import-muted">Not selectable</span>
+                                    }
+                                </td>
+                                <th scope="row">Row @row.RecordNumber <span class="import-muted">line @row.LineNumber</span></th>
+                                <td><span class="import-badge" data-outcome="@row.Outcome">@row.Outcome</span></td>
+                                <td>@Show(row.Handle)</td>
+                                <td>@Show(row.Sku)</td>
+                                <td>@Show(row.ShopifyType)</td>
+                                <td>@VariantNameText(row)</td>
+                            </tr>
+                            @if (ImportRowDetails.HasContent(row))
+                            {
+                                <tr class="import-details-row">
+                                    <td></td>
+                                    <td colspan="6">
+                                        <ImportRowDetails Row="row" IdPrefix="@($"import-table-{row.RecordNumber}")" IsBusy="IsBusy"
+                                                          OnSuggestionDecided="OnSuggestionDecided" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    }
+                </table>
+            </div>
+
+            <ul class="import-cards" aria-label="Planned import rows">
+                @foreach (ImportPreviewRowResponse row in Rows)
+                {
+                    <li @key="row.RecordNumber">
+                        <article class="import-card" aria-labelledby="@($"import-card-{row.RecordNumber}")">
+                            <h3 id="@($"import-card-{row.RecordNumber}")">
+                                Row @row.RecordNumber
+                                <span class="import-badge" data-outcome="@row.Outcome">@row.Outcome</span>
+                            </h3>
+                            @if (ImportRowRules.IsSelectable(row.Outcome))
+                            {
+                                <label class="import-select">
+                                    <input type="checkbox" checked="@row.IsSelected" disabled="@IsBusy"
+                                           aria-describedby="@($"import-card-{row.RecordNumber}")"
+                                           @onchange="@(args => ToggleAsync(row, args))" />
+                                    Select for import
+                                </label>
+                            }
+                            else
+                            {
+                                <p class="import-muted">Not selectable</p>
+                            }
+                            <dl>
+                                <dt>Line</dt>
+                                <dd>@row.LineNumber</dd>
+                                <dt>Handle</dt>
+                                <dd>@Show(row.Handle)</dd>
+                                <dt>SKU</dt>
+                                <dd>@Show(row.Sku)</dd>
+                                <dt>Shopify type</dt>
+                                <dd>@Show(row.ShopifyType)</dd>
+                                <dt>New variant name</dt>
+                                <dd>@VariantNameText(row)</dd>
+                            </dl>
+                            <ImportRowDetails Row="row" IdPrefix="@($"import-card-body-{row.RecordNumber}")" IsBusy="IsBusy"
+                                              OnSuggestionDecided="OnSuggestionDecided" />
+                        </article>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    <CatalogPager Label="Import rows" PageNumber="PageNumber" TotalCount="TotalCount"
+                  HasPrevious="HasPrevious" HasNext="HasNext"
+                  OnPrevious="OnPrevious" OnNext="OnNext" />
+</section>
+
+@code {
+    private ImportRowFilter? _lastFilter;
+    private string _outcome = string.Empty;
+    private string _severity = string.Empty;
+
+    /// <summary>Gets or sets the current page of rows.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ImportPreviewRowResponse> Rows { get; set; } = [];
+
+    /// <summary>Gets or sets the filter that produced <see cref="Rows"/>.</summary>
+    [Parameter]
+    public ImportRowFilter Filter { get; set; } = new();
+
+    /// <summary>Gets or sets the one-based page number.</summary>
+    [Parameter]
+    public int PageNumber { get; set; } = 1;
+
+    /// <summary>Gets or sets the total number of rows that match the filter.</summary>
+    [Parameter]
+    public long TotalCount { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a previous page exists.</summary>
+    [Parameter]
+    public bool HasPrevious { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a next page exists.</summary>
+    [Parameter]
+    public bool HasNext { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a page of rows is loading.</summary>
+    [Parameter]
+    public bool IsLoading { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether decisions are disabled, for example while they save.</summary>
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    /// <summary>Raised when the Owner applies or clears the filters. The page reloads from page one.</summary>
+    [Parameter]
+    public EventCallback<ImportRowFilter> OnFilterChanged { get; set; }
+
+    /// <summary>Raised when the Owner asks for the previous page.</summary>
+    [Parameter]
+    public EventCallback OnPrevious { get; set; }
+
+    /// <summary>Raised when the Owner asks for the next page.</summary>
+    [Parameter]
+    public EventCallback OnNext { get; set; }
+
+    /// <summary>Raised when the Owner selects or deselects a Create or Update row.</summary>
+    [Parameter]
+    public EventCallback<ImportRowSelectionChange> OnSelectionChanged { get; set; }
+
+    /// <summary>Raised when the Owner accepts or declines a SKU suggestion.</summary>
+    [Parameter]
+    public EventCallback<ImportSuggestionChange> OnSuggestionDecided { get; set; }
+
+    private bool HasFilterInputs => Filter.IsActive || _outcome.Length > 0 || _severity.Length > 0;
+
+    protected override void OnParametersSet()
+    {
+        // Show the applied filter in the controls whenever the page supplies a new one.
+        if (!ReferenceEquals(_lastFilter, Filter))
+        {
+            _lastFilter = Filter;
+            _outcome = Filter.Outcome ?? string.Empty;
+            _severity = Filter.Severity ?? string.Empty;
+        }
+    }
+
+    private static string Show(string? value) => string.IsNullOrWhiteSpace(value) ? "None" : value;
+
+    private static string VariantNameText(ImportPreviewRowResponse row)
+    {
+        if (!ImportRowRules.IsCreate(row.Outcome))
+        {
+            return "Not applicable";
+        }
+
+        return string.IsNullOrWhiteSpace(row.VariantName) ? "(no variant name)" : row.VariantName;
+    }
+
+    private Task ToggleAsync(ImportPreviewRowResponse row, ChangeEventArgs args) =>
+        OnSelectionChanged.InvokeAsync(new ImportRowSelectionChange(row, args.Value is true));
+
+    private Task ApplyFilterAsync() =>
+        OnFilterChanged.InvokeAsync(new ImportRowFilter(
+            _outcome.Length == 0 ? null : _outcome,
+            _severity.Length == 0 ? null : _severity));
+
+    private Task ClearFilterAsync()
+    {
+        _outcome = string.Empty;
+        _severity = string.Empty;
+        return OnFilterChanged.InvokeAsync(new ImportRowFilter());
+    }
+}

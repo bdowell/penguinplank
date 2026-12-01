@@ -133,6 +133,30 @@ public sealed class EfWorkLeaseStore : IWorkLeaseStore
     }
 
     /// <inheritdoc />
+    public Task<bool> ExtendLeaseAsync(
+        LeasedWorkItem item,
+        string leaseOwner,
+        DateTimeOffset leaseExpiresAtUtc,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        return ApplyAsync(
+            item,
+            leaseOwner,
+            inbox =>
+            {
+                inbox.LeaseExpiresAtUtc = leaseExpiresAtUtc;
+                inbox.UpdatedAtUtc = nowUtc;
+            },
+            outbox =>
+            {
+                outbox.LeaseExpiresAtUtc = leaseExpiresAtUtc;
+                outbox.UpdatedAtUtc = nowUtc;
+            },
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
     public Task<bool> CompleteAsync(
         LeasedWorkItem item,
         string leaseOwner,
@@ -147,6 +171,7 @@ public sealed class EfWorkLeaseStore : IWorkLeaseStore
                 inbox.Status = InboxStatus.Processed;
                 inbox.LeaseOwner = null;
                 inbox.LeaseExpiresAtUtc = null;
+                inbox.LastError = null;
                 inbox.UpdatedAtUtc = nowUtc;
             },
             outbox =>
@@ -154,6 +179,7 @@ public sealed class EfWorkLeaseStore : IWorkLeaseStore
                 outbox.Status = OutboxStatus.Dispatched;
                 outbox.LeaseOwner = null;
                 outbox.LeaseExpiresAtUtc = null;
+                outbox.LastError = null;
                 outbox.UpdatedAtUtc = nowUtc;
             },
             cancellationToken);
@@ -165,6 +191,7 @@ public sealed class EfWorkLeaseStore : IWorkLeaseStore
         string leaseOwner,
         DateTimeOffset retryAtUtc,
         DateTimeOffset nowUtc,
+        string redactedCause,
         CancellationToken cancellationToken)
     {
         return ApplyAsync(
@@ -175,6 +202,7 @@ public sealed class EfWorkLeaseStore : IWorkLeaseStore
                 inbox.Status = InboxStatus.Failed;
                 inbox.LeaseOwner = null;
                 inbox.LeaseExpiresAtUtc = retryAtUtc;
+                inbox.LastError = redactedCause;
                 inbox.UpdatedAtUtc = nowUtc;
             },
             outbox =>
@@ -182,9 +210,122 @@ public sealed class EfWorkLeaseStore : IWorkLeaseStore
                 outbox.Status = OutboxStatus.Failed;
                 outbox.LeaseOwner = null;
                 outbox.LeaseExpiresAtUtc = retryAtUtc;
+                outbox.LastError = redactedCause;
                 outbox.UpdatedAtUtc = nowUtc;
             },
             cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> AbandonAsync(
+        LeasedWorkItem item,
+        string leaseOwner,
+        DateTimeOffset nowUtc,
+        string redactedCause,
+        CancellationToken cancellationToken)
+    {
+        return ApplyAsync(
+            item,
+            leaseOwner,
+            inbox => MarkAbandoned(inbox, nowUtc, redactedCause),
+            outbox => MarkAbandoned(outbox, nowUtc, redactedCause),
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<LeasedWorkItem>> FindExpiredExhaustedAsync(
+        DateTimeOffset nowUtc,
+        int maxTotalAttempts,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(limit, 0);
+
+        List<LeasedWorkItem> inbox = (await _dbContext.IntegrationInbox
+            .AsNoTracking()
+            .Where(candidate => candidate.Status == InboxStatus.Processing
+                && candidate.Attempts >= maxTotalAttempts
+                && candidate.LeaseExpiresAtUtc <= nowUtc)
+            .OrderBy(candidate => candidate.CreatedAtUtc)
+            .Take(limit)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false))
+            .ConvertAll(candidate => new LeasedWorkItem(
+                WorkItemKind.Inbox, candidate.Id, candidate.ConnectionId, candidate.PayloadReference, candidate.Attempts));
+
+        int outboxRoom = limit - inbox.Count;
+
+        if (outboxRoom <= 0)
+        {
+            return inbox;
+        }
+
+        List<LeasedWorkItem> outbox = (await _dbContext.IntegrationOutbox
+            .AsNoTracking()
+            .Where(candidate => candidate.Status == OutboxStatus.Dispatching
+                && candidate.Attempts >= maxTotalAttempts
+                && candidate.LeaseExpiresAtUtc <= nowUtc)
+            .OrderBy(candidate => candidate.CreatedAtUtc)
+            .Take(outboxRoom)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false))
+            .ConvertAll(candidate => new LeasedWorkItem(
+                WorkItemKind.Outbox, candidate.Id, candidate.ConnectionId, candidate.PayloadReference, candidate.Attempts));
+
+        inbox.AddRange(outbox);
+        return inbox;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> AbandonExpiredAsync(
+        LeasedWorkItem item,
+        DateTimeOffset nowUtc,
+        string redactedCause,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        // The attempt number and expired lease identify the stuck state; a worker that renewed or
+        // finished the item since it was found no longer matches.
+        if (item.Kind == WorkItemKind.Inbox)
+        {
+            IntegrationInbox? inbox = await _dbContext.IntegrationInbox
+                .SingleOrDefaultAsync(
+                    candidate => candidate.Id == item.Id
+                        && candidate.Status == InboxStatus.Processing
+                        && candidate.Attempts == item.AttemptNumber
+                        && candidate.LeaseExpiresAtUtc <= nowUtc,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (inbox is null)
+            {
+                return false;
+            }
+
+            MarkAbandoned(inbox, nowUtc, redactedCause);
+        }
+        else
+        {
+            IntegrationOutbox? outbox = await _dbContext.IntegrationOutbox
+                .SingleOrDefaultAsync(
+                    candidate => candidate.Id == item.Id
+                        && candidate.Status == OutboxStatus.Dispatching
+                        && candidate.Attempts == item.AttemptNumber
+                        && candidate.LeaseExpiresAtUtc <= nowUtc,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (outbox is null)
+            {
+                return false;
+            }
+
+            MarkAbandoned(outbox, nowUtc, redactedCause);
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     /// <inheritdoc />
@@ -214,6 +355,24 @@ public sealed class EfWorkLeaseStore : IWorkLeaseStore
                 outbox.UpdatedAtUtc = nowUtc;
             },
             cancellationToken);
+    }
+
+    private static void MarkAbandoned(IntegrationInbox inbox, DateTimeOffset nowUtc, string redactedCause)
+    {
+        inbox.Status = InboxStatus.Abandoned;
+        inbox.LeaseOwner = null;
+        inbox.LeaseExpiresAtUtc = null;
+        inbox.LastError = redactedCause;
+        inbox.UpdatedAtUtc = nowUtc;
+    }
+
+    private static void MarkAbandoned(IntegrationOutbox outbox, DateTimeOffset nowUtc, string redactedCause)
+    {
+        outbox.Status = OutboxStatus.Abandoned;
+        outbox.LeaseOwner = null;
+        outbox.LeaseExpiresAtUtc = null;
+        outbox.LastError = redactedCause;
+        outbox.UpdatedAtUtc = nowUtc;
     }
 
     private async Task<bool> ApplyAsync(

@@ -74,6 +74,11 @@ internal sealed class ProductPieceConfiguration : IEntityTypeConfiguration<Produ
             .IsUnique()
             .HasFilter("[PieceCode] IS NOT NULL");
 
+        // Paging order of the piece list (active filter, then CreatedAtUtc, Id). Without this index
+        // every unfiltered page request sorts the whole table (50,000 rows in the planning envelope).
+        builder.HasIndex(piece => new { piece.ActiveFlag, piece.CreatedAtUtc, piece.Id })
+            .HasDatabaseName("IX_ProductPieces_ActiveFlag_CreatedAtUtc_Id");
+
         // Owning serialized variant (typed FK, Restrict delete).
         builder.HasOne<ProductVariant>()
             .WithMany()

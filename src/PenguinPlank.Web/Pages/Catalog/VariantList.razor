@@ -3,6 +3,8 @@
 @inject ICatalogApiClient CatalogApi
 
 <CatalogPage Title="Variants">
+    <p><a class="cp-button" href="catalog/variants/new">Add variant</a></p>
+
     <form class="cp-toolbar" role="search" @onsubmit="SearchAsync">
         <div class="cp-field">
             <label for="variant-search">Search variants</label>
@@ -41,6 +43,8 @@
                         <article class="cp-card" aria-labelledby="variant-@variant.VariantId">
                             <h2 id="variant-@variant.VariantId">@variant.Sku</h2>
                             <dl>
+                                <dt>Name</dt>
+                                <dd>@(string.IsNullOrWhiteSpace(variant.Name) ? "None" : variant.Name)</dd>
                                 <dt>Tracking</dt>
                                 <dd>@variant.TrackingMode (@variant.UnitOfMeasure)</dd>
                                 <dt>Retail price</dt>

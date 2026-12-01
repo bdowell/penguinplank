@@ -1,0 +1,88 @@
+<section class="import-types" aria-labelledby="import-types-heading">
+    <h2 id="import-types-heading">Confirm tracking for each Shopify type</h2>
+    <p id="import-types-hint" class="cp-hint">
+        Choose Serialized (each piece is tracked) or Quantity (a count is tracked) for every type.
+        The suggestion is only a hint and is never chosen for you. You cannot apply until every type has a choice.
+    </p>
+    <p class="import-types-status" role="status">@StatusText</p>
+
+    @if (Rows.Count > 0)
+    {
+        <div class="import-table-wrap" role="region" aria-labelledby="import-types-heading" tabindex="0">
+            <table class="import-type-table">
+                <caption class="import-visually-hidden">Shopify types and their tracking mode</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Shopify type</th>
+                        <th scope="col">Variants to create</th>
+                        <th scope="col">Suggested</th>
+                        <th scope="col">Your choice</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int index = 0; index < Rows.Count; index++)
+                    {
+                        TypeTrackingRowResponse row = Rows[index];
+                        string? confirmed = ImportTypeRules.ConfirmedMode(row, Decisions);
+                        int rowIndex = index;
+                        <tr>
+                            <th scope="row">@row.DisplayType</th>
+                            <td>@row.VariantCount</td>
+                            <td>@row.SuggestedTrackingMode</td>
+                            <td>
+                                <fieldset class="import-choice" disabled="@IsDisabled">
+                                    <legend class="import-visually-hidden">Tracking mode for @row.DisplayType</legend>
+                                    @foreach (string mode in ImportVocabulary.TrackingModes)
+                                    {
+                                        <label>
+                                            <input type="radio" name="@($"import-type-{rowIndex}")" value="@mode"
+                                                   checked="@(string.Equals(confirmed, mode, StringComparison.Ordinal))"
+                                                   @onchange="@(() => ChooseAsync(row, mode))" />
+                                            @mode
+                                        </label>
+                                    }
+                                </fieldset>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <p>The file has no Shopify types to confirm.</p>
+    }
+</section>
+
+@code {
+    /// <summary>Gets or sets the Type table rows from the preview.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TypeTrackingRowResponse> Rows { get; set; } = [];
+
+    /// <summary>Gets or sets the current decisions, which hold the choices made so far.</summary>
+    [Parameter, EditorRequired]
+    public ImportDecisionsContract Decisions { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether choices are disabled, for example while decisions are saving.</summary>
+    [Parameter]
+    public bool IsDisabled { get; set; }
+
+    /// <summary>Raised when the Owner picks Serialized or Quantity for a type.</summary>
+    [Parameter]
+    public EventCallback<ImportTypeChoice> OnChoose { get; set; }
+
+    private string StatusText
+    {
+        get
+        {
+            int unconfirmed = ImportTypeRules.UnconfirmedCount(Rows, Decisions);
+            return unconfirmed == 0
+                ? "Every type has a choice."
+                : $"{Rows.Count - unconfirmed} of {Rows.Count} types have a choice. Apply stays disabled until all do.";
+        }
+    }
+
+    private Task ChooseAsync(TypeTrackingRowResponse row, string mode) =>
+        OnChoose.InvokeAsync(new ImportTypeChoice(row.TypeKey, mode));
+}

@@ -50,6 +50,7 @@ public static class CatalogPersistenceServiceCollectionExtensions
         // captures the scoped DbContext.
         services.AddScoped<ICatalogVariantStore, EfCatalogVariantStore>();
         services.AddScoped<ICatalogPieceStore, EfCatalogPieceStore>();
+        services.AddScoped<IPieceEditStore, EfPieceEditStore>();
         services.AddScoped<ICatalogWoodStore, EfCatalogWoodStore>();
         services.AddScoped<IChannelListingStore, EfChannelListingStore>();
         services.AddScoped<ICareProfileVersionStore, EfCareProfileVersionStore>();
@@ -58,6 +59,7 @@ public static class CatalogPersistenceServiceCollectionExtensions
         // injection; scoped because they depend on the scoped stores.
         services.AddScoped<CreateVariantUseCase>();
         services.AddScoped<CreatePieceUseCase>();
+        services.AddScoped<UpdatePieceUseCase>();
         services.AddScoped<SetWoodCompositionUseCase>();
         services.AddScoped<ArchiveVariantUseCase>();
         services.AddScoped<RecordChannelListingUseCase>();

@@ -16,6 +16,9 @@ public sealed class RateLimitingOptions
     /// <summary>The policy name applied to costly operations (media upload, audit queries).</summary>
     public const string CostlyPolicyName = "costly";
 
+    /// <summary>The policy name applied to the anonymous provider webhook endpoint.</summary>
+    public const string WebhookPolicyName = "webhook";
+
     /// <summary>Gets or sets the permitted login attempts per client address per window.</summary>
     public int LoginPermitLimit { get; set; } = 10;
 
@@ -28,6 +31,12 @@ public sealed class RateLimitingOptions
     /// <summary>Gets or sets the costly-operation window length in seconds.</summary>
     public int CostlyWindowSeconds { get; set; } = 60;
 
+    /// <summary>Gets or sets the permitted webhook callbacks per provider and client address per window.</summary>
+    public int WebhookPermitLimit { get; set; } = 120;
+
+    /// <summary>Gets or sets the webhook window length in seconds.</summary>
+    public int WebhookWindowSeconds { get; set; } = 60;
+
     /// <summary>
     /// Checks that every limit and window is positive.
     /// </summary>
@@ -37,6 +46,8 @@ public sealed class RateLimitingOptions
         return LoginPermitLimit > 0
             && LoginWindowSeconds > 0
             && CostlyPermitLimit > 0
-            && CostlyWindowSeconds > 0;
+            && CostlyWindowSeconds > 0
+            && WebhookPermitLimit > 0
+            && WebhookWindowSeconds > 0;
     }
 }

@@ -22,4 +22,9 @@ public enum OutboxStatus
 
     /// <summary>Dispatch failed and the job is awaiting retry.</summary>
     Failed = 3,
+
+    /// <summary>
+    /// Ran out of attempts and will not be retried. An exception was queued for the Owner. Terminal.
+    /// </summary>
+    Abandoned = 4,
 }

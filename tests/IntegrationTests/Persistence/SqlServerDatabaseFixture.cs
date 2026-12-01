@@ -1,3 +1,4 @@
+using IntegrationTests.Support;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Infrastructure.Persistence;
@@ -26,8 +27,7 @@ namespace IntegrationTests.Persistence;
 /// </remarks>
 public sealed class SqlServerDatabaseFixture : IAsyncLifetime
 {
-    private const string ServerConnectionString =
-        "Server=localhost\\SQLEXPRESS;Integrated Security=True;TrustServerCertificate=True";
+    private static string ServerConnectionString => SqlServerTestEnvironment.ServerConnectionString;
 
     private readonly string _databaseName =
         $"PenguinPlank_IntegrationTests_{Guid.NewGuid():N}";

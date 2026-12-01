@@ -1,0 +1,115 @@
+<section class="import-summary" aria-labelledby="import-summary-heading">
+    <h2 id="import-summary-heading">Preview summary</h2>
+    <p class="import-summary-meta">
+        File <strong>@Preview.FileName</strong>.
+        Preview expires @FormatUtc(Preview.ExpiresAtUtc).
+        New variants use unit of measure <strong>@Preview.UnitOfMeasure</strong>.
+        Archived products are @(Preview.IncludeArchived ? "included" : "not included").
+    </p>
+
+    @if (Preview.AlreadyAppliedOn is { } appliedOn)
+    {
+        <div class="cp-banner warning cp-status" role="status">
+            <p>A file with the same content was already applied on @FormatUtc(appliedOn).</p>
+        </div>
+    }
+
+    <h3 id="import-outcome-heading">Rows by outcome</h3>
+    <div role="group" aria-labelledby="import-outcome-heading">
+        <ImportCountGrid Items="_outcomeCounts" />
+    </div>
+
+    <h3 id="import-severity-heading">Messages by severity</h3>
+    <div role="group" aria-labelledby="import-severity-heading">
+        <ImportCountGrid Items="_severityCounts" />
+    </div>
+
+    <h3 id="import-skipped-heading">Skipped records</h3>
+    <div role="group" aria-labelledby="import-skipped-heading">
+        <ImportCountGrid Items="_skippedCounts" />
+    </div>
+
+    <h3 id="import-columns-heading">Columns that are not imported</h3>
+    @if (Preview.NotImportedColumns.Count == 0)
+    {
+        <p>None.</p>
+    }
+    else
+    {
+        <ul class="import-chips" aria-labelledby="import-columns-heading">
+            @foreach (string column in Preview.NotImportedColumns)
+            {
+                <li>@column</li>
+            }
+        </ul>
+    }
+
+    <p class="import-stock-note">
+        <strong>@Preview.StockNotImported</strong>
+        Stock quantities are not in the file. You enter them later, after the import.
+    </p>
+
+    @if (OnDownloadReport.HasDelegate)
+    {
+        <p>
+            <button type="button" class="cp-button secondary" disabled="@IsDownloadingReport" @onclick="OnDownloadReport">
+                @(IsDownloadingReport ? "Preparing report..." : "Download error report")
+            </button>
+        </p>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<ImportCountItem> _outcomeCounts = [];
+    private IReadOnlyList<ImportCountItem> _severityCounts = [];
+    private IReadOnlyList<ImportCountItem> _skippedCounts = [];
+
+    /// <summary>Gets or sets the preview to summarize.</summary>
+    [Parameter, EditorRequired]
+    public ImportPreviewResponse Preview { get; set; } = default!;
+
+    /// <summary>Raised when the Owner asks for the error report. The button is shown only when a handler is supplied.</summary>
+    [Parameter]
+    public EventCallback OnDownloadReport { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the report is being prepared.</summary>
+    [Parameter]
+    public bool IsDownloadingReport { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        ArgumentNullException.ThrowIfNull(Preview);
+        _outcomeCounts =
+        [
+            .. ImportVocabulary.Outcomes.Select(outcome => new ImportCountItem(outcome, ImportVocabulary.CountOf(Preview.OutcomeCounts, outcome), OutcomeTone(outcome))),
+        ];
+        _severityCounts =
+        [
+            .. ImportVocabulary.Severities.Select(severity => new ImportCountItem(severity, ImportVocabulary.CountOf(Preview.SeverityCounts, severity), SeverityTone(severity))),
+        ];
+        _skippedCounts =
+        [
+            new ImportCountItem("Archived Handles skipped", Preview.SkippedArchivedHandleCount),
+            new ImportCountItem("Archived records skipped", Preview.SkippedArchivedRecordCount),
+            new ImportCountItem("Image-only records", Preview.ImageOnlyRecordCount),
+        ];
+    }
+
+    private static string? OutcomeTone(string outcome) => outcome switch
+    {
+        ImportVocabulary.OutcomeCreate => "create",
+        ImportVocabulary.OutcomeUpdate => "update",
+        ImportVocabulary.OutcomeError => "error",
+        _ => null,
+    };
+
+    private static string? SeverityTone(string severity) => severity switch
+    {
+        ImportVocabulary.SeverityWarning => "warning",
+        ImportVocabulary.SeverityError => "error",
+        _ => null,
+    };
+
+    private static string FormatUtc(DateTimeOffset value) =>
+        value.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+}
