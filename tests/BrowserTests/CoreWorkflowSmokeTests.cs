@@ -10,9 +10,8 @@ namespace BrowserTests;
 /// SQL Server (requirements A5 7.5: usable catalog workflows, including at narrow widths).
 /// </summary>
 /// <remarks>
-/// Phase A's client has no create screens, so the scenarios arrange products and variants through
-/// the API and then perform every edit through the browser UI, asserting the persisted result by
-/// reading the API afterwards.
+/// Scenarios arrange products and variants through the API, perform the edit or variant create
+/// through the browser UI, and assert the persisted result by reading the API afterwards.
 /// </remarks>
 [Collection(BrowserWorkflowTestGroup.Name)]
 public sealed class CoreWorkflowSmokeTests
@@ -104,6 +103,70 @@ public sealed class CoreWorkflowSmokeTests
         VariantResponse persisted = await seed.GetVariantAsync(variantId);
         Assert.Equal("Satin walnut oil", persisted.Finish);
         Assert.Equal(59.50m, persisted.RetailPrice);
+    }
+
+    [Fact]
+    public async Task VariantCreate_OwnerFillsRequiredFields_PersistsAndOpensNewVariantAsync()
+    {
+        // Arrange: only the product is seeded; the variant is created in the browser.
+        SeedApiClient seed = _fixture.Seed;
+        Guid productId = await seed.CreateProductAsync(Unique("Create board"));
+        string sku = Unique("SKU-CREATE");
+
+        await using IBrowserContext context = await _fixture.NewContextAsync();
+        IPage page = await context.NewPageAsync();
+        await _fixture.SignInAsync(page, BrowserApiFactory.OwnerEmail, BrowserApiFactory.OwnerPassword);
+
+        // Act: open the create page from the product's page, which preselects the product.
+        await page.GotoAsync($"{_fixture.BaseUrl}/catalog/products/{productId}");
+        await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Add variant" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#variant-product")).ToHaveValueAsync(productId.ToString());
+        await page.Locator("#variant-sku").FillAsync(sku);
+        await page.Locator("#variant-tracking").SelectOptionAsync("Quantity");
+        await page.Locator("#variant-unit").FillAsync("each");
+        await page.Locator("#variant-retail").FillAsync("42.50");
+        await page.Locator("#variant-retail").PressAsync("Tab");
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Create variant" }).ClickAsync();
+
+        // Assert: the browser lands on the new variant's edit page, and the server holds the values.
+        await page.WaitForURLAsync(new Regex("/catalog/variants/[0-9a-fA-F-]{36}$"));
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = sku }))
+            .ToBeVisibleAsync();
+
+        Guid variantId = Guid.Parse(page.Url[(page.Url.LastIndexOf('/') + 1)..]);
+        VariantResponse persisted = await seed.GetVariantAsync(variantId);
+        Assert.Equal(productId, persisted.ProductId);
+        Assert.Equal(sku, persisted.Sku);
+        Assert.Equal("Quantity", persisted.TrackingMode);
+        Assert.Equal("each", persisted.UnitOfMeasure);
+        Assert.Equal(42.50m, persisted.RetailPrice);
+    }
+
+    [Fact]
+    public async Task VariantCreate_DuplicateSku_ShowsSkuErrorAndCreatesNothingAsync()
+    {
+        // Arrange: a variant already uses the SKU.
+        SeedApiClient seed = _fixture.Seed;
+        Guid productId = await seed.CreateProductAsync(Unique("Duplicate board"));
+        string sku = Unique("SKU-DUP");
+        await seed.CreateVariantAsync(productId, sku);
+
+        await using IBrowserContext context = await _fixture.NewContextAsync();
+        IPage page = await context.NewPageAsync();
+        await _fixture.SignInAsync(page, BrowserApiFactory.OwnerEmail, BrowserApiFactory.OwnerPassword);
+
+        // Act
+        await page.GotoAsync($"{_fixture.BaseUrl}/catalog/variants/new?productId={productId}");
+        await Assertions.Expect(page.Locator("#variant-product")).ToHaveValueAsync(productId.ToString());
+        await page.Locator("#variant-sku").FillAsync(sku);
+        await page.Locator("#variant-tracking").SelectOptionAsync("Quantity");
+        await page.Locator("#variant-unit").FillAsync("each");
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Create variant" }).ClickAsync();
+
+        // Assert: the SKU field reports the conflict and the page stays on the create form.
+        await Assertions.Expect(page.Locator("#variant-sku-error")).ToContainTextAsync("already used");
+        await Assertions.Expect(page.Locator("#variant-sku")).ToHaveAttributeAsync("aria-invalid", "true");
+        Assert.EndsWith("/catalog/variants/new?productId=" + productId, page.Url, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
