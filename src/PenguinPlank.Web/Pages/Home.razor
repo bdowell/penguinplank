@@ -1,9 +1,224 @@
 ﻿@page "/"
+@using PenguinPlank.Contracts.Dashboard
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@using PenguinPlank.Web.Operations
+@using PenguinPlank.Web.Pages.Operations
+@implements IDisposable
 @inject AuthSession Session
+@inject IDashboardApiClient DashboardApi
+@inject TimeProvider Clock
 
-<PageTitle>Dashboard - Penguin Plank</PageTitle>
+<OpsPage Title="Dashboard">
+    <p>Welcome, @Session.Actor?.Email.</p>
 
-<h1>Dashboard</h1>
+    <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
+        <Actions>
+            <button type="button" class="ops-button secondary" @onclick="LoadAsync">Try again</button>
+        </Actions>
+    </OpsBanner>
 
-<p>Welcome, @Session.Actor?.Email.</p>
-<p>Use the menu to open Products &amp; Stock. Other areas arrive in later releases.</p>
+    <div aria-busy="@(_isLoading ? "true" : "false")">
+        @if (_isLoading && _dashboard is null)
+        {
+            <p role="status">Loading the dashboard…</p>
+        }
+        else if (_dashboard is not null)
+        {
+            <p class="ops-generated">Updated @_dashboard.GeneratedAtUtc.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture).</p>
+            <div class="ops-grid">
+                <section class="ops-panel" aria-labelledby="dash-markets">
+                    <h2 id="dash-markets">Next markets</h2>
+                    @if (_dashboard.NextEvents.Count == 0)
+                    {
+                        <p>No upcoming markets.</p>
+                    }
+                    else
+                    {
+                        <ul class="ops-list" aria-labelledby="dash-markets">
+                            @foreach (DashboardEventResponse market in _dashboard.NextEvents)
+                            {
+                                <li>
+                                    <a href="@OperationsRoutes.Event(market.EventId)">@market.Name</a>
+                                    <div>@EventTimeFormatter.Format(market.StartInstant, market.Timezone)</div>
+                                    @if (!string.IsNullOrWhiteSpace(market.Venue))
+                                    {
+                                        <div>@market.Venue</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(market.Status))
+                                    {
+                                        <span class="ops-badge">@market.Status</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                <section class="ops-panel" aria-labelledby="dash-production">
+                    <h2 id="dash-production">Production deadlines</h2>
+                    @if (_dashboard.ProductionDeadlines.Count == 0)
+                    {
+                        <p>No open production batches.</p>
+                    }
+                    else
+                    {
+                        <ul class="ops-list" aria-labelledby="dash-production">
+                            @foreach (DashboardBatchResponse batch in _dashboard.ProductionDeadlines)
+                            {
+                                <li>
+                                    <a href="@OperationsRoutes.Batch(batch.BatchId)">
+                                        Batch due @DescribeTarget(batch.TargetDate)
+                                    </a>
+                                    @if (batch.IsOverdue)
+                                    {
+                                        <span class="ops-badge danger">Overdue</span>
+                                    }
+                                    @if (batch.IsDueBeforeNextEvent)
+                                    {
+                                        <span class="ops-badge warning">Due before next market</span>
+                                    }
+                                    <div>Priority @batch.Priority. @batch.RemainingQuantity of @batch.PlannedQuantity units remaining.</div>
+                                    @if (!string.IsNullOrWhiteSpace(batch.Status))
+                                    {
+                                        <div>Status: @batch.Status</div>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                <section class="ops-panel" aria-labelledby="dash-blocked">
+                    <h2 id="dash-blocked">Blocked stages</h2>
+                    @if (_dashboard.BlockedStages.Count == 0)
+                    {
+                        <p>No stages are waiting.</p>
+                    }
+                    else
+                    {
+                        <ul class="ops-list" aria-labelledby="dash-blocked">
+                            @foreach (DashboardBlockedStageResponse stage in _dashboard.BlockedStages)
+                            {
+                                <li>
+                                    <a href="@OperationsRoutes.Batch(stage.BatchId)">@(stage.StageName ?? "Stage")</a>
+                                    <div>@stage.RemainingQuantity units. @WaitDisplay.Describe(stage.WaitUntilUtc, Now).Text</div>
+                                    <div>Next: @stage.NextAction</div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                <section class="ops-panel" aria-labelledby="dash-shortages">
+                    <h2 id="dash-shortages">Shortages</h2>
+                    @if (_dashboard.Shortages.Count == 0)
+                    {
+                        <p>No packing shortages.</p>
+                    }
+                    else
+                    {
+                        <ul class="ops-list" aria-labelledby="dash-shortages">
+                            @foreach (DashboardShortageResponse shortage in _dashboard.Shortages)
+                            {
+                                <li>
+                                    <a href="@OperationsRoutes.Packing(shortage.EventId)">@(shortage.Label ?? "Item")</a>
+                                    for @shortage.EventName
+                                    <div>Short by @shortage.ShortageQuantity (planned @shortage.PlannedQuantity, packed @shortage.PackedQuantity).</div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                <section class="ops-panel" aria-labelledby="dash-equipment">
+                    <h2 id="dash-equipment">Missing equipment</h2>
+                    @if (_dashboard.MissingEquipment.Count == 0)
+                    {
+                        <p>No equipment is missing.</p>
+                    }
+                    else
+                    {
+                        <ul class="ops-list" aria-labelledby="dash-equipment">
+                            @foreach (DashboardPackingItemResponse item in _dashboard.MissingEquipment)
+                            {
+                                <li>
+                                    <a href="@OperationsRoutes.Packing(item.EventId)">@(item.Label ?? "Equipment")</a>
+                                    for @item.EventName
+                                    <div>Planned @item.PlannedQuantity.</div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                <section class="ops-panel" aria-labelledby="dash-consumables">
+                    <h2 id="dash-consumables">Unpacked consumables</h2>
+                    @if (_dashboard.UnpackedConsumables.Count == 0)
+                    {
+                        <p>All consumables are packed.</p>
+                    }
+                    else
+                    {
+                        <ul class="ops-list" aria-labelledby="dash-consumables">
+                            @foreach (DashboardPackingItemResponse item in _dashboard.UnpackedConsumables)
+                            {
+                                <li>
+                                    <a href="@OperationsRoutes.Packing(item.EventId)">@(item.Label ?? "Consumable")</a>
+                                    for @item.EventName
+                                    <div>Planned @item.PlannedQuantity.</div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            </div>
+        }
+    </div>
+</OpsPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private DashboardResponse? _dashboard;
+    private string? _errorMessage;
+    private bool _isLoading;
+
+    private DateTimeOffset Now => Clock.GetUtcNow();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private static string DescribeTarget(DateOnly? target) =>
+        target is DateOnly date ? date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "no target date";
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            ApiResult<DashboardResponse> result = await DashboardApi.GetDashboardAsync(_cts.Token);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _dashboard = result.Value;
+            }
+            else
+            {
+                _errorMessage = result.Error is null ? "The dashboard could not be loaded." : CatalogMessages.DescribeLoad(result.Error);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

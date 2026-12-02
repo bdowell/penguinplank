@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PenguinPlank.Domain.Catalog;
+using PenguinPlank.Domain.Inventory;
+using PenguinPlank.Domain.Sales;
 using PenguinPlank.Infrastructure.Persistence;
 
 namespace PenguinPlank.Infrastructure.Catalog;
@@ -91,6 +93,29 @@ internal sealed class ProductPieceConfiguration : IEntityTypeConfiguration<Produ
             .WithMany()
             .HasForeignKey(piece => piece.CareProfileVersionId)
             .IsRequired(false);
+
+        // Phase B additive: the piece's single current Location (nullable typed FK, Restrict delete).
+        builder.HasOne<Location>()
+            .WithMany()
+            .HasForeignKey(piece => piece.CurrentLocationId)
+            .IsRequired(false);
+
+        builder.Property(piece => piece.SaleDisposition)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .HasDefaultValue(SaleDisposition.None);
+
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_ProductPieces_SaleDisposition",
+            "[SaleDisposition] IN ('None', 'Sold', 'Returned')"));
+
+        // Requirement 17.3: a serialized piece has at most one active Sold disposition. The
+        // disposition is a single column on the piece row, so a piece cannot be Sold twice at
+        // once by construction. A resale after a return is legal, so no unique index on
+        // SaleLines.PieceId. The guard is the write: sale use cases flip the disposition with a
+        // conditional update (WHERE SaleDisposition <> 'Sold') or the RowVersion token, so the
+        // loser of a race fails. The earlier unique index on Id with a Sold filter was a no-op
+        // (Id is already the key) and was dropped in AddSalesConstraints.
 
         // ProductionBatchLineId is intentionally NOT configured as a relationship: it is a
         // designed-only nullable scalar column awaiting the future Production table.

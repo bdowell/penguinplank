@@ -99,6 +99,30 @@ public readonly record struct ErrorCodeHttpMapping(int StatusCode, string Code)
             ErrorCode.ImportPreviewNotFound => new ErrorCodeHttpMapping(
                 StatusCodes.Status404NotFound, nameof(ErrorCode.ImportPreviewNotFound)),
 
+            // 409 / 400 — Phase B inventory, production, event and sale business rules.
+            ErrorCode.InsufficientStock => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.InsufficientStock)),
+            ErrorCode.SerializedPieceUnavailable => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.SerializedPieceUnavailable)),
+            ErrorCode.AllocationExceedsAvailability => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.AllocationExceedsAvailability)),
+            ErrorCode.IllegalStateTransition => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.IllegalStateTransition)),
+            ErrorCode.WaitPeriodActive => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.WaitPeriodActive)),
+            ErrorCode.DispositionIncomplete => new ErrorCodeHttpMapping(
+                StatusCodes.Status400BadRequest, nameof(ErrorCode.DispositionIncomplete)),
+            ErrorCode.BatchAlreadyCompleted => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.BatchAlreadyCompleted)),
+            ErrorCode.EventClosed => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.EventClosed)),
+            ErrorCode.VarianceUnresolved => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.VarianceUnresolved)),
+            ErrorCode.ReturnExceedsSoldQuantity => new ErrorCodeHttpMapping(
+                StatusCodes.Status400BadRequest, nameof(ErrorCode.ReturnExceedsSoldQuantity)),
+            ErrorCode.SaleAlreadyReversed => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.SaleAlreadyReversed)),
+
             // 404 — the addressed record does not exist.
             ErrorCode.NotFound => new ErrorCodeHttpMapping(
                 StatusCodes.Status404NotFound, nameof(ErrorCode.NotFound)),

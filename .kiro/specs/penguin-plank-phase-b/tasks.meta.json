@@ -1,0 +1,983 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Relocate `ITransactionRunner` to `PenguinPlank.Application.Common`": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713222
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159723304
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160029750
+      }
+    ],
+    "1.2 Add Phase B business error codes and HTTP mapping": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713333
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159723467
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160029881
+      }
+    ],
+    "1.3 Add shared Phase B domain enums and value types": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713434
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159723829
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160030412
+      }
+    ],
+    "2.1 Implement the inventory policies in `PenguinPlank.Domain.Inventory`": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713565
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160034341
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160228021
+      }
+    ],
+    "3.1 Add the inventory additive EF configuration and migration": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713649
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160230592
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160434567
+      }
+    ],
+    "3.2 Seed Phase B reference data through the deployment step": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713723
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160437320
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160872868
+      }
+    ],
+    "4.1 Define Application contracts for stock commands and reads": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713802
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160437903
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160873663
+      }
+    ],
+    "4.2 Implement `EfStockCommandService` in Infrastructure": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713875
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160876007
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796161379915
+      }
+    ],
+    "4.3 Update `EfCatalogVariantStore.GetVariantFacts` to report real stock history": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159713952
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796161383081
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796162445252
+      }
+    ],
+    "4.4 Implement inventory use cases with idempotency, authorization, and audit": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714026
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796161383620
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796162445983
+      }
+    ],
+    "4.5 Implement `IInventoryReader` list queries and ledger replay": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714111
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796161384295
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796162446778
+      }
+    ],
+    "4.6 Add stock endpoints, DTO allowlists, and composition registration": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714205
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796162449402
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796162939616
+      }
+    ],
+    "5. Checkpoint - B1 stock ledger verified": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714276
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796162942216
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796163086098
+      }
+    ],
+    "6.1 Implement the production domain policies in `PenguinPlank.Domain.Production`": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714345
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796163089303
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796163487513
+      }
+    ],
+    "6.2 Add the production additive EF configuration and migration": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714436
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796163089698
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796163487876
+      }
+    ],
+    "6.3 Implement workflow template store, use cases, and endpoints": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714522
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796163490526
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796164202453
+      }
+    ],
+    "6.4 Implement batch creation use case, store, and endpoints": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714598
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796164205492
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796164776357
+      }
+    ],
+    "6.5 Implement stage transition, split, wait, override, and correction use cases": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714692
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796164779202
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796165464206
+      }
+    ],
+    "6.6 Implement the retry-safe batch completion use case": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714805
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796165467218
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796166533313
+      }
+    ],
+    "6.7 Implement production list queries, StageHistory read, endpoints, and composition": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714909
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796166536378
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167165276
+      }
+    ],
+    "7. Checkpoint - B2 production verified": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159714973
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167169225
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167277512
+      }
+    ],
+    "8.1 Implement the markets domain policies in `PenguinPlank.Domain.Markets`": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715057
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167281075
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167553203
+      }
+    ],
+    "8.2 Add the markets additive EF configuration and migration": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715130
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167281716
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167553990
+      }
+    ],
+    "8.3 Implement Event use cases, store, and endpoints": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715201
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167557127
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796168531528
+      }
+    ],
+    "8.4 Implement packing templates and event packing-plan copy": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715279
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796168534275
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796169443919
+      }
+    ],
+    "8.5 Implement allocation use cases, store, and endpoints": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715359
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796169446255
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796170406639
+      }
+    ],
+    "8.6 Implement pack, check, return-stock, and cancel use cases and endpoints": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715525
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796170409567
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796171432988
+      }
+    ],
+    "9. Checkpoint - B3 markets verified": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715612
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796171436939
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796171553406
+      }
+    ],
+    "10.1 Implement the sales domain policies in `PenguinPlank.Domain.Sales`": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715683
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796171556198
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796172327285
+      }
+    ],
+    "10.2 Add the sales additive EF configuration and migration": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715759
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796171556705
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796172328306
+      }
+    ],
+    "10.3 Implement the record-sale use case, store, and endpoints": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715834
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796172330917
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796173212607
+      }
+    ],
+    "10.4 Implement the record-return use case, store, and endpoint": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715908
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796173215182
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796174109376
+      }
+    ],
+    "10.5 Implement the Owner-only sale reversal use case, store, and endpoint": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159715997
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796174111865
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796174742503
+      }
+    ],
+    "10.6 Implement the item lookup use case, store, and endpoint": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716071
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796174746399
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796175011169
+      }
+    ],
+    "11.1 Implement `EventReconciliationPolicy` in Domain": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716141
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796175014818
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796175320967
+      }
+    ],
+    "11.2 Add the `EventReconciliationLine` table and migration": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716221
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796175015086
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796175321738
+      }
+    ],
+    "11.3 Implement reconciliation use cases, store, and endpoints": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716295
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796175324953
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796176385025
+      }
+    ],
+    "12.1 Implement the dashboard domain policies": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716370
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796176388332
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796176622879
+      }
+    ],
+    "12.2 Implement `IDashboardReader`, `BuildDashboardUseCase`, and `GET /dashboard`": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716445
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796176629714
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796177341997
+      }
+    ],
+    "12.3 Implement `GET /search?q=` with server-side paging": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716520
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796177345528
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796177798703
+      }
+    ],
+    "12.4 Implement the Packing_List read model and `GET /events/{id}/packing-list`": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716613
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796177346091
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796177799742
+      }
+    ],
+    "13.1 Implement `StaffFieldExclusionPolicy` and per-response DTO allowlists": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716758
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796177803178
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796178051509
+      }
+    ],
+    "13.2 Apply authorization, CSRF, rate limiting, and audit to every Phase B route": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716856
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796178054321
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796178428947
+      }
+    ],
+    "15. Checkpoint - Phase B API complete": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159716947
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796178432822
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796178634367
+      }
+    ],
+    "16.1 Extend the typed API client and navigation shell": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717045
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796178637488
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796179082863
+      }
+    ],
+    "16.2 Build the dashboard and workshop board views": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717128
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796179087138
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796180124478
+      }
+    ],
+    "16.3 Build stock views and entry forms": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717225
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796179087467
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796180124660
+      }
+    ],
+    "16.4 Build Event details, allocation, and packing views": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717300
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796179088076
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796180125429
+      }
+    ],
+    "16.5 Build the phone packing view and printable Packing_List": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717379
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796180129043
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796180613322
+      }
+    ],
+    "16.6 Build sale entry and item lookup views": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717464
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796180129678
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796180613410
+      }
+    ],
+    "16.7 Build ending count, return, discrepancy resolution, and close views": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717537
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796180616755
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796181232720
+      }
+    ],
+    "16.8 Implement client idempotency-key reuse and stale-edit handling": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717637
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796181236321
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796181465654
+      }
+    ],
+    "18. Final checkpoint - Phase B acceptance": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796159717716
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796181468859
+      },
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796181718346
+      }
+    ],
+    "1. Establish shared Phase B foundations": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160030549
+      }
+    ],
+    "2. Implement B1 pure inventory domain policies": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160228124
+      }
+    ],
+    "3. Deliver the B1 schema migration and reference data": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796160873122
+      }
+    ],
+    "4. Implement B1 atomic stock command services": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796162939748
+      }
+    ],
+    "6. Implement B2 production workflows, batches, and completion": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796167165337
+      }
+    ],
+    "8. Implement B3 events, packing templates, allocations, and packing": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796171433060
+      }
+    ],
+    "10. Implement B4 sales, returns, reversals, and item lookup": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796175011253
+      }
+    ],
+    "11. Implement B4 event reconciliation and closure": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796176385089
+      }
+    ],
+    "12. Implement B5 dashboard, search, and packing list": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796177799808
+      }
+    ],
+    "13. Enforce Phase B authorization, field projection, CSRF, and audit coverage": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796178429024
+      }
+    ],
+    "16. Implement the Phase B browser experience": [
+      {
+        "executionId": "0bdc93ee-9bd9-4fb9-9ad3-37a73e308400",
+        "chatSessionId": "sess_f153b732-015d-469b-9899-b12b082907cc",
+        "timestamp": 1796181465713
+      }
+    ]
+  }
+}

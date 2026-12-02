@@ -50,7 +50,21 @@ public class Event : VersionedEntity
     /// <summary>The event end date (date-only local intent; see A8).</summary>
     public DateTimeOffset EndDate { get; set; }
 
-    /// <summary>The event status (a free-form operational status label in Phase A).</summary>
+    /// <summary>The optional street or mailing address of the venue.</summary>
+    public string? Address { get; set; }
+    /// <summary>The optional setup instant. It is interpreted in <see cref="Timezone"/> and never follows <see cref="StartDate"/>.</summary>
+    public DateTimeOffset? SetupTime { get; set; }
+    /// <summary>The optional load-out instant. It is interpreted in <see cref="Timezone"/> and never precedes <see cref="EndDate"/>.</summary>
+    public DateTimeOffset? LoadOutTime { get; set; }
+    /// <summary>The optional free-text status of the vendor application (for example Submitted or Waitlisted).</summary>
+    public string? ApplicationStatus { get; set; }
+    /// <summary>The optional application fee. Owner only: it is never part of a Staff projection.</summary>
+    public decimal? ApplicationFee { get; set; }
+    /// <summary>The optional booth fee. Owner only: it is never part of a Staff projection.</summary>
+    public decimal? BoothFee { get; set; }
+    /// <summary>The optional internal notes about the event.</summary>
+    public string? Notes { get; set; }
+    /// <summary>The event lifecycle status, stored as the <c>EventStatus</c> name. Phase A rows may hold any label.</summary>
     public string? Status { get; set; }
 
     /// <summary>Setup notes/instructions.</summary>

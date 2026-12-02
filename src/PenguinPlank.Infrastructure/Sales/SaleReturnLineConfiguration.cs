@@ -25,7 +25,17 @@ internal sealed class SaleReturnLineConfiguration : IEntityTypeConfiguration<Sal
             .HasPrecision(DecimalPrecision.MoneyPrecision, DecimalPrecision.MoneyScale);
 
         builder.Property(line => line.RestockDisposition)
+            .IsRequired()
             .HasMaxLength(32);
+
+        builder.Property(line => line.Reason)
+            .HasMaxLength(ReturnRequestPolicy.MaximumReasonLength);
+
+        builder.HasIndex(line => line.OriginalSaleLineId);
+
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_SaleReturnLines_RestockDisposition",
+            "[RestockDisposition] IN ('Restock', 'Quarantine', 'Scrap')"));
 
         builder.HasOne<SaleReturn>()
             .WithMany()

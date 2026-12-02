@@ -34,6 +34,17 @@ public class ErrorCodeHttpMappingTests
     [InlineData(ErrorCode.ImportApplyRejected, 409)]
     [InlineData(ErrorCode.ImportAlreadyApplied, 409)]
     [InlineData(ErrorCode.NotFound, 404)]
+    [InlineData(ErrorCode.InsufficientStock, 409)]
+    [InlineData(ErrorCode.SerializedPieceUnavailable, 409)]
+    [InlineData(ErrorCode.AllocationExceedsAvailability, 409)]
+    [InlineData(ErrorCode.IllegalStateTransition, 409)]
+    [InlineData(ErrorCode.WaitPeriodActive, 409)]
+    [InlineData(ErrorCode.DispositionIncomplete, 400)]
+    [InlineData(ErrorCode.BatchAlreadyCompleted, 409)]
+    [InlineData(ErrorCode.EventClosed, 409)]
+    [InlineData(ErrorCode.VarianceUnresolved, 409)]
+    [InlineData(ErrorCode.ReturnExceedsSoldQuantity, 400)]
+    [InlineData(ErrorCode.SaleAlreadyReversed, 409)]
     public void Map_KnownErrorCode_ReturnsExpectedStatus(ErrorCode errorCode, int expectedStatus)
     {
         ErrorCodeHttpMapping mapping = ErrorCodeHttpMapping.Map(errorCode);

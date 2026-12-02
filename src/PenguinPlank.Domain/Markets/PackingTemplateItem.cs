@@ -21,6 +21,12 @@ public class PackingTemplateItem : Entity
     /// <summary>The referenced entity's id (designed-only scalar seam; no FK in Phase A).</summary>
     public Guid? ReferenceId { get; set; }
 
+    /// <summary>
+    /// The name of a Consumable item, which has no catalog record to reference (Phase B requirement 6.8).
+    /// Null for Product and Equipment items, whose names come from the record they reference.
+    /// </summary>
+    public string? DisplayName { get; set; }
+
     /// <summary>The planned quantity to pack (whole units).</summary>
     public int PlannedQuantity { get; set; }
 

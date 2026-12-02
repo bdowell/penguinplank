@@ -113,3 +113,25 @@ code {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+
+/* Print: drop the navigation chrome so a printed page holds only the content (Packing_List, requirement B5 14.3). */
+@media print {
+    .sidebar,
+    .top-row,
+    .skip-link,
+    .market-tabs,
+    .no-print {
+        display: none !important;
+    }
+
+    .page {
+        display: block !important;
+    }
+
+    main,
+    article.content {
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+}

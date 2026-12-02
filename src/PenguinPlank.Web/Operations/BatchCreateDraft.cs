@@ -1,0 +1,127 @@
+using System.Globalization;
+using PenguinPlank.Contracts.Production;
+
+namespace PenguinPlank.Web.Operations;
+
+/// <summary>One variant-and-quantity row of a batch being created.</summary>
+public sealed class BatchLineDraft
+{
+    /// <summary>Gets or sets the selected variant id text.</summary>
+    public string? VariantId { get; set; }
+
+    /// <summary>Gets or sets the quantity text.</summary>
+    public string? Quantity { get; set; }
+}
+
+/// <summary>The values an Owner is entering for a new production batch.</summary>
+public sealed class BatchCreateDraft
+{
+    private const string DateFormat = "yyyy-MM-dd";
+
+    /// <summary>Gets or sets the selected workflow id text.</summary>
+    public string? WorkflowId { get; set; }
+
+    /// <summary>Gets or sets the target date text (<c>yyyy-MM-dd</c>).</summary>
+    public string? TargetDate { get; set; }
+
+    /// <summary>Gets or sets the planned start date text (<c>yyyy-MM-dd</c>).</summary>
+    public string? PlannedStartDate { get; set; }
+
+    /// <summary>Gets or sets the priority text.</summary>
+    public string? Priority { get; set; }
+
+    /// <summary>Gets the rows of the batch.</summary>
+    public List<BatchLineDraft> Lines { get; } = [new BatchLineDraft()];
+
+    /// <summary>Checks the draft and builds the contract. The server remains the authority.</summary>
+    /// <param name="contract">The contract when there are no problems.</param>
+    /// <returns>The problems to show; empty when valid.</returns>
+    public IReadOnlyList<string> Validate(out CreateBatchContract? contract)
+    {
+        contract = null;
+        var problems = new List<string>();
+
+        if (!Guid.TryParse(WorkflowId, out Guid workflowId))
+        {
+            problems.Add("Choose a workflow.");
+        }
+
+        DateOnly? target = ReadDate(TargetDate, "target date", problems);
+        DateOnly? plannedStart = ReadDate(PlannedStartDate, "planned start date", problems);
+        int? priority = ReadPriority(problems);
+
+        var lines = new List<BatchLineContract?>();
+        for (int index = 0; index < Lines.Count; index++)
+        {
+            BatchLineDraft line = Lines[index];
+            int number = index + 1;
+            bool hasVariant = Guid.TryParse(line.VariantId, out Guid variantId);
+            bool hasQuantity = int.TryParse(line.Quantity?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int quantity) && quantity > 0;
+            if (!hasVariant)
+            {
+                problems.Add($"Line {number}: choose a variant.");
+            }
+
+            if (!hasQuantity)
+            {
+                problems.Add($"Line {number}: the quantity must be a positive whole number.");
+            }
+
+            if (hasVariant && hasQuantity)
+            {
+                lines.Add(new BatchLineContract { VariantId = variantId, Quantity = quantity });
+            }
+        }
+
+        if (Lines.Count == 0)
+        {
+            problems.Add("Add at least one line.");
+        }
+
+        if (problems.Count == 0)
+        {
+            contract = new CreateBatchContract
+            {
+                WorkflowId = workflowId,
+                TargetDate = target,
+                PlannedStartDate = plannedStart,
+                Priority = priority,
+                Lines = lines,
+            };
+        }
+
+        return problems;
+    }
+
+    private static DateOnly? ReadDate(string? text, string name, List<string> problems)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (DateOnly.TryParseExact(text.Trim(), DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        {
+            return date;
+        }
+
+        problems.Add($"Enter the {name} as a valid date.");
+        return null;
+    }
+
+    private int? ReadPriority(List<string> problems)
+    {
+        if (string.IsNullOrWhiteSpace(Priority))
+        {
+            return null;
+        }
+
+        if (int.TryParse(Priority.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int priority))
+        {
+            return priority;
+        }
+
+        problems.Add("The priority must be a whole number, zero or more.");
+        return null;
+    }
+}

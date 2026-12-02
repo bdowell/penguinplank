@@ -46,6 +46,32 @@ internal sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         builder.Property(sale => sale.CostSnapshot)
             .HasPrecision(DecimalPrecision.MoneyPrecision, DecimalPrecision.MoneyScale);
 
+        builder.Property(sale => sale.PaymentMethod)
+            .HasConversion<string>()
+            .HasMaxLength(16);
+
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_Sales_PaymentMethod",
+            "[PaymentMethod] IS NULL OR [PaymentMethod] IN ('Cash', 'Card')"));
+
         builder.HasIndex(sale => sale.SaleDate);
+
+        // Requirement 17.4: sales-by-event lookups and reconciliation.
+        builder.HasIndex(sale => sale.EventId)
+            .HasDatabaseName("IX_Sales_EventId");
+
+        // A reversal row points at the original sale (self FK, Restrict delete). The filtered
+        // unique index allows at most one reversal per original sale: a reversal compensates
+        // all unreturned quantity at once (requirement 10.8).
+        builder.HasOne<Sale>()
+            .WithMany()
+            .HasForeignKey(sale => sale.ReversalOfSaleId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired(false);
+
+        builder.HasIndex(sale => sale.ReversalOfSaleId)
+            .IsUnique()
+            .HasFilter("[ReversalOfSaleId] IS NOT NULL")
+            .HasDatabaseName("UX_Sales_ReversalOfSaleId");
     }
 }

@@ -1,0 +1,25 @@
+<PageTitle>@Title - Penguin Plank</PageTitle>
+
+<section class="market-page" aria-labelledby="market-heading">
+    <nav class="market-tabs" aria-label="Event sections">
+        <a href="events">Events</a>
+        @if (ShowNewEvent)
+        {
+            <a href="events/new">New event</a>
+        }
+    </nav>
+    <h1 id="market-heading" tabindex="-1">@Title</h1>
+    @ChildContent
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the Owner-only "New event" link is shown.</summary>
+    [Parameter]
+    public bool ShowNewEvent { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

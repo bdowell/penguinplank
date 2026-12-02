@@ -40,6 +40,18 @@ internal static class QueryStringBuilder
     public static string? Number(int? value) =>
         value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>Formats a calendar date as <c>yyyy-MM-dd</c>.</summary>
+    /// <param name="value">The optional date.</param>
+    /// <returns>The ISO date text, or <see langword="null"/>.</returns>
+    public static string? Date(DateOnly? value) =>
+        value?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Formats an instant as a round-trip ISO 8601 value.</summary>
+    /// <param name="value">The optional instant.</param>
+    /// <returns>The ISO text, or <see langword="null"/>.</returns>
+    public static string? Instant(DateTimeOffset? value) =>
+        value?.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>Formats an identifier.</summary>
     /// <param name="value">The optional identifier.</param>
     /// <returns>The identifier text, or <see langword="null"/>.</returns>

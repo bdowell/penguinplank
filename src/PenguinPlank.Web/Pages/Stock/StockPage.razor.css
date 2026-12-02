@@ -1,0 +1,146 @@
+.stock-page {
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 0.5rem;
+}
+
+.sp-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+/* Styles for content rendered inside the page (cards, forms, buttons, status). */
+.stock-page ::deep .cp-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.stock-page ::deep .cp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+}
+
+.stock-page ::deep .cp-field input,
+.stock-page ::deep .cp-field textarea,
+.stock-page ::deep .cp-field select {
+    min-height: 2.75rem;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 0.3rem;
+    max-width: 100%;
+}
+
+.stock-page ::deep .cp-button,
+.stock-page .cp-button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: 0.5rem 1rem;
+    border: 1px solid #0b3d91;
+    border-radius: 0.4rem;
+    background: #0b3d91;
+    color: #fff;
+    cursor: pointer;
+}
+
+.stock-page ::deep .cp-button.secondary,
+.stock-page .cp-button.secondary {
+    background: #fff;
+    color: #0b3d91;
+}
+
+.stock-page ::deep .cp-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.stock-page ::deep button:focus-visible,
+.stock-page ::deep input:focus-visible,
+.stock-page ::deep textarea:focus-visible,
+.stock-page ::deep select:focus-visible,
+.stock-page button:focus-visible {
+    outline: 3px solid #ffbf47;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #1b1b1b;
+}
+
+.stock-page ::deep .cp-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 0.75rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+.stock-page ::deep .cp-card {
+    height: 100%;
+    padding: 0.9rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.stock-page ::deep .cp-card h3 {
+    margin: 0 0 0.4rem;
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+}
+
+.stock-page ::deep .cp-card dt {
+    font-weight: 600;
+}
+
+.stock-page ::deep .cp-card dd {
+    margin: 0 0 0.3rem;
+    overflow-wrap: anywhere;
+}
+
+.stock-page ::deep .cp-status {
+    margin: 0 0 1rem;
+}
+
+.stock-page ::deep .cp-banner {
+    padding: 0.75rem 1rem;
+    border: 2px solid #5a5a5a;
+    border-left-width: 0.6rem;
+    border-radius: 0.4rem;
+    background: #fff;
+    color: #1b1b1b;
+}
+
+.stock-page ::deep .cp-banner.error {
+    border-color: #a30000;
+}
+
+.stock-page ::deep .cp-banner.success {
+    border-color: #1b6e2d;
+}
+
+.stock-page ::deep .cp-banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.stock-page ::deep .cp-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+@media (min-width: 40rem) {
+    .stock-page ::deep .cp-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1rem;
+    }
+}

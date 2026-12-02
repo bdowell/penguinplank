@@ -129,4 +129,65 @@ public enum ErrorCode
     /// exception). Maps to a not-found response.
     /// </summary>
     NotFound = 18,
+
+    /// <summary>
+    /// A stock decrement or reservation would exceed the available quantity (Phase B inventory).
+    /// Maps to a conflict response.
+    /// </summary>
+    InsufficientStock = 19,
+
+    /// <summary>
+    /// A serialized ProductPiece is not available for the requested operation, for example because
+    /// it is already sold, reserved or otherwise not in a sellable state. Maps to a conflict response.
+    /// </summary>
+    SerializedPieceUnavailable = 20,
+
+    /// <summary>
+    /// An allocation would exceed the quantity available to allocate. Maps to a conflict response.
+    /// </summary>
+    AllocationExceedsAvailability = 21,
+
+    /// <summary>
+    /// A requested lifecycle state transition is not permitted from the current state.
+    /// Maps to a conflict response.
+    /// </summary>
+    IllegalStateTransition = 22,
+
+    /// <summary>
+    /// An operation was attempted before a required wait period elapsed. Maps to a conflict response.
+    /// </summary>
+    WaitPeriodActive = 23,
+
+    /// <summary>
+    /// A required disposition (for example of produced or remaining pieces) was not fully supplied.
+    /// Maps to a bad-request response.
+    /// </summary>
+    DispositionIncomplete = 24,
+
+    /// <summary>
+    /// A production batch was already completed and cannot be completed again.
+    /// Maps to a conflict response.
+    /// </summary>
+    BatchAlreadyCompleted = 25,
+
+    /// <summary>
+    /// An operation targeted an event that is already closed. Maps to a conflict response.
+    /// </summary>
+    EventClosed = 26,
+
+    /// <summary>
+    /// An event cannot proceed because a stock variance remains unresolved.
+    /// Maps to a conflict response.
+    /// </summary>
+    VarianceUnresolved = 27,
+
+    /// <summary>
+    /// A return quantity exceeds the quantity originally sold. Maps to a bad-request response.
+    /// </summary>
+    ReturnExceedsSoldQuantity = 28,
+
+    /// <summary>
+    /// A sale was already reversed and cannot be reversed again. Maps to a conflict response.
+    /// </summary>
+    SaleAlreadyReversed = 29,
 }

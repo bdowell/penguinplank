@@ -1,0 +1,25 @@
+using PenguinPlank.Domain.Production;
+
+namespace PenguinPlank.Application.Production;
+
+/// <summary>The inputs for creating a production batch (requirements 3.3, 3.6).</summary>
+public sealed record CreateBatchRequest
+{
+    /// <summary>The workflow template the batch follows.</summary>
+    public Guid? WorkflowId { get; init; }
+
+    /// <summary>The target completion date.</summary>
+    public DateOnly? TargetDate { get; init; }
+
+    /// <summary>
+    /// The planned start date the target date is compared with. When absent, today's date in the business
+    /// timezone is used.
+    /// </summary>
+    public DateOnly? PlannedStartDate { get; init; }
+
+    /// <summary>The batch priority. A higher number runs sooner.</summary>
+    public int? Priority { get; init; }
+
+    /// <summary>The lines of the batch, each a variant and a planned quantity.</summary>
+    public IReadOnlyList<BatchLineDraft?>? Lines { get; init; }
+}

@@ -24,6 +24,11 @@ internal sealed class InventoryMovementLineConfiguration : IEntityTypeConfigurat
         builder.Property(line => line.CarriedCost)
             .HasPrecision(DecimalPrecision.MoneyPrecision, DecimalPrecision.MoneyScale);
 
+        builder.ToTable(table => table.HasCheckConstraint("CK_InventoryMovementLines_Quantity", "[Quantity] > 0"));
+
+        builder.HasIndex(line => line.PieceId)
+            .HasFilter("[PieceId] IS NOT NULL");
+
         builder.HasOne<InventoryMovement>()
             .WithMany()
             .HasForeignKey(line => line.InventoryMovementId)

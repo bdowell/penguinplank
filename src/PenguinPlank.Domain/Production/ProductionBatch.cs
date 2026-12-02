@@ -48,4 +48,11 @@ public class ProductionBatch : VersionedEntity
     /// with no FK constraint in Phase A, reserving the sublot seam additively.
     /// </summary>
     public Guid? ParentBatchId { get; set; }
+
+    /// <summary>
+    /// Identifies the first successful completion of this batch. It is null until the batch is
+    /// completed and is set exactly once, so a second completion attempt under a different
+    /// idempotency key is rejected as "already completed" (requirement 5.11).
+    /// </summary>
+    public Guid? IdempotencyCompletionToken { get; set; }
 }

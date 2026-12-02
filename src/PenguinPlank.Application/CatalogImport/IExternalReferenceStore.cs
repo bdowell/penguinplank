@@ -2,7 +2,7 @@ namespace PenguinPlank.Application.CatalogImport;
 
 /// <summary>
 /// Adds external references from products and variants to a platform identifier. The caller owns the save
-/// through <see cref="ITransactionRunner"/>, so references commit or roll back with the rest of an apply.
+/// through <see cref="Common.ITransactionRunner"/>, so references commit or roll back with the rest of an apply.
 /// </summary>
 public interface IExternalReferenceStore
 {

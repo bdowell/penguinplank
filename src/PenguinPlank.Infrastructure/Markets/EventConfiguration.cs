@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PenguinPlank.Domain.Catalog;
 using PenguinPlank.Domain.Markets;
+using PenguinPlank.Infrastructure.Persistence;
 
 namespace PenguinPlank.Infrastructure.Markets;
 
@@ -38,6 +39,20 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
         builder.Property(marketEvent => marketEvent.Timezone)
             .HasMaxLength(64);
 
+        builder.Property(marketEvent => marketEvent.Address)
+            .HasMaxLength(400);
+        builder.Property(marketEvent => marketEvent.ApplicationStatus)
+            .HasMaxLength(64);
+        builder.Property(marketEvent => marketEvent.Notes)
+            .HasMaxLength(4000);
+        builder.Property(marketEvent => marketEvent.SetupTime)
+            .HasColumnType("datetimeoffset");
+        builder.Property(marketEvent => marketEvent.LoadOutTime)
+            .HasColumnType("datetimeoffset");
+        builder.Property(marketEvent => marketEvent.ApplicationFee)
+            .HasPrecision(DecimalPrecision.MoneyPrecision, DecimalPrecision.MoneyScale);
+        builder.Property(marketEvent => marketEvent.BoothFee)
+            .HasPrecision(DecimalPrecision.MoneyPrecision, DecimalPrecision.MoneyScale);
         builder.Property(marketEvent => marketEvent.Status)
             .HasMaxLength(64);
 
@@ -59,5 +74,12 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
             .HasDefaultValue(PublicationState.Draft);
 
         builder.HasIndex(marketEvent => marketEvent.StartDate);
+
+        // Phase B (requirement 6.2 / design invariant 3): an event cannot end before it starts.
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint("CK_Events_DateRange", "[EndDate] >= [StartDate]");
+            table.HasCheckConstraint("CK_Events_Fees", "([ApplicationFee] IS NULL OR [ApplicationFee] >= 0) AND ([BoothFee] IS NULL OR [BoothFee] >= 0)");
+        });
     }
 }

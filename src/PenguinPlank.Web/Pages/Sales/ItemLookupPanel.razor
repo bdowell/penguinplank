@@ -1,0 +1,198 @@
+@implements IDisposable
+@inject IInventoryApiClient InventoryApi
+
+<section aria-labelledby="lookup-heading">
+    <h2 id="lookup-heading">Find an item</h2>
+    <p id="lookup-hint">
+        Type, paste, or scan a SKU, barcode, or piece code, then press Enter. Looking an item up only identifies it.
+        It never sells or moves stock.
+    </p>
+
+    <form role="search" novalidate @onsubmit="SubmitAsync" aria-busy="@(_isLooking ? "true" : "false")">
+        <div class="cp-field">
+            <label for="lookup-code">SKU, barcode, or piece code</label>
+            <input id="lookup-code" type="text" value="@_text" @oninput="OnInputAsync"
+                   autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+                   aria-describedby="lookup-hint" />
+        </div>
+        <button type="submit" class="cp-button" disabled="@_isLooking">@(_isLooking ? "Looking up..." : "Look up")</button>
+    </form>
+
+    <CatalogBanner Message="@_failureMessage" IsError="true" Tone="error">
+        <Actions>
+            @if (_canRetry)
+            {
+                <button type="button" class="cp-button secondary" disabled="@_isLooking" @onclick="RetryAsync">Try again</button>
+            }
+        </Actions>
+    </CatalogBanner>
+
+    <div role="status" aria-live="polite" aria-atomic="true">
+        @if (_notFoundCode is not null)
+        {
+            <div class="cp-banner warning">
+                <p>No item matches "@_notFoundCode". Check the code and try again. Nothing was changed.</p>
+            </div>
+        }
+
+        @if (_addedMessage is not null)
+        {
+            <div class="cp-banner success">
+                <p>@_addedMessage</p>
+            </div>
+        }
+    </div>
+
+    @if (_item is { } item)
+    {
+        <article class="cp-card" aria-labelledby="lookup-item-heading">
+            <h3 id="lookup-item-heading">@ItemTitle(item)</h3>
+            @if (item.IsArchived)
+            {
+                <p><span class="cp-badge">Archived</span> This item is archived and cannot be sold.</p>
+            }
+
+            <dl>
+                @if (!string.IsNullOrWhiteSpace(item.MatchKind))
+                {
+                    <dt>Matched by</dt>
+                    <dd>@item.MatchKind</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(item.Sku))
+                {
+                    <dt>SKU</dt>
+                    <dd>@item.Sku</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(item.Barcode))
+                {
+                    <dt>Barcode</dt>
+                    <dd>@item.Barcode</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(item.PieceCode))
+                {
+                    <dt>Piece code</dt>
+                    <dd>@item.PieceCode</dd>
+                }
+            </dl>
+
+            <h4 id="lookup-onhand-heading">On hand by location</h4>
+            @if (item.OnHand.Count == 0)
+            {
+                <p>No stock is held at any location.</p>
+            }
+            else
+            {
+                <ul aria-labelledby="lookup-onhand-heading">
+                    @foreach (LookupLocationQuantityResponse row in item.OnHand)
+                    {
+                        <li>@row.LocationName: @row.Quantity</li>
+                    }
+                </ul>
+            }
+
+            @if (AddToSale is not null && !item.IsArchived)
+            {
+                <button type="button" class="cp-button" @onclick="() => Add(item)">Add to sale</button>
+            }
+        </article>
+    }
+</section>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private string _text = string.Empty;
+    private string? _lastQuery;
+    private ItemLookupResponse? _item;
+    private string? _notFoundCode;
+    private string? _failureMessage;
+    private string? _addedMessage;
+    private bool _isLooking;
+    private bool _canRetry;
+
+    /// <summary>Gets or sets the action that adds a found item to a sale and returns the message to show; omit it to only identify items.</summary>
+    [Parameter]
+    public Func<ItemLookupResponse, string>? AddToSale { get; set; }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private static string ItemTitle(ItemLookupResponse item) =>
+        string.IsNullOrWhiteSpace(item.VariantName) ? item.Sku ?? "Item" : $"{item.Sku} ({item.VariantName})";
+
+    private Task OnInputAsync(ChangeEventArgs args)
+    {
+        _text = args.Value?.ToString() ?? string.Empty;
+
+        // A keyboard-emulating scanner ends its code with CR/LF, which completes the query on its own.
+        return LookupInput.IsTerminated(_text) ? LookupAsync(LookupInput.ToQuery(_text)) : Task.CompletedTask;
+    }
+
+    private Task SubmitAsync() => LookupAsync(LookupInput.ToQuery(_text));
+
+    private Task RetryAsync() => LookupAsync(_lastQuery);
+
+    private void Add(ItemLookupResponse item) => _addedMessage = AddToSale?.Invoke(item);
+
+    private async Task LookupAsync(string? query)
+    {
+        if (_isLooking)
+        {
+            return;
+        }
+
+        _addedMessage = null;
+        if (query is null)
+        {
+            _failureMessage = "Enter a SKU, barcode, or piece code.";
+            _canRetry = false;
+            return;
+        }
+
+        _isLooking = true;
+        _failureMessage = null;
+        _canRetry = false;
+        try
+        {
+            _lastQuery = query;
+            ApiResult<ItemLookupResponse> result = await InventoryApi.LookupItemAsync(query, _cts.Token);
+            if (result.IsSuccess && result.Value is { } response)
+            {
+                ShowResult(query, response);
+            }
+            else if (result.Error is { } error)
+            {
+                _item = null;
+                _notFoundCode = null;
+                _failureMessage = SalesMessages.Describe(error);
+                _canRetry = true;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isLooking = false;
+        }
+    }
+
+    private void ShowResult(string query, ItemLookupResponse response)
+    {
+        if (response.Found)
+        {
+            _item = response;
+            _notFoundCode = null;
+            _text = string.Empty;
+        }
+        else
+        {
+            _item = null;
+            _notFoundCode = query;
+            _text = query;
+        }
+    }
+}

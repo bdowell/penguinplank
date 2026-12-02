@@ -1,0 +1,462 @@
+@page "/events/{EventId:guid}/reconciliation"
+@implements IDisposable
+@using PenguinPlank.Contracts.Sales
+@using PenguinPlank.Web.Operations
+@inject IReconciliationApiClient ReconciliationApi
+@inject IMarketsApiClient MarketsApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+
+<MarketPage Title="@(_event is null ? "Ending count and close" : "Ending count and close: " + _event.Name)" ShowNewEvent="@Session.IsOwner">
+    @if (_loadError is not null && _reconciliation is null)
+    {
+        <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
+            <Actions>
+                <button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Try again</button>
+            </Actions>
+        </CatalogBanner>
+    }
+    else if (_reconciliation is null)
+    {
+        <p role="status">Loading reconciliation…</p>
+    }
+    else
+    {
+        EventReconciliationResponse data = _reconciliation;
+        bool editable = ReconciliationView.IsEditable(data.Status);
+        CloseGuidance guidance = ReconciliationView.GetCloseGuidance(data, Session.IsOwner);
+
+        <div class="reconciliation-screen">
+            <div class="cp-actions" role="group" aria-label="Reconciliation navigation">
+                <a class="cp-button secondary" href="@OperationsRoutes.Event(EventId)">Event details</a>
+            </div>
+
+            <CatalogBanner Message="@BannerMessage" IsError="@BannerIsError" Tone="@BannerTone">
+                <Actions>
+                    @if (Commands.Status == MarketCommandStatus.StaleVersion)
+                    {
+                        <button type="button" class="cp-button" @onclick="ReloadLatestAsync">Reload latest version</button>
+                    }
+                    else if (Commands.Status == MarketCommandStatus.Unsaved)
+                    {
+                        <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+                    }
+                </Actions>
+            </CatalogBanner>
+
+            @foreach (string sectionError in _sectionErrors)
+            {
+                <p role="alert" class="cp-banner error cp-status">@sectionError</p>
+            }
+            @if (_sectionErrors.Count > 0)
+            {
+                <p><button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
+            }
+
+            <p class="reconciliation-status" role="status">
+                Event status: <strong>@data.Status</strong>.
+                @if (!editable)
+                {
+                    <text>This record is read-only. Counts, resolutions, and closing can no longer be changed.</text>
+                }
+            </p>
+
+            <section aria-labelledby="count-heading">
+                <h2 id="count-heading">Expected and counted stock</h2>
+                @if (editable)
+                {
+                    <p class="cp-hint">
+                        Count what is physically at the event, then choose <strong>Record count</strong>. The variance is the count minus the expected quantity.
+                        Nothing is created to cover missing stock, and counting never returns stock to the workshop.
+                    </p>
+                }
+                @if (data.Lines.Count == 0)
+                {
+                    <p>No stock was held at this event's location, so there is nothing to count.</p>
+                }
+                else
+                {
+                    <ul class="cp-cards reconciliation-cards" aria-label="Per-variant reconciliation">
+                        @foreach (EventReconciliationLineResponse line in data.Lines)
+                        {
+                            <li @key="line.VariantId">@LineCard(line, data, editable)</li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            <section aria-labelledby="close-heading">
+                <h2 id="close-heading">Close event</h2>
+                @if (!editable)
+                {
+                    <p>This event is @data.Status.ToLowerInvariant(). No further changes are possible.</p>
+                }
+                else
+                {
+                    @if (guidance.Messages.Count > 0)
+                    {
+                        <ul class="reconciliation-blockers" aria-label="Why this event cannot close yet">
+                            @foreach (string message in guidance.Messages)
+                            {
+                                <li class="cp-shortage">@message</li>
+                            }
+                        </ul>
+                    }
+                    <p class="cp-hint">
+                        Closing records the reconciliation and blocks new sales at this event. Remaining stock stays at the event location until you return it.
+                    </p>
+                    <button type="button" class="cp-button reconciliation-close" disabled="@(!guidance.CanSubmit || Commands.IsBusy)"
+                            @onclick="CloseAsync">
+                        Close event
+                    </button>
+                }
+            </section>
+
+            <section aria-labelledby="remaining-heading">
+                <h2 id="remaining-heading">Stock still at the event location</h2>
+                @if (data.RemainingStock.Count == 0)
+                {
+                    <p>No stock remains at the event location.</p>
+                }
+                else
+                {
+                    <p class="cp-hint">
+                        These quantities stay where they are until someone returns or disposes of them.
+                        @if (!editable)
+                        {
+                            <text>Use a stock transfer to move them.</text>
+                        }
+                    </p>
+                    <ul aria-label="Remaining stock" class="reconciliation-remaining">
+                        @foreach (EventRemainingStockResponse stock in data.RemainingStock)
+                        {
+                            <li @key="stock.VariantId">@ReconciliationView.LabelOf(stock): @stock.Quantity</li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            @if (editable)
+            {
+                <ReturnSection Rows="_returnRows" Busy="Commands.IsBusy" OnReturn="ReturnAsync" />
+            }
+        </div>
+    }
+</MarketPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly List<string> _sectionErrors = [];
+    private readonly Dictionary<Guid, string> _countText = [];
+    private readonly Dictionary<Guid, string> _reasonText = [];
+    private readonly Dictionary<Guid, Guid?> _pieceChoice = [];
+    private readonly Dictionary<Guid, string> _lineProblems = [];
+    private MarketCommandSession? _commandSession;
+    private Func<Task>? _retry;
+    private EventReconciliationResponse? _reconciliation;
+    private IReadOnlyList<ReturnRow>? _returnRows;
+    private EventResponse? _event;
+    private ApiError? _loadError;
+    private string? _notice;
+
+    [Parameter]
+    public Guid EventId { get; set; }
+
+    private MarketCommandSession Commands => _commandSession ??= new MarketCommandSession(KeyGenerator);
+
+    private string? BannerMessage => Commands.Status switch
+    {
+        MarketCommandStatus.Running => "Working…",
+        MarketCommandStatus.Succeeded => _notice,
+        MarketCommandStatus.Idle => null,
+        _ => Commands.Error is { } error ? ReconciliationView.DescribeError(error) : null,
+    };
+
+    private bool BannerIsError => Commands.Status is MarketCommandStatus.Rejected or MarketCommandStatus.StaleVersion or MarketCommandStatus.Unsaved;
+
+    private string BannerTone => Commands.Status switch
+    {
+        MarketCommandStatus.StaleVersion or MarketCommandStatus.Unsaved => "warning",
+        MarketCommandStatus.Rejected => "error",
+        _ => "success",
+    };
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Session.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await LoadAllAsync();
+    }
+
+    private RenderFragment LineCard(EventReconciliationLineResponse line, EventReconciliationResponse data, bool editable) => @<article class="cp-card reconciliation-card @(ReconciliationView.NeedsResolution(line) ? "short" : null)"
+                                                                                                                                         aria-labelledby="@("rc-line-" + line.VariantId)">
+        <h3 id="@("rc-line-" + line.VariantId)">@ReconciliationView.LabelOf(line)</h3>
+        <dl>
+            <dt>Opening</dt>
+            <dd>@line.OpeningQuantity</dd>
+            @if (line.Receipts != 0)
+            {
+                <dt>Receipts</dt>
+                <dd>@line.Receipts</dd>
+            }
+            @if (line.TransfersIn != 0)
+            {
+                <dt>Transfers in</dt>
+                <dd>@line.TransfersIn</dd>
+            }
+            @if (line.RestockedReturns != 0)
+            {
+                <dt>Restocked returns</dt>
+                <dd>@line.RestockedReturns</dd>
+            }
+            <dt>Sales</dt>
+            <dd>@line.Sales</dd>
+            @if (line.TransfersOut != 0)
+            {
+                <dt>Transfers out</dt>
+                <dd>@line.TransfersOut</dd>
+            }
+            @if (line.Donations != 0)
+            {
+                <dt>Donations</dt>
+                <dd>@line.Donations</dd>
+            }
+            @if (line.Damage != 0)
+            {
+                <dt>Damage</dt>
+                <dd>@line.Damage</dd>
+            }
+            @if (line.Corrections != 0)
+            {
+                <dt>Corrections</dt>
+                <dd>@line.Corrections</dd>
+            }
+            <dt>Expected</dt>
+            <dd>@line.ExpectedEndingQuantity</dd>
+            <dt>Counted</dt>
+            <dd>@(line.CountedQuantity?.ToString() ?? "Not counted")</dd>
+            <dt>Variance</dt>
+            <dd class="reconciliation-variance">@ReconciliationView.FormatVariance(line.Variance)</dd>
+        </dl>
+        <p class="@(ReconciliationView.NeedsResolution(line) || line.RequiresCount ? "cp-shortage" : null)">@ReconciliationView.DescribeState(line)</p>
+        @if (line.IsResolved && !string.IsNullOrWhiteSpace(line.ResolutionReason))
+        {
+            <p>Reason: @line.ResolutionReason</p>
+        }
+        @if (_lineProblems.TryGetValue(line.VariantId, out string? problem))
+        {
+            <p role="alert" class="cp-shortage">@problem</p>
+        }
+        @if (editable)
+        {
+            <form @onsubmit="() => RecordCountAsync(line)" aria-label="@("Ending count for " + ReconciliationView.LabelOf(line))">
+                <div class="cp-field">
+                    <label for="@("rc-count-" + line.VariantId)">Counted quantity of @ReconciliationView.LabelOf(line)</label>
+                    <input id="@("rc-count-" + line.VariantId)" type="number" min="0" step="1" inputmode="numeric"
+                           value="@_countText.GetValueOrDefault(line.VariantId)" disabled="@Commands.IsBusy"
+                           @onchange="args => _countText[line.VariantId] = args.Value?.ToString() ?? string.Empty" />
+                </div>
+                <button type="submit" class="cp-button" disabled="@Commands.IsBusy"
+                        aria-label="@("Record count for " + ReconciliationView.LabelOf(line))">Record count</button>
+            </form>
+            @if (Session.IsOwner && ReconciliationView.NeedsResolution(line))
+            {
+                @ResolveForm(line, data)
+            }
+        }
+    </article>;
+
+    private RenderFragment ResolveForm(EventReconciliationLineResponse line, EventReconciliationResponse data) => @<form @onsubmit="() => ResolveAsync(line)"
+                                                                                                                     aria-label="@("Resolve variance for " + ReconciliationView.LabelOf(line))"
+                                                                                                                     class="reconciliation-resolve">
+        @{
+            IReadOnlyList<Guid> pieces = data.RemainingStock.FirstOrDefault(s => s.VariantId == line.VariantId)?.PieceIds ?? [];
+        }
+        @if (pieces.Count > 0)
+        {
+            <div class="cp-field">
+                <label for="@("rc-piece-" + line.VariantId)">Piece corrected for @ReconciliationView.LabelOf(line)</label>
+                <select id="@("rc-piece-" + line.VariantId)" disabled="@Commands.IsBusy"
+                        @onchange="args => _pieceChoice[line.VariantId] = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null">
+                    <option value="">Choose a piece</option>
+                    @foreach (Guid pieceId in pieces)
+                    {
+                        <option value="@pieceId" selected="@(_pieceChoice.GetValueOrDefault(line.VariantId) == pieceId)">Piece @pieceId.ToString("N")[..8]</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="cp-field">
+            <label for="@("rc-reason-" + line.VariantId)">Reason for the variance of @ReconciliationView.LabelOf(line) (required)</label>
+            <textarea id="@("rc-reason-" + line.VariantId)" rows="2" maxlength="500" required
+                      disabled="@Commands.IsBusy"
+                      @onchange="args => _reasonText[line.VariantId] = args.Value?.ToString() ?? string.Empty">@_reasonText.GetValueOrDefault(line.VariantId)</textarea>
+        </div>
+        <button type="submit" class="cp-button secondary" disabled="@Commands.IsBusy"
+                aria-label="@("Resolve variance for " + ReconciliationView.LabelOf(line))">
+            Approve correction of @ReconciliationView.FormatVariance(line.Variance)
+        </button>
+    </form>;
+
+    private async Task ReloadLatestAsync()
+    {
+        Commands.Clear();
+        _notice = null;
+        await LoadAllAsync();
+    }
+
+    private Task RetryAsync() => _retry is null ? Task.CompletedTask : _retry();
+
+    private async Task LoadAllAsync()
+    {
+        try
+        {
+            ApiResult<EventReconciliationResponse> result = await ReconciliationApi.GetReconciliationAsync(EventId, _cts.Token);
+            _loadError = result.Error;
+            if (result.Value is not { } loaded)
+            {
+                return;
+            }
+
+            _reconciliation = loaded;
+            _returnRows = ReconciliationView.ReturnRows(loaded);
+            _sectionErrors.Clear();
+            await LoadEventAsync();
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+
+    private async Task LoadEventAsync()
+    {
+        ApiResult<EventResponse> result = await MarketsApi.GetEventAsync(EventId, _cts.Token);
+        if (result.Value is { } loaded)
+        {
+            _event = loaded;
+        }
+        else if (result.Error is { } error)
+        {
+            _sectionErrors.Add("The event name could not be loaded. " + CatalogMessages.DescribeLoad(error));
+        }
+    }
+
+    private Task RecordCountAsync(EventReconciliationLineResponse line)
+    {
+        _lineProblems.Remove(line.VariantId);
+        int? count = ReconciliationView.ParseCount(_countText.GetValueOrDefault(line.VariantId));
+        if (count is not { } counted)
+        {
+            _lineProblems[line.VariantId] = "Enter the counted quantity as a whole number, zero or more.";
+            return Task.CompletedTask;
+        }
+
+        return ExecuteAsync(
+            ReconciliationView.CountSignature(EventId, line.VariantId, counted),
+            (key, ct) => ReconciliationApi.RecordCountAsync(
+                EventId,
+                new EventCountContract { VariantId = line.VariantId, CountedQuantity = counted },
+                key,
+                ct),
+            $"Count recorded for {ReconciliationView.LabelOf(line)}.",
+            () => _countText.Remove(line.VariantId));
+    }
+
+    private Task ResolveAsync(EventReconciliationLineResponse line)
+    {
+        _lineProblems.Remove(line.VariantId);
+        string reason = _reasonText.GetValueOrDefault(line.VariantId)?.Trim() ?? string.Empty;
+        if (reason.Length == 0)
+        {
+            _lineProblems[line.VariantId] = "A reason is required to resolve a variance.";
+            return Task.CompletedTask;
+        }
+
+        bool needsPiece = _reconciliation?.RemainingStock.FirstOrDefault(s => s.VariantId == line.VariantId)?.PieceIds.Count > 0;
+        Guid? pieceId = _pieceChoice.GetValueOrDefault(line.VariantId);
+        if (needsPiece && pieceId is null)
+        {
+            _lineProblems[line.VariantId] = "Choose the piece this correction applies to.";
+            return Task.CompletedTask;
+        }
+
+        var request = new ResolveVarianceContract { VariantId = line.VariantId, PieceId = pieceId, Reason = reason };
+        return ExecuteAsync(
+            ReconciliationView.ResolveSignature(EventId, request),
+            (key, ct) => ReconciliationApi.ResolveVarianceAsync(EventId, request, key, ct),
+            $"Variance resolved for {ReconciliationView.LabelOf(line)}.",
+            () =>
+            {
+                _reasonText.Remove(line.VariantId);
+                _pieceChoice.Remove(line.VariantId);
+            });
+    }
+
+    private Task CloseAsync() =>
+        ExecuteAsync(
+            ReconciliationView.CloseSignature(EventId),
+            (key, ct) => ReconciliationApi.CloseEventAsync(EventId, key, ct),
+            "Event closed. Remaining stock was left where it is.",
+            null);
+
+    private async Task ReturnAsync(ReturnStockContract request)
+    {
+        _retry = () => ReturnAsync(request);
+        _notice = null;
+        try
+        {
+            ApiResult<StockTransferResponse>? result = await Commands.RunAsync(
+                ReturnLineBuilder.Signature(request),
+                (key, ct) => MarketsApi.ReturnEventStockAsync(EventId, request, key, ct),
+                _cts.Token);
+            if (result is { IsSuccess: true })
+            {
+                _notice = "Stock returned to the workshop.";
+                await LoadAllAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the command finished.
+        }
+    }
+
+    private async Task ExecuteAsync(
+        string signature,
+        Func<string, CancellationToken, Task<ApiResult<EventReconciliationResponse>>> send,
+        string successMessage,
+        Action? onSuccess)
+    {
+        _retry = () => ExecuteAsync(signature, send, successMessage, onSuccess);
+        _notice = null;
+        try
+        {
+            ApiResult<EventReconciliationResponse>? result = await Commands.RunAsync(signature, send, _cts.Token);
+            if (result is { IsSuccess: true, Value: { } refreshed })
+            {
+                onSuccess?.Invoke();
+                _notice = successMessage;
+                _reconciliation = refreshed;
+                _returnRows = ReconciliationView.ReturnRows(refreshed);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the command finished.
+        }
+    }
+}

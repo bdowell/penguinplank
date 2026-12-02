@@ -23,8 +23,16 @@ internal sealed class PackingTemplateItemConfiguration : IEntityTypeConfiguratio
             .IsRequired()
             .HasMaxLength(32);
 
+        builder.Property(item => item.DisplayName)
+            .HasMaxLength(200);
+
         builder.Property(item => item.Instructions)
             .HasMaxLength(2000);
+
+        // Phase B (task 8.4): a template item always plans at least one unit.
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_PackingTemplateItems_PlannedQuantity",
+            "[PlannedQuantity] > 0"));
 
         builder.HasOne<PackingTemplate>()
             .WithMany()

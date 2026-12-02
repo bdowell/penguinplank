@@ -30,6 +30,21 @@ internal sealed class StageHistoryConfiguration : IEntityTypeConfiguration<Stage
         builder.Property(history => history.Disposition)
             .HasMaxLength(200);
 
+        builder.Property(history => history.Note)
+            .HasMaxLength(StageHistory.MaximumTextLength);
+
+        builder.Property(history => history.Reason)
+            .HasMaxLength(StageHistory.MaximumTextLength);
+
+        builder.Property(history => history.EntryType)
+            .HasMaxLength(StageHistoryEntryTypes.MaximumLength)
+            .IsRequired();
+
+        // The prior stage is a plain scalar like the line's current stage: history must stay readable if a stage
+        // row is ever retired, and no delete path exists for it.
+        builder.HasIndex(history => new { history.ProductionBatchLineId, history.EnteredAtUtc })
+            .HasDatabaseName("IX_StageHistories_ProductionBatchLineId_EnteredAtUtc");
+
         builder.HasOne<ProductionBatchLine>()
             .WithMany()
             .HasForeignKey(history => history.ProductionBatchLineId)

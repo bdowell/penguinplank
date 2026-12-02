@@ -1,0 +1,177 @@
+@inject IProductionApiClient ProductionApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+
+<section class="ops-panel" aria-labelledby="batch-create-heading">
+    <h2 id="batch-create-heading">New batch</h2>
+    <div class="ops-actions">
+        <button type="button" class="ops-button secondary" aria-expanded="@(_isOpen ? "true" : "false")" aria-controls="batch-create-form" @onclick="ToggleOpen">
+            @(_isOpen ? "Close new batch form" : "Create a batch")
+        </button>
+    </div>
+
+    @if (_isOpen)
+    {
+        <form id="batch-create-form" class="ops-form" novalidate @onsubmit="SubmitAsync" aria-busy="@(_isBusy ? "true" : "false")">
+            @if (_problems.Count > 0)
+            {
+                <div class="ops-banner error" role="alert">
+                    <p>Fix these before saving:</p>
+                    <ul>
+                        @foreach (string problem in _problems)
+                        {
+                            <li>@problem</li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            <OpsBanner Message="@_message" IsError="true" Tone="error">
+                <Actions>
+                    @if (_canRetry)
+                    {
+                        <button type="button" class="ops-button secondary" @onclick="SubmitAsync">Try again</button>
+                    }
+                </Actions>
+            </OpsBanner>
+
+            <fieldset disabled="@_isBusy">
+                <legend>Batch details</legend>
+                <div class="ops-field">
+                    <label for="batch-workflow">Workflow (required)</label>
+                    <select id="batch-workflow" aria-required="true" @bind="_draft.WorkflowId">
+                        <option value="">Select a workflow</option>
+                        @foreach (WorkflowResponse workflow in Workflows)
+                        {
+                            <option value="@workflow.WorkflowId">@workflow.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="ops-field">
+                    <label for="batch-target">Target date</label>
+                    <input id="batch-target" type="date" value="@_draft.TargetDate" @onchange="e => _draft.TargetDate = e.Value?.ToString()" />
+                </div>
+                <div class="ops-field">
+                    <label for="batch-start">Planned start date</label>
+                    <input id="batch-start" type="date" value="@_draft.PlannedStartDate" @onchange="e => _draft.PlannedStartDate = e.Value?.ToString()" />
+                </div>
+                <div class="ops-field">
+                    <label for="batch-priority">Priority</label>
+                    <input id="batch-priority" inputmode="numeric" autocomplete="off" @bind="_draft.Priority" @bind:event="oninput" />
+                </div>
+
+                @for (int index = 0; index < _draft.Lines.Count; index++)
+                {
+                    BatchLineDraft line = _draft.Lines[index];
+                    int number = index + 1;
+                    <fieldset class="ops-card">
+                        <legend>Line @number</legend>
+                        <div class="ops-field">
+                            <label for="@($"batch-line-{number}-variant")">Variant (required)</label>
+                            <select id="@($"batch-line-{number}-variant")" aria-required="true" @bind="line.VariantId">
+                                <option value="">Select a variant</option>
+                                @foreach (VariantOption variant in Variants)
+                                {
+                                    <option value="@variant.VariantId">@variant.Label</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="ops-field">
+                            <label for="@($"batch-line-{number}-quantity")">Quantity (required)</label>
+                            <input id="@($"batch-line-{number}-quantity")" inputmode="numeric" autocomplete="off" aria-required="true" @bind="line.Quantity" @bind:event="oninput" />
+                        </div>
+                        @if (_draft.Lines.Count > 1)
+                        {
+                            <button type="button" class="ops-button secondary" aria-label="@($"Remove line {number}")" @onclick="() => RemoveLine(line)">Remove line</button>
+                        }
+                    </fieldset>
+                }
+
+                <div class="ops-actions">
+                    <button type="button" class="ops-button secondary" @onclick="AddLine">Add line</button>
+                    <button type="submit" class="ops-button">Save batch</button>
+                </div>
+            </fieldset>
+        </form>
+    }
+</section>
+
+@code {
+    private BatchCreateDraft _draft = new();
+    private CommandKeyTracker? _commandKey;
+    private IReadOnlyList<string> _problems = [];
+    private bool _isOpen;
+    private bool _isBusy;
+    private bool _canRetry;
+    private string? _message;
+
+    /// <summary>Gets or sets the workflows a batch can use.</summary>
+    [Parameter]
+    public IReadOnlyList<WorkflowResponse> Workflows { get; set; } = [];
+
+    /// <summary>Gets or sets the variants a batch line can use.</summary>
+    [Parameter]
+    public IReadOnlyList<VariantOption> Variants { get; set; } = [];
+
+    /// <summary>Gets or sets the callback raised after the batch is created.</summary>
+    [Parameter]
+    public EventCallback<string?> OnChanged { get; set; }
+
+    private CommandKeyTracker CommandKey => _commandKey ??= new CommandKeyTracker(KeyGenerator);
+
+    private void ToggleOpen()
+    {
+        _isOpen = !_isOpen;
+        _problems = [];
+        _message = null;
+        _canRetry = false;
+    }
+
+    private void AddLine() => _draft.Lines.Add(new BatchLineDraft());
+
+    private void RemoveLine(BatchLineDraft line) => _draft.Lines.Remove(line);
+
+    private async Task SubmitAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _problems = _draft.Validate(out CreateBatchContract? contract);
+        _message = null;
+        _canRetry = false;
+        if (contract is null)
+        {
+            return;
+        }
+
+        string fingerprint = string.Join(
+            ";",
+            contract.WorkflowId,
+            contract.TargetDate,
+            contract.PlannedStartDate,
+            contract.Priority,
+            string.Join(",", contract.Lines!.OfType<BatchLineContract>().Select(line => $"{line.VariantId}:{line.Quantity}")));
+        _isBusy = true;
+        try
+        {
+            ApiResult<CreatedResource> result = await ProductionApi.CreateBatchAsync(contract, CommandKey.KeyFor(fingerprint));
+            CommandKey.Record(result.Error);
+            if (result.IsSuccess)
+            {
+                _isOpen = false;
+                _draft = new BatchCreateDraft();
+                await OnChanged.InvokeAsync("Batch created.");
+                return;
+            }
+
+            ApiError error = result.Error!;
+            _canRetry = error.IsConnectivityLoss;
+            _message = CatalogMessages.Describe(error);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

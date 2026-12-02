@@ -24,6 +24,9 @@ public class InventoryAllocation : VersionedEntity
     /// <summary>The allocated quantity in whole units.</summary>
     public int AllocatedQuantity { get; set; }
 
-    /// <summary>The allocation state (for example, "Reserved", "Fulfilled", "Released").</summary>
-    public string? State { get; set; }
+    /// <summary>The allocation state. Stored as a constrained string (Reserved, Fulfilled, Released).</summary>
+    public AllocationState State { get; set; } = AllocationState.Reserved;
+
+    /// <summary>The quantity already fulfilled across pack commands (whole units, never negative).</summary>
+    public int FulfilledQuantity { get; set; }
 }

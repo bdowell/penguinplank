@@ -24,6 +24,12 @@ public static class ApiClientServiceCollectionExtensions
         services.AddScoped<IPieceEditApiClient, CatalogApiClient>();
         services.AddScoped<IImportApiClient, ImportApiClient>();
         services.AddScoped<IIntegrationConnectionsApiClient, IntegrationConnectionsApiClient>();
+        services.AddScoped<IInventoryApiClient, InventoryApiClient>();
+        services.AddScoped<IProductionApiClient, ProductionApiClient>();
+        services.AddScoped<IMarketsApiClient, MarketsApiClient>();
+        services.AddScoped<ISalesApiClient, SalesApiClient>();
+        services.AddScoped<IReconciliationApiClient, ReconciliationApiClient>();
+        services.AddScoped<IDashboardApiClient, DashboardApiClient>();
         return services;
     }
 }

@@ -85,6 +85,19 @@ public class ProductPiece : VersionedEntity
     public Guid? ProductionBatchLineId { get; set; }
 
     /// <summary>
+    /// The <see cref="PenguinPlank.Domain.Inventory.Location"/> currently holding the piece
+    /// (Phase B inventory ledger; nullable until the piece is first received). Updated in the
+    /// same transaction as every movement line naming the piece.
+    /// </summary>
+    public Guid? CurrentLocationId { get; set; }
+
+    /// <summary>
+    /// The piece's sale disposition (None, Sold, Returned). Backed by a filtered unique index
+    /// over the Sold rows.
+    /// </summary>
+    public Sales.SaleDisposition SaleDisposition { get; set; } = Sales.SaleDisposition.None;
+
+    /// <summary>
     /// The publication lifecycle state of the piece's public story. Defaults to
     /// <see cref="PublicationState.Draft"/> (requirements 1.12, 2.6, 2.7).
     /// </summary>

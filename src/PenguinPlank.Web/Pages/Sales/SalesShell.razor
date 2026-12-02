@@ -1,0 +1,16 @@
+@* Shared frame and styles for the sale entry and item lookup pages. *@
+<section class="sales-page" aria-labelledby="@HeadingId">
+    <h1 id="@HeadingId" tabindex="-1">@Title</h1>
+    @ChildContent
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string HeadingId { get; set; } = "sales-heading";
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

@@ -155,6 +155,52 @@ public sealed class ApiRequestSender
         return raw.Error is null ? ApiResult.Success() : ApiResult.Failure(raw.Error);
     }
 
+    /// <summary>
+    /// Sends a mutating command that has no request body but carries the CSRF token, an
+    /// <c>Idempotency-Key</c>, and optionally <c>If-Match</c> (for example cancelling an Event),
+    /// and reads the JSON response body.
+    /// </summary>
+    /// <typeparam name="TResponse">The response DTO type.</typeparam>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The relative path.</param>
+    /// <param name="ifMatch">The record's ETag token, or <see langword="null"/> when none applies.</param>
+    /// <param name="idempotencyKey">The key to send; a new one is generated when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The typed result.</returns>
+    public async Task<ApiResult<TResponse>> SendCommandAsync<TResponse>(
+        HttpMethod method,
+        string path,
+        string? ifMatch,
+        string? idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        RawResponse raw = await ExecuteAsync(method, path, content: null, ifMatch, idempotencyKey, cancellationToken)
+            .ConfigureAwait(false);
+        return ReadBody<TResponse>(raw);
+    }
+
+    /// <summary>
+    /// Sends a mutating command that has no request body and no response body (for example releasing
+    /// an allocation).
+    /// </summary>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The relative path.</param>
+    /// <param name="ifMatch">The record's ETag token, or <see langword="null"/> when none applies.</param>
+    /// <param name="idempotencyKey">The key to send; a new one is generated when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The typed result.</returns>
+    public async Task<ApiResult> SendCommandAsync(
+        HttpMethod method,
+        string path,
+        string? ifMatch,
+        string? idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        RawResponse raw = await ExecuteAsync(method, path, content: null, ifMatch, idempotencyKey, cancellationToken)
+            .ConfigureAwait(false);
+        return raw.Error is null ? ApiResult.Success() : ApiResult.Failure(raw.Error);
+    }
+
     /// <summary>Sends a mutating request with no body (for example logout).</summary>
     /// <param name="method">The HTTP method.</param>
     /// <param name="path">The relative path.</param>

@@ -1,0 +1,178 @@
+@inject IProductionApiClient ProductionApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+
+@if (Batch.OpenLines.Count > 0)
+{
+    string panelId = $"complete-{Batch.BatchId:N}";
+    <div class="ops-actions">
+        <button type="button" class="ops-button secondary" disabled="@_isBusy"
+                aria-expanded="@(_isOpen ? "true" : "false")" aria-controls="@panelId"
+                aria-label="Complete batch due @DescribeTarget()"
+                @onclick="ToggleOpen">
+            Complete batch
+        </button>
+    </div>
+
+    if (_isOpen)
+    {
+        <form id="@panelId" class="ops-form" novalidate @onsubmit="SubmitAsync" aria-label="Complete batch with dispositions" aria-busy="@(_isBusy ? "true" : "false")">
+            <p>Give every unit a quality disposition: accepted, rework, or scrap.</p>
+
+            @if (_problems.Count > 0)
+            {
+                <div class="ops-banner error" role="alert">
+                    <p>Fix these before completing:</p>
+                    <ul>
+                        @foreach (string problem in _problems)
+                        {
+                            <li>@problem</li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            <OpsBanner Message="@_message" IsError="true" Tone="error">
+                <Actions>
+                    @if (_stale.IsStale)
+                    {
+                        <button type="button" class="ops-button secondary" @onclick="RefreshAsync">Refresh board</button>
+                    }
+                </Actions>
+            </OpsBanner>
+
+            <fieldset disabled="@_isBusy">
+                @foreach (LineDispositionDraft draft in _drafts)
+                {
+                    string prefix = $"{panelId}-{draft.LineId:N}";
+                    <fieldset class="ops-card">
+                        <legend>@draft.Label (@draft.Quantity units)</legend>
+                        <div class="ops-field">
+                            <label for="@(prefix + "-accepted")">Accepted</label>
+                            <input id="@(prefix + "-accepted")" @bind="draft.Accepted" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                        </div>
+                        <div class="ops-field">
+                            <label for="@(prefix + "-rework")">Rework</label>
+                            <input id="@(prefix + "-rework")" @bind="draft.Rework" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                        </div>
+                        <div class="ops-field">
+                            <label for="@(prefix + "-stage")">Rework returns to stage</label>
+                            <select id="@(prefix + "-stage")" value="@(draft.ReworkStageId?.ToString() ?? string.Empty)" @onchange="e => SetReworkStage(draft, e.Value?.ToString())">
+                                <option value="">Select a stage</option>
+                                @foreach (StageOption stage in Stages)
+                                {
+                                    <option value="@stage.StageId">@stage.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="ops-field">
+                            <label for="@(prefix + "-scrap")">Scrap</label>
+                            <input id="@(prefix + "-scrap")" @bind="draft.Scrap" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                        </div>
+                        <div class="ops-field">
+                            <label for="@(prefix + "-reason")">Scrap reason</label>
+                            <input id="@(prefix + "-reason")" @bind="draft.ScrapReason" @bind:event="oninput" maxlength="500" />
+                        </div>
+                    </fieldset>
+                }
+                <button type="submit" class="ops-button" disabled="@_isBusy">Confirm completion</button>
+            </fieldset>
+        </form>
+    }
+}
+
+@code {
+    private readonly List<LineDispositionDraft> _drafts = [];
+    private CommandKeyTracker? _commandKey;
+    private IReadOnlyList<string> _problems = [];
+    private bool _isOpen;
+    private bool _isBusy;
+    private readonly StaleEditState _stale = new();
+    private string? _message;
+
+    /// <summary>Gets or sets the batch to complete.</summary>
+    [Parameter, EditorRequired]
+    public BoardBatch Batch { get; set; } = default!;
+
+    /// <summary>Gets or sets the stages rework can return to.</summary>
+    [Parameter]
+    public IReadOnlyList<StageOption> Stages { get; set; } = [];
+
+    /// <summary>Gets or sets the callback raised after completion or a refresh request.</summary>
+    [Parameter]
+    public EventCallback<string?> OnChanged { get; set; }
+
+    private CommandKeyTracker CommandKey => _commandKey ??= new CommandKeyTracker(KeyGenerator);
+
+    private string DescribeTarget() =>
+        Batch.TargetDate is DateOnly date ? date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "no target date";
+
+    private void ToggleOpen()
+    {
+        _isOpen = !_isOpen;
+        _problems = [];
+        _message = null;
+        _stale.Clear();
+        if (_isOpen)
+        {
+            _drafts.Clear();
+            _drafts.AddRange(Batch.OpenLines.Select(line => new LineDispositionDraft(line)));
+        }
+    }
+
+    private static void SetReworkStage(LineDispositionDraft draft, string? value) =>
+        draft.ReworkStageId = Guid.TryParse(value, out Guid stageId) ? stageId : null;
+
+    private Task RefreshAsync() => OnChanged.InvokeAsync(null);
+
+    private async Task SubmitAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        var problems = new List<string>();
+        var contracts = new List<LineDispositionContract?>();
+        foreach (LineDispositionDraft draft in _drafts)
+        {
+            problems.AddRange(draft.Validate(out LineDispositionContract? contract));
+            contracts.Add(contract);
+        }
+
+        _problems = problems;
+        _message = null;
+        _stale.Clear();
+        if (problems.Count > 0)
+        {
+            return;
+        }
+
+        string fingerprint = string.Join(
+            ";",
+            contracts.OfType<LineDispositionContract>().Select(c => $"{c.LineId}:{c.Accepted}/{c.Rework}/{c.Scrap}/{c.ReworkStageId}/{c.ScrapReason}"));
+        _isBusy = true;
+        try
+        {
+            ApiResult<CompleteBatchResponse> result = await ProductionApi.CompleteBatchAsync(
+                Batch.BatchId,
+                new CompleteBatchContract { Lines = contracts },
+                CommandKey.KeyFor(fingerprint));
+            CommandKey.Record(result.Error);
+            if (result.IsSuccess && result.Value is CompleteBatchResponse completed)
+            {
+                _isOpen = false;
+                await OnChanged.InvokeAsync(
+                    $"Batch completed: {completed.AcceptedQuantity} accepted, {completed.ReworkQuantity} for rework, {completed.ScrapQuantity} scrapped.");
+                return;
+            }
+
+            ApiError error = result.Error!;
+            _stale.Record(error);
+            _message = CatalogMessages.Describe(error);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

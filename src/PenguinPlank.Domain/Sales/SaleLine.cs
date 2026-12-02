@@ -31,6 +31,6 @@ public class SaleLine : VersionedEntity
     /// <summary>The per-line discount applied (money).</summary>
     public decimal LineDiscount { get; set; }
 
-    /// <summary>A snapshot of the recognized unit cost for the line (money).</summary>
-    public decimal CostSnapshot { get; set; }
+    /// <summary>The recognized unit cost for the line (money); <c>null</c> when unknown, never zero.</summary>
+    public decimal? CostSnapshot { get; set; }
 }

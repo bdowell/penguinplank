@@ -1,0 +1,86 @@
+/* Phone packing view: large targets for gloved or hurried hands. */
+.packing-card ::deep .cp-button {
+    display: block;
+    width: 100%;
+    min-height: 3.5rem;
+    margin-bottom: 0.6rem;
+    font-size: 1.1rem;
+}
+
+.packing-card .packing-check {
+    min-height: 3.5rem;
+}
+
+.packing-card .packing-check input[type="checkbox"] {
+    flex: 0 0 auto;
+    width: 2.25rem;
+    height: 2.25rem;
+}
+
+.packing-card .packing-check label {
+    flex: 1 1 auto;
+    padding: 0.5rem 0;
+}
+
+.packing-problem {
+    margin: 0 0 0.5rem;
+}
+
+.packing-summary {
+    font-weight: 600;
+}
+
+.packing-summary.has-problems {
+    color: #a30000;
+}
+
+/* The print layout is hidden on screen and replaces the card view when printing. */
+.packing-print {
+    display: none;
+}
+
+.print-box {
+    display: inline-block;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-right: 0.4rem;
+    border: 2px solid #000;
+    vertical-align: middle;
+}
+
+@media print {
+    .packing-screen {
+        display: none !important;
+    }
+
+    .packing-print {
+        display: block;
+        color: #000;
+        background: #fff;
+        font-size: 12pt;
+    }
+
+    .packing-print table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 1rem;
+        page-break-inside: auto;
+    }
+
+    .packing-print tr {
+        page-break-inside: avoid;
+    }
+
+    .packing-print th,
+    .packing-print td {
+        padding: 0.35rem 0.5rem;
+        border: 1px solid #000;
+        text-align: left;
+        vertical-align: top;
+    }
+
+    .packing-print h2,
+    .packing-print h3 {
+        page-break-after: avoid;
+    }
+}

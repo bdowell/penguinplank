@@ -25,6 +25,15 @@ public class SaleReturnLine : VersionedEntity
     /// <summary>The refund amount for the line (money).</summary>
     public decimal RefundAmount { get; set; }
 
-    /// <summary>The restock disposition (for example, "Restocked", "Scrapped", "Quarantined").</summary>
-    public string? RestockDisposition { get; set; }
+    /// <summary>
+    /// The return disposition name: one of <see cref="ReturnDisposition"/> ("Restock",
+    /// "Quarantine", "Scrap"). Required and database-constrained (requirement 10.1).
+    /// </summary>
+    public string RestockDisposition { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The optional reason for the return. Required for a Scrap, where it is the record of why the stock left saleable
+    /// inventory (requirement 10.5).
+    /// </summary>
+    public string? Reason { get; set; }
 }

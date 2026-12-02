@@ -218,18 +218,29 @@ public class ErrorCodeStabilityTests
     [InlineData(ErrorCode.ImportApplyRejected, 16)]
     [InlineData(ErrorCode.ImportAlreadyApplied, 17)]
     [InlineData(ErrorCode.NotFound, 18)]
+    [InlineData(ErrorCode.InsufficientStock, 19)]
+    [InlineData(ErrorCode.SerializedPieceUnavailable, 20)]
+    [InlineData(ErrorCode.AllocationExceedsAvailability, 21)]
+    [InlineData(ErrorCode.IllegalStateTransition, 22)]
+    [InlineData(ErrorCode.WaitPeriodActive, 23)]
+    [InlineData(ErrorCode.DispositionIncomplete, 24)]
+    [InlineData(ErrorCode.BatchAlreadyCompleted, 25)]
+    [InlineData(ErrorCode.EventClosed, 26)]
+    [InlineData(ErrorCode.VarianceUnresolved, 27)]
+    [InlineData(ErrorCode.ReturnExceedsSoldQuantity, 28)]
+    [InlineData(ErrorCode.SaleAlreadyReversed, 29)]
     public void ErrorCode_Member_HasStableNumericValue(ErrorCode code, int expectedValue)
     {
         Assert.Equal(expectedValue, (int)code);
     }
 
     [Fact]
-    public void ErrorCode_Catalog_ContainsExactlyNineteenKnownMembers()
+    public void ErrorCode_Catalog_ContainsExactlyThirtyKnownMembers()
     {
         // Guards against an accidental addition or removal of a member without a
         // corresponding stable-value assertion above.
         ErrorCode[] members = Enum.GetValues<ErrorCode>();
 
-        Assert.Equal(19, members.Length);
+        Assert.Equal(30, members.Length);
     }
 }

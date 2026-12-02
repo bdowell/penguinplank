@@ -37,5 +37,11 @@ internal sealed class LocationConfiguration : IEntityTypeConfiguration<Location>
 
         builder.HasIndex(location => location.LocationCode)
             .IsUnique();
+
+        // One Event Location per Event (requirement 17.2).
+        builder.HasIndex(location => location.EventId)
+            .IsUnique()
+            .HasFilter("[Type] = 'Event'")
+            .HasDatabaseName("UX_Locations_EventId_Event");
     }
 }

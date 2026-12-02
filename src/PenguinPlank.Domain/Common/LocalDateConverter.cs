@@ -51,6 +51,45 @@ public static class LocalDateConverter
     }
 
     /// <summary>
+    /// Converts a local wall-clock date and time to the instant it denotes in <paramref name="zone"/>,
+    /// carrying the zone's offset at that instant (used for Event start, end, setup and load-out times).
+    /// </summary>
+    /// <remarks>
+    /// A wall-clock time inside a spring-forward gap does not exist; it resolves to the first valid minute after
+    /// the gap. A wall-clock time that occurs twice in a fall-back overlap resolves to the zone's standard
+    /// offset (the later occurrence), which is the <see cref="TimeZoneInfo"/> rule for an ambiguous time. A
+    /// time outside the gap or overlap round-trips exactly through <see cref="ToLocalDateTime"/>.
+    /// </remarks>
+    /// <param name="localDateTime">The wall-clock value. Its <see cref="DateTime.Kind"/> is ignored.</param>
+    /// <param name="zone">The timezone the wall-clock value is interpreted in.</param>
+    /// <returns>The instant with the zone's offset.</returns>
+    public static DateTimeOffset ToStoredInstant(DateTime localDateTime, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+
+        var wallClock = DateTime.SpecifyKind(localDateTime, DateTimeKind.Unspecified);
+        while (zone.IsInvalidTime(wallClock))
+        {
+            wallClock = wallClock.AddMinutes(1);
+        }
+
+        return new DateTimeOffset(wallClock, zone.GetUtcOffset(wallClock));
+    }
+
+    /// <summary>
+    /// Resolves a stored instant back to the local wall-clock date and time in <paramref name="zone"/>.
+    /// </summary>
+    /// <param name="storedValue">The stored instant (any offset).</param>
+    /// <param name="zone">The timezone the wall-clock value is expressed in.</param>
+    /// <returns>The wall-clock value with <see cref="DateTimeKind.Unspecified"/>.</returns>
+    public static DateTime ToLocalDateTime(DateTimeOffset storedValue, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+
+        return DateTime.SpecifyKind(TimeZoneInfo.ConvertTime(storedValue, zone).DateTime, DateTimeKind.Unspecified);
+    }
+
+    /// <summary>
     /// Resolves a stored date-only value back to its intended local date in
     /// <paramref name="zone"/>.
     /// </summary>

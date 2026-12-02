@@ -29,6 +29,8 @@ internal sealed class InventoryBalanceConfiguration : IEntityTypeConfiguration<I
         builder.Property(balance => balance.TotalCost)
             .HasPrecision(DecimalPrecision.MoneyPrecision, DecimalPrecision.MoneyScale);
 
+        builder.ToTable(table => table.HasCheckConstraint("CK_InventoryBalances_Quantity", "[Quantity] >= 0"));
+
         builder.HasOne<Location>()
             .WithMany()
             .HasForeignKey(balance => balance.LocationId)

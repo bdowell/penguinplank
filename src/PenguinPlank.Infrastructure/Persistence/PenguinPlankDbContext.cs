@@ -274,6 +274,9 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>End-of-event reconciliations (designed-only).</summary>
     public DbSet<EventReconciliation> EventReconciliations => Set<EventReconciliation>();
 
+    /// <summary>Per-variant rows of an event reconciliation.</summary>
+    public DbSet<EventReconciliationLine> EventReconciliationLines => Set<EventReconciliationLine>();
+
     // Costing (R06) — designed-only.
 
     /// <summary>Versioned cost estimates (designed-only).</summary>

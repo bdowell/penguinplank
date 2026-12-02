@@ -14,6 +14,33 @@ namespace PenguinPlank.Domain.Production;
 /// </remarks>
 public class StageHistory : Entity
 {
+    /// <summary>The longest accepted <see cref="Note"/> or <see cref="Reason"/>, in characters. It matches the column length.</summary>
+    public const int MaximumTextLength = 500;
+
+    /// <summary>The stage the line left (requirement 4.1). Null for a row written before transitions were recorded.</summary>
+    public Guid? PriorStageId { get; set; }
+
+    /// <summary>
+    /// The user who submitted the transition or correction (requirements 4.1, 4.9). <see cref="Guid.Empty"/> for a
+    /// row written before actors were recorded.
+    /// </summary>
+    public Guid ActorUserId { get; set; }
+
+    /// <summary>The optional note the actor supplied with a transition (requirement 4.1).</summary>
+    public string? Note { get; set; }
+
+    /// <summary>
+    /// Whether the row is a normal <see cref="StageHistoryEntryTypes.Transition"/> or an Owner
+    /// <see cref="StageHistoryEntryTypes.Correction"/> (requirement 4.10).
+    /// </summary>
+    public string EntryType { get; set; } = StageHistoryEntryTypes.Transition;
+
+    /// <summary>
+    /// The Owner reason: the wait override reason on a transition (requirement 4.9) or the correction reason on a
+    /// correction (requirement 4.10). Null when the transition overrode nothing.
+    /// </summary>
+    public string? Reason { get; set; }
+
     /// <summary>The <see cref="ProductionBatchLine"/> this transition belongs to. Required.</summary>
     public Guid ProductionBatchLineId { get; set; }
 

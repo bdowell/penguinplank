@@ -1,0 +1,153 @@
+﻿@page "/workshop"
+@implements IDisposable
+@inject WorkshopBoardLoader Loader
+@inject AuthSession Session
+
+<OpsPage Title="Workshop">
+    <OpsBanner Message="@_successMessage" Tone="success" />
+
+    <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
+        <Actions>
+            <button type="button" class="ops-button secondary" @onclick="() => LoadAsync(null)">Try again</button>
+        </Actions>
+    </OpsBanner>
+
+    <OpsBanner Message="@_data?.Notice" Tone="warning" />
+
+    <div aria-busy="@(_isLoading ? "true" : "false")">
+        @if (_isLoading && _data is null)
+        {
+            <p role="status">Loading the workshop boardâ€¦</p>
+        }
+        else if (_data is not null)
+        {
+            if (Session.IsOwner)
+            {
+                <BatchCreatePanel Workflows="_data.Workflows" Variants="_data.Variants" OnChanged="LoadAsync" />
+            }
+
+            if (_data.View.Batches.Count == 0)
+            {
+                <p>There are no open production batches.</p>
+            }
+
+            foreach (BoardWorkflow workflow in _data.View.Workflows)
+            {
+                string headingId = $"workflow-{workflow.WorkflowId:N}";
+                IReadOnlyList<StageOption> stageOptions = StagesOf(workflow.WorkflowId);
+                <section class="ops-workflow" aria-labelledby="@headingId">
+                    <h2 id="@headingId">@workflow.Name</h2>
+                    <div class="ops-grid">
+                        @foreach (BoardStage stage in workflow.Stages)
+                        {
+                            string stageHeading = $"stage-{workflow.WorkflowId:N}-{stage.StageId?.ToString("N") ?? "none"}";
+                            <section class="ops-panel ops-stage" aria-labelledby="@stageHeading">
+                                <h3 id="@stageHeading">@stage.Name (@stage.Lines.Count)</h3>
+                                @if (stage.Lines.Count == 0)
+                                {
+                                    <p>No lines at this stage.</p>
+                                }
+                                @foreach (BoardLine line in stage.Lines)
+                                {
+                                    <WorkshopLineCard @key="line.LineId" Line="line" IsOwner="Session.IsOwner"
+                                                      IsFocused="@(line.BatchId == Batch)"
+                                                      Stages="stageOptions" OnChanged="LoadAsync" />
+                                }
+                            </section>
+                        }
+                    </div>
+                </section>
+            }
+
+            if (_data.View.Batches.Count > 0)
+            {
+                <section aria-labelledby="open-batches-heading">
+                    <h2 id="open-batches-heading">Open batches</h2>
+                    <ul class="ops-list">
+                        @foreach (BoardBatch batch in _data.View.Batches)
+                        {
+                            <li @key="batch.BatchId" id="batch-@batch.BatchId.ToString("N")">
+                                <div class="ops-card@(batch.BatchId == Batch ? " focused" : string.Empty)">
+                                    <h3>@batch.WorkflowName batch, due @DescribeTarget(batch.TargetDate)</h3>
+                                    <p>
+                                        @if (batch.IsOverdue)
+                                        {
+                                            <span class="ops-badge danger">Overdue</span>
+                                        }
+                                        @if (batch.IsDueBeforeNextEvent)
+                                        {
+                                            <span class="ops-badge warning">Due before next market</span>
+                                        }
+                                    </p>
+                                    <p>
+                                        Priority @batch.Priority. @batch.CompletedQuantity of @batch.PlannedQuantity units completed.
+                                        @if (!string.IsNullOrWhiteSpace(batch.Status))
+                                        {
+                                            <text> Status: @batch.Status.</text>
+                                        }
+                                    </p>
+                                    <BatchCompletionPanel Batch="batch" Stages="StagesOf(batch.WorkflowId)" OnChanged="LoadAsync" />
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        }
+    </div>
+</OpsPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private WorkshopBoardData? _data;
+    private string? _errorMessage;
+    private string? _successMessage;
+    private bool _isLoading;
+
+    /// <summary>Gets or sets the batch a dashboard link points at; its cards are highlighted.</summary>
+    [SupplyParameterFromQuery(Name = "batch")]
+    public Guid? Batch { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync(null);
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private static string DescribeTarget(DateOnly? target) =>
+        target is DateOnly date ? date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "no target date";
+
+    private IReadOnlyList<StageOption> StagesOf(Guid workflowId) =>
+        [.. (_data?.Workflows.FirstOrDefault(workflow => workflow.WorkflowId == workflowId)?.Stages ?? [])
+            .OrderBy(stage => stage.SequenceOrder)
+            .Select(stage => new StageOption(stage.StageId, stage.Name))];
+
+    private async Task LoadAsync(string? successMessage)
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _successMessage = successMessage;
+        try
+        {
+            ApiResult<WorkshopBoardData> result = await Loader.LoadAsync(_cts.Token);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _data = result.Value;
+            }
+            else
+            {
+                _errorMessage = result.Error is null ? "The workshop board could not be loaded." : CatalogMessages.DescribeLoad(result.Error);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

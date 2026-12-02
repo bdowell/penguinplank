@@ -32,5 +32,9 @@ internal sealed class SaleLineConfiguration : IEntityTypeConfiguration<SaleLine>
             .WithMany()
             .HasForeignKey(line => line.SaleId)
             .IsRequired();
+
+        // Requirement 17.4: sales-by-variant lookups.
+        builder.HasIndex(line => line.VariantId)
+            .HasDatabaseName("IX_SaleLines_VariantId");
     }
 }

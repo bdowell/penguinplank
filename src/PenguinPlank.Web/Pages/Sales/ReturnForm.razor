@@ -1,0 +1,239 @@
+@implements IDisposable
+@inject ISalesApiClient SalesApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+
+<section aria-labelledby="return-heading">
+    <h2 id="return-heading">Record a return</h2>
+
+    <form novalidate @onsubmit="LoadSaleAsync" aria-label="Find the sale" aria-busy="@(_isLoading ? "true" : "false")">
+        <div class="cp-field">
+            <label for="return-sale-id">Sale id (required)</label>
+            <input id="return-sale-id" aria-required="true" @bind="_saleIdText" @bind:event="oninput" autocomplete="off" />
+        </div>
+        <button type="submit" class="cp-button secondary" disabled="@(_isLoading || _isSaving)">@(_isLoading ? "Loading..." : "Load sale")</button>
+    </form>
+
+    <CatalogBanner Message="@_loadMessage" IsError="true" Tone="error" />
+
+    @if (_sale is { } sale)
+    {
+        @if (_problems.Count > 0)
+        {
+            <div class="cp-banner error cp-status" role="alert">
+                <p>Fix these before recording the return:</p>
+                <ul>
+                    @foreach (string problem in _problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <CatalogBanner Message="@_failureMessage" IsError="true" Tone="error">
+            <Actions>
+                @if (_canRetry)
+                {
+                    <button type="button" class="cp-button secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
+                }
+            </Actions>
+        </CatalogBanner>
+
+        <div role="status" aria-live="polite" aria-atomic="true">
+            @if (_recorded is { } recorded)
+            {
+                <div class="cp-banner success cp-status">
+                    <p>
+                        <strong>Return recorded.</strong> The server confirmed it. @recorded.Quantity returned as @recorded.Disposition,
+                        refund @SalesMessages.FormatMoney(recorded.RefundAmount). Return id: @recorded.ReturnId.
+                    </p>
+                </div>
+            }
+        </div>
+
+        <form novalidate @onsubmit="SubmitAsync" aria-label="Return details" aria-busy="@(_isSaving ? "true" : "false")">
+            <fieldset disabled="@_isSaving">
+                <legend>Return details</legend>
+                <div class="cp-form-grid">
+                    <div class="cp-field">
+                        <label for="return-line">Sale line (required)</label>
+                        <select id="return-line" aria-required="true" value="@(_draft.SaleLineId?.ToString() ?? string.Empty)" @onchange="OnLineChanged">
+                            <option value="">Select a line</option>
+                            @for (int index = 0; index < sale.Lines.Count; index++)
+                            {
+                                SaleLineResponse line = sale.Lines[index];
+                                <option value="@line.SaleLineId">@LineLabel(index + 1, line)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="cp-field">
+                        <label for="return-quantity">Quantity returned (required)</label>
+                        <input id="return-quantity" type="number" min="1" step="1" inputmode="numeric" aria-required="true" @bind="_draft.Quantity" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="return-refund">Refund in USD (required)</label>
+                        <input id="return-refund" type="number" min="0" step="0.01" inputmode="decimal" aria-required="true" @bind="_draft.RefundAmount" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="return-disposition">What happens to the item (required)</label>
+                        <select id="return-disposition" aria-required="true" @bind="_draft.Disposition">
+                            @foreach (string disposition in ReturnDraft.Dispositions)
+                            {
+                                <option value="@disposition">@disposition</option>
+                            }
+                        </select>
+                    </div>
+                    @if (_draft.NeedsLocation)
+                    {
+                        <div class="cp-field">
+                            <label for="return-location">Location id that receives the item (required)</label>
+                            <input id="return-location" aria-required="true" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
+                        </div>
+                    }
+                    <div class="cp-field">
+                        <label for="return-reason">@(_draft.NeedsReason ? "Reason for scrap (required)" : "Reason (optional)")</label>
+                        <textarea id="return-reason" rows="2" maxlength="@ReturnDraft.MaximumReasonLength"
+                                  aria-required="@(_draft.NeedsReason ? "true" : "false")"
+                                  @bind="_draft.Reason" @bind:event="oninput"></textarea>
+                    </div>
+                </div>
+                <p>Restock puts the item back on a shelf. Quarantine holds it out of sellable stock. Scrap records it as destroyed.</p>
+                <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Recording..." : "Record return")</button>
+            </fieldset>
+        </form>
+    }
+</section>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private CommandKeyTracker _keys = null!;
+    private ReturnDraft _draft = new();
+    private IReadOnlyList<string> _problems = [];
+    private SaleResponse? _sale;
+    private SaleReturnResponse? _recorded;
+    private string _saleIdText = string.Empty;
+    private Guid? _appliedSuggestion;
+    private string? _loadMessage;
+    private string? _failureMessage;
+    private bool _isLoading;
+    private bool _isSaving;
+    private bool _canRetry;
+
+    /// <summary>Gets or sets a sale id to offer, usually the sale just recorded.</summary>
+    [Parameter]
+    public Guid? SuggestedSaleId { get; set; }
+
+    protected override void OnInitialized() => _keys = new CommandKeyTracker(KeyGenerator);
+
+    protected override void OnParametersSet()
+    {
+        if (SuggestedSaleId is { } suggested && suggested != _appliedSuggestion)
+        {
+            _appliedSuggestion = suggested;
+            _saleIdText = suggested.ToString();
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private static string LineLabel(int number, SaleLineResponse line)
+    {
+        string piece = line.PieceId is null ? string.Empty : ", one piece";
+        return $"Line {number}: {line.Quantity} sold at {SalesMessages.FormatMoney(line.UnitPrice)}{piece}";
+    }
+
+    private void OnLineChanged(ChangeEventArgs args) =>
+        _draft.SaleLineId = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null;
+
+    private async Task LoadSaleAsync()
+    {
+        if (_isLoading || _isSaving)
+        {
+            return;
+        }
+
+        _loadMessage = null;
+        if (!Guid.TryParse(_saleIdText.Trim(), out Guid saleId) || saleId == Guid.Empty)
+        {
+            _loadMessage = "Enter a valid sale id.";
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            ApiResult<SaleResponse> result = await SalesApi.GetSaleAsync(saleId, _cts.Token);
+            if (result.IsSuccess && result.Value is { } loaded)
+            {
+                _sale = loaded;
+                _draft = new ReturnDraft();
+                _recorded = null;
+                _problems = [];
+                _failureMessage = null;
+                _canRetry = false;
+            }
+            else if (result.Error is { } error)
+            {
+                _sale = null;
+                _loadMessage = SalesMessages.Describe(error);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_isSaving || _sale is not { } sale)
+        {
+            return;
+        }
+
+        _recorded = null;
+        _problems = _draft.Validate();
+        if (_problems.Count > 0)
+        {
+            _failureMessage = null;
+            _canRetry = false;
+            return;
+        }
+
+        _isSaving = true;
+        _failureMessage = null;
+        _canRetry = false;
+        try
+        {
+            string key = _keys.KeyFor(_draft.Signature(sale.SaleId));
+            ApiResult<SaleReturnResponse> result = await SalesApi.RecordReturnAsync(sale.SaleId, _draft.ToContract(), key, _cts.Token);
+            _keys.Record(result.Error);
+            if (result.IsSuccess && result.Value is { } recorded)
+            {
+                _recorded = recorded;
+                _draft = new ReturnDraft();
+            }
+            else if (result.Error is { } error)
+            {
+                _failureMessage = SalesMessages.Describe(error);
+                _canRetry = _keys.PendingKey is not null;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

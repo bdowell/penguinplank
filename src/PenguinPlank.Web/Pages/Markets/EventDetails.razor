@@ -1,0 +1,413 @@
+﻿@page "/events/{EventId:guid}"
+@implements IDisposable
+@inject IMarketsApiClient MarketsApi
+@inject IInventoryApiClient InventoryApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+
+<MarketPage Title="@(_event?.Name ?? "Event")" ShowNewEvent="@Session.IsOwner">
+    @if (_loadError is not null && _event is null)
+    {
+        <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
+            <Actions>
+                <button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Try again</button>
+            </Actions>
+        </CatalogBanner>
+    }
+    else if (_event is null)
+    {
+        <p role="status">Loading eventâ€¦</p>
+    }
+    else
+    {
+        <CatalogBanner Message="@BannerMessage" IsError="@BannerIsError" Tone="@BannerTone">
+            <Actions>
+                @if (Commands.Status == MarketCommandStatus.StaleVersion)
+                {
+                    <button type="button" class="cp-button" @onclick="ReloadLatestAsync">Reload latest version</button>
+                }
+                else if (Commands.Status == MarketCommandStatus.Unsaved)
+                {
+                    <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+                }
+            </Actions>
+        </CatalogBanner>
+
+        @foreach (string sectionError in _sectionErrors)
+        {
+            <p role="alert" class="cp-banner error cp-status">@sectionError</p>
+        }
+        @if (_sectionErrors.Count > 0)
+        {
+            <p><button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
+        }
+
+        <section aria-labelledby="event-summary-heading">
+            <h2 id="event-summary-heading">Details</h2>
+            <dl>
+                <dt>Status</dt>
+                <dd>@_event.Status</dd>
+                <dt>When</dt>
+                <dd>@_event.Start.ToString("f") to @_event.End.ToString("f") (@_event.Timezone)</dd>
+                @if (_event.Setup is { } setup)
+                {
+                    <dt>Setup</dt>
+                    <dd>@setup.ToString("f")</dd>
+                }
+                @if (_event.LoadOut is { } loadOut)
+                {
+                    <dt>Load-out</dt>
+                    <dd>@loadOut.ToString("f")</dd>
+                }
+                <dt>Venue</dt>
+                <dd>@(_event.Venue ?? "Not set")</dd>
+                @if (!string.IsNullOrWhiteSpace(_event.Address))
+                {
+                    <dt>Address</dt>
+                    <dd>@_event.Address</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(_event.LocationCode))
+                {
+                    <dt>Event location</dt>
+                    <dd>@_event.LocationCode</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(_event.Notes))
+                {
+                    <dt>Notes</dt>
+                    <dd>@_event.Notes</dd>
+                }
+                @if (_event.ApplicationFee is { } applicationFee)
+                {
+                    <dt>Application fee</dt>
+                    <dd>@applicationFee.ToString("C")</dd>
+                }
+                @if (_event.BoothFee is { } boothFee)
+                {
+                    <dt>Booth fee</dt>
+                    <dd>@boothFee.ToString("C")</dd>
+                }
+            </dl>
+
+            <div class="cp-actions" role="group" aria-label="Event actions">
+                @if (Session.IsOwner)
+                {
+                    <a class="cp-button secondary" href="events/@EventId/edit">Edit event</a>
+                }
+                <a class="cp-button secondary" href="events/@EventId/reconciliation">Ending count and close</a>
+                @foreach (string target in EventStatusActions.NextStatuses(_event.Status))
+                {
+                    <button type="button" class="cp-button secondary" disabled="@Commands.IsBusy"
+                            @onclick="() => ChangeStatusAsync(target)">
+                        @EventStatusActions.Label(target)
+                    </button>
+                }
+                @if (!EventStatusActions.IsFinal(_event.Status))
+                {
+                    <button type="button" class="cp-button danger" disabled="@Commands.IsBusy"
+                            @onclick="() => _confirmCancel = true">
+                        Cancel event
+                    </button>
+                }
+            </div>
+
+            @if (_confirmCancel)
+            {
+                <div class="cp-banner warning cp-status" role="alertdialog" aria-labelledby="cancel-confirm-text">
+                    <p id="cancel-confirm-text">
+                        Canceling is final. Stock already packed stays at the event until you return it.
+                        You will see the quantities still to return.
+                    </p>
+                    <div class="cp-banner-actions">
+                        <button type="button" class="cp-button danger" disabled="@Commands.IsBusy" @onclick="CancelEventAsync">Yes, cancel this event</button>
+                        <button type="button" class="cp-button secondary" @onclick="() => _confirmCancel = false">Keep event</button>
+                    </div>
+                </div>
+            }
+        </section>
+
+        <AllocationSection Allocations="_allocations" IsOwner="Session.IsOwner" CanChange="CanChangeStock"
+                           Busy="Commands.IsBusy" OnAllocate="AllocateAsync" OnRelease="ReleaseAsync" />
+
+        <PackingSection Items="_packing" Allocations="_allocations" Templates="_templates" CanChange="CanChangeStock"
+                        Busy="Commands.IsBusy" OnCreatePlan="CreatePlanAsync" OnPack="PackAsync" OnCheck="CheckAsync" />
+
+        <ReturnSection Rows="_returnRows" CancelOutcome="_cancelOutcome" Busy="Commands.IsBusy" OnReturn="ReturnAsync" />
+    }
+</MarketPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly List<string> _sectionErrors = [];
+    private MarketCommandSession? _commandSession;
+    private Func<Task>? _retry;
+    private EventResponse? _event;
+    private EventAllocationsResponse? _allocations;
+    private EventPackingItemsResponse? _packing;
+    private IReadOnlyList<PackingTemplateResponse>? _templates;
+    private IReadOnlyList<ReturnRow>? _returnRows;
+    private CancelEventResponse? _cancelOutcome;
+    private ApiError? _loadError;
+    private string? _notice;
+    private bool _confirmCancel;
+
+    [Parameter]
+    public Guid EventId { get; set; }
+
+    private MarketCommandSession Commands => _commandSession ??= new MarketCommandSession(KeyGenerator);
+
+    private bool CanChangeStock => _event is not null && EventStatusActions.AllowsStockMovement(_event.Status);
+
+    private string? BannerMessage => Commands.Status switch
+    {
+        MarketCommandStatus.Running => "Workingâ€¦",
+        MarketCommandStatus.Succeeded => _notice,
+        MarketCommandStatus.Idle => null,
+        _ => Commands.ErrorMessage,
+    };
+
+    private bool BannerIsError => Commands.Status is MarketCommandStatus.Rejected or MarketCommandStatus.StaleVersion or MarketCommandStatus.Unsaved;
+
+    private string BannerTone => Commands.Status switch
+    {
+        MarketCommandStatus.StaleVersion or MarketCommandStatus.Unsaved => "warning",
+        MarketCommandStatus.Rejected => "error",
+        _ => "success",
+    };
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Session.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await LoadAllAsync();
+    }
+
+    private async Task ReloadLatestAsync()
+    {
+        Commands.Clear();
+        _notice = null;
+        await LoadAllAsync();
+    }
+
+    private Task RetryAsync() => _retry is null ? Task.CompletedTask : _retry();
+
+    private async Task LoadAllAsync()
+    {
+        try
+        {
+            ApiResult<EventResponse> eventResult = await MarketsApi.GetEventAsync(EventId, _cts.Token);
+            _loadError = eventResult.Error;
+            if (eventResult.Value is not { } loaded)
+            {
+                return;
+            }
+
+            _event = loaded;
+            _sectionErrors.Clear();
+            await LoadAllocationsAsync();
+            await LoadPackingAsync();
+            await LoadReturnRowsAsync(loaded);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+
+    private async Task LoadAllocationsAsync()
+    {
+        ApiResult<EventAllocationsResponse> result = await MarketsApi.GetAllocationsAsync(EventId, _cts.Token);
+        if (result.Value is { } allocations)
+        {
+            _allocations = allocations;
+        }
+        else if (result.Error is { } error)
+        {
+            _sectionErrors.Add("Allocations could not be loaded. " + CatalogMessages.DescribeLoad(error));
+        }
+    }
+
+    private async Task LoadPackingAsync()
+    {
+        ApiResult<EventPackingItemsResponse> result = await MarketsApi.GetPackingItemsAsync(EventId, _cts.Token);
+        if (result.Value is { } packing)
+        {
+            _packing = packing;
+        }
+        else if (result.Error is { } error)
+        {
+            _sectionErrors.Add("The packing plan could not be loaded. " + CatalogMessages.DescribeLoad(error));
+            return;
+        }
+
+        if (_packing is { } plan && plan.Products.Count + plan.Consumables.Count + plan.Equipment.Count == 0)
+        {
+            ApiResult<PagedResponse<PackingTemplateResponse>> templates =
+                await MarketsApi.ListPackingTemplatesAsync(new PagingOptions(PageSize: 50), _cts.Token);
+            if (templates.Value is { } page)
+            {
+                _templates = page.Items;
+            }
+            else if (templates.Error is { } error)
+            {
+                _sectionErrors.Add("Packing templates could not be loaded. " + CatalogMessages.DescribeLoad(error));
+            }
+        }
+    }
+
+    private async Task LoadReturnRowsAsync(EventResponse loaded)
+    {
+        if (loaded.LocationId is not Guid locationId)
+        {
+            _returnRows = [];
+            return;
+        }
+
+        ApiResult<PagedResponse<InventoryBalanceResponse>> result = await InventoryApi.ListBalancesAsync(
+            new InventoryBalanceQuery { LocationId = locationId, Paging = new PagingOptions(PageSize: 100) },
+            _cts.Token);
+        if (result.Value is { } page)
+        {
+            _returnRows =
+            [
+                .. page.Items
+                    .Where(balance => balance.Quantity > 0)
+                    .Select(balance => new ReturnRow(
+                        balance.VariantId,
+                        VariantLabel(balance.VariantId),
+                        balance.Quantity,
+                        _allocations is null ? [] : PackingQuantities.PackedPieces(_allocations.Allocations, balance.VariantId))),
+            ];
+        }
+        else if (result.Error is { } error)
+        {
+            _sectionErrors.Add("Stock held at the event could not be loaded. " + CatalogMessages.DescribeLoad(error));
+        }
+    }
+
+    private string VariantLabel(Guid variantId)
+    {
+        string? label = _allocations?.Variants.FirstOrDefault(v => v.VariantId == variantId)?.Label
+            ?? _packing?.Products.FirstOrDefault(p => p.ReferenceId == variantId)?.Label;
+        return label ?? "Variant " + variantId.ToString("N")[..8];
+    }
+
+    private Task ChangeStatusAsync(string target)
+    {
+        EventResponse current = _event!;
+        return ExecuteAsync(
+            $"status:{EventId:N}:{target}:{current.ETag}",
+            (key, ct) => MarketsApi.ChangeEventStatusAsync(EventId, new ChangeEventStatusContract { Status = target }, current.ETag, key, ct),
+            $"Status changed to {target}.");
+    }
+
+    private Task CancelEventAsync() =>
+        ExecuteAsync(
+            $"cancel:{EventId:N}",
+            (key, ct) => MarketsApi.CancelEventAsync(EventId, key, ct),
+            outcome => outcome.StockToReturn.Count == 0
+                ? "Event canceled. Nothing was packed, so no stock needs to return."
+                : "Event canceled. Stock was not moved. Return the quantities listed below.",
+            outcome => _cancelOutcome = outcome);
+
+    private Task AllocateAsync(CreateAllocationContract request) =>
+        ExecuteAsync(
+            $"allocate:{EventId:N}:{request.VariantId:N}:{request.PieceId:N}:{request.Quantity}",
+            (key, ct) => MarketsApi.CreateAllocationAsync(EventId, request, key, ct),
+            _ => "Stock allocated. Nothing was moved yet.");
+
+    private Task ReleaseAsync(AllocationResponse allocation) =>
+        ExecuteAsync(
+            $"release:{allocation.AllocationId:N}:{allocation.ETag}",
+            (key, ct) => MarketsApi.ReleaseAllocationAsync(allocation.AllocationId, allocation.ETag, key, ct),
+            "Allocation released.");
+
+    private Task CreatePlanAsync(Guid templateId) =>
+        ExecuteAsync(
+            $"plan:{EventId:N}:{templateId:N}",
+            (key, ct) => MarketsApi.CreatePackingPlanAsync(EventId, new CreatePackingPlanContract { TemplateId = templateId }, key, ct),
+            created => $"Packing plan created with {created.ItemCount} items.");
+
+    private Task PackAsync(PackRequest request) =>
+        ExecuteAsync(
+            request.Signature(),
+            (key, ct) => MarketsApi.PackItemAsync(
+                request.Item.ItemId,
+                new PackItemContract { Quantity = request.Quantity, PieceIds = request.PieceIds.Count > 0 ? request.PieceIds : null },
+                key,
+                ct),
+            _ => $"Packed {request.Quantity} and transferred to the event location.");
+
+    private Task CheckAsync(CheckRequest request) =>
+        ExecuteAsync(
+            request.Signature(),
+            (key, ct) => MarketsApi.CheckPackingItemAsync(
+                request.Item.ItemId,
+                new CheckPackingItemContract { IsChecked = request.IsChecked, PackedQuantity = request.PackedQuantity },
+                request.Item.ETag,
+                key,
+                ct),
+            "Checklist updated. No stock was moved.");
+
+    private Task ReturnAsync(ReturnStockContract request) =>
+        ExecuteAsync(
+            ReturnLineBuilder.Signature(request),
+            (key, ct) => MarketsApi.ReturnEventStockAsync(EventId, request, key, ct),
+            _ => "Stock returned to the workshop.");
+
+    private async Task ExecuteAsync(string signature, Func<string, CancellationToken, Task<ApiResult>> send, string successMessage)
+    {
+        _retry = () => ExecuteAsync(signature, send, successMessage);
+        _notice = null;
+        try
+        {
+            if (await Commands.RunAsync(signature, send, _cts.Token))
+            {
+                _notice = successMessage;
+                _confirmCancel = false;
+                await LoadAllAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the command finished.
+        }
+    }
+
+    private async Task ExecuteAsync<T>(
+        string signature,
+        Func<string, CancellationToken, Task<ApiResult<T>>> send,
+        Func<T, string> successMessage,
+        Action<T>? onSuccess = null)
+    {
+        _retry = () => ExecuteAsync(signature, send, successMessage, onSuccess);
+        _notice = null;
+        try
+        {
+            ApiResult<T>? result = await Commands.RunAsync(signature, send, _cts.Token);
+            if (result is { IsSuccess: true, Value: { } value })
+            {
+                onSuccess?.Invoke(value);
+                _notice = successMessage(value);
+                _confirmCancel = false;
+                await LoadAllAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the command finished.
+        }
+    }
+}

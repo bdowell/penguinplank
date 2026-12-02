@@ -1,0 +1,53 @@
+@* Shared filter fields of the balances and movements lists. *@
+<div class="cp-field">
+    <label for="@IdPrefix-variant">Variant</label>
+    <select id="@IdPrefix-variant" value="@(Filter.VariantId?.ToString() ?? string.Empty)" @onchange="OnVariantChanged">
+        <option value="">All variants</option>
+        @foreach (VariantResponse variant in Variants)
+        {
+            <option value="@variant.VariantId">@StockMessages.VariantLabel(variant.VariantId, Variants)</option>
+        }
+    </select>
+</div>
+<div class="cp-field">
+    <label for="@IdPrefix-location">Location id</label>
+    <input id="@IdPrefix-location" @bind="Filter.LocationId" @bind:event="oninput" autocomplete="off" />
+</div>
+@if (ShowMovementFilters)
+{
+    <div class="cp-field">
+        <label for="@IdPrefix-type">Movement type</label>
+        <select id="@IdPrefix-type" @bind="Filter.MovementType">
+            <option value="">All types</option>
+            @foreach (string type in StockFilterDraft.MovementTypes)
+            {
+                <option value="@type">@type</option>
+            }
+        </select>
+    </div>
+    <div class="cp-field">
+        <label for="@IdPrefix-from">From date</label>
+        <input id="@IdPrefix-from" type="date" @bind="Filter.FromDate" />
+    </div>
+    <div class="cp-field">
+        <label for="@IdPrefix-to">To date</label>
+        <input id="@IdPrefix-to" type="date" @bind="Filter.ToDate" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public StockFilterDraft Filter { get; set; } = new();
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public string IdPrefix { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool ShowMovementFilters { get; set; }
+
+    private void OnVariantChanged(ChangeEventArgs args) =>
+        Filter.VariantId = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null;
+}

@@ -1,0 +1,186 @@
+﻿.ops-page {
+    max-width: 80rem;
+    margin: 0 auto;
+    padding: 0.5rem;
+}
+
+.ops-page ::deep .ops-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1rem;
+    align-items: start;
+}
+
+.ops-page ::deep .ops-panel {
+    padding: 0.9rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.ops-page ::deep .ops-panel h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.2rem;
+}
+
+.ops-page ::deep .ops-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ops-page ::deep .ops-list > li {
+    padding: 0.6rem 0;
+    border-top: 1px solid #c8c8c8;
+    overflow-wrap: anywhere;
+}
+
+.ops-page ::deep .ops-list > li:first-child {
+    border-top: 0;
+}
+
+.ops-page ::deep .ops-card {
+    padding: 0.75rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 0.4rem;
+    background: #fff;
+    margin-bottom: 0.6rem;
+}
+
+.ops-page ::deep .ops-card.focused {
+    border-width: 3px;
+    border-color: #0b3d91;
+}
+
+.ops-page ::deep .ops-card dl {
+    margin: 0 0 0.5rem;
+}
+
+.ops-page ::deep .ops-card dt {
+    font-weight: 600;
+}
+
+.ops-page ::deep .ops-card dd {
+    margin: 0 0 0.3rem;
+}
+
+.ops-page ::deep .ops-badge {
+    display: inline-block;
+    margin-right: 0.3rem;
+    padding: 0.1rem 0.5rem;
+    border: 2px solid #5a5a5a;
+    border-radius: 0.8rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: #fff;
+    color: #1b1b1b;
+}
+
+.ops-page ::deep .ops-badge.danger {
+    border-color: #a30000;
+    color: #7a0000;
+}
+
+.ops-page ::deep .ops-badge.warning {
+    border-color: #8a5a00;
+    color: #5c3c00;
+}
+
+.ops-page ::deep .ops-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+}
+
+.ops-page ::deep .ops-field input,
+.ops-page ::deep .ops-field select,
+.ops-page ::deep .ops-field textarea {
+    min-height: 2.75rem;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid #5a5a5a;
+    border-radius: 0.3rem;
+    max-width: 100%;
+}
+
+.ops-page ::deep .ops-button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: 0.5rem 1rem;
+    border: 1px solid #0b3d91;
+    border-radius: 0.4rem;
+    background: #0b3d91;
+    color: #fff;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+}
+
+.ops-page ::deep .ops-button.secondary {
+    background: #fff;
+    color: #0b3d91;
+}
+
+.ops-page ::deep .ops-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.ops-page ::deep .ops-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.ops-page ::deep .ops-status {
+    margin: 0 0 1rem;
+}
+
+.ops-page ::deep .ops-banner {
+    padding: 0.75rem 1rem;
+    border: 2px solid #5a5a5a;
+    border-left-width: 0.6rem;
+    border-radius: 0.4rem;
+    background: #fff;
+    color: #1b1b1b;
+}
+
+.ops-page ::deep .ops-banner.error {
+    border-color: #a30000;
+}
+
+.ops-page ::deep .ops-banner.warning {
+    border-color: #8a5a00;
+}
+
+.ops-page ::deep .ops-banner.success {
+    border-color: #1b6e2d;
+}
+
+.ops-page ::deep .ops-stage {
+    min-width: 0;
+}
+
+.ops-page ::deep .ops-stage h4 {
+    font-size: 1rem;
+    margin: 0 0 0.5rem;
+}
+
+.ops-page ::deep a:focus-visible,
+.ops-page ::deep button:focus-visible,
+.ops-page ::deep input:focus-visible,
+.ops-page ::deep textarea:focus-visible,
+.ops-page ::deep select:focus-visible {
+    outline: 3px solid #ffbf47;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #1b1b1b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ops-page ::deep * {
+        transition: none !important;
+        animation: none !important;
+    }
+}

@@ -1,0 +1,15 @@
+﻿<PageTitle>@Title - Penguin Plank</PageTitle>
+<section class="ops-page" aria-labelledby="ops-heading">
+    <h1 id="ops-heading" tabindex="-1">@Title</h1>
+    @ChildContent
+</section>
+
+@code {
+    /// <summary>Gets or sets the page title.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the page content.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

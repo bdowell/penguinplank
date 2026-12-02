@@ -81,6 +81,46 @@ app.UseAntiforgery();
 // on edits. All run under the StaffOrOwner policy so an unauthenticated caller is challenged.
 app.MapCatalogEndpoints();
 
+// The thin /api/v1/inventory endpoints (Phase B task 4.6): balance and movement reads, and the
+// receipt, transfer, adjustment (Owner only), damage, and donation commands. Every command requires an
+// Idempotency-Key and a CSRF token; balances expose their row version as an ETag and no endpoint edits
+// or deletes a balance directly.
+app.MapInventoryEndpoints();
+
+// The thin /api/v1/production-workflows endpoints (task 6.3): Owner-only create and edit (Idempotency-Key on
+// create, If-Match on edit); reads expose the row version as an ETag.
+app.MapProductionWorkflowEndpoints();
+
+// The thin /api/v1/production-batches endpoint (task 6.4): Owner-only, idempotent batch creation.
+app.MapProductionBatchEndpoints();
+
+// The thin /api/v1/events endpoints (task 8.3): Owner-only idempotent create and If-Match edit, Staff-or-Owner
+// status change, and role-projected reads.
+app.MapEventEndpoints();
+
+// The thin packing endpoints (task 8.4): packing templates, the Event packing-plan copy, and the Event packing
+// items grouped by kind. Open to Staff and Owner.
+app.MapPackingEndpoints();
+
+// The thin allocation endpoints (task 8.5): the Event allocation list for Staff and Owner, and Owner-only
+// idempotent create and If-Match release. Allocations never move stock.
+app.MapAllocationEndpoints();
+
+// The thin pack, check, return-stock and cancel endpoints (task 8.6): pack and return move stock by an explicit
+// transfer, check records checklist state only, and cancel releases allocations and requires stock to be returned.
+app.MapEventStockEndpoints();
+
+// The thin /api/v1/sales endpoints (Phase B task 10.3): record a sale and read it back.
+app.MapSalesEndpoints();
+
+// The thin Event reconciliation endpoints (Phase B task 11.3): preview, ending count, Owner-only variance resolution,
+// and close. A closed Event rejects new sales.
+app.MapEventReconciliationEndpoints();
+
+// The thin GET /api/v1/dashboard endpoint (Phase B task 12.2): on-request, rate-limited operational dashboard.
+app.MapDashboardEndpoints();
+app.MapPackingListEndpoints();
+
 // The thin /api/v1/media endpoints (task 9.2): validated upload via IFileStore, authorized
 // download, and metadata read/edit. All run under the StaffOrOwner policy so an unauthenticated
 // caller is challenged — a public-approved asset is never anonymously downloadable (requirement

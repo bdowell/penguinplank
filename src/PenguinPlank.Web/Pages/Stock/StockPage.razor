@@ -1,0 +1,115 @@
+@page "/stock"
+@implements IDisposable
+@inject ICatalogApiClient CatalogApi
+@inject AuthSession Session
+
+<PageTitle>Stock - Penguin Plank</PageTitle>
+
+<section class="stock-page" aria-labelledby="stock-heading">
+    <h1 id="stock-heading" tabindex="-1">Stock</h1>
+
+    <div class="sp-tabs" role="group" aria-label="Stock sections">
+        @foreach ((string label, StockSection section) in Sections())
+        {
+            <button type="button" class="cp-button @(_section == section ? string.Empty : "secondary")"
+                    aria-pressed="@(_section == section ? "true" : "false")"
+                    @onclick="() => Select(section)">@label</button>
+        }
+    </div>
+
+    <CatalogBanner Message="@_variantsMessage" IsError="true" Tone="error">
+        <Actions>
+            <button type="button" class="cp-button secondary" @onclick="LoadVariantsAsync">Try again</button>
+        </Actions>
+    </CatalogBanner>
+
+    @switch (_section)
+    {
+        case StockSection.Balances:
+            <StockBalancesView Variants="_variants" />
+            break;
+        case StockSection.Movements:
+            <StockMovementsView Variants="_variants" />
+            break;
+        case StockSection.Receipt:
+            <StockEntryForm Kind="StockEntryKind.Receipt" Variants="_variants" />
+            break;
+        case StockSection.Transfer:
+            <StockEntryForm Kind="StockEntryKind.Transfer" Variants="_variants" />
+            break;
+        case StockSection.Damage:
+            <StockEntryForm Kind="StockEntryKind.Damage" Variants="_variants" />
+            break;
+        case StockSection.Donation:
+            <StockEntryForm Kind="StockEntryKind.Donation" Variants="_variants" />
+            break;
+        case StockSection.Adjustment when Session.IsOwner:
+            <StockEntryForm Kind="StockEntryKind.Adjustment" Variants="_variants" />
+            break;
+    }
+</section>
+
+@code {
+    private enum StockSection
+    {
+        Balances,
+        Movements,
+        Receipt,
+        Transfer,
+        Damage,
+        Donation,
+        Adjustment,
+    }
+
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<VariantResponse> _variants = [];
+    private StockSection _section = StockSection.Balances;
+    private string? _variantsMessage;
+
+    protected override Task OnInitializedAsync() => LoadVariantsAsync();
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private IEnumerable<(string Label, StockSection Section)> Sections()
+    {
+        yield return ("Balances", StockSection.Balances);
+        yield return ("Movements", StockSection.Movements);
+        yield return ("Receive", StockSection.Receipt);
+        yield return ("Transfer", StockSection.Transfer);
+        yield return ("Damage", StockSection.Damage);
+        yield return ("Donation", StockSection.Donation);
+        if (Session.IsOwner)
+        {
+            yield return ("Adjust", StockSection.Adjustment);
+        }
+    }
+
+    private void Select(StockSection section) => _section = section;
+
+    private async Task LoadVariantsAsync()
+    {
+        try
+        {
+            ApiResult<PagedResponse<VariantResponse>> result = await CatalogApi.ListVariantsAsync(
+                new VariantListQuery { Paging = new PagingOptions(1, 200) },
+                _cts.Token);
+            if (result.IsSuccess && result.Value is { } page)
+            {
+                _variants = page.Items;
+                _variantsMessage = null;
+            }
+            else
+            {
+                _variantsMessage = result.Error is null ? null : "Variants could not be loaded. " + CatalogMessages.DescribeLoad(result.Error);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+}

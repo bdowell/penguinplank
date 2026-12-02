@@ -663,6 +663,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("CurrentLocationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal?>("Diameter")
                         .HasPrecision(12, 4)
                         .HasColumnType("decimal(12,4)");
@@ -702,6 +705,13 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<string>("SaleDisposition")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasDefaultValue("None");
+
                     b.Property<string>("Status")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -728,6 +738,8 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CareProfileVersionId");
 
+                    b.HasIndex("CurrentLocationId");
+
                     b.HasIndex("PieceCode")
                         .IsUnique()
                         .HasFilter("[PieceCode] IS NOT NULL");
@@ -737,7 +749,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasIndex("ActiveFlag", "CreatedAtUtc", "Id")
                         .HasDatabaseName("IX_ProductPieces_ActiveFlag_CreatedAtUtc_Id");
 
-                    b.ToTable("ProductPieces", (string)null);
+                    b.ToTable("ProductPieces", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductPieces_SaleDisposition", "[SaleDisposition] IN ('None', 'Sold', 'Returned')");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Catalog.ProductVariant", b =>
@@ -1693,6 +1708,11 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EventId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("FulfilledQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<Guid?>("PieceId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1703,6 +1723,7 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasColumnType("rowversion");
 
                     b.Property<string>("State")
+                        .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
@@ -1716,7 +1737,16 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EventId");
 
-                    b.ToTable("InventoryAllocations", (string)null);
+                    b.HasIndex("EventId", "VariantId");
+
+                    b.ToTable("InventoryAllocations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryAllocations_AllocatedQuantity", "[AllocatedQuantity] > 0");
+
+                            t.HasCheckConstraint("CK_InventoryAllocations_FulfilledQuantity", "[FulfilledQuantity] >= 0 AND [FulfilledQuantity] <= [AllocatedQuantity]");
+
+                            t.HasCheckConstraint("CK_InventoryAllocations_State", "[State] IN ('Reserved', 'Fulfilled', 'Released')");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Inventory.InventoryBalance", b =>
@@ -1761,7 +1791,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasIndex("VariantId", "LocationId")
                         .IsUnique();
 
-                    b.ToTable("InventoryBalances", (string)null);
+                    b.ToTable("InventoryBalances", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryBalances_Quantity", "[Quantity] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Inventory.InventoryMovement", b =>
@@ -1839,7 +1872,13 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("InventoryMovementId");
 
-                    b.ToTable("InventoryMovementLines", (string)null);
+                    b.HasIndex("PieceId")
+                        .HasFilter("[PieceId] IS NOT NULL");
+
+                    b.ToTable("InventoryMovementLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryMovementLines_Quantity", "[Quantity] > 0");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Inventory.Location", b =>
@@ -1884,6 +1923,11 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Locations_EventId_Event")
+                        .HasFilter("[Type] = 'Event'");
 
                     b.HasIndex("LocationCode")
                         .IsUnique();
@@ -1952,6 +1996,22 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<decimal?>("ApplicationFee")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<string>("ApplicationStatus")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal?>("BoothFee")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -1966,10 +2026,17 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<DateTimeOffset?>("LoadOutTime")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
 
                     b.Property<string>("PublicDescription")
                         .HasMaxLength(4000)
@@ -1991,6 +2058,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<string>("SetupNotes")
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTimeOffset?>("SetupTime")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset>("StartDate")
                         .HasColumnType("datetimeoffset");
@@ -2014,7 +2084,12 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StartDate");
 
-                    b.ToTable("Events", (string)null);
+                    b.ToTable("Events", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Events_DateRange", "[EndDate] >= [StartDate]");
+
+                            t.HasCheckConstraint("CK_Events_Fees", "([ApplicationFee] IS NULL OR [ApplicationFee] >= 0) AND ([BoothFee] IS NULL OR [BoothFee] >= 0)");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Markets.EventEquipment", b =>
@@ -2084,11 +2159,22 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<int>("ActualQuantity")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("AllocationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<Guid>("EventId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<bool>("IsChecked")
                         .HasColumnType("bit");
@@ -2115,9 +2201,16 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AllocationId");
+
                     b.HasIndex("EventId");
 
-                    b.ToTable("EventPackingItems", (string)null);
+                    b.ToTable("EventPackingItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EventPackingItems_ActualQuantity", "[ActualQuantity] >= 0");
+
+                            t.HasCheckConstraint("CK_EventPackingItems_PlannedQuantity", "[PlannedQuantity] > 0");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Markets.PackingTemplate", b =>
@@ -2166,6 +2259,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("Instructions")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -2191,7 +2288,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PackingTemplateId");
 
-                    b.ToTable("PackingTemplateItems", (string)null);
+                    b.ToTable("PackingTemplateItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PackingTemplateItems_PlannedQuantity", "[PlannedQuantity] > 0");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Media.MediaAsset", b =>
@@ -2316,6 +2416,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("IdempotencyCompletionToken")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("ParentBatchId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2379,11 +2482,19 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<Guid?>("ParentBatchLineId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("PlannedQuantity")
                         .HasColumnType("int");
 
                     b.Property<Guid>("ProductionBatchId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ReworkQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -2391,14 +2502,47 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int>("ScrapQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("ScrapReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("ScrapRecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ScrapRecordedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("WaitUntilUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ParentBatchLineId");
+
                     b.HasIndex("ProductionBatchId");
 
-                    b.ToTable("ProductionBatchLines", (string)null);
+                    b.HasIndex("VariantId");
+
+                    b.HasIndex("CurrentStageId", "ProductionBatchId")
+                        .HasDatabaseName("IX_ProductionBatchLines_CurrentStageId_ProductionBatchId");
+
+                    b.ToTable("ProductionBatchLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionBatchLines_ReworkQuantity", "[ReworkQuantity] >= 0");
+
+                            t.HasCheckConstraint("CK_ProductionBatchLines_ScrapQuantity", "[ScrapQuantity] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Production.ProductionWorkflow", b =>
@@ -2444,6 +2588,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -2454,11 +2601,27 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("EnteredAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<DateTimeOffset?>("ExitedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("PriorStageId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("ProductionBatchLineId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -2468,9 +2631,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProductionBatchLineId");
-
                     b.HasIndex("WorkflowStageId");
+
+                    b.HasIndex("ProductionBatchLineId", "EnteredAtUtc")
+                        .HasDatabaseName("IX_StageHistories_ProductionBatchLineId_EnteredAtUtc");
 
                     b.ToTable("StageHistories", (string)null);
                 });
@@ -2728,6 +2892,90 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.ToTable("EventReconciliations", (string)null);
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Sales.EventReconciliationLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CorrectionsQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CountedQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("DamageQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DonationsQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("EventReconciliationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ExpectedEndingQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OpeningQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReceiptsQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RestockedReturnsQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SalesQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TransfersInQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TransfersOutQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("Variance")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VarianceResolutionReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid?>("VarianceResolvedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VariantId")
+                        .HasDatabaseName("IX_EventReconciliationLines_VariantId");
+
+                    b.HasIndex("EventReconciliationId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EventReconciliationLines_Reconciliation_Variant");
+
+                    b.ToTable("EventReconciliationLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EventReconciliationLines_CountedQuantity", "[CountedQuantity] IS NULL OR [CountedQuantity] >= 0");
+
+                            t.HasCheckConstraint("CK_EventReconciliationLines_ResolutionPair", "([VarianceResolutionReason] IS NULL AND [VarianceResolvedBy] IS NULL) OR ([VarianceResolutionReason] IS NOT NULL AND [VarianceResolvedBy] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.Sales.Sale", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2742,7 +2990,7 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ContactId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("CostSnapshot")
+                    b.Property<decimal?>("CostSnapshot")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
@@ -2774,6 +3022,13 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("MovementId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid?>("ReversalOfSaleId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2796,9 +3051,20 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EventId")
+                        .HasDatabaseName("IX_Sales_EventId");
+
+                    b.HasIndex("ReversalOfSaleId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Sales_ReversalOfSaleId")
+                        .HasFilter("[ReversalOfSaleId] IS NOT NULL");
+
                     b.HasIndex("SaleDate");
 
-                    b.ToTable("Sales", (string)null);
+                    b.ToTable("Sales", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Sales_PaymentMethod", "[PaymentMethod] IS NULL OR [PaymentMethod] IN ('Cash', 'Card')");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Sales.SaleLine", b =>
@@ -2807,7 +3073,7 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("CostSnapshot")
+                    b.Property<decimal?>("CostSnapshot")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
@@ -2846,6 +3112,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("SaleId");
+
+                    b.HasIndex("VariantId")
+                        .HasDatabaseName("IX_SaleLines_VariantId");
 
                     b.ToTable("SaleLines", (string)null);
                 });
@@ -2903,11 +3172,16 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<decimal>("RefundAmount")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
                     b.Property<string>("RestockDisposition")
+                        .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
@@ -2925,9 +3199,14 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OriginalSaleLineId");
+
                     b.HasIndex("SaleReturnId");
 
-                    b.ToTable("SaleReturnLines", (string)null);
+                    b.ToTable("SaleReturnLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SaleReturnLines_RestockDisposition", "[RestockDisposition] IN ('Restock', 'Quarantine', 'Scrap')");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Wholesale.FollowUp", b =>
@@ -3299,6 +3578,11 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CareProfileVersionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("PenguinPlank.Domain.Inventory.Location", null)
+                        .WithMany()
+                        .HasForeignKey("CurrentLocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("VariantId")
@@ -3478,6 +3762,11 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PenguinPlank.Domain.Markets.EventPackingItem", b =>
                 {
+                    b.HasOne("PenguinPlank.Domain.Inventory.InventoryAllocation", null)
+                        .WithMany()
+                        .HasForeignKey("AllocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PenguinPlank.Domain.Markets.Event", null)
                         .WithMany()
                         .HasForeignKey("EventId")
@@ -3550,6 +3839,11 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PenguinPlank.Domain.Production.ProductionBatchLine", b =>
                 {
+                    b.HasOne("PenguinPlank.Domain.Production.ProductionBatchLine", null)
+                        .WithMany()
+                        .HasForeignKey("ParentBatchLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PenguinPlank.Domain.Production.ProductionBatch", null)
                         .WithMany()
                         .HasForeignKey("ProductionBatchId")
@@ -3597,6 +3891,29 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PublishingDraftId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Sales.EventReconciliationLine", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Sales.EventReconciliation", null)
+                        .WithMany()
+                        .HasForeignKey("EventReconciliationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Sales.Sale", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Sales.Sale", null)
+                        .WithMany()
+                        .HasForeignKey("ReversalOfSaleId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Sales.SaleLine", b =>

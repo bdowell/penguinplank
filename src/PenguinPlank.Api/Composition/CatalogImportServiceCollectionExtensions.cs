@@ -2,7 +2,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using PenguinPlank.Api.Workers;
 using PenguinPlank.Application.CatalogImport;
+using PenguinPlank.Application.Common;
 using PenguinPlank.Infrastructure.Catalog.Import;
+using PenguinPlank.Infrastructure.Persistence;
 
 namespace PenguinPlank.Api.Composition;
 

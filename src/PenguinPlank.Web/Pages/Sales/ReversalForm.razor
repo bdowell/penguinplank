@@ -1,0 +1,152 @@
+@implements IDisposable
+@inject ISalesApiClient SalesApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+
+@* Owner-only. The server enforces this too; hiding the form is not the authorization. *@
+@if (Session.IsOwner)
+{
+    <section aria-labelledby="reversal-heading">
+        <h2 id="reversal-heading">Reverse a sale</h2>
+        <p>
+            A reversal returns the unreturned items of the whole sale to stock and keeps the original sale on record.
+            It cannot be done twice for the same sale.
+        </p>
+
+        @if (_problems.Count > 0)
+        {
+            <div class="cp-banner error cp-status" role="alert">
+                <p>Fix these before reversing the sale:</p>
+                <ul>
+                    @foreach (string problem in _problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <CatalogBanner Message="@_failureMessage" IsError="true" Tone="error">
+            <Actions>
+                @if (_canRetry)
+                {
+                    <button type="button" class="cp-button secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
+                }
+            </Actions>
+        </CatalogBanner>
+
+        <div role="status" aria-live="polite" aria-atomic="true">
+            @if (_recorded is { } recorded)
+            {
+                <div class="cp-banner success cp-status">
+                    <p>
+                        <strong>Sale reversed.</strong> The server confirmed it. Amount reversed: @SalesMessages.FormatMoney(recorded.Amount).
+                        Reversal id: @recorded.ReversalId.
+                    </p>
+                </div>
+            }
+        </div>
+
+        <form novalidate @onsubmit="SubmitAsync" aria-busy="@(_isSaving ? "true" : "false")">
+            <fieldset disabled="@_isSaving">
+                <legend>Reversal details</legend>
+                <div class="cp-field">
+                    <label for="reversal-sale-id">Sale id (required)</label>
+                    <input id="reversal-sale-id" aria-required="true" @bind="_saleIdText" @bind:event="oninput" autocomplete="off" />
+                </div>
+                <div class="cp-field">
+                    <label for="reversal-reason">Reason (optional)</label>
+                    <textarea id="reversal-reason" rows="2" maxlength="@ReturnDraft.MaximumReasonLength"
+                              @bind="_reason" @bind:event="oninput"></textarea>
+                </div>
+                <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Reversing..." : "Reverse sale")</button>
+            </fieldset>
+        </form>
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private CommandKeyTracker _keys = null!;
+    private IReadOnlyList<string> _problems = [];
+    private SaleReversalResponse? _recorded;
+    private string _saleIdText = string.Empty;
+    private string? _reason;
+    private Guid? _appliedSuggestion;
+    private string? _failureMessage;
+    private bool _isSaving;
+    private bool _canRetry;
+
+    /// <summary>Gets or sets a sale id to offer, usually the sale just recorded.</summary>
+    [Parameter]
+    public Guid? SuggestedSaleId { get; set; }
+
+    protected override void OnInitialized() => _keys = new CommandKeyTracker(KeyGenerator);
+
+    protected override void OnParametersSet()
+    {
+        if (SuggestedSaleId is { } suggested && suggested != _appliedSuggestion)
+        {
+            _appliedSuggestion = suggested;
+            _saleIdText = suggested.ToString();
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_isSaving || !Session.IsOwner)
+        {
+            return;
+        }
+
+        _recorded = null;
+        if (!Guid.TryParse(_saleIdText.Trim(), out Guid saleId) || saleId == Guid.Empty)
+        {
+            _problems = ["Enter a valid sale id."];
+            return;
+        }
+
+        _problems = [];
+        string? reason = string.IsNullOrWhiteSpace(_reason) ? null : _reason.Trim();
+        if (reason is { Length: > ReturnDraft.MaximumReasonLength })
+        {
+            _problems = [$"The reason must be at most {ReturnDraft.MaximumReasonLength} characters."];
+            return;
+        }
+
+        _isSaving = true;
+        _failureMessage = null;
+        _canRetry = false;
+        try
+        {
+            string key = _keys.KeyFor($"{saleId}|{reason}");
+            ApiResult<SaleReversalResponse> result = await SalesApi.ReverseSaleAsync(saleId, new SaleReversalContract { Reason = reason }, key, _cts.Token);
+            _keys.Record(result.Error);
+            if (result.IsSuccess && result.Value is { } recorded)
+            {
+                _recorded = recorded;
+                _saleIdText = string.Empty;
+                _reason = null;
+            }
+            else if (result.Error is { } error)
+            {
+                _failureMessage = SalesMessages.Describe(error);
+                _canRetry = _keys.PendingKey is not null;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

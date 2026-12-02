@@ -1,0 +1,430 @@
+@page "/events/{EventId:guid}/packing"
+@implements IDisposable
+@using Microsoft.JSInterop
+@using PenguinPlank.Web.Operations
+@inject IMarketsApiClient MarketsApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+@inject IJSRuntime JsRuntime
+
+<MarketPage Title="@(_list is null ? "Packing list" : "Packing list: " + _list.EventName)" ShowNewEvent="@Session.IsOwner">
+    @if (_loadError is not null && _list is null)
+    {
+        <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
+            <Actions>
+                <button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Try again</button>
+            </Actions>
+        </CatalogBanner>
+    }
+    else if (_list is null)
+    {
+        <p role="status">Loading packing list…</p>
+    }
+    else
+    {
+        <div class="packing-screen">
+            <div class="cp-actions no-print" role="group" aria-label="Packing list actions">
+                <a class="cp-button secondary" href="@OperationsRoutes.Event(EventId)">Event details</a>
+                <button type="button" class="cp-button secondary" @onclick="PrintAsync">Print packing list</button>
+            </div>
+
+            @if (_printError is not null)
+            {
+                <p role="alert" class="cp-banner error cp-status">@_printError</p>
+            }
+
+            <CatalogBanner Message="@BannerMessage" IsError="@BannerIsError" Tone="@BannerTone">
+                <Actions>
+                    @if (Commands.Status == MarketCommandStatus.StaleVersion)
+                    {
+                        <button type="button" class="cp-button" @onclick="ReloadLatestAsync">Reload latest version</button>
+                    }
+                    else if (Commands.Status == MarketCommandStatus.Unsaved)
+                    {
+                        <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+                    }
+                </Actions>
+            </CatalogBanner>
+
+            @foreach (string sectionError in _sectionErrors)
+            {
+                <p role="alert" class="cp-banner error cp-status">@sectionError</p>
+            }
+            @if (_sectionErrors.Count > 0)
+            {
+                <p><button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
+            }
+
+            <p class="packing-summary @(HasOutstandingProblems ? "has-problems" : null)" role="status">
+                @PackingListView.DescribeSummary(_list)
+            </p>
+            <p class="cp-hint">
+                A box is checked only after the server confirms it. Checking a box never moves stock.
+                <strong>Pack and transfer</strong> moves stock from the workshop to the event location.
+            </p>
+
+            <section aria-labelledby="packing-products-heading">
+                <h2 id="packing-products-heading">Products</h2>
+                @RenderGroup(_list.Products, "Products")
+            </section>
+            <section aria-labelledby="packing-consumables-heading">
+                <h2 id="packing-consumables-heading">Consumables</h2>
+                @RenderGroup(_list.Consumables, "Consumables")
+            </section>
+            <section aria-labelledby="packing-equipment-heading">
+                <h2 id="packing-equipment-heading">Equipment</h2>
+                @RenderGroup(_list.Equipment, "Equipment")
+            </section>
+        </div>
+
+        <section class="packing-print" aria-label="Printable packing list">
+            <h2>@_list.EventName: packing list</h2>
+            <p>@PackingListView.DescribeSummary(_list)</p>
+            @RenderPrintGroup(_list.Products, "Products")
+            @RenderPrintGroup(_list.Consumables, "Consumables")
+            @RenderPrintGroup(_list.Equipment, "Equipment")
+        </section>
+    }
+</MarketPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly List<string> _sectionErrors = [];
+    private readonly Dictionary<Guid, EventPackingItemResponse> _items = [];
+    private MarketCommandSession? _commandSession;
+    private Func<Task>? _retry;
+    private PackingListResponse? _list;
+    private EventResponse? _event;
+    private EventAllocationsResponse? _allocations;
+    private ApiError? _loadError;
+    private string? _notice;
+    private string? _printError;
+
+    [Parameter]
+    public Guid EventId { get; set; }
+
+    private MarketCommandSession Commands => _commandSession ??= new MarketCommandSession(KeyGenerator);
+
+    private bool CanChangeStock => _event is not null && EventStatusActions.AllowsStockMovement(_event.Status);
+
+    private bool HasOutstandingProblems =>
+        _list is { } list && (list.ShortageCount > 0 || list.MissingEquipmentCount > 0 || list.UnfinishedProductCount > 0);
+
+    private string? BannerMessage => Commands.Status switch
+    {
+        MarketCommandStatus.Running => "Working…",
+        MarketCommandStatus.Succeeded => _notice,
+        MarketCommandStatus.Idle => null,
+        _ => Commands.ErrorMessage,
+    };
+
+    private bool BannerIsError => Commands.Status is MarketCommandStatus.Rejected or MarketCommandStatus.StaleVersion or MarketCommandStatus.Unsaved;
+
+    private string BannerTone => Commands.Status switch
+    {
+        MarketCommandStatus.StaleVersion or MarketCommandStatus.Unsaved => "warning",
+        MarketCommandStatus.Rejected => "error",
+        _ => "success",
+    };
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Session.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await LoadAllAsync();
+    }
+
+    private RenderFragment RenderGroup(IReadOnlyList<PackingListLineResponse> group, string label) => @<text>
+        @if (group.Count == 0)
+        {
+            <p>None.</p>
+        }
+        else
+        {
+            <ul class="cp-cards packing-cards" aria-label="@label">
+                @foreach (PackingListLineResponse line in group)
+                {
+                    <li @key="line.ItemId">@LineCard(line)</li>
+                }
+            </ul>
+        }
+    </text>;
+
+    private RenderFragment LineCard(PackingListLineResponse line) => @<article class="cp-card packing-card @(PackingListView.DescribeProblems(line).Count > 0 ? "short" : null)"
+                                                                             aria-labelledby="@("pl-item-" + line.ItemId)">
+        <h3 id="@("pl-item-" + line.ItemId)">@(line.Label ?? line.Kind)</h3>
+        <dl>
+            <dt>Planned</dt>
+            <dd>@line.PlannedQuantity</dd>
+            @if (line.Kind != "Equipment")
+            {
+                <dt>Allocated</dt>
+                <dd>@line.AllocatedQuantity</dd>
+                <dt>Packed</dt>
+                <dd>@line.PackedQuantity</dd>
+            }
+            <dt>Checklist</dt>
+            <dd>@(line.IsChecked ? "Checked off" : "Not checked off")</dd>
+            @if (!string.IsNullOrWhiteSpace(line.Instructions))
+            {
+                <dt>Instructions</dt>
+                <dd>@line.Instructions</dd>
+            }
+        </dl>
+        @foreach (string problem in PackingListView.DescribeProblems(line))
+        {
+            <p class="cp-shortage packing-problem">@problem</p>
+        }
+        @if (CanChangeStock && _items.TryGetValue(line.ItemId, out EventPackingItemResponse? item))
+        {
+            @if (line.Kind == PackingQuantities.ProductKind)
+            {
+                @PackControl(line, item)
+            }
+            <div class="cp-check packing-check">
+                <input type="checkbox" id="@("pl-check-" + line.ItemId)" checked="@line.IsChecked" disabled="@Commands.IsBusy"
+                       @onclick="() => CheckAsync(new CheckRequest(item, !line.IsChecked, null))"
+                       @onclick:preventDefault />
+                <label for="@("pl-check-" + line.ItemId)">Checked off @(line.Label ?? line.Kind) (checklist only, does not move stock)</label>
+            </div>
+        }
+    </article>;
+
+    private RenderFragment PackControl(PackingListLineResponse line, EventPackingItemResponse item) => @<text>
+        @{
+            int remaining = PackingQuantities.RemainingToPack(line.PlannedQuantity, line.PackedQuantity);
+            IReadOnlyList<Guid> pieces = line.ReferenceId is Guid variantId && _allocations is not null
+                ? [.. PackingQuantities.ReservedPieces(_allocations.Allocations, variantId).Take(remaining)]
+                : [];
+            int quantity = pieces.Count > 0 ? pieces.Count : remaining;
+        }
+        @if (quantity > 0)
+        {
+            <button type="button" class="cp-button packing-pack" disabled="@Commands.IsBusy"
+                    aria-label="Pack and transfer @quantity of @(line.Label ?? line.Kind) to the event location"
+                    @onclick="() => PackAsync(new PackRequest(item, quantity, pieces))">
+                Pack and transfer @quantity to event
+            </button>
+        }
+    </text>;
+
+    private RenderFragment RenderPrintGroup(IReadOnlyList<PackingListLineResponse> group, string label) => @<text>
+        <h3>@label</h3>
+        @if (group.Count == 0)
+        {
+            <p>None.</p>
+        }
+        else
+        {
+            <table aria-label="@(label + " to pack")">
+                <thead>
+                    <tr>
+                        <th scope="col">Item</th>
+                        <th scope="col">Planned</th>
+                        <th scope="col">Allocated</th>
+                        <th scope="col">Packed</th>
+                        <th scope="col">Done</th>
+                        <th scope="col">Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (PackingListLineResponse line in group)
+                    {
+                        <tr>
+                            <th scope="row">@(line.Label ?? line.Kind)</th>
+                            <td>@line.PlannedQuantity</td>
+                            <td>@line.AllocatedQuantity</td>
+                            <td>@line.PackedQuantity</td>
+                            <td>
+                                @if (line.IsChecked)
+                                {
+                                    <text>Checked</text>
+                                }
+                                else
+                                {
+                                    <span class="print-box" aria-hidden="true"></span>
+                                    <span class="print-box-text">Not checked</span>
+                                }
+                            </td>
+                            <td>
+                                @foreach (string problem in PackingListView.DescribeProblems(line))
+                                {
+                                    <div><strong>@problem</strong></div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(line.Instructions))
+                                {
+                                    <div>@line.Instructions</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </text>;
+
+    private async Task PrintAsync()
+    {
+        _printError = null;
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("print");
+        }
+        catch (JSException)
+        {
+            _printError = "The browser could not open the print dialog. Use the browser's print command instead.";
+        }
+    }
+
+    private async Task ReloadLatestAsync()
+    {
+        Commands.Clear();
+        _notice = null;
+        await LoadAllAsync();
+    }
+
+    private Task RetryAsync() => _retry is null ? Task.CompletedTask : _retry();
+
+    private async Task LoadAllAsync()
+    {
+        try
+        {
+            ApiResult<PackingListResponse> listResult = await MarketsApi.GetPackingListAsync(EventId, _cts.Token);
+            _loadError = listResult.Error;
+            if (listResult.Value is not { } loaded)
+            {
+                return;
+            }
+
+            _list = loaded;
+            _sectionErrors.Clear();
+            await LoadEventAsync();
+            await LoadItemsAsync();
+            await LoadAllocationsAsync();
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+
+    private async Task LoadEventAsync()
+    {
+        ApiResult<EventResponse> result = await MarketsApi.GetEventAsync(EventId, _cts.Token);
+        if (result.Value is { } loaded)
+        {
+            _event = loaded;
+        }
+        else if (result.Error is { } error)
+        {
+            _event = null;
+            _sectionErrors.Add("The event could not be loaded, so actions are unavailable. " + CatalogMessages.DescribeLoad(error));
+        }
+    }
+
+    private async Task LoadItemsAsync()
+    {
+        ApiResult<EventPackingItemsResponse> result = await MarketsApi.GetPackingItemsAsync(EventId, _cts.Token);
+        if (result.Value is { } packing)
+        {
+            _items.Clear();
+            foreach (EventPackingItemResponse item in packing.Products.Concat(packing.Consumables).Concat(packing.Equipment))
+            {
+                _items[item.ItemId] = item;
+            }
+        }
+        else if (result.Error is { } error)
+        {
+            _items.Clear();
+            _sectionErrors.Add("The checklist actions could not be loaded. " + CatalogMessages.DescribeLoad(error));
+        }
+    }
+
+    private async Task LoadAllocationsAsync()
+    {
+        ApiResult<EventAllocationsResponse> result = await MarketsApi.GetAllocationsAsync(EventId, _cts.Token);
+        if (result.Value is { } allocations)
+        {
+            _allocations = allocations;
+        }
+        else if (result.Error is { } error)
+        {
+            _allocations = null;
+            _sectionErrors.Add("Allocations could not be loaded. " + CatalogMessages.DescribeLoad(error));
+        }
+    }
+
+    private Task PackAsync(PackRequest request) =>
+        ExecuteAsync(
+            request.Signature(),
+            (key, ct) => MarketsApi.PackItemAsync(
+                request.Item.ItemId,
+                new PackItemContract { Quantity = request.Quantity, PieceIds = request.PieceIds.Count > 0 ? request.PieceIds : null },
+                key,
+                ct),
+            _ => $"Packed {request.Quantity} and transferred to the event location.");
+
+    private Task CheckAsync(CheckRequest request) =>
+        ExecuteAsync(
+            request.Signature(),
+            (key, ct) => MarketsApi.CheckPackingItemAsync(
+                request.Item.ItemId,
+                new CheckPackingItemContract { IsChecked = request.IsChecked, PackedQuantity = request.PackedQuantity },
+                request.Item.ETag,
+                key,
+                ct),
+            "Checklist updated. No stock was moved.");
+
+    private async Task ExecuteAsync(string signature, Func<string, CancellationToken, Task<ApiResult>> send, string successMessage)
+    {
+        _retry = () => ExecuteAsync(signature, send, successMessage);
+        _notice = null;
+        try
+        {
+            if (await Commands.RunAsync(signature, send, _cts.Token))
+            {
+                _notice = successMessage;
+                await LoadAllAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the command finished.
+        }
+    }
+
+    private async Task ExecuteAsync<T>(
+        string signature,
+        Func<string, CancellationToken, Task<ApiResult<T>>> send,
+        Func<T, string> successMessage)
+    {
+        _retry = () => ExecuteAsync(signature, send, successMessage);
+        _notice = null;
+        try
+        {
+            ApiResult<T>? result = await Commands.RunAsync(signature, send, _cts.Token);
+            if (result is { IsSuccess: true, Value: { } value })
+            {
+                _notice = successMessage(value);
+                await LoadAllAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the command finished.
+        }
+    }
+}

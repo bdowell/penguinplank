@@ -14,6 +14,13 @@ namespace PenguinPlank.Domain.Production;
 /// </remarks>
 public class WorkflowStage : Entity
 {
+    /// <summary>
+    /// The <see cref="SequenceOrder"/> of a stage an Owner has omitted from its template. A stage row
+    /// can be referenced by a started batch's snapshot and by <c>StageHistory</c>, so an omitted stage
+    /// is retired rather than deleted. Retired stages are never listed and never captured in a snapshot.
+    /// </summary>
+    public const int RetiredSequenceOrder = -1;
+
     /// <summary>The owning <see cref="ProductionWorkflow"/>. Required.</summary>
     public Guid ProductionWorkflowId { get; set; }
 
@@ -25,4 +32,7 @@ public class WorkflowStage : Entity
 
     /// <summary>The expected wait duration before the stage completes, in whole hours.</summary>
     public int ExpectedWaitHours { get; set; }
+
+    /// <summary>Gets a value indicating whether an Owner has omitted this stage from its template.</summary>
+    public bool IsRetired => SequenceOrder == RetiredSequenceOrder;
 }

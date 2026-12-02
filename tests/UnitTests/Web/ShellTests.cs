@@ -45,7 +45,7 @@ public sealed class ShellTests
         string[] labels = [.. NavigationCatalog.GetItems("Owner").Select(i => i.Label)];
 
         Assert.Equal(
-            ["Dashboard", "Products & Stock", "Import catalog", "Workshop", "Markets", "Costing", "Photos & Listings", "Wholesale", "Integrations", "Settings"],
+            ["Dashboard", "Products & Stock", "Import catalog", "Stock", "Workshop", "Markets", "Events", "Sales", "Lookup", "Costing", "Photos & Listings", "Wholesale", "Integrations", "Settings"],
             labels);
     }
 

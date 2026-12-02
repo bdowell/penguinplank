@@ -95,6 +95,22 @@ public static class ServiceCollectionExtensions
         // between registrations does not matter.
         services.AddCatalogImport(configuration);
 
+        // Phase B inventory: the atomic stock command service (task 4.2), scoped (DbContext).
+        services.AddPenguinPlankInventory();
+
+        // Phase B production: workflow template reader, store, and use case (task 6.3), scoped.
+        services.AddPenguinPlankProduction();
+
+        // Phase B markets: Event reader, store, and use cases (task 8.3), scoped.
+        services.AddPenguinPlankMarkets();
+
+        // Phase B sales: sale store, reader, and the record-sale use case (task 10.3), scoped.
+        services.AddPenguinPlankSales();
+
+        // Phase B dashboard: on-request reader and use case (task 12.2), scoped.
+        services.AddPenguinPlankDashboard();
+        services.AddPenguinPlankPackingList();
+
         // Media metadata store + media use cases (task 9.2), isolated in its own extension. All
         // scoped (the EF metadata store captures the scoped DbContext); registered after
         // AddPenguinPlankMediaStorage so the IFileStore seam it composes is already present, and

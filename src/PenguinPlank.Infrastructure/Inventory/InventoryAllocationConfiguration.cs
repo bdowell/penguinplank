@@ -20,8 +20,26 @@ internal sealed class InventoryAllocationConfiguration : IEntityTypeConfiguratio
         builder.ToTable("InventoryAllocations");
 
         builder.Property(allocation => allocation.State)
+            .HasConversion<string>()
+            .IsRequired()
             .HasMaxLength(32);
 
+        builder.Property(allocation => allocation.FulfilledQuantity)
+            .HasDefaultValue(0);
+
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint(
+                "CK_InventoryAllocations_State",
+                "[State] IN ('Reserved', 'Fulfilled', 'Released')");
+            table.HasCheckConstraint("CK_InventoryAllocations_AllocatedQuantity", "[AllocatedQuantity] > 0");
+            table.HasCheckConstraint(
+                "CK_InventoryAllocations_FulfilledQuantity",
+                "[FulfilledQuantity] >= 0 AND [FulfilledQuantity] <= [AllocatedQuantity]");
+        });
+
         builder.HasIndex(allocation => allocation.EventId);
+
+        builder.HasIndex(allocation => new { allocation.EventId, allocation.VariantId });
     }
 }

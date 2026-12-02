@@ -1,0 +1,288 @@
+﻿@page "/events/new"
+@page "/events/{EventId:guid}/edit"
+@implements IDisposable
+@inject IMarketsApiClient MarketsApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+@inject NavigationManager Navigation
+
+<MarketPage Title="@(IsEdit ? "Edit event" : "New event")" ShowNewEvent="@Session.IsOwner">
+    @if (!_sessionLoaded)
+    {
+        <p role="status">Loadingâ€¦</p>
+    }
+    else if (!Session.IsOwner)
+    {
+        <p role="alert">Only the owner can create or edit events.</p>
+    }
+    else if (IsEdit && _loadError is not null)
+    {
+        <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
+            <Actions>
+                <button type="button" class="cp-button secondary" @onclick="LoadAsync">Try again</button>
+            </Actions>
+        </CatalogBanner>
+    }
+    else if (IsEdit && _loaded is null)
+    {
+        <p role="status">Loading eventâ€¦</p>
+    }
+    else
+    {
+        if (IsEdit)
+        {
+            <p><a href="events/@EventId">Back to event</a></p>
+        }
+
+        <CatalogBanner Message="@BannerMessage" IsError="@BannerIsError" Tone="@BannerTone">
+            <Actions>
+                @if (IsEdit && EditSession.RequiresReload)
+                {
+                    <button type="button" class="cp-button" @onclick="LoadAsync">Reload latest version</button>
+                }
+            </Actions>
+        </CatalogBanner>
+
+        if (_problems.Count > 0)
+        {
+            <div class="cp-banner error cp-status" role="alert">
+                <p>Fix these before saving:</p>
+                <ul>
+                    @foreach (string problem in _problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <form novalidate @onsubmit="SaveAsync" aria-busy="@(IsSaving ? "true" : "false")">
+            <fieldset disabled="@IsSaving">
+                <legend>Event details</legend>
+                <div class="cp-form-grid">
+                    <div class="cp-field">
+                        <label for="event-name">Name (required)</label>
+                        <input id="event-name" aria-required="true" maxlength="@EventDraft.MaximumNameLength"
+                               @bind="_draft.Name" @bind:event="oninput" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-venue">Venue (required)</label>
+                        <input id="event-venue" aria-required="true" maxlength="@EventDraft.MaximumVenueLength"
+                               @bind="_draft.Venue" @bind:event="oninput" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-address">Address</label>
+                        <input id="event-address" maxlength="@EventDraft.MaximumVenueLength" @bind="_draft.Address" @bind:event="oninput" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-timezone">Timezone (required)</label>
+                        <input id="event-timezone" aria-required="true" aria-describedby="event-timezone-hint"
+                               @bind="_draft.Timezone" @bind:event="oninput" />
+                        <span id="event-timezone-hint" class="cp-hint">An IANA identifier such as America/Chicago. The times below are local to it.</span>
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-start">Start (required)</label>
+                        <input id="event-start" type="datetime-local" aria-required="true" @bind="_draft.Start" @bind:format="yyyy-MM-ddTHH:mm" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-end">End (required)</label>
+                        <input id="event-end" type="datetime-local" aria-required="true" @bind="_draft.End" @bind:format="yyyy-MM-ddTHH:mm" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-setup">Setup</label>
+                        <input id="event-setup" type="datetime-local" @bind="_draft.Setup" @bind:format="yyyy-MM-ddTHH:mm" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-loadout">Load-out</label>
+                        <input id="event-loadout" type="datetime-local" @bind="_draft.LoadOut" @bind:format="yyyy-MM-ddTHH:mm" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-application-status">Application status</label>
+                        <input id="event-application-status" @bind="_draft.ApplicationStatus" @bind:event="oninput" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-application-fee">Application fee (USD)</label>
+                        <input id="event-application-fee" type="number" min="0" step="0.01" inputmode="decimal" @bind="_draft.ApplicationFee" />
+                    </div>
+                    <div class="cp-field">
+                        <label for="event-booth-fee">Booth fee (USD)</label>
+                        <input id="event-booth-fee" type="number" min="0" step="0.01" inputmode="decimal" @bind="_draft.BoothFee" />
+                    </div>
+                </div>
+                <div class="cp-field">
+                    <label for="event-notes">Notes</label>
+                    <textarea id="event-notes" rows="3" @bind="_draft.Notes" @bind:event="oninput"></textarea>
+                </div>
+                <div class="cp-field">
+                    <label for="event-internal-description">Internal description</label>
+                    <textarea id="event-internal-description" rows="3" aria-describedby="event-internal-hint"
+                              @bind="_draft.InternalDescription" @bind:event="oninput"></textarea>
+                    <span id="event-internal-hint" class="cp-hint">Never shown to customers.</span>
+                </div>
+                <div class="cp-field">
+                    <label for="event-public-description">Public description</label>
+                    <textarea id="event-public-description" rows="3" @bind="_draft.PublicDescription" @bind:event="oninput"></textarea>
+                </div>
+            </fieldset>
+            <button type="submit" class="cp-button" disabled="@(!CanSubmit)">@SaveLabel</button>
+        </form>
+    }
+</MarketPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private CatalogCreateSession<EventContract>? _createSession;
+    private CatalogEditSession<EventContract>? _editSession;
+    private EventResponse? _loaded;
+    private EventDraft _draft = new();
+    private IReadOnlyList<string> _problems = [];
+    private ApiError? _loadError;
+    private bool _sessionLoaded;
+
+    [Parameter]
+    public Guid? EventId { get; set; }
+
+    private bool IsEdit => EventId is not null;
+
+    private CatalogCreateSession<EventContract> CreateSession => _createSession ??= new CatalogCreateSession<EventContract>(KeyGenerator);
+
+    private CatalogEditSession<EventContract> EditSession => _editSession ??= new CatalogEditSession<EventContract>(KeyGenerator);
+
+    private bool IsSaving => IsEdit
+        ? EditSession.Status == CatalogEditStatus.Saving
+        : CreateSession.Status == CatalogCreateStatus.Saving;
+
+    private bool CanSubmit => IsEdit ? EditSession.CanSubmit : CreateSession.CanSubmit;
+
+    private string? BannerMessage => IsEdit ? EditSession.Message : CreateSession.Message;
+
+    private bool BannerIsError => IsEdit
+        ? EditSession.Status is CatalogEditStatus.Conflict or CatalogEditStatus.Unsaved or CatalogEditStatus.Rejected
+        : CreateSession.HasUnsavedCreate;
+
+    private string BannerTone => IsEdit
+        ? EditSession.Status switch
+        {
+            CatalogEditStatus.Conflict or CatalogEditStatus.Unsaved => "warning",
+            CatalogEditStatus.Rejected => "error",
+            _ => "success",
+        }
+        : CreateSession.Status switch
+        {
+            CatalogCreateStatus.Unsaved => "warning",
+            CatalogCreateStatus.Rejected => "error",
+            _ => "success",
+        };
+
+    private string SaveLabel => IsSaving
+        ? "Savingâ€¦"
+        : (IsEdit ? EditSession.Status == CatalogEditStatus.Unsaved : CreateSession.Status == CatalogCreateStatus.Unsaved)
+            ? "Try again"
+            : IsEdit ? "Save changes" : "Create event";
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Session.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _sessionLoaded = true;
+        if (IsEdit && Session.IsOwner)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (EventId is not Guid id)
+        {
+            return;
+        }
+
+        ApiResult<EventResponse> result;
+        try
+        {
+            result = await MarketsApi.GetEventAsync(id, _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _loadError = result.Error;
+        if (result.Value is { } loaded)
+        {
+            _loaded = loaded;
+            _draft = EventDraft.From(loaded);
+            _problems = [];
+            EditSession.Load(loaded.ETag);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _problems = _draft.Validate();
+        if (_problems.Count > 0)
+        {
+            return;
+        }
+
+        EventContract request = _draft.ToContract(includeFees: Session.IsOwner);
+        try
+        {
+            if (EventId is Guid id)
+            {
+                bool saved = await EditSession.SubmitAsync(
+                    request,
+                    (contract, eTag, key, ct) => MarketsApi.UpdateEventAsync(id, contract, eTag, key, ct),
+                    _cts.Token);
+                if (saved)
+                {
+                    await ReloadAfterSaveAsync(id);
+                }
+            }
+            else
+            {
+                bool created = await CreateSession.SubmitAsync(
+                    request,
+                    (contract, key, ct) => MarketsApi.CreateEventAsync(contract, key, ct),
+                    _cts.Token);
+                if (created && CreateSession.CreatedId is { } createdId)
+                {
+                    Navigation.NavigateTo($"events/{createdId}");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the save finished.
+        }
+    }
+
+    private async Task ReloadAfterSaveAsync(Guid id)
+    {
+        ApiResult<EventResponse> result = await MarketsApi.GetEventAsync(id, _cts.Token);
+        if (result.Value is { } loaded)
+        {
+            _loaded = loaded;
+            _draft = EventDraft.From(loaded);
+            EditSession.CompleteSave(loaded.ETag);
+        }
+        else if (result.Error is { } error)
+        {
+            EditSession.CompleteSaveWithoutReload(error);
+        }
+    }
+}

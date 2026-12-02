@@ -1,0 +1,120 @@
+@implements IDisposable
+@inject IInventoryApiClient InventoryApi
+@inject AuthSession Session
+
+<section aria-labelledby="balances-heading">
+    <h2 id="balances-heading">Balances</h2>
+
+    <form class="cp-toolbar" role="search" aria-label="Balance filters" @onsubmit="ApplyAsync">
+        <StockFilterFields Filter="_filter" Variants="Variants" IdPrefix="balance-filter" />
+        <button type="submit" class="cp-button">Apply filters</button>
+    </form>
+
+    @if (_problems.Count > 0)
+    {
+        <div class="cp-banner error cp-status" role="alert">
+            <ul>
+                @foreach (string problem in _problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <CatalogBanner Message="@_list.ErrorMessage" IsError="true" Tone="error">
+        <Actions>
+            <button type="button" class="cp-button secondary" @onclick="() => LoadPageAsync(_list.PageNumber)">Try again</button>
+        </Actions>
+    </CatalogBanner>
+
+    <div aria-busy="@(_list.IsLoading ? "true" : "false")">
+        @if (_list.IsLoading && !_list.HasLoaded)
+        {
+            <p role="status">Loading balances...</p>
+        }
+        else if (_list.IsEmpty)
+        {
+            <p>No balances found.</p>
+        }
+        else
+        {
+            <ul class="cp-cards" aria-label="Balances">
+                @foreach (InventoryBalanceResponse balance in _list.Items)
+                {
+                    <li>
+                        <article class="cp-card" aria-labelledby="balance-@balance.BalanceId">
+                            <h3 id="balance-@balance.BalanceId">@StockMessages.VariantLabel(balance.VariantId, Variants)</h3>
+                            <dl>
+                                <dt>Location</dt>
+                                <dd>@balance.LocationId</dd>
+                                <dt>Quantity</dt>
+                                <dd>@balance.Quantity</dd>
+                                @if (Session.IsOwner && balance.UnitCost is { } unitCost)
+                                {
+                                    <dt>Unit cost</dt>
+                                    <dd>@unitCost.ToString("0.00####")</dd>
+                                }
+                                @if (Session.IsOwner && balance.TotalCost is { } totalCost)
+                                {
+                                    <dt>Total cost</dt>
+                                    <dd>@totalCost.ToString("0.00####")</dd>
+                                }
+                            </dl>
+                        </article>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    <CatalogPager Label="Balances" PageNumber="_list.PageNumber" TotalCount="_list.TotalCount"
+                  HasPrevious="_list.HasPrevious" HasNext="_list.HasNext"
+                  OnPrevious="() => LoadPageAsync(_list.PageNumber - 1)" OnNext="() => LoadPageAsync(_list.PageNumber + 1)" />
+</section>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly CatalogListModel<InventoryBalanceResponse> _list = new();
+    private readonly StockFilterDraft _filter = new();
+    private StockFilterDraft _applied = new();
+    private IReadOnlyList<string> _problems = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
+
+    protected override Task OnInitializedAsync() => LoadPageAsync(1);
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private Task ApplyAsync()
+    {
+        _problems = _filter.Validate();
+        if (_problems.Count > 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        _applied = _filter.Snapshot();
+        return LoadPageAsync(1);
+    }
+
+    private async Task LoadPageAsync(int pageNumber)
+    {
+        try
+        {
+            await _list.LoadAsync(
+                (paging, ct) => InventoryApi.ListBalancesAsync(_applied.ToBalanceQuery(paging), ct),
+                pageNumber,
+                _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+}

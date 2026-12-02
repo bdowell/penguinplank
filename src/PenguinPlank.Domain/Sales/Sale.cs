@@ -63,8 +63,25 @@ public class Sale : VersionedEntity
     /// <summary>The grand total collected (money).</summary>
     public decimal GrandTotal { get; set; }
 
-    /// <summary>A snapshot of the recognized cost of goods for the sale (money).</summary>
-    public decimal CostSnapshot { get; set; }
+    /// <summary>
+    /// A snapshot of the recognized cost of goods for the sale (money). <c>null</c> means the cost
+    /// is unknown; it is never stored as zero (requirement 9.13).
+    /// </summary>
+    public decimal? CostSnapshot { get; set; }
+
+    /// <summary>
+    /// The payment method (Cash or Card), or <c>null</c> when none was recorded. No card details
+    /// are ever stored (requirement 9.2).
+    /// </summary>
+    public PaymentMethod? PaymentMethod { get; set; }
+
+    /// <summary>
+    /// Set only on a reversal sale: the original <see cref="Sale"/> this row reverses (self
+    /// foreign key). The original row is never modified, so the original is found by querying
+    /// reversals for its id; a unique index allows at most one reversal per original sale
+    /// (requirement 10.8).
+    /// </summary>
+    public Guid? ReversalOfSaleId { get; set; }
 
     /// <summary>The inventory movement that recorded the stock-out for this sale (designed-only scalar seam).</summary>
     public Guid? MovementId { get; set; }

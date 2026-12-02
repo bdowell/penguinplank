@@ -1,0 +1,209 @@
+@implements IDisposable
+@inject IInventoryApiClient InventoryApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+
+@if (Kind != StockEntryKind.Adjustment || Session.IsOwner)
+{
+    <section aria-labelledby="entry-heading">
+        <h2 id="entry-heading">@Title</h2>
+        @if (Kind == StockEntryKind.Adjustment)
+        {
+            <p id="entry-note">An adjustment corrects a balance by a signed amount and always needs a reason.</p>
+        }
+
+        @if (_problems.Count > 0)
+        {
+            <div class="cp-banner error cp-status" role="alert">
+                <p>Fix these before saving:</p>
+                <ul>
+                    @foreach (string problem in _problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <CatalogBanner Message="@_failureMessage" IsError="true" Tone="error">
+            <Actions>
+                @if (_canRetry)
+                {
+                    <button type="button" class="cp-button secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
+                }
+            </Actions>
+        </CatalogBanner>
+        <CatalogBanner Message="@_successMessage" Tone="success" />
+
+        <form novalidate @onsubmit="SubmitAsync" aria-busy="@(_isSaving ? "true" : "false")">
+            <fieldset disabled="@_isSaving">
+                <legend>@Title details</legend>
+                <div class="cp-form-grid">
+                    <div class="cp-field">
+                        <label for="entry-variant">Variant (required)</label>
+                        <select id="entry-variant" aria-required="true" value="@(_draft.VariantId?.ToString() ?? string.Empty)" @onchange="OnVariantChanged">
+                            <option value="">Select a variant</option>
+                            @foreach (VariantResponse variant in Variants)
+                            {
+                                <option value="@variant.VariantId">@StockMessages.VariantLabel(variant.VariantId, Variants)</option>
+                            }
+                        </select>
+                    </div>
+
+                    @if (IsSerializedSelected)
+                    {
+                        <div class="cp-field">
+                            <label for="entry-piece">Piece id (serialized variant)</label>
+                            <input id="entry-piece" @bind="_draft.PieceId" @bind:event="oninput" autocomplete="off" />
+                        </div>
+                    }
+
+                    <div class="cp-field">
+                        <label for="entry-location">@LocationLabel (required)</label>
+                        <input id="entry-location" aria-required="true" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
+                    </div>
+
+                    @if (Kind == StockEntryKind.Transfer)
+                    {
+                        <div class="cp-field">
+                            <label for="entry-destination">Destination location id (required)</label>
+                            <input id="entry-destination" aria-required="true" @bind="_draft.DestinationLocationId" @bind:event="oninput" autocomplete="off" />
+                        </div>
+                    }
+
+                    @if (Kind == StockEntryKind.Adjustment)
+                    {
+                        <div class="cp-field">
+                            <label for="entry-signed-quantity">Quantity change (required, negative removes)</label>
+                            <input id="entry-signed-quantity" type="number" step="1" inputmode="numeric" aria-required="true" @bind="_draft.SignedQuantity" />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="cp-field">
+                            <label for="entry-quantity">Quantity (required)</label>
+                            <input id="entry-quantity" type="number" min="1" step="1" inputmode="numeric" aria-required="true" @bind="_draft.Quantity" />
+                        </div>
+                    }
+
+                    <div class="cp-field">
+                        <label for="entry-reason">@(Kind == StockEntryKind.Adjustment ? "Reason (required)" : "Reason")</label>
+                        <textarea id="entry-reason" rows="2" maxlength="@StockEntryDraft.MaximumReasonLength"
+                                  aria-required="@(Kind == StockEntryKind.Adjustment ? "true" : "false")"
+                                  @bind="_draft.Reason" @bind:event="oninput"></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Saving..." : SubmitLabel)</button>
+            </fieldset>
+        </form>
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private CommandKeyTracker _keys = null!;
+    private StockEntryDraft _draft = new();
+    private IReadOnlyList<string> _problems = [];
+    private string? _failureMessage;
+    private string? _successMessage;
+    private bool _isSaving;
+    private bool _canRetry;
+
+    [Parameter, EditorRequired]
+    public StockEntryKind Kind { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
+
+    private string Title => Kind switch
+    {
+        StockEntryKind.Receipt => "Receive stock",
+        StockEntryKind.Transfer => "Transfer stock",
+        StockEntryKind.Damage => "Record damaged stock",
+        StockEntryKind.Donation => "Record donated stock",
+        _ => "Adjust stock",
+    };
+
+    private string SubmitLabel => Kind switch
+    {
+        StockEntryKind.Receipt => "Record receipt",
+        StockEntryKind.Transfer => "Record transfer",
+        StockEntryKind.Damage => "Record damage",
+        StockEntryKind.Donation => "Record donation",
+        _ => "Record adjustment",
+    };
+
+    private string LocationLabel => Kind switch
+    {
+        StockEntryKind.Receipt => "Receiving location id",
+        StockEntryKind.Adjustment => "Location id",
+        _ => "Source location id",
+    };
+
+    private bool IsSerializedSelected =>
+        Variants.Any(variant => variant.VariantId == _draft.VariantId && string.Equals(variant.TrackingMode, "Serialized", StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized() => _keys = new CommandKeyTracker(KeyGenerator);
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private void OnVariantChanged(ChangeEventArgs args) =>
+        _draft.VariantId = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null;
+
+    private async Task SubmitAsync()
+    {
+        if (_isSaving || (Kind == StockEntryKind.Adjustment && !Session.IsOwner))
+        {
+            return;
+        }
+
+        _successMessage = null;
+        _problems = _draft.Validate(Kind);
+        if (_problems.Count > 0)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        _failureMessage = null;
+        _canRetry = false;
+        try
+        {
+            string key = _keys.KeyFor(_draft.Signature(Kind));
+            ApiResult<StockMovementCreatedResponse> result = await SendAsync(key, _cts.Token);
+            _keys.Record(result.Error);
+            if (result.IsSuccess && result.Value is { } created)
+            {
+                _successMessage = $"{SubmitLabel.Replace("Record ", "Recorded ", StringComparison.Ordinal)}. Movement id: {created.MovementId}.";
+                _draft = new StockEntryDraft();
+            }
+            else if (result.Error is { } error)
+            {
+                _failureMessage = StockMessages.Describe(error);
+                _canRetry = _keys.PendingKey is not null;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private Task<ApiResult<StockMovementCreatedResponse>> SendAsync(string key, CancellationToken cancellationToken) => Kind switch
+    {
+        StockEntryKind.Receipt => InventoryApi.ReceiveStockAsync(_draft.ToReceipt(), key, cancellationToken),
+        StockEntryKind.Transfer => InventoryApi.TransferStockAsync(_draft.ToTransfer(), key, cancellationToken),
+        StockEntryKind.Adjustment => InventoryApi.AdjustStockAsync(_draft.ToAdjustment(), key, cancellationToken),
+        _ => Kind == StockEntryKind.Donation
+            ? InventoryApi.RecordDonationAsync(_draft.ToRemoval(Kind), key, cancellationToken)
+            : InventoryApi.RecordDamageAsync(_draft.ToRemoval(Kind), key, cancellationToken),
+    };
+}

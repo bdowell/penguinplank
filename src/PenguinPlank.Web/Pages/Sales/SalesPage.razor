@@ -1,0 +1,54 @@
+@page "/sales"
+@inject AuthSession Session
+
+<PageTitle>Sales - Penguin Plank</PageTitle>
+
+<SalesShell Title="Sales" HeadingId="sales-page-heading">
+    <div class="sp-tabs" role="group" aria-label="Sales sections">
+        @foreach ((string label, SalesSection section) in Sections())
+        {
+            <button type="button" class="cp-button @(_section == section ? string.Empty : "secondary")"
+                    aria-pressed="@(_section == section ? "true" : "false")"
+                    @onclick="() => Select(section)">@label</button>
+        }
+    </div>
+
+    @switch (_section)
+    {
+        case SalesSection.Sale:
+            <SaleEntryForm OnRecorded="OnSaleRecorded" />
+            break;
+        case SalesSection.Return:
+            <ReturnForm SuggestedSaleId="_lastSaleId" />
+            break;
+        case SalesSection.Reversal when Session.IsOwner:
+            <ReversalForm SuggestedSaleId="_lastSaleId" />
+            break;
+    }
+</SalesShell>
+
+@code {
+    private enum SalesSection
+    {
+        Sale,
+        Return,
+        Reversal,
+    }
+
+    private SalesSection _section = SalesSection.Sale;
+    private Guid? _lastSaleId;
+
+    private IEnumerable<(string Label, SalesSection Section)> Sections()
+    {
+        yield return ("New sale", SalesSection.Sale);
+        yield return ("Return", SalesSection.Return);
+        if (Session.IsOwner)
+        {
+            yield return ("Reverse sale", SalesSection.Reversal);
+        }
+    }
+
+    private void Select(SalesSection section) => _section = section;
+
+    private void OnSaleRecorded(SaleResponse sale) => _lastSaleId = sale.SaleId;
+}

@@ -21,6 +21,22 @@ public class EventPackingItem : VersionedEntity
     /// <summary>The referenced entity's id (designed-only scalar seam; no FK in Phase A).</summary>
     public Guid? ReferenceId { get; set; }
 
+    /// <summary>
+    /// The <see cref="PenguinPlank.Domain.Inventory.InventoryAllocation"/> this line draws down when
+    /// packed, so packing never deducts stock a second time (Phase B requirement 8.2). Null for
+    /// lines with no stock allocation (for example Consumable and Equipment lines).
+    /// </summary>
+    public Guid? AllocationId { get; set; }
+
+    /// <summary>
+    /// The name of a Consumable line, copied from the template (Phase B requirement 6.9). Null for Product and
+    /// Equipment lines, whose names come from the record they reference.
+    /// </summary>
+    public string? DisplayName { get; set; }
+
+    /// <summary>Optional packing instructions, copied from the template item so the plan stands alone.</summary>
+    public string? Instructions { get; set; }
+
     /// <summary>The planned quantity (whole units).</summary>
     public int PlannedQuantity { get; set; }
 

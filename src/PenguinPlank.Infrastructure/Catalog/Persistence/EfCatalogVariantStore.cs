@@ -19,9 +19,9 @@ namespace PenguinPlank.Infrastructure.Catalog.Persistence;
 /// asked (coding-standards §1, §3). No <c>IQueryable</c>, <see cref="PenguinPlankDbContext"/>, or EF
 /// entity leaves the boundary — every method materializes to the Application snapshot/record types
 /// or primitives (coding-standards §2, §3). It captures the scoped context, so it is registered
-/// scoped (coding-standards §2). Stock history does not exist in Phase A, so
-/// <see cref="VariantFacts.HasStockHistory"/> is reported as <see langword="false"/>; the later
-/// phase that adds inventory movement sets it from the real ledger.
+/// scoped (coding-standards §2). <see cref="VariantFacts.HasStockHistory"/> is reported from the
+/// real ledger: it is <see langword="true"/> once any <c>InventoryMovementLine</c> references the
+/// variant.
 /// </para>
 /// </remarks>
 public sealed class EfCatalogVariantStore : ICatalogVariantStore
@@ -82,9 +82,10 @@ public sealed class EfCatalogVariantStore : ICatalogVariantStore
                 IsActive = variant.ActiveFlag,
                 TrackingMode = variant.TrackingMode,
 
-                // Stock history is a later-phase concern (inventory movements). No ledger exists
-                // in Phase A, so no variant yet has recorded stock history.
-                HasStockHistory = false,
+                // A variant has stock history once any ledger line references it (requirement 1.14);
+                // the ledger is append-only, so this never reverts to false.
+                HasStockHistory = _dbContext.InventoryMovementLines
+                    .Any(line => line.VariantId == variant.Id),
                 RowVersion = variant.RowVersion,
             })
             .SingleOrDefaultAsync(cancellationToken)

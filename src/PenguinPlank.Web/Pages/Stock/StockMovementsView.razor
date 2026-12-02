@@ -1,0 +1,138 @@
+@implements IDisposable
+@inject IInventoryApiClient InventoryApi
+@inject AuthSession Session
+
+<section aria-labelledby="movements-heading">
+    <h2 id="movements-heading">Movements</h2>
+
+    <form class="cp-toolbar" role="search" aria-label="Movement filters" @onsubmit="ApplyAsync">
+        <StockFilterFields Filter="_filter" Variants="Variants" IdPrefix="movement-filter" ShowMovementFilters="true" />
+        <button type="submit" class="cp-button">Apply filters</button>
+    </form>
+
+    @if (_problems.Count > 0)
+    {
+        <div class="cp-banner error cp-status" role="alert">
+            <ul>
+                @foreach (string problem in _problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <CatalogBanner Message="@_list.ErrorMessage" IsError="true" Tone="error">
+        <Actions>
+            <button type="button" class="cp-button secondary" @onclick="() => LoadPageAsync(_list.PageNumber)">Try again</button>
+        </Actions>
+    </CatalogBanner>
+
+    <div aria-busy="@(_list.IsLoading ? "true" : "false")">
+        @if (_list.IsLoading && !_list.HasLoaded)
+        {
+            <p role="status">Loading movements...</p>
+        }
+        else if (_list.IsEmpty)
+        {
+            <p>No movements found.</p>
+        }
+        else
+        {
+            <ul class="cp-cards" aria-label="Movements">
+                @foreach (InventoryMovementResponse movement in _list.Items)
+                {
+                    <li>
+                        <article class="cp-card" aria-labelledby="movement-@movement.MovementId">
+                            <h3 id="movement-@movement.MovementId">@movement.MovementType</h3>
+                            <dl>
+                                <dt>Date</dt>
+                                <dd>@movement.MovementDate.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+                                @if (movement.SourceLocationId is { } source)
+                                {
+                                    <dt>From</dt>
+                                    <dd>@source</dd>
+                                }
+                                @if (movement.DestinationLocationId is { } destination)
+                                {
+                                    <dt>To</dt>
+                                    <dd>@destination</dd>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(movement.Reason))
+                                {
+                                    <dt>Reason</dt>
+                                    <dd>@movement.Reason</dd>
+                                }
+                                <dt>Lines</dt>
+                                <dd>
+                                    <ul>
+                                        @foreach (InventoryMovementLineResponse line in movement.Lines)
+                                        {
+                                            <li>
+                                                @StockMessages.VariantLabel(line.VariantId, Variants), quantity @line.Quantity
+                                                @if (Session.IsOwner && line.CarriedCost is { } cost)
+                                                {
+                                                    <span>, cost @cost.ToString("0.00####")</span>
+                                                }
+                                            </li>
+                                        }
+                                    </ul>
+                                </dd>
+                            </dl>
+                        </article>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    <CatalogPager Label="Movements" PageNumber="_list.PageNumber" TotalCount="_list.TotalCount"
+                  HasPrevious="_list.HasPrevious" HasNext="_list.HasNext"
+                  OnPrevious="() => LoadPageAsync(_list.PageNumber - 1)" OnNext="() => LoadPageAsync(_list.PageNumber + 1)" />
+</section>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly CatalogListModel<InventoryMovementResponse> _list = new();
+    private readonly StockFilterDraft _filter = new();
+    private StockFilterDraft _applied = new();
+    private IReadOnlyList<string> _problems = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
+
+    protected override Task OnInitializedAsync() => LoadPageAsync(1);
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private Task ApplyAsync()
+    {
+        _problems = _filter.Validate();
+        if (_problems.Count > 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        _applied = _filter.Snapshot();
+        return LoadPageAsync(1);
+    }
+
+    private async Task LoadPageAsync(int pageNumber)
+    {
+        try
+        {
+            await _list.LoadAsync(
+                (paging, ct) => InventoryApi.ListMovementsAsync(_applied.ToMovementQuery(paging), ct),
+                pageNumber,
+                _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+}

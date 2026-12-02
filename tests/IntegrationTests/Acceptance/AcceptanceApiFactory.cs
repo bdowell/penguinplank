@@ -195,6 +195,11 @@ public sealed class AcceptanceApiFactory : WebApplicationFactory<Program>, IAsyn
         builder.UseSetting("FileStore:RootPath", _mediaRootPath);
         builder.UseSetting("FileStore:ImageMaxBytes", "20971520");
         builder.UseSetting("FileStore:VideoMaxBytes", "209715200");
+
+        // The scenarios share one Owner account and call rate-limited (costly) routes such as the Event
+        // reconciliation endpoints, so the production default of 30 requests per minute per user would throttle
+        // the suite itself. Raise only this test host's limit; the limiter stays enabled.
+        builder.UseSetting("RateLimiting:CostlyPermitLimit", "10000");
     }
 }
 

@@ -1,0 +1,123 @@
+<section aria-labelledby="return-heading">
+    <h2 id="return-heading">Return stock</h2>
+    <p class="cp-hint">
+        <strong>Return to workshop</strong> moves the quantities you enter from this event's location back to the workshop.
+        Nothing moves until you choose that button.
+    </p>
+
+    @if (CancelOutcome is not null)
+    {
+        <div class="cp-banner warning cp-status" role="status">
+            <p>This event is canceled. Its stock was not moved. Return these quantities to the workshop:</p>
+            @if (CancelOutcome.StockToReturn.Count == 0)
+            {
+                <p>Nothing was packed, so there is nothing to return.</p>
+            }
+            else
+            {
+                <ul aria-label="Stock still to return">
+                    @foreach (StockToReturnResponse line in CancelOutcome.StockToReturn)
+                    {
+                        <li>@(line.Label ?? "Variant " + line.VariantId.ToString("N")[..8]): @line.Quantity</li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+
+    @if (Rows is null)
+    {
+        <p role="status">Loading stock held at the event…</p>
+    }
+    else if (Rows.Count == 0)
+    {
+        <p>No stock is held at this event's location.</p>
+    }
+    else
+    {
+        <form @onsubmit="SubmitAsync" aria-label="Return stock to the workshop">
+            <fieldset disabled="@Busy">
+                <legend>Stock held at the event</legend>
+                @foreach (ReturnRow row in Rows)
+                {
+                    <div class="cp-card">
+                        <h3>@row.Label</h3>
+                        <p>At event: @row.Quantity</p>
+                        @if (row.IsSerialized)
+                        {
+                            @foreach (Guid pieceId in row.PieceIds)
+                            {
+                                <div class="cp-check">
+                                    <input type="checkbox" id="@("return-piece-" + pieceId)" checked="@_pieces.Contains(pieceId)"
+                                           @onchange="args => TogglePiece(pieceId, args)" />
+                                    <label for="@("return-piece-" + pieceId)">Return piece @pieceId.ToString("N")[..8]</label>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="cp-field">
+                                <label for="@("return-qty-" + row.VariantId)">Quantity to return of @row.Label</label>
+                                <input id="@("return-qty-" + row.VariantId)" type="number" min="0" max="@row.Quantity" step="1" inputmode="numeric"
+                                       value="@(_quantities.GetValueOrDefault(row.VariantId))"
+                                       @onchange="args => SetQuantity(row.VariantId, args)" />
+                            </div>
+                        }
+                    </div>
+                }
+                @if (_problem is not null)
+                {
+                    <p role="alert" class="cp-shortage">@_problem</p>
+                }
+                <button type="submit" class="cp-button">Return to workshop (moves stock)</button>
+            </fieldset>
+        </form>
+    }
+</section>
+
+@code {
+    private readonly Dictionary<Guid, int> _quantities = [];
+    private readonly HashSet<Guid> _pieces = [];
+    private string? _problem;
+
+    [Parameter]
+    public IReadOnlyList<ReturnRow>? Rows { get; set; }
+
+    /// <summary>Gets or sets the cancellation outcome whose quantities are still to return, when the Event was just canceled.</summary>
+    [Parameter]
+    public CancelEventResponse? CancelOutcome { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback<ReturnStockContract> OnReturn { get; set; }
+
+    private void TogglePiece(Guid pieceId, ChangeEventArgs args)
+    {
+        if (args.Value is true)
+        {
+            _pieces.Add(pieceId);
+        }
+        else
+        {
+            _pieces.Remove(pieceId);
+        }
+    }
+
+    private void SetQuantity(Guid variantId, ChangeEventArgs args) =>
+        _quantities[variantId] = int.TryParse(args.Value?.ToString(), out int quantity) ? quantity : 0;
+
+    private async Task SubmitAsync()
+    {
+        _problem = null;
+        ReturnStockContract? request = ReturnLineBuilder.Build(Rows ?? [], _quantities, _pieces);
+        if (request is null)
+        {
+            _problem = "Enter a quantity or select a piece to return.";
+            return;
+        }
+
+        await OnReturn.InvokeAsync(request);
+    }
+}
