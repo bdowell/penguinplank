@@ -39,6 +39,8 @@ Credentials stay on the server. The connection's credential reference names a to
 
 Set tokens through user secrets or environment variables (`Shopify__AccessTokens__<credentialReference>`), never in source. The app needs the `read_products`, `read_inventory`, and `read_locations` scopes. The connection account must be a `*.myshopify.com` store.
 
+An Owner can register a connection on the **Integrations** page. Registration does not attach a credential or establish a connection; an administrator must associate the credential reference with the connection through the server-side credential store. The page does not accept or display tokens.
+
 ## Limits
 
 - A handle or option rename in Shopify is seen as a new variant by the import flow.

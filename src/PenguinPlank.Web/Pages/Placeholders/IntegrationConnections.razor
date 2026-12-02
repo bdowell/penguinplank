@@ -1,0 +1,224 @@
+@implements IDisposable
+@using PenguinPlank.Contracts.Integrations
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@inject IIntegrationConnectionsApiClient ConnectionsApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+
+<PageTitle>Integrations</PageTitle>
+<section class="catalog-page" aria-labelledby="integrations-heading">
+    <h1 id="integrations-heading">Integrations</h1>
+    <p class="page-intro">View and register platform connections. Credentials are configured separately on the server.</p>
+
+    <h2>Existing connections</h2>
+    @if (_loadError is not null)
+    {
+        <div class="cp-banner error" role="alert">
+            <p>@_loadError</p>
+            <button type="button" class="cp-button secondary" @onclick="LoadAsync">Try again</button>
+        </div>
+    }
+    @if (_isLoading)
+    {
+        <p role="status">Loading connections...</p>
+    }
+    else if (_connections is { Count: 0 })
+    {
+        <p>No integrations yet.</p>
+    }
+    else if (_connections is not null)
+    {
+        <div class="table-responsive">
+            <table class="table table-stack table-striped align-middle" aria-label="Integration connections">
+                <thead>
+                    <tr><th scope="col">Platform</th><th scope="col">Account</th><th scope="col">API version</th><th scope="col">Scopes</th><th scope="col">Capabilities</th><th scope="col">Direction</th><th scope="col">Status</th><th scope="col">Credential</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (ConnectionResponse connection in _connections)
+                    {
+                        <tr @key="connection.Id">
+                            <th scope="row">@connection.Platform</th>
+                            <td data-label="Account">@connection.Account</td>
+                            <td data-label="API version">@connection.ApiVersion</td>
+                            <td data-label="Scopes">@connection.Scopes</td>
+                            <td data-label="Capabilities">@connection.EnabledCapabilities</td>
+                            <td data-label="Direction">@connection.SyncDirection</td>
+                            <td data-label="Status">@(connection.Enabled ? "Enabled" : "Disabled") (@connection.Health)</td>
+                            <td data-label="Credential">@(connection.HasCredential ? connection.CredentialState : "Not configured")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h2>Add an integration</h2>
+    <p>New connections start disabled without credentials. Adding one does not connect to the platform or configure a token.</p>
+    @if (_problems.Count > 0)
+    {
+        <div class="cp-banner error" role="alert">
+            <p>Fix these before adding the integration:</p>
+            <ul>@foreach (string problem in _problems) { <li>@problem</li> }</ul>
+        </div>
+    }
+    @if (_saveError is not null)
+    {
+        <div class="cp-banner error" role="alert"><p>@_saveError</p></div>
+    }
+    @if (_success is not null)
+    {
+        <div class="cp-banner success" role="status"><p>@_success</p></div>
+    }
+    <form novalidate @onsubmit="CreateAsync" aria-busy="@(_isSaving ? "true" : "false")" aria-label="Add integration">
+        <fieldset disabled="@_isSaving">
+            <legend>Connection details</legend>
+            <div class="cp-field">
+                <label for="integration-platform">Platform (required)</label>
+                <input id="integration-platform" maxlength="64" aria-required="true" @bind="_platform" @bind:event="oninput" />
+                <span class="cp-hint">For Shopify, enter Shopify.</span>
+            </div>
+            <div class="cp-field">
+                <label for="integration-account">Account (required)</label>
+                <input id="integration-account" maxlength="200" aria-required="true" @bind="_account" @bind:event="oninput" />
+                <span class="cp-hint">For Shopify, enter your shop's myshopify.com domain.</span>
+            </div>
+            <div class="cp-field">
+                <label for="integration-version">API version (required)</label>
+                <input id="integration-version" maxlength="32" aria-required="true" @bind="_version" @bind:event="oninput" />
+                <span class="cp-hint">For Shopify GraphQL, use a supported version such as 2026-10.</span>
+            </div>
+            <div class="cp-field">
+                <label for="integration-scopes">Scopes (required)</label>
+                <input id="integration-scopes" maxlength="2000" aria-required="true" @bind="_scopes" @bind:event="oninput" />
+                <span class="cp-hint">For Shopify sync: read_products,read_inventory,read_locations.</span>
+            </div>
+            <div class="cp-field">
+                <label for="integration-capabilities">Capabilities (required)</label>
+                <input id="integration-capabilities" maxlength="1000" aria-required="true" @bind="_capabilities" @bind:event="oninput" />
+                <span class="cp-hint">Describe the intended capabilities, for example catalog,inventory.</span>
+            </div>
+            <div class="cp-field">
+                <label for="integration-direction">Sync direction</label>
+                <select id="integration-direction" @bind="_direction">
+                    <option value="None">None</option>
+                    <option value="Inbound">Inbound</option>
+                    <option value="Outbound">Outbound</option>
+                    <option value="Bidirectional">Bidirectional</option>
+                </select>
+            </div>
+            <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Adding..." : "Add integration")</button>
+        </fieldset>
+    </form>
+</section>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private CommandKeyTracker? _createKey;
+    private IReadOnlyList<ConnectionResponse>? _connections;
+    private IReadOnlyList<string> _problems = [];
+    private string _platform = string.Empty;
+    private string _account = string.Empty;
+    private string _version = string.Empty;
+    private string _scopes = string.Empty;
+    private string _capabilities = string.Empty;
+    private string _direction = "None";
+    private string? _loadError;
+    private string? _saveError;
+    private string? _success;
+    private bool _isLoading;
+    private bool _isSaving;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            ApiResult<IReadOnlyList<ConnectionResponse>> result = await ConnectionsApi.ListConnectionsAsync(_cts.Token);
+            if (result.IsSuccess && result.Value is { } connections)
+            {
+                _connections = connections;
+            }
+            else
+            {
+                _loadError = result.Error is null ? "Connections could not be loaded." : CatalogMessages.DescribeLoad(result.Error);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _saveError = null;
+        _success = null;
+        var problems = new List<string>();
+        if (string.IsNullOrWhiteSpace(_platform)) problems.Add("Platform is required.");
+        if (string.IsNullOrWhiteSpace(_account)) problems.Add("Account is required.");
+        if (string.IsNullOrWhiteSpace(_version)) problems.Add("API version is required.");
+        if (string.IsNullOrWhiteSpace(_scopes)) problems.Add("Scopes are required.");
+        if (string.IsNullOrWhiteSpace(_capabilities)) problems.Add("Capabilities are required.");
+        _problems = problems;
+        if (problems.Count != 0)
+        {
+            return;
+        }
+
+        var contract = new RegisterConnectionContract
+        {
+            Platform = _platform.Trim(),
+            Account = _account.Trim(),
+            ApiVersion = _version.Trim(),
+            Scopes = _scopes.Trim(),
+            EnabledCapabilities = _capabilities.Trim(),
+            SyncDirection = _direction,
+        };
+        _createKey ??= new CommandKeyTracker(KeyGenerator);
+        string key = _createKey.KeyFor(System.Text.Json.JsonSerializer.Serialize(contract));
+        _isSaving = true;
+        try
+        {
+            ApiResult<CreatedResource> result = await ConnectionsApi.CreateConnectionAsync(contract, key, _cts.Token);
+            _createKey.Record(result.Error);
+            if (!result.IsSuccess)
+            {
+                _saveError = result.Error is { } error
+                    ? CommandKeyTracker.IsOutcomeUnknown(error.Kind)
+                        ? "The result is unknown. Retry with the same details to avoid creating a duplicate. Check existing connections before changing the details."
+                        : CatalogMessages.Describe(error)
+                    : "The integration could not be added.";
+                return;
+            }
+
+            _platform = _account = _version = _scopes = _capabilities = string.Empty;
+            _direction = "None";
+            _success = "Integration added. Configure credentials separately before connecting.";
+            await LoadAsync();
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}
