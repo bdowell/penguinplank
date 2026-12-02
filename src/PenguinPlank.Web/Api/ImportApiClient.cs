@@ -1,5 +1,6 @@
 using PenguinPlank.Contracts.CatalogImport;
 using PenguinPlank.Contracts.Common;
+using PenguinPlank.Contracts.ShopifySync;
 
 namespace PenguinPlank.Web.Api;
 
@@ -9,6 +10,7 @@ public sealed class ImportApiClient : IImportApiClient
     private const string Root = "api/v1/catalog-imports";
     private const string Previews = Root + "/previews";
     private const string CsvContentType = "text/csv";
+    private const string ShopifySyncRoot = "api/v1/shopify-sync/connections";
 
     private readonly ApiRequestSender _sender;
 
@@ -65,4 +67,16 @@ public sealed class ImportApiClient : IImportApiClient
     /// <inheritdoc />
     public Task<ApiResult<ImportRunResponse>> GetRunAsync(Guid runId, CancellationToken cancellationToken = default) =>
         _sender.GetAsync<ImportRunResponse>($"{Root}/runs/{runId:D}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult<ShopifySyncResponse>> SyncShopifyAsync(Guid connectionId, ShopifySyncContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return _sender.SendAsync<ShopifySyncContract, ShopifySyncResponse>(
+            HttpMethod.Post, $"{ShopifySyncRoot}/{connectionId:D}", request, ifMatch: null, idempotencyKey, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ApiResult<ShopifySyncStatusResponse>> GetShopifySyncStatusAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
+        _sender.GetAsync<ShopifySyncStatusResponse>($"{ShopifySyncRoot}/{connectionId:D}", cancellationToken);
 }

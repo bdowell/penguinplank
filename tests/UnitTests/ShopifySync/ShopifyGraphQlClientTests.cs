@@ -1,0 +1,147 @@
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using PenguinPlank.Application.ShopifySync;
+using PenguinPlank.Domain.Common;
+using PenguinPlank.Infrastructure.ShopifySync;
+
+namespace UnitTests.ShopifySync;
+
+/// <summary>The read-only Shopify GraphQL client against mocked Shopify responses.</summary>
+public class ShopifyGraphQlClientTests
+{
+    private const string Token = "shpat_super_secret_token";
+
+    private static readonly ShopifyStore s_store = new("demo-shop", "2025-01", "main");
+
+    [Fact]
+    public async Task FetchCatalog_PagesProductsAndReadsLocationsAndLevels()
+    {
+        var handler = new FakeShopify(query =>
+        {
+            if (query.Contains("inventoryLevels", StringComparison.Ordinal))
+            {
+                return """{"data":{"location":{"inventoryLevels":{"nodes":[{"item":{"id":"gid://shopify/InventoryItem/1"},"quantities":[{"name":"available","quantity":7}]}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}""";
+            }
+
+            if (query.Contains("locations(", StringComparison.Ordinal))
+            {
+                return """{"data":{"locations":{"nodes":[{"id":"gid://shopify/Location/9","name":"Warehouse"}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}""";
+            }
+
+            bool secondPage = handler_Cursor(query) is not null;
+            string handle = secondPage ? "b" : "a";
+            string next = secondPage ? "false" : "true";
+            return """{"data":{"products":{"nodes":[{"id":"gid://shopify/Product/@H","handle":"@H","title":"T","options":[{"name":"Size","position":1}],"variants":{"nodes":[{"id":"gid://shopify/ProductVariant/@H","sku":"S-@H","selectedOptions":[{"name":"Size","value":"M"}],"inventoryItem":{"id":"gid://shopify/InventoryItem/1"}}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}],"pageInfo":{"hasNextPage":@N,"endCursor":"c1"}}}}""".Replace("@H", handle, StringComparison.Ordinal).Replace("@N", next, StringComparison.Ordinal);
+        });
+
+        Result<ShopifyCatalogSnapshot> result = await CreateClient(handler).FetchCatalogAsync(s_store, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["a", "b"], result.Value.Products.Select(product => product.Handle));
+        Assert.Equal(["M"], result.Value.Products[0].Variants[0].OptionValues);
+        Assert.Equal(new ShopifyInventoryLevel("gid://shopify/InventoryItem/1", "gid://shopify/Location/9", 7), Assert.Single(result.Value.Levels));
+        Assert.All(handler.Requests, request => Assert.Equal(Token, request.Token));
+        Assert.All(handler.Requests, request => Assert.Equal("demo-shop.myshopify.com", request.Host));
+    }
+
+    [Fact]
+    public async Task FetchCatalog_Throttled_RetriesAfterWaiting()
+    {
+        var clock = new FakeTimeProvider();
+        int calls = 0;
+        var handler = new FakeShopify(query =>
+        {
+            if (calls++ == 0)
+            {
+                return """{"errors":[{"message":"Throttled","extensions":{"code":"THROTTLED"}}]}""";
+            }
+
+            return query.Contains("locations(", StringComparison.Ordinal)
+                ? """{"data":{"locations":{"nodes":[]}}}"""
+                : """{"data":{"products":{"nodes":[]}}}""";
+        });
+
+        Task<Result<ShopifyCatalogSnapshot>> pending = CreateClient(handler, clock).FetchCatalogAsync(s_store, CancellationToken.None);
+        while (!pending.IsCompleted)
+        {
+            clock.Advance(TimeSpan.FromSeconds(5));
+            await Task.Yield();
+        }
+
+        Assert.True((await pending).IsSuccess);
+        Assert.True(calls >= 3);
+    }
+
+    [Fact]
+    public async Task FetchCatalog_Unauthorized_FailsWithoutLeakingToken()
+    {
+        var handler = new FakeShopify(_ => "{}", HttpStatusCode.Unauthorized);
+
+        Result<ShopifyCatalogSnapshot> result = await CreateClient(handler).FetchCatalogAsync(s_store, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorCode.ShopifySyncFailed, result.Error.Code);
+        Assert.DoesNotContain(Token, result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("evil.example.com")]
+    [InlineData("demo-shop.myshopify.com.evil.com")]
+    [InlineData("demo shop")]
+    public async Task FetchCatalog_NonShopifyHost_IsRejectedBeforeAnyRequest(string account)
+    {
+        var handler = new FakeShopify(_ => "{}");
+
+        Result<ShopifyCatalogSnapshot> result = await CreateClient(handler)
+            .FetchCatalogAsync(s_store with { Account = account }, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public void CatalogCsv_UsesTheImportFlowVariantKey()
+    {
+        var variant = new ShopifyVariant("v1", "SKU-1", null, "10.00", ["M"], "i1");
+        var product = new ShopifyProduct("p1", "shirt", "Shirt", null, "Apparel", "ACTIVE", ["Size"], [variant]);
+
+        string csv = Encoding.UTF8.GetString(ShopifyCatalogCsvBuilder.Build([product]));
+
+        Assert.StartsWith("Handle,Title,", csv, StringComparison.Ordinal);
+        Assert.Contains("shirt,Shirt,", csv, StringComparison.Ordinal);
+        Assert.Contains("SKU-1", csv, StringComparison.Ordinal);
+        Assert.Equal(ShopifyCatalogCsvBuilder.VariantKey(product, variant), ShopifyCatalogCsvBuilder.VariantKey(product, variant));
+    }
+
+    private static string? handler_Cursor(string query) => query.Contains("\"cursor\":\"c1\"", StringComparison.Ordinal) ? "c1" : null;
+
+    private static ShopifyGraphQlClient CreateClient(FakeShopify handler, TimeProvider? clock = null)
+    {
+        return new ShopifyGraphQlClient(
+            new HttpClient(handler),
+            new FixedTokenProvider(),
+            Options.Create(new ShopifyAdminOptions { MaxThrottleRetries = 2 }),
+            clock ?? TimeProvider.System);
+    }
+
+    private sealed class FixedTokenProvider : IShopifyAccessTokenProvider
+    {
+        public string? GetAccessToken(string credentialReference) => Token;
+    }
+
+    private sealed record Seen(string Host, string? Token);
+
+    private sealed class FakeShopify(Func<string, string> respond, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
+    {
+        public List<Seen> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Requests.Add(new Seen(request.RequestUri!.Host, request.Headers.TryGetValues("X-Shopify-Access-Token", out IEnumerable<string>? values) ? values.Single() : null));
+            return new HttpResponseMessage(status) { Content = new StringContent(respond(body), Encoding.UTF8, "application/json") };
+        }
+    }
+}

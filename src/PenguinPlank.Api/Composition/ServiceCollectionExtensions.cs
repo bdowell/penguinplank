@@ -95,6 +95,9 @@ public static class ServiceCollectionExtensions
         // between registrations does not matter.
         services.AddCatalogImport(configuration);
 
+        // Read-only Shopify GraphQL sync: client, server-side token provider, store, and use case.
+        services.AddShopifySync(configuration);
+
         // Phase B inventory: the atomic stock command service (task 4.2), scoped (DbContext).
         services.AddPenguinPlankInventory();
 

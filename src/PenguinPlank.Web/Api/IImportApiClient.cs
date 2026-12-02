@@ -1,5 +1,6 @@
 using PenguinPlank.Contracts.CatalogImport;
 using PenguinPlank.Contracts.Common;
+using PenguinPlank.Contracts.ShopifySync;
 
 namespace PenguinPlank.Web.Api;
 
@@ -66,4 +67,18 @@ public interface IImportApiClient
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The import run.</returns>
     Task<ApiResult<ImportRunResponse>> GetRunAsync(Guid runId, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs a manual, read-only Shopify sync for a connection.</summary>
+    /// <param name="connectionId">The Shopify connection.</param>
+    /// <param name="request">The sync options.</param>
+    /// <param name="idempotencyKey">The key to send; a new one is generated when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The sync summary, including the preview to review.</returns>
+    Task<ApiResult<ShopifySyncResponse>> SyncShopifyAsync(Guid connectionId, ShopifySyncContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Gets when a connection last finished a Shopify sync without failures.</summary>
+    /// <param name="connectionId">The Shopify connection.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The sync status.</returns>
+    Task<ApiResult<ShopifySyncStatusResponse>> GetShopifySyncStatusAsync(Guid connectionId, CancellationToken cancellationToken = default);
 }

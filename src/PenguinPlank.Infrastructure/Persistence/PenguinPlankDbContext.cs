@@ -163,6 +163,9 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Durable outgoing integration jobs (unique OperationKey).</summary>
     public DbSet<IntegrationOutbox> IntegrationOutbox => Set<IntegrationOutbox>();
 
+    /// <summary>Links between local variants and their Shopify variant and inventory item ids.</summary>
+    public DbSet<ShopifyVariantLink> ShopifyVariantLinks => Set<ShopifyVariantLink>();
+
     /// <summary>Incremental sync cursors per connection + resource.</summary>
     public DbSet<SyncCheckpoint> SyncCheckpoints => Set<SyncCheckpoint>();
 
