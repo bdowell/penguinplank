@@ -142,6 +142,7 @@ app.MapIntegrationEndpoints();
 // The thin Owner-only catalog CSV import endpoints (spec catalog-csv-import, task 12.4): preview
 // upload, review, decisions, error report, apply, and run lookup under /api/v1/catalog-imports.
 app.MapCatalogImportEndpoints();
+app.MapShopifySyncEndpoints();
 
 // The thin authentication/session endpoints (task 9.3): login, logout, current-actor, and the CSRF
 // token. Login/logout depend only on the IStaffAuthenticator abstraction so a future mobile client

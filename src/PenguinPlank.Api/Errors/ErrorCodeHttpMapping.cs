@@ -123,6 +123,10 @@ public readonly record struct ErrorCodeHttpMapping(int StatusCode, string Code)
             ErrorCode.SaleAlreadyReversed => new ErrorCodeHttpMapping(
                 StatusCodes.Status409Conflict, nameof(ErrorCode.SaleAlreadyReversed)),
 
+            // 502 — an upstream Shopify read failed; the caller may retry.
+            ErrorCode.ShopifySyncFailed => new ErrorCodeHttpMapping(
+                StatusCodes.Status502BadGateway, nameof(ErrorCode.ShopifySyncFailed)),
+
             // 404 — the addressed record does not exist.
             ErrorCode.NotFound => new ErrorCodeHttpMapping(
                 StatusCodes.Status404NotFound, nameof(ErrorCode.NotFound)),

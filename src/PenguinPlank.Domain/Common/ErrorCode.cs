@@ -190,4 +190,9 @@ public enum ErrorCode
     /// A sale was already reversed and cannot be reversed again. Maps to a conflict response.
     /// </summary>
     SaleAlreadyReversed = 29,
+
+    /// <summary>
+    /// A read from Shopify failed or was refused. Maps to a bad-gateway response.
+    /// </summary>
+    ShopifySyncFailed = 30,
 }

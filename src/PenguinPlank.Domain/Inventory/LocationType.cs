@@ -17,4 +17,7 @@ public enum LocationType
 
     /// <summary>A quarantine location for stock withheld from sale.</summary>
     Quarantine = 2,
+
+    /// <summary>A location created from a Shopify location by the Shopify sync; its stock mirrors Shopify.</summary>
+    Shopify = 3,
 }

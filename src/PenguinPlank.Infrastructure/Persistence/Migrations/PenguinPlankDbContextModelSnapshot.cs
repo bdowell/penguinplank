@@ -1577,6 +1577,50 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderReservations", (string)null);
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Integrations.ShopifyVariantLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ShopifyInventoryItemId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ShopifyVariantId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VariantId");
+
+                    b.HasIndex("ConnectionId", "ShopifyInventoryItemId")
+                        .IsUnique();
+
+                    b.HasIndex("ConnectionId", "ShopifyVariantId")
+                        .IsUnique();
+
+                    b.HasIndex("ConnectionId", "VariantId")
+                        .IsUnique();
+
+                    b.ToTable("ShopifyVariantLinks", (string)null);
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.Integrations.SyncCheckpoint", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3711,6 +3755,21 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasOne("PenguinPlank.Domain.Integrations.ExternalOrder", null)
                         .WithMany()
                         .HasForeignKey("ExternalOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Integrations.ShopifyVariantLink", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Integrations.IntegrationConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("VariantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

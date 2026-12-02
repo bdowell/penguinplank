@@ -40,6 +40,8 @@
                                ConnectionsError="@_connectionsError"
                                IsBusy="@(_state.Status == ImportPageStatus.Uploading)"
                                OnUpload="UploadAsync"
+                               LastSyncByConnection="_lastSyncByConnection"
+                               OnSync="SyncAsync"
                                OnRetryConnections="LoadConnectionsAsync" />
             break;
 
@@ -161,6 +163,7 @@
     private readonly CancellationTokenSource _cts = new();
     private ImportPageState _state = default!;
     private IReadOnlyList<ConnectionResponse>? _connections;
+    private IReadOnlyDictionary<Guid, DateTimeOffset?> _lastSyncByConnection = new Dictionary<Guid, DateTimeOffset?>();
     private string? _connectionsError;
     private bool _isLoadingConnections = true;
     private IReadOnlyList<ImportPreviewRowResponse> _rows = [];
@@ -209,6 +212,7 @@
             if (result.IsSuccess && result.Value is { } connections)
             {
                 _connections = connections;
+                await LoadLastSyncsAsync(connections);
             }
             else
             {
@@ -221,6 +225,63 @@
         }
 
         _isLoadingConnections = false;
+    }
+
+    private async Task LoadLastSyncsAsync(IReadOnlyList<ConnectionResponse> connections)
+    {
+        var loaded = new Dictionary<Guid, DateTimeOffset?>();
+        foreach (ConnectionResponse connection in ImportConnectionChoices.ShopifyOnly(connections))
+        {
+            ApiResult<ShopifySyncStatusResponse> status = await ImportApi.GetShopifySyncStatusAsync(connection.Id, _cts.Token);
+            if (status.IsSuccess && status.Value is { } value)
+            {
+                loaded[connection.Id] = value.LastSuccessfulSyncUtc;
+            }
+        }
+
+        _lastSyncByConnection = loaded;
+    }
+
+    // The sync produces a normal import preview, so the review, confirm, and apply steps are the upload flow's.
+    private async Task SyncAsync(ImportSyncRequest request)
+    {
+        if (!_state.BeginUpload())
+        {
+            return;
+        }
+
+        _rows = [];
+        _filter = new ImportRowFilter();
+        _pageNumber = 1;
+        _totalCount = 0;
+        _lookupMessage = null;
+        _existingRunUnavailable = false;
+        try
+        {
+            ApiResult<ShopifySyncResponse> sync = await ImportApi.SyncShopifyAsync(
+                request.ConnectionId, new ShopifySyncContract { UnitOfMeasure = request.UnitOfMeasure }, idempotencyKey: null, _cts.Token);
+            if (!sync.IsSuccess || sync.Value is not { } summary)
+            {
+                _state.FailUpload(sync.Error ?? MissingBody());
+                return;
+            }
+
+            _lastSyncByConnection = new Dictionary<Guid, DateTimeOffset?>(_lastSyncByConnection) { [request.ConnectionId] = summary.LastSuccessfulSyncUtc };
+            ApiResult<ImportPreviewResponse> preview = await ImportApi.GetPreviewAsync(summary.PreviewId, _cts.Token);
+            if (preview.IsSuccess && preview.Value is { } value)
+            {
+                _state.CompleteUpload(value);
+                await LoadRowsAsync(1);
+            }
+            else
+            {
+                _state.FailUpload(preview.Error ?? MissingBody());
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the sync finished.
+        }
     }
 
     private async Task UploadAsync(ImportUploadSubmission submission)

@@ -37,6 +37,26 @@
         </div>
     }
 
+    @if (_shopifyConnections.Count > 0)
+    {
+        <div class="cp-field">
+            <p class="cp-hint" id="import-sync-hint">
+                Read products and stock straight from Shopify instead of uploading a file. Nothing is written to Shopify.
+                @if (LastSyncLabel is { } label)
+                {
+                    <span id="import-last-sync">Last successful sync: @label.</span>
+                }
+                else
+                {
+                    <span id="import-last-sync">No successful sync yet.</span>
+                }
+            </p>
+            <button type="button" class="cp-button secondary" disabled="@(!CanEdit)" aria-describedby="import-sync-hint" @onclick="SyncAsync">
+                @(IsBusy ? "Working..." : "Sync from Shopify")
+            </button>
+        </div>
+    }
+
     <form novalidate @onsubmit="SubmitAsync" aria-busy="@(IsBusy ? "true" : "false")">
         <fieldset disabled="@(!CanEdit)">
             <legend class="import-visually-hidden">Upload options</legend>
@@ -121,6 +141,19 @@
     [Parameter]
     public EventCallback<ImportUploadSubmission> OnUpload { get; set; }
 
+    /// <summary>Gets or sets the last successful sync time per connection, as loaded by the page.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<Guid, DateTimeOffset?>? LastSyncByConnection { get; set; }
+
+    /// <summary>Raised with the chosen connection and unit of measure when the Owner asks for a Shopify sync.</summary>
+    [Parameter]
+    public EventCallback<ImportSyncRequest> OnSync { get; set; }
+
+    private string? LastSyncLabel =>
+        _draft.ConnectionId is { } id && LastSyncByConnection?.GetValueOrDefault(id) is { } at
+            ? at.ToLocalTime().ToString("f", System.Globalization.CultureInfo.CurrentCulture)
+            : null;
+
     private bool CanEdit => !IsBusy && !IsLoadingConnections && string.IsNullOrEmpty(ConnectionsError) && _shopifyConnections.Count > 0;
 
     public void Dispose()
@@ -160,6 +193,28 @@
         }
 
         _file = chosen;
+    }
+
+    private async Task SyncAsync()
+    {
+        var problems = new List<string>();
+        if (_draft.ConnectionId is null)
+        {
+            problems.Add("Choose a Shopify connection.");
+        }
+
+        if (string.IsNullOrWhiteSpace(_draft.UnitOfMeasure))
+        {
+            problems.Add("Enter the unit of measure for new variants.");
+        }
+
+        _problems = problems;
+        if (problems.Count > 0)
+        {
+            return;
+        }
+
+        await OnSync.InvokeAsync(new ImportSyncRequest(_draft.ConnectionId!.Value, _draft.UnitOfMeasure!.Trim()));
     }
 
     private async Task SubmitAsync()
