@@ -105,6 +105,7 @@ public sealed class EfWorkflowReader : IWorkflowReader
                     Name = stage.Name,
                     SequenceOrder = stage.SequenceOrder,
                     ExpectedWaitHours = stage.ExpectedWaitHours > 0 ? stage.ExpectedWaitHours : null,
+                    IsOptional = stage.IsOptional,
                 }),
             ],
         };

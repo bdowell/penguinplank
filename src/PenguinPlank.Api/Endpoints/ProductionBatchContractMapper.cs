@@ -26,6 +26,7 @@ public static class ProductionBatchContractMapper
             Lines = contract.Lines is null
                 ? null
                 : [.. contract.Lines.Select(line => line is null ? null : new BatchLineDraft(line.VariantId, line.Quantity))],
+            SkippedStageIds = contract.SkippedStageIds,
         };
     }
 
@@ -119,6 +120,16 @@ public static class ProductionBatchContractMapper
             CompletedQuantity = view.CompletedQuantity,
             CreatedAtUtc = view.CreatedAtUtc,
             ETag = view.ETagToken,
+            Stages =
+            [
+                .. view.Stages.Select(stage => new BatchStageResponse
+                {
+                    StageId = stage.StageId,
+                    Name = stage.Name,
+                    SequenceOrder = stage.SequenceOrder,
+                    ExpectedWaitHours = stage.ExpectedWaitHours,
+                }),
+            ],
             Lines =
             [
                 .. view.Lines.Select(line => new ProductionBatchLineResponse

@@ -36,4 +36,7 @@ public sealed record WorkflowStageView
 
     /// <summary>The expected wait in whole hours, or <see langword="null"/> when the stage has no wait.</summary>
     public int? ExpectedWaitHours { get; init; }
+
+    /// <summary>Gets a value indicating whether a batch may leave this stage out.</summary>
+    public bool IsOptional { get; init; }
 }

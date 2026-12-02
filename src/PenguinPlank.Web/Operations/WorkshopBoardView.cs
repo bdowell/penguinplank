@@ -57,6 +57,10 @@ public sealed record BoardWorkflow(Guid WorkflowId, string Name, IReadOnlyList<B
 /// <param name="IsOverdue">Whether the batch is overdue.</param>
 /// <param name="IsDueBeforeNextEvent">Whether the batch is due before the next Event.</param>
 /// <param name="OpenLines">The lines that still need a disposition, which are the lines that can be completed.</param>
+/// <param name="Stages">
+/// The stages this batch follows, in order: its own workflow copy without any skipped optional stages. Stage
+/// corrections and rework can only target these stages.
+/// </param>
 public sealed record BoardBatch(
     Guid BatchId,
     Guid WorkflowId,
@@ -68,7 +72,8 @@ public sealed record BoardBatch(
     int CompletedQuantity,
     bool IsOverdue,
     bool IsDueBeforeNextEvent,
-    IReadOnlyList<BoardLine> OpenLines);
+    IReadOnlyList<BoardLine> OpenLines,
+    IReadOnlyList<StageOption> Stages);
 
 /// <summary>The workshop board: open work grouped by workflow and stage.</summary>
 /// <param name="Workflows">The workflows with their stages.</param>

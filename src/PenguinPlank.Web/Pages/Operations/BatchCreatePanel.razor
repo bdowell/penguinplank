@@ -38,14 +38,43 @@
                 <legend>Batch details</legend>
                 <div class="ops-field">
                     <label for="batch-workflow">Workflow (required)</label>
-                    <select id="batch-workflow" aria-required="true" @bind="_draft.WorkflowId">
+                    <select id="batch-workflow" aria-required="true" value="@(_draft.WorkflowId ?? string.Empty)" @onchange="OnWorkflowChanged">
                         <option value="">Select a workflow</option>
-                        @foreach (WorkflowResponse workflow in Workflows)
+                        @foreach (WorkflowResponse workflow in ActiveWorkflows)
                         {
                             <option value="@workflow.WorkflowId">@workflow.Name</option>
                         }
                     </select>
                 </div>
+                @if (SelectedWorkflow is { } selected && selected.Stages.Count > 0)
+                {
+                    <fieldset class="ops-card" aria-describedby="batch-stages-help">
+                        <legend>Stages for this batch</legend>
+                        <div class="form-text" id="batch-stages-help">
+                            Untick any optional stage this job does not need. The batch skips it and moves straight to the next ticked stage. Required stages are always included.
+                        </div>
+                        @foreach (WorkflowStageResponse stage in selected.Stages.OrderBy(stage => stage.SequenceOrder))
+                        {
+                            string stageInputId = $"batch-stage-{stage.StageId:N}";
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="@stageInputId"
+                                       checked="@_draft.IsStageIncluded(stage)" disabled="@(!stage.IsOptional)"
+                                       @onchange="e => _draft.SetStageIncluded(stage, e.Value is true)" />
+                                <label class="form-check-label" for="@stageInputId">
+                                    @stage.Name
+                                    @if (stage.ExpectedWaitHours is int wait)
+                                    {
+                                        <span class="text-body-secondary"> (wait @wait h)</span>
+                                    }
+                                    @if (!stage.IsOptional)
+                                    {
+                                        <span class="text-body-secondary"> (required)</span>
+                                    }
+                                </label>
+                            </div>
+                        }
+                    </fieldset>
+                }
                 <div class="ops-field">
                     <label for="batch-target">Target date</label>
                     <input id="batch-target" type="date" value="@_draft.TargetDate" @onchange="e => _draft.TargetDate = e.Value?.ToString()" />
@@ -59,7 +88,7 @@
                 <div class="ops-field">
                     <label for="batch-priority">Priority</label>
                     <input id="batch-priority" inputmode="numeric" autocomplete="off" @bind="_draft.Priority" @bind:event="oninput" />
-                    <div class="form-text" id="batch-priority-help">Optional. A whole number. A lower number is more urgent.</div>
+                    <div class="form-text" id="batch-priority-help">Optional. A whole number. A higher number runs sooner.</div>
                 </div>
 
                 @for (int index = 0; index < _draft.Lines.Count; index++)
@@ -121,6 +150,20 @@
 
     private CommandKeyTracker CommandKey => _commandKey ??= new CommandKeyTracker(KeyGenerator);
 
+    // A batch can only start from an active workflow, so archived ones are not offered.
+    private IEnumerable<WorkflowResponse> ActiveWorkflows => Workflows.Where(workflow => workflow.ActiveFlag);
+
+    private WorkflowResponse? SelectedWorkflow =>
+        Guid.TryParse(_draft.WorkflowId, out Guid workflowId)
+            ? Workflows.FirstOrDefault(workflow => workflow.WorkflowId == workflowId)
+            : null;
+
+    private void OnWorkflowChanged(ChangeEventArgs args)
+    {
+        _draft.WorkflowId = args.Value?.ToString();
+        _draft.SkippedStageIds.Clear();
+    }
+
     private void ToggleOpen()
     {
         _isOpen = !_isOpen;
@@ -140,7 +183,7 @@
             return;
         }
 
-        _problems = _draft.Validate(out CreateBatchContract? contract);
+        _problems = _draft.Validate(SelectedWorkflow, out CreateBatchContract? contract);
         _message = null;
         _canRetry = false;
         if (contract is null)
@@ -154,7 +197,8 @@
             contract.TargetDate,
             contract.PlannedStartDate,
             contract.Priority,
-            string.Join(",", contract.Lines!.OfType<BatchLineContract>().Select(line => $"{line.VariantId}:{line.Quantity}")));
+            string.Join(",", contract.Lines!.OfType<BatchLineContract>().Select(line => $"{line.VariantId}:{line.Quantity}")),
+            string.Join(",", contract.SkippedStageIds ?? []));
         _isBusy = true;
         try
         {

@@ -13,4 +13,7 @@ public sealed record WorkflowStageContract
 
     /// <summary>The optional expected wait in whole hours. Omit it for no wait.</summary>
     public int? ExpectedWaitHours { get; init; }
+
+    /// <summary>Whether a batch may leave this stage out. Omit it, or send false, for a required stage.</summary>
+    public bool? IsOptional { get; init; }
 }

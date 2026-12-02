@@ -70,6 +70,7 @@ public static class ProductionWorkflowContractMapper
                     Name = stage.Name,
                     SequenceOrder = stage.SequenceOrder,
                     ExpectedWaitHours = stage.ExpectedWaitHours,
+                    IsOptional = stage.IsOptional,
                 }),
             ],
         };
@@ -80,5 +81,5 @@ public static class ProductionWorkflowContractMapper
             ? null
             : [.. stages.Select(stage => stage is null
                 ? null
-                : new WorkflowStageDraft(stage.StageId, stage.Name, stage.ExpectedWaitHours))];
+                : new WorkflowStageDraft(stage.StageId, stage.Name, stage.ExpectedWaitHours, stage.IsOptional ?? false))];
 }

@@ -4,6 +4,7 @@
 @inject AuthSession Session
 
 <OpsPage Title="Workshop" Description="Production batches and where each line is in its workflow. Move a line forward when a stage is done. Finished items enter stock only when the batch is completed.">
+    <p><a class="ops-button secondary" href="workshop/workflows">@(Session.IsOwner ? "Manage workflows" : "View workflows")</a></p>
     <OpsBanner Message="@_successMessage" Tone="success" />
 
     <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
@@ -34,7 +35,6 @@
             foreach (BoardWorkflow workflow in _data.View.Workflows)
             {
                 string headingId = $"workflow-{workflow.WorkflowId:N}";
-                IReadOnlyList<StageOption> stageOptions = StagesOf(workflow.WorkflowId);
                 <section class="ops-workflow" aria-labelledby="@headingId">
                     <h2 id="@headingId">@workflow.Name</h2>
                     <div class="ops-grid">
@@ -51,7 +51,7 @@
                                 {
                                     <WorkshopLineCard @key="line.LineId" Line="line" IsOwner="Session.IsOwner"
                                                       IsFocused="@(line.BatchId == Batch)"
-                                                      Stages="stageOptions" OnChanged="LoadAsync" />
+                                                      Stages="StagesOfBatch(line.BatchId)" OnChanged="LoadAsync" />
                                 }
                             </section>
                         }
@@ -86,7 +86,7 @@
                                             <text> Status: @batch.Status.</text>
                                         }
                                     </p>
-                                    <BatchCompletionPanel Batch="batch" Stages="StagesOf(batch.WorkflowId)" OnChanged="LoadAsync" />
+                                    <BatchCompletionPanel Batch="batch" Stages="batch.Stages" OnChanged="LoadAsync" />
                                 </div>
                             </li>
                         }
@@ -119,10 +119,9 @@
     private static string DescribeTarget(DateOnly? target) =>
         target is DateOnly date ? date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "no target date";
 
-    private IReadOnlyList<StageOption> StagesOf(Guid workflowId) =>
-        [.. (_data?.Workflows.FirstOrDefault(workflow => workflow.WorkflowId == workflowId)?.Stages ?? [])
-            .OrderBy(stage => stage.SequenceOrder)
-            .Select(stage => new StageOption(stage.StageId, stage.Name))];
+    // Corrections and rework can only target the stages this batch follows, which may leave out optional stages.
+    private IReadOnlyList<StageOption> StagesOfBatch(Guid batchId) =>
+        _data?.View.Batches.FirstOrDefault(batch => batch.BatchId == batchId)?.Stages ?? [];
 
     private async Task LoadAsync(string? successMessage)
     {

@@ -55,6 +55,11 @@ public static class WorkflowTemplatePolicy
             return Invalid($"A workflow cannot have more than {MaximumStageCount} stages.");
         }
 
+        if (stages.All(stage => stage?.IsOptional == true))
+        {
+            return Invalid("A workflow needs at least one required stage, so every batch has somewhere to start.");
+        }
+
         var seenStageIds = new HashSet<Guid>();
         for (int index = 0; index < stages.Count; index++)
         {

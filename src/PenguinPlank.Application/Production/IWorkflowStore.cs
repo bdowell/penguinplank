@@ -87,9 +87,11 @@ public sealed record WorkflowEditRecord
 /// <param name="Name">The trimmed stage name.</param>
 /// <param name="SequenceOrder">The zero-based position.</param>
 /// <param name="ExpectedWaitHours">The expected wait in whole hours; zero means none.</param>
+/// <param name="IsOptional">Whether a batch may leave this stage out.</param>
 public sealed record WorkflowStageWrite(
     Guid StageId,
     bool IsNew,
     string Name,
     int SequenceOrder,
-    int ExpectedWaitHours);
+    int ExpectedWaitHours,
+    bool IsOptional = false);

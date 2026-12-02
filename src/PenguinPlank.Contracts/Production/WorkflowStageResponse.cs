@@ -17,4 +17,7 @@ public sealed record WorkflowStageResponse
     /// <summary>The expected wait in whole hours. Omitted when the stage has no wait.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ExpectedWaitHours { get; init; }
+
+    /// <summary>Whether a batch may leave this stage out.</summary>
+    public bool IsOptional { get; init; }
 }

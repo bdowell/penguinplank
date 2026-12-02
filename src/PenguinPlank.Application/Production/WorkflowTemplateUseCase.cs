@@ -183,7 +183,8 @@ public sealed class WorkflowTemplateUseCase
                 stage.ExistingStageId is null,
                 stage.Name,
                 stage.SequenceOrder,
-                stage.ExpectedWaitHours))],
+                stage.ExpectedWaitHours,
+                stage.IsOptional))],
             RetiredStageIds = plan.RetiredStageIds,
         };
 
@@ -204,6 +205,7 @@ public sealed class WorkflowTemplateUseCase
             {
                 name = stage!.Name!.Trim(),
                 expectedWaitHours = stage.ExpectedWaitHours ?? 0,
+                isOptional = stage.IsOptional,
             }),
         });
 
@@ -223,7 +225,8 @@ public sealed class WorkflowTemplateUseCase
                 IsNew: true,
                 stage!.Name!.Trim(),
                 index,
-                stage.ExpectedWaitHours ?? 0))],
+                stage.ExpectedWaitHours ?? 0,
+                stage.IsOptional))],
         };
 
         await _workflowStore.InsertAsync(record, cancellationToken).ConfigureAwait(false);

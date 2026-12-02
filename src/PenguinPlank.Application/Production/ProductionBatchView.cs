@@ -38,6 +38,12 @@ public record ProductionBatchView
 public sealed record ProductionBatchDetailView : ProductionBatchView
 {
     /// <summary>
+    /// The stages this batch follows, in order: the workflow copy taken when the batch was created, without any
+    /// optional stages skipped for this job. Later edits to the workflow do not change it.
+    /// </summary>
+    public IReadOnlyList<BatchStageView> Stages { get; init; } = [];
+
+    /// <summary>
     /// Every line and sublot, oldest first. A sublot names its parent line, and a split parent keeps its planned
     /// quantity while its sublots carry the work (requirement 4.6).
     /// </summary>
@@ -119,4 +125,20 @@ public sealed record StageHistoryEntryView
 
     /// <summary>The disposition note recorded with the entry, or <see langword="null"/>.</summary>
     public string? Disposition { get; init; }
+}
+
+/// <summary>One stage of a batch's own workflow copy.</summary>
+public sealed record BatchStageView
+{
+    /// <summary>The stage identifier.</summary>
+    public required Guid StageId { get; init; }
+
+    /// <summary>The stage name when the batch was created.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>The stage position in the workflow; skipped stages leave gaps.</summary>
+    public required int SequenceOrder { get; init; }
+
+    /// <summary>The expected wait in whole hours, or <see langword="null"/> when the stage has no wait.</summary>
+    public int? ExpectedWaitHours { get; init; }
 }

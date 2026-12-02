@@ -170,6 +170,7 @@ public sealed class EfDashboardReader : IDashboardReader
                     LineId = line.Id,
                     BatchId = batch.Id,
                     batch.ProductionWorkflowId,
+                    batch.WorkflowSnapshot,
                     StageId = line.CurrentStageId,
                     line.PlannedQuantity,
                     line.CompletedQuantity,
@@ -202,7 +203,7 @@ public sealed class EfDashboardReader : IDashboardReader
                 row.StageId!.Value,
                 Math.Max(0, row.PlannedQuantity - row.CompletedQuantity),
                 row.WaitUntilUtc,
-                stagesByWorkflow.GetValueOrDefault(row.ProductionWorkflowId) ?? [])),
+                SnapshotStages(row.WorkflowSnapshot) ?? stagesByWorkflow.GetValueOrDefault(row.ProductionWorkflowId) ?? [])),
             nowUtc);
 
         return
@@ -390,5 +391,26 @@ public sealed class EfDashboardReader : IDashboardReader
 
         public int EligibleFor(Guid eventId, Guid variantId) =>
             Unreserved.GetValueOrDefault(variantId) + Undelivered.GetValueOrDefault((eventId, variantId));
+    }
+
+    // The stages the batch itself follows, so "next stage" skips any optional stage left out of this batch and
+    // ignores workflow edits made after the batch started. Null when the batch has no readable copy, so the caller
+    // falls back to the workflow template.
+    private static IReadOnlyList<WorkflowStageReference>? SnapshotStages(string? snapshotJson)
+    {
+        if (string.IsNullOrWhiteSpace(snapshotJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            WorkflowSnapshot snapshot = WorkflowSnapshotJson.Deserialize(snapshotJson);
+            return [.. snapshot.Stages.Select(stage => new WorkflowStageReference(stage.StageId, stage.Name, stage.SequenceOrder))];
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 }

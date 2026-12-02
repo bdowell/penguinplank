@@ -23,4 +23,10 @@ public sealed record CreateBatchContract
 
     /// <summary>The batch lines. At least one is required.</summary>
     public IReadOnlyList<BatchLineContract?>? Lines { get; init; }
+
+    /// <summary>
+    /// The optional workflow stages this batch leaves out. Omit it, or send an empty list, to include every stage.
+    /// A required stage cannot be skipped.
+    /// </summary>
+    public IReadOnlyList<Guid>? SkippedStageIds { get; init; }
 }

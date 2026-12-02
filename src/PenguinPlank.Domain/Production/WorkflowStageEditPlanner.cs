@@ -46,7 +46,8 @@ public static class WorkflowStageEditPlanner
                 draft.StageId,
                 draft.Name!.Trim(),
                 index,
-                draft.ExpectedWaitHours ?? 0));
+                draft.ExpectedWaitHours ?? 0,
+                draft.IsOptional));
         }
 
         List<Guid> retired = activeStageIds.Where(stageId => !kept.Contains(stageId)).ToList();

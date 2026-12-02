@@ -207,6 +207,58 @@ public sealed class CreateBatchUseCaseTests
     }
 
     [Fact]
+    public async Task CreateAsync_SkippedOptionalFirstStage_LeavesItOutAndStartsAtTheNextStageAsync()
+    {
+        var harness = new Harness();
+        harness.Stages[0].IsOptional = true;
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(
+            harness.ValidRequest() with { SkippedStageIds = [harness.Stages[0].Id] },
+            Key,
+            s_owner,
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        NewBatchRecord record = Assert.Single(harness.Store.Created);
+        WorkflowSnapshot snapshot = WorkflowSnapshotJson.Deserialize(record.WorkflowSnapshot);
+        Assert.Equal(["Cure"], snapshot.Stages.Select(stage => stage.Name));
+        Assert.All(record.Lines, line => Assert.Equal(harness.Stages[1].Id, line.InitialStageId));
+    }
+
+    [Fact]
+    public async Task CreateAsync_SkippedRequiredStage_ReturnsValidationAndWritesNothingAsync()
+    {
+        var harness = new Harness();
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(
+            harness.ValidRequest() with { SkippedStageIds = [harness.Stages[1].Id] },
+            Key,
+            s_owner,
+            CancellationToken.None);
+
+        Assert.Equal(ErrorCode.Validation, result.Error.Code);
+        Assert.Contains("Cure", result.Error.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Store.Created);
+    }
+
+    [Fact]
+    public async Task CreateAsync_SameKeyDifferentSkippedStages_ReturnsIdempotencyConflictAsync()
+    {
+        var harness = new Harness();
+        harness.Stages[0].IsOptional = true;
+        await harness.UseCase.CreateAsync(harness.ValidRequest(), Key, s_owner, CancellationToken.None);
+
+        Result<Guid> conflict = await harness.UseCase.CreateAsync(
+            harness.ValidRequest() with { SkippedStageIds = [harness.Stages[0].Id] },
+            Key,
+            s_owner,
+            CancellationToken.None);
+
+        Assert.Equal(ErrorCode.IdempotencyConflict, conflict.Error.Code);
+        Assert.Single(harness.Store.Created);
+    }
+
+    [Fact]
     public async Task CreateAsync_OversizedSnapshot_ReturnsValidationAsync()
     {
         var harness = new Harness();

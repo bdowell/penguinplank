@@ -81,6 +81,7 @@ public sealed class EfWorkflowStore : IWorkflowStore
             Name = stage.Name,
             SequenceOrder = stage.SequenceOrder,
             ExpectedWaitHours = stage.ExpectedWaitHours,
+            IsOptional = stage.IsOptional,
             CreatedAtUtc = record.CreatedAtUtc,
             UpdatedAtUtc = record.CreatedAtUtc,
         }));
@@ -141,6 +142,7 @@ public sealed class EfWorkflowStore : IWorkflowStore
                     Name = write.Name,
                     SequenceOrder = write.SequenceOrder,
                     ExpectedWaitHours = write.ExpectedWaitHours,
+                    IsOptional = write.IsOptional,
                     CreatedAtUtc = record.UpdatedAtUtc,
                     UpdatedAtUtc = record.UpdatedAtUtc,
                 });
@@ -151,6 +153,7 @@ public sealed class EfWorkflowStore : IWorkflowStore
             stage.Name = write.Name;
             stage.SequenceOrder = write.SequenceOrder;
             stage.ExpectedWaitHours = write.ExpectedWaitHours;
+            stage.IsOptional = write.IsOptional;
             stage.UpdatedAtUtc = record.UpdatedAtUtc;
         }
 

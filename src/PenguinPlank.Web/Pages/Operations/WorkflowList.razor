@@ -1,0 +1,119 @@
+@page "/workshop/workflows"
+@implements IDisposable
+@using PenguinPlank.Contracts.Common
+@inject IProductionApiClient ProductionApi
+@inject AuthSession Session
+
+<OpsPage Title="Workflows" Description="A workflow is the list of stages a production batch moves through, in order. Mark a stage optional when some jobs skip it; you choose which optional stages to include each time you create a batch. Changing a workflow only affects batches created afterwards.">
+    <p class="d-flex flex-wrap gap-2">
+        <a class="ops-button secondary" href="workshop">Back to the workshop board</a>
+        @if (Session.IsOwner)
+        {
+            <a class="ops-button" href="workshop/workflows/new">New workflow</a>
+        }
+    </p>
+
+    <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="workflows-include-archived" checked="@_includeArchived" @onchange="OnIncludeArchivedChanged" />
+        <label class="form-check-label" for="workflows-include-archived">Show archived workflows</label>
+    </div>
+
+    <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
+        <Actions>
+            <button type="button" class="ops-button secondary" @onclick="LoadAsync">Try again</button>
+        </Actions>
+    </OpsBanner>
+
+    <div aria-busy="@(_isLoading ? "true" : "false")">
+        @if (_isLoading && _workflows is null)
+        {
+            <p role="status">Loading workflows...</p>
+        }
+        else if (_workflows is { Count: 0 })
+        {
+            <p>No workflows yet.@(Session.IsOwner ? " Choose New workflow to add one." : string.Empty)</p>
+        }
+        else if (_workflows is not null)
+        {
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-middle" aria-label="Workflows">
+                    <thead>
+                        <tr>
+                            <th scope="col">Workflow</th>
+                            <th scope="col">Stages</th>
+                            <th scope="col" class="text-end">Optional</th>
+                            <th scope="col">Status</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (WorkflowResponse workflow in _workflows)
+                        {
+                            <tr @key="workflow.WorkflowId">
+                                <th scope="row" id="workflow-@workflow.WorkflowId">@workflow.Name</th>
+                                <td data-label="Stages">@string.Join(", ", workflow.Stages.OrderBy(stage => stage.SequenceOrder).Select(stage => stage.Name))</td>
+                                <td data-label="Optional" class="text-end">@workflow.Stages.Count(stage => stage.IsOptional)</td>
+                                <td data-label="Status">@(workflow.ActiveFlag ? "Active" : "Archived")</td>
+                                <td data-label="" class="text-end">
+                                    <a class="ops-button secondary" href="workshop/workflows/@workflow.WorkflowId"
+                                       aria-label="@((Session.IsOwner ? "Edit workflow " : "View workflow ") + workflow.Name)">@(Session.IsOwner ? "Edit" : "View")</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</OpsPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<WorkflowResponse>? _workflows;
+    private string? _errorMessage;
+    private bool _isLoading;
+    private bool _includeArchived;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private Task OnIncludeArchivedChanged(ChangeEventArgs args)
+    {
+        _includeArchived = args.Value is true;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            ApiResult<PagedResponse<WorkflowResponse>> result = await ProductionApi.ListWorkflowsAsync(
+                _includeArchived,
+                new PagingOptions(PageSize: 200),
+                _cts.Token);
+            if (result.IsSuccess && result.Value is { } page)
+            {
+                _workflows = page.Items;
+            }
+            else
+            {
+                _errorMessage = result.Error is null ? "The workflows could not be loaded." : CatalogMessages.DescribeLoad(result.Error);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

@@ -22,4 +22,10 @@ public sealed record CreateBatchRequest
 
     /// <summary>The lines of the batch, each a variant and a planned quantity.</summary>
     public IReadOnlyList<BatchLineDraft?>? Lines { get; init; }
+
+    /// <summary>
+    /// The optional workflow stages this batch leaves out. <see langword="null"/> or empty includes every stage.
+    /// Only stages marked optional in the workflow can be skipped.
+    /// </summary>
+    public IReadOnlyList<Guid>? SkippedStageIds { get; init; }
 }

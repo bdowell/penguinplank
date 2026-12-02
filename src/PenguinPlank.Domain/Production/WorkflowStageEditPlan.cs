@@ -15,8 +15,10 @@ public sealed record WorkflowStageEditPlan(
 /// <param name="Name">The trimmed stage name.</param>
 /// <param name="SequenceOrder">The zero-based position within the template.</param>
 /// <param name="ExpectedWaitHours">The expected wait in whole hours; zero means no wait.</param>
+/// <param name="IsOptional">Whether a batch may leave this stage out.</param>
 public sealed record PlannedWorkflowStage(
     Guid? ExistingStageId,
     string Name,
     int SequenceOrder,
-    int ExpectedWaitHours);
+    int ExpectedWaitHours,
+    bool IsOptional = false);

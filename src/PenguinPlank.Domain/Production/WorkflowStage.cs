@@ -33,6 +33,13 @@ public class WorkflowStage : Entity
     /// <summary>The expected wait duration before the stage completes, in whole hours.</summary>
     public int ExpectedWaitHours { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a batch may leave this stage out. An optional stage is offered
+    /// when a batch is created and can be unticked for a job that does not need it; a required stage is always
+    /// part of every batch started from the workflow.
+    /// </summary>
+    public bool IsOptional { get; set; }
+
     /// <summary>Gets a value indicating whether an Owner has omitted this stage from its template.</summary>
     public bool IsRetired => SequenceOrder == RetiredSequenceOrder;
 }

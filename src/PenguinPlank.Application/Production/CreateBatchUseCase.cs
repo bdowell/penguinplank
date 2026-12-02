@@ -149,6 +149,7 @@ public sealed class CreateBatchUseCase
             plannedStartDate = request.PlannedStartDate?.ToString("O", CultureInfo.InvariantCulture),
             priority = request.Priority,
             lines = request.Lines!.Select(line => new { variantId = line!.VariantId, quantity = line.Quantity }),
+            skippedStageIds = (request.SkippedStageIds ?? []).Distinct().Order(),
         });
 
     private async Task<Result<Guid>> InsertAsync(CreateBatchRequest request, CancellationToken cancellationToken)
@@ -166,11 +167,16 @@ public sealed class CreateBatchUseCase
             return Result.Failure<Guid>(ErrorCode.Validation, "The workflow is not active, so a batch cannot start from it.");
         }
 
-        WorkflowSnapshot snapshot = WorkflowSnapshotPolicy.Capture(workflow.Workflow, workflow.Stages);
-        if (snapshot.Stages.Count == 0)
+        Result<WorkflowSnapshot> captured = WorkflowSnapshotPolicy.CaptureForBatch(
+            workflow.Workflow,
+            workflow.Stages,
+            request.SkippedStageIds);
+        if (captured.IsFailure)
         {
-            return Result.Failure<Guid>(ErrorCode.Validation, "The workflow has no stages, so a batch cannot start from it.");
+            return Result.Failure<Guid>(captured.Error);
         }
+
+        WorkflowSnapshot snapshot = captured.Value;
 
         string snapshotJson = WorkflowSnapshotJson.Serialize(snapshot);
         if (snapshotJson.Length > WorkflowSnapshotJson.MaximumLength)

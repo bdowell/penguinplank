@@ -1,0 +1,288 @@
+@page "/workshop/workflows/new"
+@page "/workshop/workflows/{WorkflowId:guid}"
+@implements IDisposable
+@inject IProductionApiClient ProductionApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+@inject NavigationManager Navigation
+
+<OpsPage Title="@PageTitle" Description="List the stages in the order the work happens. Mark a stage optional when some jobs skip it. A wait holds a line at that stage, for example while glue or oil cures, until the time has passed.">
+    <p><a class="ops-button secondary" href="workshop/workflows">Back to workflows</a></p>
+
+    @if (!IsEdit && !Session.IsOwner)
+    {
+        <p role="alert">Only the Owner can create workflows.</p>
+    }
+    else if (IsEdit && _loaded is null && _loadError is null)
+    {
+        <p role="status">Loading the workflow...</p>
+    }
+    else if (_loadError is not null && _loaded is null)
+    {
+        <OpsBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
+            <Actions>
+                <button type="button" class="ops-button secondary" @onclick="LoadAsync">Try again</button>
+            </Actions>
+        </OpsBanner>
+    }
+    else
+    {
+        @if (_problems.Count > 0)
+        {
+            <div class="ops-banner error" role="alert">
+                <p>Fix these before saving:</p>
+                <ul>
+                    @foreach (string problem in _problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <OpsBanner Message="@_successMessage" Tone="success" />
+        <OpsBanner Message="@_errorMessage" IsError="true" Tone="@(_isStale ? "warning" : "error")">
+            <Actions>
+                @if (_isStale)
+                {
+                    <button type="button" class="ops-button" @onclick="LoadAsync">Reload latest version</button>
+                }
+                else if (_canRetry)
+                {
+                    <button type="button" class="ops-button secondary" @onclick="SaveAsync">Try again</button>
+                }
+            </Actions>
+        </OpsBanner>
+
+        <form novalidate @onsubmit="SaveAsync" aria-busy="@(_isSaving ? "true" : "false")" aria-label="Workflow details">
+            <fieldset disabled="@(_isSaving || !Session.IsOwner)">
+                <legend>Workflow</legend>
+                <div class="ops-field">
+                    <label for="workflow-name">Name (required)</label>
+                    <input id="workflow-name" maxlength="@WorkflowDraft.MaximumNameLength" aria-required="true" aria-describedby="workflow-name-help"
+                           @bind="_draft.Name" @bind:event="oninput" />
+                    <div class="form-text" id="workflow-name-help">Shown when you create a batch, for example "Edge-grain cutting board" or "CNC cut-out".</div>
+                </div>
+                <div class="ops-field">
+                    <label for="workflow-description">Description</label>
+                    <textarea id="workflow-description" rows="2" maxlength="@WorkflowDraft.MaximumDescriptionLength" aria-describedby="workflow-description-help"
+                              @bind="_draft.Description" @bind:event="oninput"></textarea>
+                    <div class="form-text" id="workflow-description-help">Optional. Which products or jobs this workflow is for.</div>
+                </div>
+                @if (IsEdit)
+                {
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="workflow-active" aria-describedby="workflow-active-help" @bind="_draft.IsActive" />
+                        <label class="form-check-label" for="workflow-active">Active</label>
+                        <div class="form-text" id="workflow-active-help">Untick to archive. New batches cannot use an archived workflow; batches already started are not affected.</div>
+                    </div>
+                }
+            </fieldset>
+
+            <fieldset disabled="@(_isSaving || !Session.IsOwner)" class="mt-3">
+                <legend>Stages, in order</legend>
+                <div class="table-responsive">
+                    <table class="table table-stack align-middle" aria-label="Stages">
+                        <thead>
+                            <tr>
+                                <th scope="col">#</th>
+                                <th scope="col">Stage name</th>
+                                <th scope="col">Wait (hours)</th>
+                                <th scope="col">Optional</th>
+                                <th scope="col"><span class="visually-hidden">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (int index = 0; index < _draft.Stages.Count; index++)
+                            {
+                                WorkflowStageRow row = _draft.Stages[index];
+                                int number = index + 1;
+                                <tr @key="row.RowKey">
+                                    <th scope="row">@number</th>
+                                    <td data-label="Stage name">
+                                        <label class="visually-hidden" for="stage-name-@number">Name of stage @number</label>
+                                        <input id="stage-name-@number" class="form-control" maxlength="@WorkflowDraft.MaximumNameLength"
+                                               @bind="row.Name" @bind:event="oninput" />
+                                    </td>
+                                    <td data-label="Wait (hours)">
+                                        <label class="visually-hidden" for="stage-wait-@number">Wait in hours for stage @number</label>
+                                        <input id="stage-wait-@number" class="form-control" inputmode="numeric" autocomplete="off" placeholder="None"
+                                               @bind="row.WaitHours" @bind:event="oninput" />
+                                    </td>
+                                    <td data-label="Optional">
+                                        <input class="form-check-input" type="checkbox" id="stage-optional-@number" @bind="row.IsOptional" />
+                                        <label class="visually-hidden" for="stage-optional-@number">Stage @number is optional</label>
+                                    </td>
+                                    <td data-label="" class="text-end text-nowrap">
+                                        <button type="button" class="ops-button secondary" disabled="@(index == 0)"
+                                                aria-label="Move stage @number up" @onclick="() => _draft.MoveStage(row, -1)">Up</button>
+                                        <button type="button" class="ops-button secondary" disabled="@(index == _draft.Stages.Count - 1)"
+                                                aria-label="Move stage @number down" @onclick="() => _draft.MoveStage(row, 1)">Down</button>
+                                        <button type="button" class="ops-button secondary" disabled="@(_draft.Stages.Count == 1)"
+                                                aria-label="Remove stage @number" @onclick="() => _draft.RemoveStage(row)">Remove</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-text mb-2">
+                    Wait: the minimum hours a line must stay at the stage before it can move on. Leave blank for no wait.
+                    Optional: the stage can be unticked when creating a batch for a job that does not need it.
+                    Removing a stage does not affect batches already started.
+                </div>
+                @if (Session.IsOwner)
+                {
+                    <div class="ops-actions">
+                        <button type="button" class="ops-button secondary" @onclick="() => _draft.AddStage()">Add stage</button>
+                        <button type="submit" class="ops-button" disabled="@_isSaving">@(_isSaving ? "Saving..." : IsEdit ? "Save changes" : "Create workflow")</button>
+                    </div>
+                }
+            </fieldset>
+        </form>
+    }
+</OpsPage>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private CommandKeyTracker? _createKey;
+    private WorkflowDraft _draft = WorkflowDraft.CreateNew();
+    private WorkflowResponse? _loaded;
+    private ApiError? _loadError;
+    private IReadOnlyList<string> _problems = [];
+    private string? _successMessage;
+    private string? _errorMessage;
+    private bool _isSaving;
+    private bool _isStale;
+    private bool _canRetry;
+
+    /// <summary>Gets or sets the workflow being edited, or <see langword="null"/> when creating one.</summary>
+    [Parameter]
+    public Guid? WorkflowId { get; set; }
+
+    private bool IsEdit => WorkflowId is not null;
+
+    private string PageTitle => IsEdit ? (_loaded?.Name ?? "Workflow") : "New workflow";
+
+    private CommandKeyTracker CreateKey => _createKey ??= new CommandKeyTracker(KeyGenerator);
+
+    protected override Task OnParametersSetAsync() => IsEdit ? LoadAsync() : Task.CompletedTask;
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (WorkflowId is not Guid id)
+        {
+            return;
+        }
+
+        try
+        {
+            ApiResult<WorkflowResponse> result = await ProductionApi.GetWorkflowAsync(id, _cts.Token);
+            _loadError = result.Error;
+            if (result.Value is { } workflow)
+            {
+                _loaded = workflow;
+                _draft = WorkflowDraft.From(workflow);
+                _problems = [];
+                _errorMessage = null;
+                _isStale = false;
+                _canRetry = false;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving || !Session.IsOwner)
+        {
+            return;
+        }
+
+        _successMessage = null;
+        _errorMessage = null;
+        _isStale = false;
+        _canRetry = false;
+        _isSaving = true;
+        try
+        {
+            if (WorkflowId is Guid id && _loaded is not null)
+            {
+                await SaveEditAsync(id, _loaded.ETag);
+            }
+            else if (!IsEdit)
+            {
+                await CreateAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left before the save finished.
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        _problems = _draft.ValidateForCreate(out CreateWorkflowContract? contract);
+        if (contract is null)
+        {
+            return;
+        }
+
+        string fingerprint = string.Join(
+            ";",
+            contract.Name,
+            contract.Description,
+            string.Join("|", contract.Stages!.OfType<WorkflowStageContract>().Select(stage => $"{stage.Name}:{stage.ExpectedWaitHours}:{stage.IsOptional}")));
+        ApiResult<CreatedResource> result = await ProductionApi.CreateWorkflowAsync(contract, CreateKey.KeyFor(fingerprint), _cts.Token);
+        CreateKey.Record(result.Error);
+        if (result.IsSuccess && result.Value is { } created)
+        {
+            Navigation.NavigateTo($"workshop/workflows/{created.Id}");
+            return;
+        }
+
+        ShowError(result.Error!);
+    }
+
+    private async Task SaveEditAsync(Guid id, string eTag)
+    {
+        _problems = _draft.ValidateForUpdate(out UpdateWorkflowContract? contract);
+        if (contract is null)
+        {
+            return;
+        }
+
+        ApiResult result = await ProductionApi.UpdateWorkflowAsync(id, contract, eTag, idempotencyKey: null, _cts.Token);
+        if (result.IsSuccess)
+        {
+            await LoadAsync();
+            _successMessage = "Saved. New batches will use these stages.";
+            return;
+        }
+
+        ShowError(result.Error!);
+    }
+
+    private void ShowError(ApiError error)
+    {
+        _isStale = error.IsStaleVersion;
+        _canRetry = error.IsConnectivityLoss;
+        _errorMessage = _isStale
+            ? "Someone else changed this workflow since you opened it. Reload the latest version, then make your changes again."
+            : CatalogMessages.Describe(error);
+    }
+}

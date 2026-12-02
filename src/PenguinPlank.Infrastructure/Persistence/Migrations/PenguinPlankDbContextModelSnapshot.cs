@@ -2651,6 +2651,11 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<int>("ExpectedWaitHours")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsOptional")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

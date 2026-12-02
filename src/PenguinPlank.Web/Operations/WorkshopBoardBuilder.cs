@@ -59,9 +59,10 @@ public static class WorkshopBoardBuilder
         {
             workflowById.TryGetValue(batch.WorkflowId, out WorkflowResponse? workflow);
             flagsByBatch.TryGetValue(batch.BatchId, out DashboardBatchResponse? flags);
+            IReadOnlyList<StageOption> batchStages = StagesFor(batch, workflow);
             List<BoardLine> lines = [.. batch.Lines
                 .Where(IsOpenLine)
-                .Select(line => ToBoardLine(batch, line, workflow, flags, variantLabels))];
+                .Select(line => ToBoardLine(batch, line, batchStages, flags, variantLabels))];
 
             boardBatches.Add(new BoardBatch(
                 batch.BatchId,
@@ -74,7 +75,8 @@ public static class WorkshopBoardBuilder
                 batch.CompletedQuantity,
                 flags?.IsOverdue ?? false,
                 flags?.IsDueBeforeNextEvent ?? false,
-                lines));
+                lines,
+                batchStages));
 
             if (!linesByWorkflow.TryGetValue(batch.WorkflowId, out List<BoardLine>? workflowLines))
             {
@@ -119,14 +121,35 @@ public static class WorkshopBoardBuilder
             : $"Variant {variantId.ToString("N")[..ShortIdLength]}";
     }
 
+    /// <summary>
+    /// Returns the stages a batch follows, in order. A batch carries its own workflow copy, which leaves out any
+    /// optional stages skipped for that job and ignores later workflow edits; a batch without one falls back to the
+    /// current workflow template.
+    /// </summary>
+    /// <param name="batch">The batch.</param>
+    /// <param name="workflow">The batch's workflow template, or <see langword="null"/> when it is unknown.</param>
+    /// <returns>The stages in order.</returns>
+    public static IReadOnlyList<StageOption> StagesFor(ProductionBatchDetailResponse batch, WorkflowResponse? workflow)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        if (batch.Stages.Count > 0)
+        {
+            return [.. batch.Stages.OrderBy(stage => stage.SequenceOrder).Select(stage => new StageOption(stage.StageId, stage.Name))];
+        }
+
+        return workflow is null
+            ? []
+            : [.. workflow.Stages.OrderBy(stage => stage.SequenceOrder).Select(stage => new StageOption(stage.StageId, stage.Name))];
+    }
+
     private static BoardLine ToBoardLine(
         ProductionBatchDetailResponse batch,
         ProductionBatchLineResponse line,
-        WorkflowResponse? workflow,
+        IReadOnlyList<StageOption> batchStages,
         DashboardBatchResponse? flags,
         IReadOnlyDictionary<Guid, string> variantLabels)
     {
-        List<WorkflowStageResponse> stages = workflow is null ? [] : [.. workflow.Stages.OrderBy(stage => stage.SequenceOrder)];
+        List<StageOption> stages = [.. batchStages];
         int index = line.CurrentStageId is Guid current ? stages.FindIndex(stage => stage.StageId == current) : -1;
 
         string stageName;
@@ -139,7 +162,7 @@ public static class WorkshopBoardBuilder
             stageName = index >= 0 ? stages[index].Name : RemovedStageName;
         }
 
-        WorkflowStageResponse? next = line.CurrentStageId is null
+        StageOption? next = line.CurrentStageId is null
             ? stages.FirstOrDefault()
             : index >= 0 && index + 1 < stages.Count ? stages[index + 1] : null;
 

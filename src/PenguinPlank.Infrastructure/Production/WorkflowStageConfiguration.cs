@@ -23,6 +23,9 @@ internal sealed class WorkflowStageConfiguration : IEntityTypeConfiguration<Work
             .IsRequired()
             .HasMaxLength(200);
 
+        builder.Property(stage => stage.IsOptional)
+            .HasDefaultValue(false);
+
         builder.HasOne<ProductionWorkflow>()
             .WithMany()
             .HasForeignKey(stage => stage.ProductionWorkflowId)

@@ -105,6 +105,7 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
                 candidate.CompletedQuantity,
                 candidate.CreatedAtUtc,
                 candidate.RowVersion,
+                candidate.WorkflowSnapshot,
             })
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -149,6 +150,7 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
             CompletedQuantity = batch.CompletedQuantity,
             CreatedAtUtc = batch.CreatedAtUtc,
             ETagToken = ETag.Encode(batch.RowVersion),
+            Stages = ReadSnapshotStages(batch.WorkflowSnapshot),
             Lines =
             [
                 .. lines.Select(line => new ProductionBatchLineView
@@ -275,4 +277,35 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
 
     private DateOnly? ToLocalDate(DateTimeOffset? storedValue) =>
         storedValue is DateTimeOffset value ? LocalDateConverter.ToLocalDate(value, _businessTimeZone) : null;
+
+    // The batch's own workflow copy, which leaves out any optional stages skipped for this job. A batch without a
+    // readable copy reports no stages rather than failing the whole read; its lines cannot change stage anyway.
+    private static IReadOnlyList<BatchStageView> ReadSnapshotStages(string? snapshotJson)
+    {
+        if (string.IsNullOrWhiteSpace(snapshotJson))
+        {
+            return [];
+        }
+
+        WorkflowSnapshot snapshot;
+        try
+        {
+            snapshot = WorkflowSnapshotJson.Deserialize(snapshotJson);
+        }
+        catch (ArgumentException)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. snapshot.Stages.OrderBy(stage => stage.SequenceOrder).Select(stage => new BatchStageView
+            {
+                StageId = stage.StageId,
+                Name = stage.Name,
+                SequenceOrder = stage.SequenceOrder,
+                ExpectedWaitHours = stage.ExpectedWaitHours > 0 ? stage.ExpectedWaitHours : null,
+            }),
+        ];
+    }
 }
