@@ -146,8 +146,8 @@ public static class CatalogImportEndpoints
         GetImportPreviewUseCase reader,
         Guid? connectionId,
         string? unitOfMeasure,
-        bool includeArchived,
-        string? fileName)
+        bool includeArchived = false,
+        string? fileName = null)
     {
         IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
         if (csrfFailure is not null)

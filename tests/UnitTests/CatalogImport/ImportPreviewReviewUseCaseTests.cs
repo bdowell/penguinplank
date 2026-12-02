@@ -14,6 +14,13 @@ public class ImportPreviewReviewUseCaseTests
     private static readonly DateTimeOffset s_now = new(2025, 3, 4, 10, 0, 0, TimeSpan.Zero);
     private static readonly Guid s_previewId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
+    // The reader stores the quoted ETag ("AAAA="); the API passes the If-Match value with its quotes removed.
+    private static readonly string s_storedETag = ETag.Encode([0, 0, 0, 0, 0, 0, 0, 9]);
+
+    private static readonly string s_ifMatch = s_storedETag.Trim('"');
+
+    private static readonly string s_otherIfMatch = ETag.Encode([0, 0, 0, 0, 0, 0, 0, 8]).Trim('"');
+
     private static readonly string s_csv =
         "Handle,Title,Type,Option1 Name,Option1 Value,Variant SKU,Variant Price\r\n"
         + "mug,Mug,Mug,Title,Default Title,SKU-1,10.00\r\n"
@@ -99,15 +106,32 @@ public class ImportPreviewReviewUseCaseTests
 
         // Act
         Result<ImportPreviewSummary> result = await harness.Update.ExecuteAsync(
-            new UpdateImportDecisionsRequest(s_previewId, decisions, "v1", "key-1"), Owner(), CancellationToken.None);
+            new UpdateImportDecisionsRequest(s_previewId, decisions, s_ifMatch, "key-1"), Owner(), CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal("v1", harness.Store.SavedExpectedVersion);
+        Assert.Equal(s_ifMatch, harness.Store.SavedExpectedVersion);
         Assert.Equal(TrackingMode.Quantity, harness.Store.Decisions.TypeTracking["mug"]);
         Assert.Equal(2, harness.Store.Plan.OutcomeCounts[ImportRowOutcome.Create]);
     }
 
+    [Fact]
+    public async Task UpdateExecuteAsync_QuotedOrUnquotedCurrentVersion_IsAcceptedAsync()
+    {
+        // Regression: the stored token is quoted and the If-Match value arrives unquoted, so a text comparison
+        // rejected every decision edit as stale.
+        foreach (string version in new[] { s_ifMatch, s_storedETag })
+        {
+            Harness harness = new();
+
+            Result<ImportPreviewSummary> result = await harness.Update.ExecuteAsync(
+                new UpdateImportDecisionsRequest(s_previewId, Decisions(new Dictionary<string, TrackingMode> { ["mug"] = TrackingMode.Serialized }), version, "key-1"),
+                Owner(),
+                CancellationToken.None);
+
+            Assert.True(result.IsSuccess, $"Version '{version}' was refused.");
+        }
+    }
     [Fact]
     public async Task UpdateExecuteAsync_StaleVersion_ReturnsStaleVersionAndSavesNothingAsync()
     {
@@ -116,7 +140,7 @@ public class ImportPreviewReviewUseCaseTests
 
         // Act
         Result<ImportPreviewSummary> result = await harness.Update.ExecuteAsync(
-            new UpdateImportDecisionsRequest(s_previewId, Decisions(new Dictionary<string, TrackingMode>()), "old", "key-1"), Owner(), CancellationToken.None);
+            new UpdateImportDecisionsRequest(s_previewId, Decisions(new Dictionary<string, TrackingMode>()), s_otherIfMatch, "key-1"), Owner(), CancellationToken.None);
 
         // Assert
         Assert.Equal(ErrorCode.StaleVersion, result.Error.Code);
@@ -132,7 +156,7 @@ public class ImportPreviewReviewUseCaseTests
 
         // Act
         Result<ImportPreviewSummary> result = await harness.Update.ExecuteAsync(
-            new UpdateImportDecisionsRequest(s_previewId, decisions, "v1", "key-1"), Owner(), CancellationToken.None);
+            new UpdateImportDecisionsRequest(s_previewId, decisions, s_ifMatch, "key-1"), Owner(), CancellationToken.None);
 
         // Assert
         Assert.Equal(ErrorCode.Validation, result.Error.Code);
@@ -208,7 +232,7 @@ public class ImportPreviewReviewUseCaseTests
         {
             return Task.FromResult<StoredImportPreview?>(previewId != s_previewId ? null : new StoredImportPreview(
                 s_previewId, Guid.NewGuid(), "Shopify", "shop.example", Guid.NewGuid(), "products.csv", "abc", 100, 3, 7, "each",
-                Decisions, Plan.OutcomeCounts, ImportPreviewStatus.Active, s_now, s_now.AddHours(24), "v1"));
+                Decisions, Plan.OutcomeCounts, ImportPreviewStatus.Active, s_now, s_now.AddHours(24), s_storedETag));
         }
 
         public Task<ImportContent?> GetContentAsync(Guid previewId, CancellationToken cancellationToken) => Task.FromResult<ImportContent?>(_content);

@@ -106,7 +106,9 @@ public sealed class UpdateImportDecisionsUseCase
             return Result.Failure<ImportPreviewSummary>(valid.Error);
         }
 
-        if (!string.Equals(preview.ETagToken, request.ExpectedVersion, StringComparison.Ordinal))
+        // Compare the versions, not their text: the stored token is quoted ("AAAA=") while the If-Match value the
+        // API passes in has its quotes removed, so a text comparison rejected every edit as stale.
+        if (!SameVersion(preview.ETagToken, request.ExpectedVersion))
         {
             return Result.Failure<ImportPreviewSummary>(
                 ErrorCode.StaleVersion,
@@ -230,4 +232,10 @@ public sealed class UpdateImportDecisionsUseCase
 
         public BusinessError Error { get; }
     }
+
+    // True when both tokens name the same row version, whether or not either is quoted or weak-prefixed.
+    private static bool SameVersion(string storedToken, string expectedVersion) =>
+        ETag.TryParse(storedToken, out byte[] stored)
+        && ETag.TryParse(expectedVersion, out byte[] expected)
+        && ETag.Matches(stored, expected);
 }

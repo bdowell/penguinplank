@@ -1,4 +1,4 @@
-<section class="import-types" aria-labelledby="import-types-heading">
+﻿<section class="import-types" aria-labelledby="import-types-heading">
     <h2 id="import-types-heading">Confirm tracking for each Shopify type</h2>
     <p id="import-types-hint" class="cp-hint">
         Choose Serialized (each piece is tracked) or Quantity (a count is tracked) for every type.
@@ -25,7 +25,9 @@
                         TypeTrackingRowResponse row = Rows[index];
                         string? confirmed = ImportTypeRules.ConfirmedMode(row, Decisions);
                         int rowIndex = index;
-                        <tr>
+                        @* Keyed by attempt so the radios are redrawn from the saved decisions after every choice; a choice
+                           the server did not save never stays shown as picked. *@
+                        <tr @key="(row.TypeKey, _attempt)">
                             <th scope="row">@row.DisplayType</th>
                             <td>@row.VariantCount</td>
                             <td>@row.SuggestedTrackingMode</td>
@@ -83,6 +85,17 @@
         }
     }
 
-    private Task ChooseAsync(TypeTrackingRowResponse row, string mode) =>
-        OnChoose.InvokeAsync(new ImportTypeChoice(row.TypeKey, mode));
+    private int _attempt;
+
+    private async Task ChooseAsync(TypeTrackingRowResponse row, string mode)
+    {
+        try
+        {
+            await OnChoose.InvokeAsync(new ImportTypeChoice(row.TypeKey, mode));
+        }
+        finally
+        {
+            _attempt++;
+        }
+    }
 }
