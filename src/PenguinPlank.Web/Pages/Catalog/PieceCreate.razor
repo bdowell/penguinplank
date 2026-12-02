@@ -1,11 +1,11 @@
-@page "/catalog/pieces/new"
+﻿@page "/catalog/pieces/new"
 @using PenguinPlank.Contracts.Common
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject NavigationManager Navigation
 
-<CatalogPage Title="Add piece">
+<CatalogPage Title="Add piece" Description="Add one individual item to a serialized variant. Each piece has its own code, status and location.">
     <p><a href="catalog/pieces">Back to pieces</a></p>
 
     <p id="piece-create-draft-note">A new piece and its story are created in Draft and are not public.</p>

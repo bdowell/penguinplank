@@ -1,11 +1,11 @@
-@page "/catalog/variants/new"
+﻿@page "/catalog/variants/new"
 @using PenguinPlank.Contracts.Common
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject NavigationManager Navigation
 
-<CatalogPage Title="Add variant">
+<CatalogPage Title="Add variant" Description="A variant is the sellable version of a product. Choose the tracking mode carefully: quantity-tracked items are counted in bulk, serialized items are tracked piece by piece.">
     <p><a href="catalog/variants">Back to variants</a></p>
 
     <p id="variant-create-tracking-note">Tracking mode cannot be changed after stock history exists for the variant.</p>

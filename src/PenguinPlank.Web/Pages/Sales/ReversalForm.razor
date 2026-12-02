@@ -1,4 +1,4 @@
-@implements IDisposable
+﻿@implements IDisposable
 @inject ISalesApiClient SalesApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject AuthSession Session
@@ -53,11 +53,13 @@
                 <div class="cp-field">
                     <label for="reversal-sale-id">Sale id (required)</label>
                     <input id="reversal-sale-id" aria-required="true" @bind="_saleIdText" @bind:event="oninput" autocomplete="off" />
+                    <div class="form-text" id="reversal-sale-id-help">The id of the sale that was entered by mistake. This cancels the whole sale, not one line.</div>
                 </div>
                 <div class="cp-field">
                     <label for="reversal-reason">Reason (optional)</label>
                     <textarea id="reversal-reason" rows="2" maxlength="@ReturnDraft.MaximumReasonLength"
                               @bind="_reason" @bind:event="oninput"></textarea>
+                              <div class="form-text" id="reversal-reason-help">Optional but recommended. Say why, for example "entered twice".</div>
                 </div>
                 <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Reversing..." : "Reverse sale")</button>
             </fieldset>

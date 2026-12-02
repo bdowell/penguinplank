@@ -5,7 +5,7 @@
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject AuthSession Session
 
-<MarketPage Title="@(_event?.Name ?? "Event")" ShowNewEvent="@Session.IsOwner">
+<MarketPage Title="@(_event?.Name ?? "Event")" ShowNewEvent="@Session.IsOwner" Description="Plan this event: set aside stock for it, build the packing list, then pack, sell and close it out.">
     @if (_loadError is not null && _event is null)
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
@@ -103,7 +103,7 @@
                 }
                 @if (!EventStatusActions.IsFinal(_event.Status))
                 {
-                    <button type="button" class="cp-button danger" disabled="@Commands.IsBusy"
+                    <button type="button" class="cp-button danger" disabled="@Commands.IsBusy" title="Cancels the event. This cannot be undone."
                             @onclick="() => _confirmCancel = true">
                         Cancel event
                     </button>

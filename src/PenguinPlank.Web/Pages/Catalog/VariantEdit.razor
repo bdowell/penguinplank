@@ -1,9 +1,9 @@
-@page "/catalog/variants/{VariantId:guid}"
+﻿@page "/catalog/variants/{VariantId:guid}"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
-<CatalogPage Title="@(_variant?.Sku ?? "Edit variant")">
+<CatalogPage Title="@(_variant?.Sku ?? "Edit variant")" Description="Change this variant. Price changes apply to future sales only. Past sales keep the price they were sold at.">
     <p><a href="catalog/variants">Back to variants</a></p>
     @if (_variant is { TrackingMode: "Serialized" })
     {

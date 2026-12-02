@@ -1,4 +1,4 @@
-@implements IDisposable
+﻿@implements IDisposable
 @inject ISalesApiClient SalesApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
@@ -9,6 +9,7 @@
         <div class="cp-field">
             <label for="return-sale-id">Sale id (required)</label>
             <input id="return-sale-id" aria-required="true" @bind="_saleIdText" @bind:event="oninput" autocomplete="off" />
+            <div class="form-text" id="return-sale-id-help">The id of the original sale. If you just recorded it on this page it is filled in for you. Choose Load sale to see its lines.</div>
         </div>
         <button type="submit" class="cp-button secondary" disabled="@(_isLoading || _isSaving)">@(_isLoading ? "Loading..." : "Load sale")</button>
     </form>
@@ -58,6 +59,7 @@
                     <div class="cp-field">
                         <label for="return-line">Sale line (required)</label>
                         <select id="return-line" aria-required="true" value="@(_draft.SaleLineId?.ToString() ?? string.Empty)" @onchange="OnLineChanged">
+                        
                             <option value="">Select a line</option>
                             @for (int index = 0; index < sale.Lines.Count; index++)
                             {
@@ -65,14 +67,17 @@
                                 <option value="@line.SaleLineId">@LineLabel(index + 1, line)</option>
                             }
                         </select>
+                        <div class="form-text" id="return-line-help">Which item on the sale is coming back.</div>
                     </div>
                     <div class="cp-field">
                         <label for="return-quantity">Quantity returned (required)</label>
                         <input id="return-quantity" type="number" min="1" step="1" inputmode="numeric" aria-required="true" @bind="_draft.Quantity" />
+                        <div class="form-text" id="return-quantity-help">How many are coming back. You cannot return more than were sold, counting earlier returns.</div>
                     </div>
                     <div class="cp-field">
                         <label for="return-refund">Refund in USD (required)</label>
                         <input id="return-refund" type="number" min="0" step="0.01" inputmode="decimal" aria-required="true" @bind="_draft.RefundAmount" />
+                        <div class="form-text" id="return-refund-help">The money handed back to the customer, in dollars.</div>
                     </div>
                     <div class="cp-field">
                         <label for="return-disposition">What happens to the item (required)</label>
@@ -82,12 +87,14 @@
                                 <option value="@disposition">@disposition</option>
                             }
                         </select>
+                        <div class="form-text" id="return-disposition-help">Restock, Quarantine or Scrap. See the explanation under the form.</div>
                     </div>
                     @if (_draft.NeedsLocation)
                     {
                         <div class="cp-field">
                             <label for="return-location">Location id that receives the item (required)</label>
                             <input id="return-location" aria-required="true" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
+                            <div class="form-text" id="return-location-help">The location id where the returned item will be held.</div>
                         </div>
                     }
                     <div class="cp-field">
@@ -95,6 +102,7 @@
                         <textarea id="return-reason" rows="2" maxlength="@ReturnDraft.MaximumReasonLength"
                                   aria-required="@(_draft.NeedsReason ? "true" : "false")"
                                   @bind="_draft.Reason" @bind:event="oninput"></textarea>
+                                  <div class="form-text" id="return-reason-help">Scrap needs a reason. For other returns it is optional but helps explain the history.</div>
                     </div>
                 </div>
                 <p>Restock puts the item back on a shelf. Quarantine holds it out of sellable stock. Scrap records it as destroyed.</p>

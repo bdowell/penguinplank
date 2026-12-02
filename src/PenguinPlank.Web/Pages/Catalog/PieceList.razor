@@ -1,8 +1,8 @@
-@page "/catalog/pieces"
+﻿@page "/catalog/pieces"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 
-<CatalogPage Title="Pieces">
+<CatalogPage Title="Pieces" Description="A piece is one individual, one-of-a-kind item that belongs to a serialized variant, such as a single cutting board.">
     <p><a class="cp-button" href="catalog/pieces/new">Add piece</a></p>
 
     <form class="cp-toolbar" role="search" @onsubmit="SearchAsync">

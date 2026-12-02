@@ -1,9 +1,9 @@
-@page "/catalog/products/{ProductId:guid}"
+﻿@page "/catalog/products/{ProductId:guid}"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
-<CatalogPage Title="@(_product?.Name ?? "Edit product")">
+<CatalogPage Title="@(_product?.Name ?? "Edit product")" Description="Change this product. Archiving hides it from new work but keeps its history.">
     <p><a href="catalog/products">Back to products</a></p>
     <p><a class="cp-button secondary" href="catalog/variants/new?productId=@ProductId">Add variant</a></p>
 

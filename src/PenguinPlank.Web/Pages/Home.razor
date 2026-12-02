@@ -9,7 +9,7 @@
 @inject IDashboardApiClient DashboardApi
 @inject TimeProvider Clock
 
-<OpsPage Title="Dashboard">
+<OpsPage Title="Dashboard" Description="What needs attention: upcoming events, production that is due or blocked, and packing shortages.">
     <p>Welcome, @Session.Actor?.Email.</p>
 
     <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">

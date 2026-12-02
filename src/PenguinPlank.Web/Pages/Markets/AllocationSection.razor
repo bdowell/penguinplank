@@ -1,4 +1,4 @@
-<section aria-labelledby="allocations-heading">
+﻿<section aria-labelledby="allocations-heading">
     <h2 id="allocations-heading">Allocations</h2>
     <p class="cp-hint">Allocating reserves workshop stock for this event. It does not move stock; packing does.</p>
 
@@ -95,6 +95,7 @@
                         <div class="cp-field">
                             <label for="allocation-variant">Variant</label>
                             <select id="allocation-variant" @bind="_variantId">
+                            
                                 <option value="">Select a variant</option>
                                 @foreach (EventAllocationVariantResponse variant in Allocations.Variants)
                                 {
@@ -105,6 +106,7 @@
                         <div class="cp-field">
                             <label for="allocation-quantity">Quantity</label>
                             <input id="allocation-quantity" type="number" min="1" step="1" inputmode="numeric" @bind="_quantity" />
+                            <div class="form-text" id="allocation-quantity-help">How many to set aside for this event. Allocating reserves stock so it is not promised twice. It does not move anything yet. Packing does that.</div>
                         </div>
                         <div class="cp-field">
                             <label for="allocation-piece">Piece ID (serialized variants only)</label>

@@ -1,4 +1,4 @@
-@inject IProductionApiClient ProductionApi
+﻿@inject IProductionApiClient ProductionApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
 @if (Batch.OpenLines.Count > 0)
@@ -7,7 +7,7 @@
     <div class="ops-actions">
         <button type="button" class="ops-button secondary" disabled="@_isBusy"
                 aria-expanded="@(_isOpen ? "true" : "false")" aria-controls="@panelId"
-                aria-label="Complete batch due @DescribeTarget()"
+                aria-label="Complete batch due @DescribeTarget()" title="Record the results of this batch. Accepted items are added to stock."
                 @onclick="ToggleOpen">
             Complete batch
         </button>
@@ -49,10 +49,12 @@
                         <div class="ops-field">
                             <label for="@(prefix + "-accepted")">Accepted</label>
                             <input id="@(prefix + "-accepted")" @bind="draft.Accepted" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                            <div class="form-text" id="completion-accepted-help">Finished and good enough to sell. These are added to stock.</div>
                         </div>
                         <div class="ops-field">
                             <label for="@(prefix + "-rework")">Rework</label>
                             <input id="@(prefix + "-rework")" @bind="draft.Rework" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                            <div class="form-text" id="completion-rework-help">Needs more work. These go back to a stage and are not added to stock yet.</div>
                         </div>
                         <div class="ops-field">
                             <label for="@(prefix + "-stage")">Rework returns to stage</label>
@@ -67,6 +69,7 @@
                         <div class="ops-field">
                             <label for="@(prefix + "-scrap")">Scrap</label>
                             <input id="@(prefix + "-scrap")" @bind="draft.Scrap" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                            <div class="form-text" id="completion-scrap-help">Unusable. These are written off. Accepted, rework and scrap must add up to the batch quantity.</div>
                         </div>
                         <div class="ops-field">
                             <label for="@(prefix + "-reason")">Scrap reason</label>

@@ -1,8 +1,8 @@
-@page "/catalog/products"
+﻿@page "/catalog/products"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 
-<CatalogPage Title="Products">
+<CatalogPage Title="Products" Description="Everything you sell, grouped by product. A product holds the shared details such as its name and description. Each size, wood or style is a variant under it.">
     <p><a class="cp-button" href="catalog/products/new">Add product</a></p>
 
     <form class="cp-toolbar" role="search" @onsubmit="SearchAsync">
@@ -36,25 +36,33 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="Products">
-                @foreach (ProductResponse product in _list.Items)
-                {
-                    <li>
-                        <article class="cp-card" aria-labelledby="product-@product.ProductId">
-                            <h2 id="product-@product.ProductId">@product.Name</h2>
-                            <dl>
-                                <dt>Category</dt>
-                                <dd>@(product.Category ?? "None")</dd>
-                                <dt>Publication</dt>
-                                <dd>@product.PublicationState</dd>
-                                <dt>Status</dt>
-                                <dd>@(product.IsActive ? "Active" : "Archived")</dd>
-                            </dl>
-                            <a class="cp-button" href="catalog/products/@product.ProductId" aria-label="Edit product @product.Name">Edit</a>
-                        </article>
-                    </li>
-                }
-            </ul>
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle" aria-label="Products">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Category</th>
+                            <th scope="col">Publication</th>
+                            <th scope="col">Status</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (ProductResponse product in _list.Items)
+                        {
+                            <tr>
+                                <th scope="row" id="product-@product.ProductId">@product.Name</th>
+                                <td>@(product.Category ?? "None")</td>
+                                <td>@product.PublicationState</td>
+                                <td>@(product.IsActive ? "Active" : "Archived")</td>
+                                <td class="text-end">
+                                    <a class="cp-button" href="catalog/products/@product.ProductId" aria-label="Edit product @product.Name">Edit</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </div>
 

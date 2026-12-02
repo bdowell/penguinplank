@@ -1,4 +1,4 @@
-@inject IProductionApiClient ProductionApi
+﻿@inject IProductionApiClient ProductionApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
 <section class="ops-panel" aria-labelledby="batch-create-heading">
@@ -49,14 +49,17 @@
                 <div class="ops-field">
                     <label for="batch-target">Target date</label>
                     <input id="batch-target" type="date" value="@_draft.TargetDate" @onchange="e => _draft.TargetDate = e.Value?.ToString()" />
+                    <div class="form-text" id="batch-target-help">Optional. When the batch should be finished. Batches past this date show as overdue on the dashboard.</div>
                 </div>
                 <div class="ops-field">
                     <label for="batch-start">Planned start date</label>
                     <input id="batch-start" type="date" value="@_draft.PlannedStartDate" @onchange="e => _draft.PlannedStartDate = e.Value?.ToString()" />
+                    <div class="form-text" id="batch-start-help">Optional. When you plan to begin work.</div>
                 </div>
                 <div class="ops-field">
                     <label for="batch-priority">Priority</label>
                     <input id="batch-priority" inputmode="numeric" autocomplete="off" @bind="_draft.Priority" @bind:event="oninput" />
+                    <div class="form-text" id="batch-priority-help">Optional. A whole number. A lower number is more urgent.</div>
                 </div>
 
                 @for (int index = 0; index < _draft.Lines.Count; index++)

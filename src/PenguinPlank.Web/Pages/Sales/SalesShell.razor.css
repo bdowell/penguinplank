@@ -33,16 +33,16 @@
     min-height: 2.75rem;
     min-width: 2.75rem;
     padding: 0.5rem 1rem;
-    border: 1px solid #0b3d91;
+    border: 1px solid var(--bs-primary);
     border-radius: 0.4rem;
-    background: #0b3d91;
+    background: var(--bs-primary);
     color: #fff;
     cursor: pointer;
 }
 
 .sales-page ::deep .cp-button.secondary {
     background: #fff;
-    color: #0b3d91;
+    color: var(--bs-primary);
 }
 
 .sales-page ::deep .cp-button:disabled {

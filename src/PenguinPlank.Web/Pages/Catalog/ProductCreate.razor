@@ -1,10 +1,10 @@
-@page "/catalog/products/new"
+﻿@page "/catalog/products/new"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject NavigationManager Navigation
 
-<CatalogPage Title="Add product">
+<CatalogPage Title="Add product" Description="Create the product first, then add its variants (sizes, woods or styles). Publication controls whether it can appear on public pages.">
     <p><a href="catalog/products">Back to products</a></p>
 
     <p id="product-create-draft-note">A new product is created in Draft and is not public.</p>

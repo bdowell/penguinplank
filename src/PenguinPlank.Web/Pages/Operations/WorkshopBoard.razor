@@ -3,7 +3,7 @@
 @inject WorkshopBoardLoader Loader
 @inject AuthSession Session
 
-<OpsPage Title="Workshop">
+<OpsPage Title="Workshop" Description="Production batches and where each line is in its workflow. Move a line forward when a stage is done. Finished items enter stock only when the batch is completed.">
     <OpsBanner Message="@_successMessage" Tone="success" />
 
     <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">

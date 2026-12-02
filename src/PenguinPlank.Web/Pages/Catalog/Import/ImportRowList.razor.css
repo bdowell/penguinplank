@@ -34,8 +34,8 @@
 }
 
 .import-badge[data-outcome="Update"] {
-    border-color: #0b3d91;
-    background: #eaf0fb;
+    border-color: var(--bs-primary);
+    background: var(--bs-primary-bg-subtle);
 }
 
 .import-badge[data-outcome="Error"] {

@@ -1,4 +1,4 @@
-@page "/stock"
+﻿@page "/stock"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject AuthSession Session
@@ -7,6 +7,7 @@
 
 <section class="stock-page" aria-labelledby="stock-heading">
     <h1 id="stock-heading" tabindex="-1">Stock</h1>
+    <p class="page-intro">Where your stock is and how it changed. Every change is recorded as a movement, and balances are the running result. Past movements are never edited, so mistakes are fixed with a new entry.</p>
 
     <div class="sp-tabs" role="group" aria-label="Stock sections">
         @foreach ((string label, StockSection section) in Sections())
@@ -17,6 +18,7 @@
         }
     </div>
 
+    <p class="page-intro" id="stock-section-help">@SectionHelp()</p>
     <CatalogBanner Message="@_variantsMessage" IsError="true" Tone="error">
         <Actions>
             <button type="button" class="cp-button secondary" @onclick="LoadVariantsAsync">Try again</button>
@@ -89,6 +91,18 @@
     }
 
     private void Select(StockSection section) => _section = section;
+
+    private string SectionHelp() => _section switch
+    {
+        StockSection.Balances => "How many of each item you hold at each location right now.",
+        StockSection.Movements => "The full history of stock changes, newest first. Use the filters to narrow by item, location, type or date.",
+        StockSection.Receipt => "Use when new stock arrives or is finished, such as a delivery or something you just made. It adds to the location you choose.",
+        StockSection.Transfer => "Use to move stock between two locations, for example from the workshop to quarantine. The total stays the same.",
+        StockSection.Damage => "Use when items are broken or unsellable. It removes them from the location. Add a reason so the record makes sense later.",
+        StockSection.Donation => "Use when items are given away. It removes them from the location and records them as donated rather than sold.",
+        StockSection.Adjustment => "Owner only. Use to correct a count after a recount. A positive number adds stock, a negative number removes it. A reason is required.",
+        _ => string.Empty,
+    };
 
     private async Task LoadVariantsAsync()
     {

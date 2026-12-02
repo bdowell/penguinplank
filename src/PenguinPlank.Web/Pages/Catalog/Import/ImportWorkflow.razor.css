@@ -51,15 +51,15 @@
 }
 
 .import-step.current {
-    border-color: #0b3d91;
-    background: #0b3d91;
+    border-color: var(--bs-primary);
+    background: var(--bs-primary);
     color: #fff;
     font-weight: 600;
 }
 
 .import-step.current .import-step-number {
     border-color: #fff;
-    color: #0b3d91;
+    color: var(--bs-primary);
 }
 
 .import-step.done {
@@ -95,7 +95,7 @@
 
 .import-apply-bar {
     border-width: 2px;
-    border-color: #0b3d91;
+    border-color: var(--bs-primary);
 }
 
 .import-apply-bar p {

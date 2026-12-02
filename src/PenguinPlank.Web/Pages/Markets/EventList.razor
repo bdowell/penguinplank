@@ -1,10 +1,10 @@
-@page "/events"
+﻿@page "/events"
 @page "/markets"
 @implements IDisposable
 @inject IMarketsApiClient MarketsApi
 @inject AuthSession Session
 
-<MarketPage Title="Events and markets" ShowNewEvent="@Session.IsOwner">
+<MarketPage Title="Events and markets" ShowNewEvent="@Session.IsOwner" Description="Your markets and shows. Open an event to plan what to bring, pack it, record sales and do the ending count.">
     <form class="cp-toolbar" role="search" aria-label="Filter events" @onsubmit="FilterAsync">
         <div class="cp-field">
             <label for="event-status-filter">Status</label>

@@ -1,6 +1,10 @@
 ﻿<PageTitle>@Title - Penguin Plank</PageTitle>
 <section class="ops-page" aria-labelledby="ops-heading">
     <h1 id="ops-heading" tabindex="-1">@Title</h1>
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <p class="page-intro">@Description</p>
+    }
     @ChildContent
 </section>
 
@@ -9,6 +13,9 @@
     [Parameter, EditorRequired]
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets a short plain-language explanation of what the page is for.</summary>
+    [Parameter]
+    public string? Description { get; set; }
     /// <summary>Gets or sets the page content.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

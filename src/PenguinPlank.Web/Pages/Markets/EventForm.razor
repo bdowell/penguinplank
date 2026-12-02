@@ -6,7 +6,7 @@
 @inject AuthSession Session
 @inject NavigationManager Navigation
 
-<MarketPage Title="@(IsEdit ? "Edit event" : "New event")" ShowNewEvent="@Session.IsOwner">
+<MarketPage Title="@(IsEdit ? "Edit event" : "New event")" ShowNewEvent="@Session.IsOwner" Description="Dates and times use the event timezone, so they stay correct across daylight saving changes.">
     @if (!_sessionLoaded)
     {
         <p role="status">Loadingâ€¦</p>
@@ -69,10 +69,12 @@
                         <label for="event-venue">Venue (required)</label>
                         <input id="event-venue" aria-required="true" maxlength="@EventDraft.MaximumVenueLength"
                                @bind="_draft.Venue" @bind:event="oninput" />
+                               <div class="form-text" id="event-venue-help">The name of the market or place, for example "Riverside Farmers Market".</div>
                     </div>
                     <div class="cp-field">
                         <label for="event-address">Address</label>
                         <input id="event-address" maxlength="@EventDraft.MaximumVenueLength" @bind="_draft.Address" @bind:event="oninput" />
+                        <div class="form-text" id="event-address-help">Optional. Handy for the day-of directions.</div>
                     </div>
                     <div class="cp-field">
                         <label for="event-timezone">Timezone (required)</label>
@@ -91,27 +93,33 @@
                     <div class="cp-field">
                         <label for="event-setup">Setup</label>
                         <input id="event-setup" type="datetime-local" @bind="_draft.Setup" @bind:format="yyyy-MM-ddTHH:mm" />
+                        <div class="form-text" id="event-setup-help">Optional. When you can start setting up your booth.</div>
                     </div>
                     <div class="cp-field">
                         <label for="event-loadout">Load-out</label>
                         <input id="event-loadout" type="datetime-local" @bind="_draft.LoadOut" @bind:format="yyyy-MM-ddTHH:mm" />
+                        <div class="form-text" id="event-loadout-help">Optional. When you must be packed up and out.</div>
                     </div>
                     <div class="cp-field">
                         <label for="event-application-status">Application status</label>
                         <input id="event-application-status" @bind="_draft.ApplicationStatus" @bind:event="oninput" />
+                        <div class="form-text" id="event-application-status-help">Optional. A note on where your application stands, such as "Submitted" or "Waitlisted". This is separate from the event status.</div>
                     </div>
                     <div class="cp-field">
                         <label for="event-application-fee">Application fee (USD)</label>
                         <input id="event-application-fee" type="number" min="0" step="0.01" inputmode="decimal" @bind="_draft.ApplicationFee" />
+                        <div class="form-text" id="event-application-fee-help">Optional. What it cost to apply. Leave blank if there was no fee.</div>
                     </div>
                     <div class="cp-field">
                         <label for="event-booth-fee">Booth fee (USD)</label>
                         <input id="event-booth-fee" type="number" min="0" step="0.01" inputmode="decimal" @bind="_draft.BoothFee" />
+                        <div class="form-text" id="event-booth-fee-help">Optional. The booth or table fee for the event.</div>
                     </div>
                 </div>
                 <div class="cp-field">
                     <label for="event-notes">Notes</label>
                     <textarea id="event-notes" rows="3" @bind="_draft.Notes" @bind:event="oninput"></textarea>
+                    
                 </div>
                 <div class="cp-field">
                     <label for="event-internal-description">Internal description</label>

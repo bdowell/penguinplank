@@ -1,8 +1,8 @@
-@page "/catalog/variants"
+﻿@page "/catalog/variants"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 
-<CatalogPage Title="Variants">
+<CatalogPage Title="Variants" Description="A variant is one sellable version of a product, with its own SKU and price. Quantity-tracked variants are counted in bulk. Serialized variants are tracked piece by piece.">
     <p><a class="cp-button" href="catalog/variants/new">Add variant</a></p>
 
     <form class="cp-toolbar" role="search" @onsubmit="SearchAsync">

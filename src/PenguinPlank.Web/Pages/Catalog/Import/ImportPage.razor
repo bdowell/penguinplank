@@ -1,9 +1,9 @@
-@page "/catalog/import"
+﻿@page "/catalog/import"
 
 @* Only the owner reaches the workflow. Staff who navigate here directly see the access-denied message
    from OwnerOnly, and the workflow component is never created, so no import request is made. *@
 <OwnerOnly>
-    <CatalogPage Title="Import products from Shopify">
+    <CatalogPage Title="Import products from Shopify" Description="Upload a Shopify products CSV. You will see a preview of what would change first. Nothing is saved until you confirm.">
         <ImportWorkflow />
     </CatalogPage>
 </OwnerOnly>

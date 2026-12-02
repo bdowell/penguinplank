@@ -1,4 +1,4 @@
-@implements IDisposable
+﻿@implements IDisposable
 @inject ISalesApiClient SalesApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject TimeProvider Clock
@@ -58,19 +58,23 @@
                 <div class="cp-field">
                     <label for="sale-date">Sale date (required)</label>
                     <input id="sale-date" type="date" aria-required="true" @bind="_draft.SaleDate" />
+                    <div class="form-text" id="sale-date-help">The day the sale happened. Defaults to today.</div>
                 </div>
                 <div class="cp-field">
                     <label for="sale-channel">Channel (required)</label>
                     <input id="sale-channel" aria-required="true" maxlength="@SaleDraft.MaximumChannelLength"
                            @bind="_draft.Channel" @bind:event="oninput" autocomplete="off" />
+                           <div class="form-text" id="sale-channel-help">Where the sale happened, such as Market, Shop or Online. It is used to group sales in reports.</div>
                 </div>
                 <div class="cp-field">
                     <label for="sale-event">Event id (optional)</label>
                     <input id="sale-event" @bind="_draft.EventId" @bind:event="oninput" autocomplete="off" />
+                    <div class="form-text" id="sale-event-help">Fill this in for a sale made at an event. Leave it blank for a sale that is not tied to an event.</div>
                 </div>
                 <div class="cp-field">
                     <label for="sale-location">Location id (needed when no event is named)</label>
                     <input id="sale-location" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
+                    <div class="form-text" id="sale-location-help">Where the stock is taken from. Only needed when no event is named.</div>
                 </div>
                 <div class="cp-field">
                     <label for="sale-payment">Payment method (optional)</label>
@@ -79,11 +83,13 @@
                         <option value="@SaleDraft.Cash">Cash</option>
                         <option value="@SaleDraft.Card">Card</option>
                     </select>
+                    <div class="form-text" id="sale-payment-help">Optional. Only the method is recorded. Card numbers are never stored.</div>
                 </div>
                 <div class="cp-field">
                     <label for="sale-reference">External reference (optional)</label>
                     <input id="sale-reference" maxlength="@SaleDraft.MaximumExternalReferenceLength"
                            @bind="_draft.ExternalReference" @bind:event="oninput" autocomplete="off" />
+                           <div class="form-text" id="sale-reference-help">Optional. A receipt or order number from another system, so you can find this sale later.</div>
                 </div>
             </div>
         </fieldset>
@@ -108,18 +114,22 @@
                                     <label for="line-quantity-@number">Quantity for line @number</label>
                                     <input id="line-quantity-@number" type="number" min="1" step="1" inputmode="numeric"
                                            readonly="@line.IsPiece" @bind="line.Quantity" />
+                                           <div class="form-text" id="line-quantity-help-@number">How many are being sold. One-of-a-kind pieces are always 1.</div>
                                 </div>
                                 <div class="cp-field">
                                     <label for="line-price-@number">Unit price in USD for line @number</label>
                                     <input id="line-price-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.UnitPrice" />
+                                    <div class="form-text" id="line-price-help-@number">The price the customer pays for each one, before discount and tax.</div>
                                 </div>
                                 <div class="cp-field">
                                     <label for="line-discount-@number">Discount in USD for line @number</label>
                                     <input id="line-discount-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.LineDiscount" />
+                                    <div class="form-text" id="line-discount-help-@number">A reduction for this whole line, in dollars (not a percentage).</div>
                                 </div>
                                 <div class="cp-field">
                                     <label for="line-tax-@number">Tax in USD for line @number</label>
                                     <input id="line-tax-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.Tax" />
+                                    <div class="form-text" id="line-tax-help-@number">Sales tax for this whole line, in dollars.</div>
                                 </div>
                             </div>
                             <button type="button" class="cp-button secondary" aria-label="Remove line @number: @line.Label"

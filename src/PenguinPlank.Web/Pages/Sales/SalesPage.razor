@@ -1,9 +1,9 @@
-@page "/sales"
+﻿@page "/sales"
 @inject AuthSession Session
 
 <PageTitle>Sales - Penguin Plank</PageTitle>
 
-<SalesShell Title="Sales" HeadingId="sales-page-heading">
+<SalesShell Title="Sales" HeadingId="sales-page-heading" Description="Record sales as they happen. Each sale takes stock out of the location you choose. Use Return when a customer brings an item back.">
     <div class="sp-tabs" role="group" aria-label="Sales sections">
         @foreach ((string label, SalesSection section) in Sections())
         {
@@ -13,6 +13,7 @@
         }
     </div>
 
+    <p class="page-intro" id="sales-section-help">@SectionHelp()</p>
     @switch (_section)
     {
         case SalesSection.Sale:
@@ -49,6 +50,14 @@
     }
 
     private void Select(SalesSection section) => _section = section;
+
+    private string SectionHelp() => _section switch
+    {
+        SalesSection.Sale => "Choose the items and quantities, and enter the price the customer pays. Card numbers are never stored; only the payment method is recorded.",
+        SalesSection.Return => "Pick the original sale and the line coming back. Restock puts the item back on the shelf, Quarantine holds it for inspection, and Scrap writes it off (a reason is required).",
+        SalesSection.Reversal => "Owner only. Cancels a whole sale that was entered by mistake and puts back whatever has not already been returned. Add a reason so the history makes sense later.",
+        _ => string.Empty,
+    };
 
     private void OnSaleRecorded(SaleResponse sale) => _lastSaleId = sale.SaleId;
 }

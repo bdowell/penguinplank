@@ -1,4 +1,4 @@
-@page "/events/{EventId:guid}/reconciliation"
+﻿@page "/events/{EventId:guid}/reconciliation"
 @implements IDisposable
 @using PenguinPlank.Contracts.Sales
 @using PenguinPlank.Web.Operations
@@ -7,7 +7,7 @@
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject AuthSession Session
 
-<MarketPage Title="@(_event is null ? "Ending count and close" : "Ending count and close: " + _event.Name)" ShowNewEvent="@Session.IsOwner">
+<MarketPage Title="@(_event is null ? "Ending count and close" : "Ending count and close: " + _event.Name)" ShowNewEvent="@Session.IsOwner" Description="After the event, count what is left. Each difference between the expected and counted quantity must be explained before the event can be closed.">
     @if (_loadError is not null && _reconciliation is null)
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
@@ -268,6 +268,7 @@
                     <input id="@("rc-count-" + line.VariantId)" type="number" min="0" step="1" inputmode="numeric"
                            value="@_countText.GetValueOrDefault(line.VariantId)" disabled="@Commands.IsBusy"
                            @onchange="args => _countText[line.VariantId] = args.Value?.ToString() ?? string.Empty" />
+                           <div class="form-text" id="rc-count-help">Count what is physically left at the event. The difference from what we expected is the variance.</div>
                 </div>
                 <button type="submit" class="cp-button" disabled="@Commands.IsBusy"
                         aria-label="@("Record count for " + ReconciliationView.LabelOf(line))">Record count</button>

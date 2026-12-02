@@ -1,4 +1,4 @@
-@page "/events/{EventId:guid}/packing"
+﻿@page "/events/{EventId:guid}/packing"
 @implements IDisposable
 @using Microsoft.JSInterop
 @using PenguinPlank.Web.Operations
@@ -7,7 +7,7 @@
 @inject AuthSession Session
 @inject IJSRuntime JsRuntime
 
-<MarketPage Title="@(_list is null ? "Packing list" : "Packing list: " + _list.EventName)" ShowNewEvent="@Session.IsOwner">
+<MarketPage Title="@(_list is null ? "Packing list" : "Packing list: " + _list.EventName)" ShowNewEvent="@Session.IsOwner" Description="What to bring to this event. Packing moves stock from the workshop to the event location. Ticking a checklist item only records that you checked it.">
     @if (_loadError is not null && _list is null)
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">

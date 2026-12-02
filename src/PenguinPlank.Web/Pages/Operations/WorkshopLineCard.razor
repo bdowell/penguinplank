@@ -1,4 +1,4 @@
-@inject IProductionApiClient ProductionApi
+﻿@inject IProductionApiClient ProductionApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject TimeProvider Clock
 
@@ -65,7 +65,7 @@
         }
         <button type="button" class="ops-button secondary" disabled="@_isBusy"
                 aria-expanded="@(_mode == CardMode.Split ? "true" : "false")"
-                aria-label="Split @Line.VariantLabel into sublots"
+                aria-label="Split @Line.VariantLabel into sublots" title="Divide this line into smaller groups that can move through the stages separately."
                 @onclick="() => ToggleMode(CardMode.Split)">
             Split
         </button>
@@ -73,7 +73,7 @@
         {
             <button type="button" class="ops-button secondary" disabled="@_isBusy"
                     aria-expanded="@(_mode == CardMode.Correct ? "true" : "false")"
-                    aria-label="Correct the stage of @Line.VariantLabel"
+                    aria-label="Correct the stage of @Line.VariantLabel" title="Owner only. Move a line to a different stage to fix a mistake. A reason is required."
                     @onclick="() => ToggleMode(CardMode.Correct)">
                 Correct stage
             </button>
@@ -101,6 +101,7 @@
             <div class="ops-field">
                 <label for="@Id("split")">Sublot quantities, separated by commas (total @Line.Quantity)</label>
                 <input id="@Id("split")" @bind="_splitText" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                <div class="form-text" id="split-help">For example, 6, 4 splits a line of 10 into two groups. The numbers must add up to the line total.</div>
             </div>
             <button type="submit" class="ops-button" disabled="@_isBusy">Confirm split</button>
         </form>
@@ -121,6 +122,7 @@
             <div class="ops-field">
                 <label for="@Id("reason")">Reason (required)</label>
                 <input id="@Id("reason")" @bind="_correctionReason" @bind:event="oninput" maxlength="500" />
+                <div class="form-text" id="correction-reason-help">Why the stage is being changed. This is kept in the line history.</div>
             </div>
             <button type="submit" class="ops-button" disabled="@_isBusy">Confirm correction</button>
         </form>

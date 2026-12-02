@@ -33,7 +33,7 @@
 }
 
 .import-count[data-tone="update"] {
-    border-left-color: #0b3d91;
+    border-left-color: var(--bs-primary);
 }
 
 .import-count[data-tone="warning"] {

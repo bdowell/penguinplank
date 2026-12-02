@@ -1,10 +1,10 @@
-@page "/catalog/pieces/{PieceId:guid}"
+﻿@page "/catalog/pieces/{PieceId:guid}"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject IPieceEditApiClient PieceEditApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
-<CatalogPage Title="@(_piece?.PieceCode ?? "Piece")">
+<CatalogPage Title="@(_piece?.PieceCode ?? "Piece")" Description="One individual item. Edit its status or details here.">
     <p><a href="catalog/pieces">Back to pieces</a></p>
 
     @if (_loadError is not null)
