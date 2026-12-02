@@ -1,4 +1,4 @@
-@page "/events/new"
+﻿@page "/events/new"
 @page "/events/{EventId:guid}/edit"
 @implements IDisposable
 @inject IMarketsApiClient MarketsApi
@@ -84,20 +84,20 @@
                     </div>
                     <div class="cp-field">
                         <label for="event-start">Start (required)</label>
-                        <input id="event-start" type="datetime-local" aria-required="true" @bind="_draft.Start" />
+                        <input id="event-start" type="datetime-local" aria-required="true" value="@LocalDateTimeText.Format(_draft.Start)" @onchange="e => _draft.Start = LocalDateTimeText.Parse(e.Value?.ToString())" />
                     </div>
                     <div class="cp-field">
                         <label for="event-end">End (required)</label>
-                        <input id="event-end" type="datetime-local" aria-required="true" @bind="_draft.End" />
+                        <input id="event-end" type="datetime-local" aria-required="true" value="@LocalDateTimeText.Format(_draft.End)" @onchange="e => _draft.End = LocalDateTimeText.Parse(e.Value?.ToString())" />
                     </div>
                     <div class="cp-field">
                         <label for="event-setup">Setup</label>
-                        <input id="event-setup" type="datetime-local" @bind="_draft.Setup" />
+                        <input id="event-setup" type="datetime-local" value="@LocalDateTimeText.Format(_draft.Setup)" @onchange="e => _draft.Setup = LocalDateTimeText.Parse(e.Value?.ToString())" />
                         <div class="form-text" id="event-setup-help">Optional. When you can start setting up your booth.</div>
                     </div>
                     <div class="cp-field">
                         <label for="event-loadout">Load-out</label>
-                        <input id="event-loadout" type="datetime-local" @bind="_draft.LoadOut" />
+                        <input id="event-loadout" type="datetime-local" value="@LocalDateTimeText.Format(_draft.LoadOut)" @onchange="e => _draft.LoadOut = LocalDateTimeText.Parse(e.Value?.ToString())" />
                         <div class="form-text" id="event-loadout-help">Optional. When you must be packed up and out.</div>
                     </div>
                     <div class="cp-field">

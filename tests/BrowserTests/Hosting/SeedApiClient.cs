@@ -166,6 +166,12 @@ public sealed class SeedApiClient : IDisposable
             ?? throw new InvalidOperationException("The variant response was empty.");
     }
 
+    /// <summary>Reads an Event as the signed-in Owner.</summary>
+    /// <param name="eventId">The Event to read.</param>
+    /// <returns>The persisted Event.</returns>
+    public Task<PenguinPlank.Contracts.Markets.EventResponse> GetEventAsync(Guid eventId) =>
+        GetAsync<PenguinPlank.Contracts.Markets.EventResponse>($"/api/v1/events/{eventId}", "read event");
+
     private async Task<TResponse> GetAsync<TResponse>(string path, string step)
     {
         using HttpResponseMessage response = await _client.GetAsync(path);

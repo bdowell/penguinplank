@@ -36,27 +36,35 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="Variants">
-                @foreach (VariantResponse variant in _list.Items)
-                {
-                    <li>
-                        <article class="cp-card" aria-labelledby="variant-@variant.VariantId">
-                            <h2 id="variant-@variant.VariantId">@variant.Sku</h2>
-                            <dl>
-                                <dt>Name</dt>
-                                <dd>@(string.IsNullOrWhiteSpace(variant.Name) ? "None" : variant.Name)</dd>
-                                <dt>Tracking</dt>
-                                <dd>@variant.TrackingMode (@variant.UnitOfMeasure)</dd>
-                                <dt>Retail price</dt>
-                                <dd>@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</dd>
-                                <dt>Status</dt>
-                                <dd>@(variant.IsActive ? "Active" : "Archived")</dd>
-                            </dl>
-                            <a class="cp-button" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
-                        </article>
-                    </li>
-                }
-            </ul>
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-middle" aria-label="Variants">
+                    <thead>
+                        <tr>
+                            <th scope="col">SKU</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Tracking</th>
+                            <th scope="col" class="text-end">Retail price</th>
+                            <th scope="col">Status</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (VariantResponse variant in _list.Items)
+                        {
+                            <tr>
+                                <th scope="row" id="variant-@variant.VariantId">@variant.Sku</th>
+                                <td data-label="Name">@(string.IsNullOrWhiteSpace(variant.Name) ? "None" : variant.Name)</td>
+                                <td data-label="Tracking">@variant.TrackingMode (@variant.UnitOfMeasure)</td>
+                                <td data-label="Retail price" class="text-end">@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</td>
+                                <td data-label="Status">@(variant.IsActive ? "Active" : "Archived")</td>
+                                <td data-label="" class="text-end">
+                                    <a class="cp-button" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </div>
 

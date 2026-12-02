@@ -15,21 +15,26 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="Variant allocation summary">
-                @foreach (EventAllocationVariantResponse variant in Allocations.Variants)
-                {
-                    <li>
-                        <article class="cp-card @(variant.ShortageQuantity > 0 ? "short" : null)" aria-labelledby="variant-@variant.VariantId">
-                            <h3 id="variant-@variant.VariantId">@(variant.Label ?? "Variant " + ShortId(variant.VariantId))</h3>
-                            <dl>
-                                <dt>Planned</dt>
-                                <dd>@variant.PlannedQuantity</dd>
-                                <dt>Allocated</dt>
-                                <dd>@variant.AllocatedQuantity</dd>
-                                <dt>Packed</dt>
-                                <dd>@variant.PackedQuantity</dd>
-                                <dt>Shortage</dt>
-                                <dd>
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-middle" aria-label="Variant allocation summary">
+                    <thead>
+                        <tr>
+                            <th scope="col">Variant</th>
+                            <th scope="col" class="text-end">Planned</th>
+                            <th scope="col" class="text-end">Allocated</th>
+                            <th scope="col" class="text-end">Packed</th>
+                            <th scope="col">Shortage</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (EventAllocationVariantResponse variant in Allocations.Variants)
+                        {
+                            <tr class="@(variant.ShortageQuantity > 0 ? "table-warning" : null)">
+                                <th scope="row" id="variant-@variant.VariantId">@(variant.Label ?? "Variant " + ShortId(variant.VariantId))</th>
+                                <td data-label="Planned" class="text-end">@variant.PlannedQuantity</td>
+                                <td data-label="Allocated" class="text-end">@variant.AllocatedQuantity</td>
+                                <td data-label="Packed" class="text-end">@variant.PackedQuantity</td>
+                                <td data-label="Shortage">
                                     @if (variant.ShortageQuantity > 0)
                                     {
                                         <span class="cp-shortage">Short by @variant.ShortageQuantity</span>
@@ -38,12 +43,12 @@
                                     {
                                         <span>None</span>
                                     }
-                                </dd>
-                            </dl>
-                        </article>
-                    </li>
-                }
-            </ul>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
 
         <h3>Allocations</h3>
@@ -53,37 +58,43 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="Allocations">
-                @foreach (AllocationResponse allocation in Allocations.Allocations)
-                {
-                    <li>
-                        <article class="cp-card" aria-labelledby="allocation-@allocation.AllocationId">
-                            <h3 id="allocation-@allocation.AllocationId">@VariantLabel(allocation.VariantId)</h3>
-                            <dl>
-                                <dt>State</dt>
-                                <dd>@allocation.State</dd>
-                                <dt>Allocated</dt>
-                                <dd>@allocation.AllocatedQuantity</dd>
-                                <dt>Packed (fulfilled)</dt>
-                                <dd>@allocation.FulfilledQuantity</dd>
-                                @if (allocation.PieceId is { } pieceId)
-                                {
-                                    <dt>Piece</dt>
-                                    <dd>@pieceId</dd>
-                                }
-                            </dl>
-                            @if (IsOwner && CanChange && allocation.State == "Reserved")
-                            {
-                                <button type="button" class="cp-button danger" disabled="@Busy"
-                                        aria-label="Release allocation of @VariantLabel(allocation.VariantId)"
-                                        @onclick="() => OnRelease.InvokeAsync(allocation)">
-                                    Release allocation
-                                </button>
-                            }
-                        </article>
-                    </li>
-                }
-            </ul>
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-middle" aria-label="Allocations">
+                    <thead>
+                        <tr>
+                            <th scope="col">Variant</th>
+                            <th scope="col">State</th>
+                            <th scope="col" class="text-end">Allocated</th>
+                            <th scope="col" class="text-end">Packed (fulfilled)</th>
+                            <th scope="col">Piece</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (AllocationResponse allocation in Allocations.Allocations)
+                        {
+                            <tr>
+                                <th scope="row" id="allocation-@allocation.AllocationId">@VariantLabel(allocation.VariantId)</th>
+                                <td data-label="State">@allocation.State</td>
+                                <td data-label="Allocated" class="text-end">@allocation.AllocatedQuantity</td>
+                                <td data-label="Packed (fulfilled)" class="text-end">@allocation.FulfilledQuantity</td>
+                                <td data-label="Piece">@(allocation.PieceId?.ToString() ?? "-")</td>
+                                <td data-label="" class="text-end">
+                                    @if (IsOwner && CanChange && allocation.State == "Reserved")
+                                    {
+                                        <button type="button" class="cp-button danger" disabled="@Busy"
+                                                aria-label="Release allocation of @VariantLabel(allocation.VariantId)"
+                                                title="Gives the reserved stock back so it can be used elsewhere."
+                                                @onclick="() => OnRelease.InvokeAsync(allocation)">
+                                            Release allocation
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
 
         @if (IsOwner && CanChange)

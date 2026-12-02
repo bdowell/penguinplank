@@ -263,10 +263,10 @@ public sealed class CoreWorkflowSmokeTests
         IPage page = await context.NewPageAsync();
         await _fixture.SignInAsync(page, staffEmail, StaffPassword);
 
-        // Act + Assert: the product list is a single readable column that fits the screen, and the
+        // Act + Assert: the product table stacks into one readable column that fits the screen, and the
         // navigation menu is collapsed behind the toggle until it is opened.
         await page.GotoAsync($"{_fixture.BaseUrl}/catalog/products");
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = productName }))
+        await Assertions.Expect(page.GetByRole(AriaRole.Rowheader, new PageGetByRoleOptions { Name = productName }))
             .ToBeVisibleAsync();
         await AssertNoHorizontalScrollAsync(page);
 
@@ -281,7 +281,7 @@ public sealed class CoreWorkflowSmokeTests
         await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Variants", Exact = true }).ClickAsync();
         await page.Locator("#variant-search").FillAsync(sku);
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Search", Exact = true }).ClickAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = sku }))
+        await Assertions.Expect(page.GetByRole(AriaRole.Rowheader, new PageGetByRoleOptions { Name = sku }))
             .ToBeVisibleAsync();
         await AssertNoHorizontalScrollAsync(page);
 

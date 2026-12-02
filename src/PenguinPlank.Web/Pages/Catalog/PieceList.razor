@@ -36,26 +36,34 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="Pieces">
-                @foreach (PieceResponse piece in _list.Items)
-                {
-                    string title = piece.PieceCode ?? "Piece without code";
-                    <li>
-                        <article class="cp-card" aria-labelledby="piece-@piece.PieceId">
-                            <h2 id="piece-@piece.PieceId">@title</h2>
-                            <dl>
-                                <dt>Status</dt>
-                                <dd>@(piece.Status ?? "None")</dd>
-                                <dt>Publication</dt>
-                                <dd>@piece.PublicationState</dd>
-                                <dt>Record</dt>
-                                <dd>@(piece.IsActive ? "Active" : "Archived")</dd>
-                            </dl>
-                            <a class="cp-button" href="catalog/pieces/@piece.PieceId" aria-label="View piece @title">View</a>
-                        </article>
-                    </li>
-                }
-            </ul>
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-middle" aria-label="Pieces">
+                    <thead>
+                        <tr>
+                            <th scope="col">Piece code</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Publication</th>
+                            <th scope="col">Record</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (PieceResponse piece in _list.Items)
+                        {
+                            string title = piece.PieceCode ?? "Piece without code";
+                            <tr>
+                                <th scope="row" id="piece-@piece.PieceId">@title</th>
+                                <td data-label="Status">@(piece.Status ?? "None")</td>
+                                <td data-label="Publication">@piece.PublicationState</td>
+                                <td data-label="Record">@(piece.IsActive ? "Active" : "Archived")</td>
+                                <td data-label="" class="text-end">
+                                    <a class="cp-button" href="catalog/pieces/@piece.PieceId" aria-label="View piece @title">View</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </div>
 

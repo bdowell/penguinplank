@@ -1,4 +1,4 @@
-@implements IDisposable
+﻿@implements IDisposable
 @inject IInventoryApiClient InventoryApi
 @inject AuthSession Session
 
@@ -39,33 +39,29 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="Movements">
-                @foreach (InventoryMovementResponse movement in _list.Items)
-                {
-                    <li>
-                        <article class="cp-card" aria-labelledby="movement-@movement.MovementId">
-                            <h3 id="movement-@movement.MovementId">@movement.MovementType</h3>
-                            <dl>
-                                <dt>Date</dt>
-                                <dd>@movement.MovementDate.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd>
-                                @if (movement.SourceLocationId is { } source)
-                                {
-                                    <dt>From</dt>
-                                    <dd>@source</dd>
-                                }
-                                @if (movement.DestinationLocationId is { } destination)
-                                {
-                                    <dt>To</dt>
-                                    <dd>@destination</dd>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(movement.Reason))
-                                {
-                                    <dt>Reason</dt>
-                                    <dd>@movement.Reason</dd>
-                                }
-                                <dt>Lines</dt>
-                                <dd>
-                                    <ul>
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-top" aria-label="Movements">
+                    <thead>
+                        <tr>
+                            <th scope="col">Type</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">From</th>
+                            <th scope="col">To</th>
+                            <th scope="col">Reason</th>
+                            <th scope="col">Lines</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (InventoryMovementResponse movement in _list.Items)
+                        {
+                            <tr>
+                                <th scope="row" id="movement-@movement.MovementId">@movement.MovementType</th>
+                                <td data-label="Date">@movement.MovementDate.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</td>
+                                <td data-label="From">@(movement.SourceLocationId?.ToString() ?? "-")</td>
+                                <td data-label="To">@(movement.DestinationLocationId?.ToString() ?? "-")</td>
+                                <td data-label="Reason">@(string.IsNullOrWhiteSpace(movement.Reason) ? "-" : movement.Reason)</td>
+                                <td data-label="Lines">
+                                    <ul class="list-unstyled mb-0">
                                         @foreach (InventoryMovementLineResponse line in movement.Lines)
                                         {
                                             <li>
@@ -77,12 +73,12 @@
                                             </li>
                                         }
                                     </ul>
-                                </dd>
-                            </dl>
-                        </article>
-                    </li>
-                }
-            </ul>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </div>
 

@@ -131,3 +131,49 @@ code {
     margin-top: 0;
     max-width: 40rem;
 }
+
+/* List tables: a normal table on wider screens; on phone-width screens each row becomes a labeled card
+   so nothing scrolls sideways. Each <td> carries a data-label naming its column. */
+@media (max-width: 640.98px) {
+    .table-stack thead {
+        display: none;
+    }
+
+    .table-stack,
+    .table-stack tbody,
+    .table-stack tbody tr,
+    .table-stack tbody th,
+    .table-stack tbody td {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .table-stack tbody tr {
+        margin-bottom: 0.75rem;
+        border: 1px solid var(--bs-border-color);
+        border-radius: var(--bs-border-radius);
+    }
+
+    .table-stack tbody th[scope="row"] {
+        font-size: 1.05rem;
+    }
+
+    .table-stack tbody td {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        text-align: end;
+        overflow-wrap: anywhere;
+    }
+
+    .table-stack tbody td::before {
+        content: attr(data-label);
+        font-weight: 600;
+        text-align: start;
+    }
+
+    .table-stack tbody td[data-label=""]::before {
+        content: none;
+    }
+}

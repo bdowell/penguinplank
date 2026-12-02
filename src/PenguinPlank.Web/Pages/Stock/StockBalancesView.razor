@@ -1,4 +1,4 @@
-@implements IDisposable
+﻿@implements IDisposable
 @inject IInventoryApiClient InventoryApi
 @inject AuthSession Session
 
@@ -39,32 +39,37 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="Balances">
-                @foreach (InventoryBalanceResponse balance in _list.Items)
-                {
-                    <li>
-                        <article class="cp-card" aria-labelledby="balance-@balance.BalanceId">
-                            <h3 id="balance-@balance.BalanceId">@StockMessages.VariantLabel(balance.VariantId, Variants)</h3>
-                            <dl>
-                                <dt>Location</dt>
-                                <dd>@balance.LocationId</dd>
-                                <dt>Quantity</dt>
-                                <dd>@balance.Quantity</dd>
-                                @if (Session.IsOwner && balance.UnitCost is { } unitCost)
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-middle" aria-label="Balances">
+                    <thead>
+                        <tr>
+                            <th scope="col">Variant</th>
+                            <th scope="col">Location</th>
+                            <th scope="col" class="text-end">Quantity</th>
+                            @if (Session.IsOwner)
+                            {
+                                <th scope="col" class="text-end">Unit cost</th>
+                                <th scope="col" class="text-end">Total cost</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (InventoryBalanceResponse balance in _list.Items)
+                        {
+                            <tr>
+                                <th scope="row" id="balance-@balance.BalanceId">@StockMessages.VariantLabel(balance.VariantId, Variants)</th>
+                                <td data-label="Location">@balance.LocationId</td>
+                                <td data-label="Quantity" class="text-end">@balance.Quantity</td>
+                                @if (Session.IsOwner)
                                 {
-                                    <dt>Unit cost</dt>
-                                    <dd>@unitCost.ToString("0.00####")</dd>
+                                    <td data-label="Unit cost" class="text-end">@(balance.UnitCost is { } unitCost ? unitCost.ToString("0.00####") : "-")</td>
+                                    <td data-label="Total cost" class="text-end">@(balance.TotalCost is { } totalCost ? totalCost.ToString("0.00####") : "-")</td>
                                 }
-                                @if (Session.IsOwner && balance.TotalCost is { } totalCost)
-                                {
-                                    <dt>Total cost</dt>
-                                    <dd>@totalCost.ToString("0.00####")</dd>
-                                }
-                            </dl>
-                        </article>
-                    </li>
-                }
-            </ul>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </div>
 

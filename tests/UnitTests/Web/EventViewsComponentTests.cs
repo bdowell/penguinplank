@@ -50,7 +50,7 @@ public sealed class EventViewsComponentTests : IDisposable
         Assert.Contains("Application fee", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Booth fee", page.Markup, StringComparison.Ordinal);
         Assert.Contains(page.FindAll("nav a"), link => link.TextContent == "New event");
-        Assert.Empty(page.FindAll("table"));
+        Assert.NotEmpty(page.FindAll("table[aria-label='Events']"));
     }
 
     [Fact]
@@ -90,12 +90,11 @@ public sealed class EventViewsComponentTests : IDisposable
         IRenderedComponent<EventDetails> page = RenderDetails();
         await WaitForTextAsync(page, "Short by 4");
 
-        IElement card = page.Find("[aria-label='Variant allocation summary'] article");
-        string[] terms = [.. card.QuerySelectorAll("dt").Select(dt => dt.TextContent)];
-        string[] values = [.. card.QuerySelectorAll("dd").Select(dd => dd.TextContent.Trim())];
-        Assert.Equal(["Planned", "Allocated", "Packed", "Shortage"], terms);
+        IElement table = page.Find("table[aria-label='Variant allocation summary']");
+        string[] terms = [.. table.QuerySelectorAll("thead th").Select(th => th.TextContent)];
+        string[] values = [.. table.QuerySelectorAll("tbody tr td").Select(td => td.TextContent.Trim())];
+        Assert.Equal(["Variant", "Planned", "Allocated", "Packed", "Shortage"], terms);
         Assert.Equal(["10", "6", "2", "Short by 4"], values);
-        Assert.Empty(page.FindAll("table"));
     }
 
     [Fact]

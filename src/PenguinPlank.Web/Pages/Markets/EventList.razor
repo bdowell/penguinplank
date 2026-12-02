@@ -44,35 +44,43 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="Events">
-                @foreach (EventResponse item in _list.Items)
-                {
-                    <li>
-                        <article class="cp-card" aria-labelledby="event-@item.EventId">
-                            <h2 id="event-@item.EventId">@item.Name</h2>
-                            <dl>
-                                <dt>Status</dt>
-                                <dd>@item.Status</dd>
-                                <dt>When</dt>
-                                <dd>@item.Start.ToString("g") to @item.End.ToString("g") (@item.Timezone)</dd>
-                                <dt>Venue</dt>
-                                <dd>@(item.Venue ?? "Not set")</dd>
-                                @if (item.ApplicationFee is { } applicationFee)
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-middle" aria-label="Events">
+                    <thead>
+                        <tr>
+                            <th scope="col">Event</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">When</th>
+                            <th scope="col">Venue</th>
+                            @if (Session.IsOwner)
+                            {
+                                <th scope="col" class="text-end">Application fee</th>
+                                <th scope="col" class="text-end">Booth fee</th>
+                            }
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (EventResponse item in _list.Items)
+                        {
+                            <tr>
+                                <th scope="row" id="event-@item.EventId">@item.Name</th>
+                                <td data-label="Status">@item.Status</td>
+                                <td data-label="When">@item.Start.ToString("g") to @item.End.ToString("g") (@item.Timezone)</td>
+                                <td data-label="Venue">@(item.Venue ?? "Not set")</td>
+                                @if (Session.IsOwner)
                                 {
-                                    <dt>Application fee</dt>
-                                    <dd>@applicationFee.ToString("C")</dd>
+                                    <td data-label="Application fee" class="text-end">@(item.ApplicationFee is { } applicationFee ? applicationFee.ToString("C") : "-")</td>
+                                    <td data-label="Booth fee" class="text-end">@(item.BoothFee is { } boothFee ? boothFee.ToString("C") : "-")</td>
                                 }
-                                @if (item.BoothFee is { } boothFee)
-                                {
-                                    <dt>Booth fee</dt>
-                                    <dd>@boothFee.ToString("C")</dd>
-                                }
-                            </dl>
-                            <a class="cp-button" href="events/@item.EventId" aria-label="Open event @item.Name">Open</a>
-                        </article>
-                    </li>
-                }
-            </ul>
+                                <td data-label="" class="text-end">
+                                    <a class="cp-button" href="events/@item.EventId" aria-label="Open event @item.Name">Open</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </div>
 
