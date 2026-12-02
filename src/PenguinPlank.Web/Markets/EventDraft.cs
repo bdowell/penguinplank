@@ -1,4 +1,4 @@
-﻿using PenguinPlank.Contracts.Markets;
+using PenguinPlank.Contracts.Markets;
 using PenguinPlank.Web.Catalog;
 
 namespace PenguinPlank.Web.Markets;
