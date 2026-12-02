@@ -21,4 +21,12 @@ public sealed class IntegrationConnectionsApiClient : IIntegrationConnectionsApi
     /// <inheritdoc />
     public Task<ApiResult<IReadOnlyList<ConnectionResponse>>> ListConnectionsAsync(CancellationToken cancellationToken = default) =>
         _sender.GetAsync<IReadOnlyList<ConnectionResponse>>(Connections, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult<CreatedResource>> CreateConnectionAsync(
+        RegisterConnectionContract connection,
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default) =>
+        _sender.SendAsync<RegisterConnectionContract, CreatedResource>(
+            HttpMethod.Post, Connections, connection, ifMatch: null, idempotencyKey, cancellationToken);
 }

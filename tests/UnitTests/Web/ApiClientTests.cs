@@ -1,6 +1,7 @@
 using System.Net;
 using PenguinPlank.Contracts.Authentication;
 using PenguinPlank.Contracts.Catalog;
+using PenguinPlank.Contracts.Integrations;
 using PenguinPlank.Web.Api;
 
 namespace PenguinPlank.UnitTests.Web;
@@ -32,6 +33,30 @@ public sealed class ApiClientTests
             : mutationResponse;
 
     private static readonly CreateProductContract s_newProduct = new() { Name = "Plank" };
+
+    [Fact]
+    public async Task CreateConnectionAsync_ReplayedResponse_UsesCsrfAndCallerKeyAsync()
+    {
+        var handler = new FakeHttpMessageHandler(r => Route(r, FakeHttpMessageHandler.Json(
+            HttpStatusCode.Created, """{"id":"11111111-1111-1111-1111-111111111111"}""")));
+        var client = new IntegrationConnectionsApiClient(new ApiRequestSender(
+            new HttpClient(handler) { BaseAddress = s_origin }, new SequentialKeys()));
+        var contract = new RegisterConnectionContract
+        {
+            Platform = "Shopify", Account = "demo.myshopify.com", Scopes = "read_products",
+            ApiVersion = "2026-10", EnabledCapabilities = "catalog", SyncDirection = "Inbound",
+        };
+
+        ApiResult<CreatedResource> result = await client.CreateConnectionAsync(contract, "retry-key");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(Guid.Parse("11111111-1111-1111-1111-111111111111"), result.Value!.Id);
+        RecordedRequest post = handler.Requests.Single(r => r.Method == HttpMethod.Post);
+        Assert.EndsWith("/api/v1/integrations/connections", post.Uri, StringComparison.Ordinal);
+        Assert.Equal("csrf-1", post.Headers["X-CSRF-TOKEN"]);
+        Assert.Equal("retry-key", post.Headers["Idempotency-Key"]);
+        Assert.Contains("\"account\":\"demo.myshopify.com\"", post.Body, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task CreateProductAsync_Mutation_SendsCsrfAndIdempotencyHeadersWithoutBearerTokenAsync()

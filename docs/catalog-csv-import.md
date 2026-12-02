@@ -23,7 +23,7 @@ Only the Owner can use the import. Staff do not see the menu entry, and the serv
 
 The import needs a **Shopify connection** record. It tells Penguin Plank which shop the file comes from and keeps the Shopify identity of each imported item. It is only a record: it holds no password or key, and it stays disabled. Nothing is sent to or read from Shopify.
 
-**Where it is created.** The app has no screen for this yet. The "Integrations" menu entry is a placeholder page. The import page itself says to "add a Shopify connection under Integrations", but until that page is built the only way is the API call below. You do this once.
+**Where it is created.** Sign in as Owner, open **Integrations**, and add a connection with platform `Shopify` and your shop account. For CSV imports you can use `none` for scopes, `csv` for the API version, `catalog-csv-import` for capabilities, and `None` for the sync direction. The page lists existing connections. You can also use the API call below.
 
 Run this in PowerShell on any computer that can reach the site. Replace the `<...>` values. Use your real site address instead of `https://localhost:7086` (that one is for a local development copy).
 
