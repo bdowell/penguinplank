@@ -5,7 +5,6 @@
 
 <CatalogPage Title="@(_product?.Name ?? "Edit product")" Description="Change this product. Archiving hides it from new work but keeps its history.">
     <p><a href="catalog/products">Back to products</a></p>
-    <p><a class="cp-button secondary" href="catalog/variants/new?productId=@ProductId">Add variant</a></p>
 
     @if (_loadError is not null)
     {
@@ -78,6 +77,8 @@
             </dl>
             <button type="submit" class="cp-button" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
         </form>
+
+        <ProductVariantsSection ProductId="ProductId" />
     }
 </CatalogPage>
 

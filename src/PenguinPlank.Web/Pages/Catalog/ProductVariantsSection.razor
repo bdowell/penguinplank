@@ -1,0 +1,116 @@
+@using PenguinPlank.Contracts.Common
+@implements IDisposable
+@inject ICatalogApiClient CatalogApi
+
+@* The variants of one product, shown on its edit page. Archived variants are listed too, marked as archived. *@
+<section class="mt-4" aria-labelledby="product-variants-heading">
+    <h2 id="product-variants-heading">Variants</h2>
+    <p class="cp-hint">Each variant is one sellable version of this product (a size, wood or style) with its own SKU and price.</p>
+    <p><a class="cp-button secondary" href="catalog/variants/new?productId=@ProductId">Add variant</a></p>
+
+    <CatalogBanner Message="@_errorMessage" IsError="true" Tone="error">
+        <Actions>
+            <button type="button" class="cp-button secondary" @onclick="LoadAsync">Try again</button>
+        </Actions>
+    </CatalogBanner>
+
+    <div aria-busy="@(_isLoading ? "true" : "false")">
+        @if (_isLoading && _variants is null)
+        {
+            <p role="status">Loading variants...</p>
+        }
+        else if (_variants is { Count: 0 })
+        {
+            <p>This product has no variants yet. Choose Add variant to create one.</p>
+        }
+        else if (_variants is not null)
+        {
+            <div class="table-responsive">
+                <table class="table table-stack table-striped table-hover align-middle" aria-label="Variants of this product">
+                    <thead>
+                        <tr>
+                            <th scope="col">SKU</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Tracking</th>
+                            <th scope="col" class="text-end">Retail price</th>
+                            <th scope="col">Status</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (VariantResponse variant in _variants)
+                        {
+                            <tr @key="variant.VariantId">
+                                <th scope="row">@variant.Sku</th>
+                                <td data-label="Name">@(string.IsNullOrWhiteSpace(variant.Name) ? "None" : variant.Name)</td>
+                                <td data-label="Tracking">@variant.TrackingMode (@variant.UnitOfMeasure)</td>
+                                <td data-label="Retail price" class="text-end">@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</td>
+                                <td data-label="Status">@(variant.IsActive ? "Active" : "Archived")</td>
+                                <td data-label="" class="text-end">
+                                    <a class="cp-button" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (_totalCount > _variants.Count)
+            {
+                <p class="cp-hint">
+                    Showing the first @_variants.Count of @_totalCount variants.
+                    <a href="catalog/variants">Open the Variants list</a> to search all of them.
+                </p>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    private const int PageSize = 200;
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<VariantResponse>? _variants;
+    private long _totalCount;
+    private string? _errorMessage;
+    private bool _isLoading;
+
+    /// <summary>Gets or sets the product whose variants are listed.</summary>
+    [Parameter, EditorRequired]
+    public Guid ProductId { get; set; }
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            ApiResult<PagedResponse<VariantResponse>> result = await CatalogApi.ListVariantsAsync(
+                new VariantListQuery { ProductId = ProductId, IncludeArchived = true, Paging = new PagingOptions(1, PageSize) },
+                _cts.Token);
+            if (result.IsSuccess && result.Value is { } page)
+            {
+                _variants = page.Items;
+                _totalCount = page.TotalCount;
+            }
+            else
+            {
+                _errorMessage = result.Error is null ? "The variants could not be loaded." : CatalogMessages.DescribeLoad(result.Error);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

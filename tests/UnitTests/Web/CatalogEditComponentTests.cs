@@ -50,6 +50,42 @@ public sealed class CatalogEditComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task ProductEdit_Loaded_ListsThisProductsVariantsIncludingArchivedAsync()
+    {
+        _api.ProductReads.Enqueue(Product("Plank", "v1"));
+        _api.ProductVariants.Add(ListedVariant("PLANK-M", "Medium", isActive: true));
+        _api.ProductVariants.Add(ListedVariant("PLANK-L", null, isActive: false));
+
+        IRenderedComponent<ProductEdit> page = RenderProductEdit();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal(2, page.FindAll("table[aria-label='Variants of this product'] tbody tr").Count), TimeSpan.FromSeconds(5));
+        VariantListQuery query = Assert.Single(_api.VariantQueries);
+        Assert.Equal(s_productId, query.ProductId);
+        Assert.True(query.IncludeArchived);
+        string[][] rows = [.. page.FindAll("table[aria-label='Variants of this product'] tbody tr")
+            .Select(row => row.QuerySelectorAll("th, td").Select(cell => cell.TextContent.Trim()).ToArray())];
+        Assert.Equal("PLANK-M", rows[0][0]);
+        Assert.Equal("Medium", rows[0][1]);
+        Assert.Equal("Active", rows[0][4]);
+        Assert.Equal("None", rows[1][1]);
+        Assert.Equal("Archived", rows[1][4]);
+        Assert.Contains(page.FindAll("a"), link => link.GetAttribute("aria-label") == "Edit variant PLANK-L");
+        Assert.Single(page.FindAll("a"), link => link.TextContent.Trim() == "Add variant");
+    }
+
+    [Fact]
+    public async Task ProductEdit_NoVariants_SaysSoAndOffersAddVariantAsync()
+    {
+        _api.ProductReads.Enqueue(Product("Plank", "v1"));
+
+        IRenderedComponent<ProductEdit> page = RenderProductEdit();
+
+        await WaitForTextAsync(page, "This product has no variants yet.");
+        Assert.Contains(page.FindAll("a"), link => link.TextContent.Trim() == "Add variant"
+            && link.GetAttribute("href") == $"catalog/variants/new?productId={s_productId}");
+    }
+
+    [Fact]
     public async Task ProductEdit_BlankName_ShowsProblemAndDoesNotSaveAsync()
     {
         _api.ProductReads.Enqueue(Product("Plank", "v1"));
@@ -317,6 +353,19 @@ public sealed class CatalogEditComponentTests : IDisposable
     private sealed record VariantUpdateCall(UpdateVariantContract Request, string ETag, string? Key);
 
     /// <summary>A scripted catalog client. Only the product and variant read and edit calls are supported.</summary>
+    private static VariantResponse ListedVariant(string sku, string? name, bool isActive) => new()
+    {
+        VariantId = Guid.NewGuid(),
+        ProductId = s_productId,
+        Sku = sku,
+        Name = name,
+        TrackingMode = "Quantity",
+        UnitOfMeasure = "each",
+        Currency = "USD",
+        RetailPrice = 25m,
+        IsActive = isActive,
+        ETag = "v",
+    };
     private sealed class FakeCatalogApiClient : ICatalogApiClient
     {
         public Queue<ApiResult<ProductResponse>> ProductReads { get; } = new();
@@ -365,8 +414,21 @@ public sealed class CatalogEditComponentTests : IDisposable
         public Task<ApiResult<CreatedResource>> CreateProductAsync(CreateProductContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<ApiResult<PagedResponse<VariantResponse>>> ListVariantsAsync(VariantListQuery query, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        public List<VariantResponse> ProductVariants { get; } = [];
+
+        public List<VariantListQuery> VariantQueries { get; } = [];
+
+        public Task<ApiResult<PagedResponse<VariantResponse>>> ListVariantsAsync(VariantListQuery query, CancellationToken cancellationToken = default)
+        {
+            VariantQueries.Add(query);
+            return Task.FromResult(ApiResult.Success(new PagedResponse<VariantResponse>
+            {
+                Items = [.. ProductVariants],
+                TotalCount = ProductVariants.Count,
+                PageNumber = 1,
+                PageSize = 200,
+            }));
+        }
 
         public Task<ApiResult<CreatedResource>> CreateVariantAsync(CreateVariantContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
