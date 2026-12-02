@@ -87,6 +87,10 @@
                                         }
                                     </p>
                                     <BatchCompletionPanel Batch="batch" Stages="batch.Stages" OnChanged="LoadAsync" />
+                                    @if (Session.IsOwner)
+                                    {
+                                        <BatchRemovalPanel Batch="batch" OnChanged="LoadAsync" />
+                                    }
                                 </div>
                             </li>
                         }

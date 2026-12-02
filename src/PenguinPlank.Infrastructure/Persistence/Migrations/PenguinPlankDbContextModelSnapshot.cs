@@ -2410,6 +2410,16 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("CanceledAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CanceledByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("CompletedQuantity")
                         .HasColumnType("int");
 

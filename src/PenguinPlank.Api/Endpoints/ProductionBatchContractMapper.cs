@@ -120,6 +120,9 @@ public static class ProductionBatchContractMapper
             CompletedQuantity = view.CompletedQuantity,
             CreatedAtUtc = view.CreatedAtUtc,
             ETag = view.ETagToken,
+            CanDelete = view.CanDelete,
+            CancelReason = view.CancelReason,
+            CanceledAtUtc = view.CanceledAtUtc,
             Stages =
             [
                 .. view.Stages.Select(stage => new BatchStageResponse

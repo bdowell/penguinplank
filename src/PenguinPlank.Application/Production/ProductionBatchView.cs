@@ -43,6 +43,15 @@ public sealed record ProductionBatchDetailView : ProductionBatchView
     /// </summary>
     public IReadOnlyList<BatchStageView> Stages { get; init; } = [];
 
+    /// <summary>Gets a value indicating whether the Owner can still permanently delete the batch (nothing has happened to it yet).</summary>
+    public bool CanDelete { get; init; }
+
+    /// <summary>Gets why the batch was canceled, or <see langword="null"/> when it was not canceled.</summary>
+    public string? CancelReason { get; init; }
+
+    /// <summary>Gets when the batch was canceled, or <see langword="null"/> when it was not canceled.</summary>
+    public DateTimeOffset? CanceledAtUtc { get; init; }
+
     /// <summary>
     /// Every line and sublot, oldest first. A sublot names its parent line, and a split parent keeps its planned
     /// quantity while its sublots carry the work (requirement 4.6).

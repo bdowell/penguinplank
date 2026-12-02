@@ -9,6 +9,9 @@ public static class WorkshopBoardBuilder
     /// <summary>The batch status of a completed batch; such batches are not on the board.</summary>
     public const string CompletedBatchStatus = "Completed";
 
+    /// <summary>The status of a canceled batch, and the disposition of its lines.</summary>
+    public const string CanceledStatus = "Canceled";
+
     /// <summary>The line disposition of a line replaced by sublots.</summary>
     public const string SplitDisposition = "Split";
 
@@ -47,7 +50,7 @@ public static class WorkshopBoardBuilder
         Dictionary<Guid, WorkflowResponse> workflowById = workflows.ToDictionary(workflow => workflow.WorkflowId);
 
         List<ProductionBatchDetailResponse> openBatches = [.. batches
-            .Where(batch => !string.Equals(batch.Status, CompletedBatchStatus, StringComparison.Ordinal))
+            .Where(IsOpenBatch)
             .OrderBy(batch => batch.TargetDate is null)
             .ThenBy(batch => batch.TargetDate)
             .ThenByDescending(batch => batch.Priority)
@@ -76,7 +79,9 @@ public static class WorkshopBoardBuilder
                 flags?.IsOverdue ?? false,
                 flags?.IsDueBeforeNextEvent ?? false,
                 lines,
-                batchStages));
+                batchStages,
+                batch.ETag,
+                batch.CanDelete));
 
             if (!linesByWorkflow.TryGetValue(batch.WorkflowId, out List<BoardLine>? workflowLines))
             {
@@ -106,7 +111,18 @@ public static class WorkshopBoardBuilder
     {
         ArgumentNullException.ThrowIfNull(line);
         return !string.Equals(line.Disposition, SplitDisposition, StringComparison.Ordinal)
-            && !string.Equals(line.Disposition, CompletedDisposition, StringComparison.Ordinal);
+            && !string.Equals(line.Disposition, CompletedDisposition, StringComparison.Ordinal)
+            && !string.Equals(line.Disposition, CanceledStatus, StringComparison.Ordinal);
+    }
+
+    /// <summary>Returns whether a batch belongs on the board: it is neither completed nor canceled.</summary>
+    /// <param name="batch">The batch.</param>
+    /// <returns><see langword="true"/> for a batch that is still in production.</returns>
+    public static bool IsOpenBatch(ProductionBatchResponse batch)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        return !string.Equals(batch.Status, CompletedBatchStatus, StringComparison.Ordinal)
+            && !string.Equals(batch.Status, CanceledStatus, StringComparison.Ordinal);
     }
 
     /// <summary>Gets the label shown for a variant.</summary>

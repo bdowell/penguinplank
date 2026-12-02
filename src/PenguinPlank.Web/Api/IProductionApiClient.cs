@@ -59,6 +59,21 @@ public interface IProductionApiClient
     /// <returns>The id of the created batch.</returns>
     Task<ApiResult<CreatedResource>> CreateBatchAsync(CreateBatchContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Cancels a batch that is not completed, keeping its history (Owner only).</summary>
+    /// <param name="batchId">The batch.</param>
+    /// <param name="request">The cancellation with its reason.</param>
+    /// <param name="eTag">The batch ETag the Owner saw.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The outcome.</returns>
+    Task<ApiResult> CancelBatchAsync(Guid batchId, CancelBatchContract request, string eTag, CancellationToken cancellationToken = default);
+
+    /// <summary>Permanently deletes a batch nothing has happened to yet (Owner only).</summary>
+    /// <param name="batchId">The batch.</param>
+    /// <param name="eTag">The batch ETag the Owner saw.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The outcome.</returns>
+    Task<ApiResult> DeleteBatchAsync(Guid batchId, string eTag, CancellationToken cancellationToken = default);
+
     /// <summary>Completes a batch, dispositioning each line.</summary>
     /// <param name="batchId">The batch id.</param>
     /// <param name="request">The line dispositions.</param>

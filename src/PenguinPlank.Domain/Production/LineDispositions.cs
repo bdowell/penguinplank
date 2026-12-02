@@ -14,4 +14,10 @@ public static class LineDispositions
     /// recorded on the line (requirements 5.1, 5.14).
     /// </summary>
     public const string Completed = "Completed";
+
+    /// <summary>
+    /// The line's batch was canceled before completion. The line no longer moves through stages and is not
+    /// completed; its stage history is kept.
+    /// </summary>
+    public const string Canceled = "Canceled";
 }

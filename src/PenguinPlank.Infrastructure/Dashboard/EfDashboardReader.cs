@@ -111,10 +111,11 @@ public sealed class EfDashboardReader : IDashboardReader
         CancellationToken cancellationToken)
     {
         string completed = BatchCompletionPolicy.CompletedBatchStatus;
+        string canceled = BatchRemovalPolicy.CanceledBatchStatus;
 
         var rows = await _dbContext.ProductionBatches
             .AsNoTracking()
-            .Where(batch => batch.IdempotencyCompletionToken == null && (batch.Status == null || batch.Status != completed))
+            .Where(batch => batch.IdempotencyCompletionToken == null && (batch.Status == null || (batch.Status != completed && batch.Status != canceled)))
             .OrderBy(batch => batch.TargetDate == null)
             .ThenBy(batch => batch.TargetDate)
             .ThenBy(batch => batch.Id)
@@ -155,15 +156,17 @@ public sealed class EfDashboardReader : IDashboardReader
         string completed = BatchCompletionPolicy.CompletedBatchStatus;
         string split = LineDispositions.Split;
         string lineCompleted = LineDispositions.Completed;
+        string lineCanceled = LineDispositions.Canceled;
+        string canceled = BatchRemovalPolicy.CanceledBatchStatus;
 
         var rows = await (
                 from line in _dbContext.ProductionBatchLines.AsNoTracking()
                 join batch in _dbContext.ProductionBatches.AsNoTracking() on line.ProductionBatchId equals batch.Id
                 where line.WaitUntilUtc > nowUtc
                     && line.CurrentStageId != null
-                    && (line.Disposition == null || (line.Disposition != split && line.Disposition != lineCompleted))
+                    && (line.Disposition == null || (line.Disposition != split && line.Disposition != lineCompleted && line.Disposition != lineCanceled))
                     && batch.IdempotencyCompletionToken == null
-                    && (batch.Status == null || batch.Status != completed)
+                    && (batch.Status == null || (batch.Status != completed && batch.Status != canceled))
                 orderby line.WaitUntilUtc, line.Id
                 select new
                 {

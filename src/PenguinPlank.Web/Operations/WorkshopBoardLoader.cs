@@ -70,8 +70,7 @@ public sealed class WorkshopBoardLoader
             return ApiResult.Failure<WorkshopBoardData>(batches.Error!);
         }
 
-        IEnumerable<ProductionBatchResponse> open = batches.Value.Items.Where(
-            batch => !string.Equals(batch.Status, WorkshopBoardBuilder.CompletedBatchStatus, StringComparison.Ordinal));
+        IEnumerable<ProductionBatchResponse> open = batches.Value.Items.Where(WorkshopBoardBuilder.IsOpenBatch);
         ApiResult<ProductionBatchDetailResponse>[] details = await Task
             .WhenAll(open.Select(batch => _production.GetBatchAsync(batch.BatchId, cancellationToken)))
             .ConfigureAwait(false);

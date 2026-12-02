@@ -27,6 +27,9 @@ internal sealed class ProductionBatchConfiguration : IEntityTypeConfiguration<Pr
         builder.Property(batch => batch.WorkflowSnapshot)
             .HasMaxLength(4000);
 
+        builder.Property(batch => batch.CancelReason)
+            .HasMaxLength(BatchRemovalPolicy.MaximumReasonLength);
+
         builder.Property(batch => batch.TargetDate)
             .HasColumnType("datetimeoffset");
 

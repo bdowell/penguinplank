@@ -106,6 +106,8 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
                 candidate.CreatedAtUtc,
                 candidate.RowVersion,
                 candidate.WorkflowSnapshot,
+                candidate.CancelReason,
+                candidate.CanceledAtUtc,
             })
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -139,6 +141,7 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        BatchRemovalFacts? facts = await BatchRemovalFactsQuery.ReadAsync(_dbContext, batchId, cancellationToken).ConfigureAwait(false);
         return new ProductionBatchDetailView
         {
             BatchId = batch.Id,
@@ -151,6 +154,9 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
             CreatedAtUtc = batch.CreatedAtUtc,
             ETagToken = ETag.Encode(batch.RowVersion),
             Stages = ReadSnapshotStages(batch.WorkflowSnapshot),
+            CanDelete = facts is not null && BatchRemovalPolicy.CanDelete(facts),
+            CancelReason = batch.CancelReason,
+            CanceledAtUtc = batch.CanceledAtUtc,
             Lines =
             [
                 .. lines.Select(line => new ProductionBatchLineView

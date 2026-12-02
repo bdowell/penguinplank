@@ -245,6 +245,11 @@ public sealed class CompleteBatchUseCase
             return Result.Failure<Guid>(ErrorCode.BatchAlreadyCompleted, "The production batch is already completed.");
         }
 
+        if (BatchRemovalPolicy.IsCanceled(batch.Status))
+        {
+            return Result.Failure<Guid>(ErrorCode.IllegalStateTransition, "The production batch was canceled, so it cannot be completed.");
+        }
+
         if (string.IsNullOrWhiteSpace(batch.WorkflowSnapshot))
         {
             return Result.Failure<Guid>(

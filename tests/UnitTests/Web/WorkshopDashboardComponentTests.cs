@@ -278,6 +278,67 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         await page.WaitForAssertionAsync(() => Assert.Contains("Batch created.", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public async Task Workshop_Staff_DoesNotSeeCancelOrDeleteAsync()
+    {
+        await SignInAsync("Staff");
+        _production.Detail = SampleBatch() with { CanDelete = true };
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Trim() is "Cancel batch" or "Delete batch");
+    }
+
+    [Fact]
+    public async Task Workshop_OwnerCancel_RequiresReasonThenSendsItWithTheBatchETagAsync()
+    {
+        await SignInAsync("Owner");
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        FindButton(page, "Cancel batch").Click();
+        page.Find("form[aria-label='Cancel batch']").Submit();
+        Assert.Empty(_production.Cancellations);
+        Assert.Contains("Enter a reason", page.Markup, StringComparison.Ordinal);
+
+        page.Find($"#cancel-reason-{s_batchId:N}").Input("Customer order canceled");
+        page.Find("form[aria-label='Cancel batch']").Submit();
+
+        await page.WaitForAssertionAsync(() => Assert.Single(_production.Cancellations), TimeSpan.FromSeconds(5));
+        Assert.Equal((s_batchId, "Customer order canceled", "etag-batch"), _production.Cancellations[0]);
+        await page.WaitForAssertionAsync(() => Assert.Contains("Batch canceled.", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Workshop_OwnerDelete_IsOfferedOnlyWhenAllowedAndAsksForConfirmationAsync()
+    {
+        await SignInAsync("Owner");
+        IRenderedComponent<WorkshopBoard> withProgress = _context.Render<WorkshopBoard>();
+        Assert.DoesNotContain(withProgress.FindAll("button"), b => b.TextContent.Trim() == "Delete batch");
+
+        _production.Detail = SampleBatch() with { CanDelete = true };
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        FindButton(page, "Delete batch").Click();
+        Assert.Empty(_production.Deletions);
+        FindButton(page, "Yes, delete permanently").Click();
+
+        await page.WaitForAssertionAsync(() => Assert.Single(_production.Deletions), TimeSpan.FromSeconds(5));
+        Assert.Equal((s_batchId, "etag-batch"), _production.Deletions[0]);
+    }
+
+    [Fact]
+    public async Task Workshop_OwnerDeleteStale_ShowsRefreshPromptAsync()
+    {
+        await SignInAsync("Owner");
+        _production.Detail = SampleBatch() with { CanDelete = true };
+        _production.RemovalResults.Enqueue(ApiResult.Failure(Error(ApiErrorKind.StaleVersion)));
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        FindButton(page, "Delete batch").Click();
+        FindButton(page, "Yes, delete permanently").Click();
+
+        await page.WaitForAssertionAsync(() => Assert.Contains("changed since the board was loaded", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+    }
+
     // ---- helpers ----
 
     private static ApiError Error(ApiErrorKind kind) => new(kind, StatusCode: null, ErrorCode: null, "t", Detail: null, CorrelationId: null);
@@ -481,6 +542,24 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         public List<CompleteCall> Completions { get; } = [];
 
         public List<CreateCall> Creations { get; } = [];
+
+        public List<(Guid BatchId, string? Reason, string ETag)> Cancellations { get; } = [];
+
+        public List<(Guid BatchId, string ETag)> Deletions { get; } = [];
+
+        public Queue<ApiResult> RemovalResults { get; } = new();
+
+        public Task<ApiResult> CancelBatchAsync(Guid batchId, CancelBatchContract request, string eTag, CancellationToken cancellationToken = default)
+        {
+            Cancellations.Add((batchId, request.Reason, eTag));
+            return Task.FromResult(RemovalResults.Count > 0 ? RemovalResults.Dequeue() : ApiResult.Success());
+        }
+
+        public Task<ApiResult> DeleteBatchAsync(Guid batchId, string eTag, CancellationToken cancellationToken = default)
+        {
+            Deletions.Add((batchId, eTag));
+            return Task.FromResult(RemovalResults.Count > 0 ? RemovalResults.Dequeue() : ApiResult.Success());
+        }
 
         public Task<ApiResult<PagedResponse<WorkflowResponse>>> ListWorkflowsAsync(bool includeInactive = false, PagingOptions? paging = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(ApiResult.Success(new PagedResponse<WorkflowResponse>

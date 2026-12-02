@@ -61,6 +61,8 @@ public sealed record BoardWorkflow(Guid WorkflowId, string Name, IReadOnlyList<B
 /// The stages this batch follows, in order: its own workflow copy without any skipped optional stages. Stage
 /// corrections and rework can only target these stages.
 /// </param>
+/// <param name="ETag">The batch's concurrency token, sent when the Owner cancels or deletes it.</param>
+/// <param name="CanDelete">Whether nothing has happened to the batch yet, so the Owner can delete it outright.</param>
 public sealed record BoardBatch(
     Guid BatchId,
     Guid WorkflowId,
@@ -73,7 +75,9 @@ public sealed record BoardBatch(
     bool IsOverdue,
     bool IsDueBeforeNextEvent,
     IReadOnlyList<BoardLine> OpenLines,
-    IReadOnlyList<StageOption> Stages);
+    IReadOnlyList<StageOption> Stages,
+    string ETag = "",
+    bool CanDelete = false);
 
 /// <summary>The workshop board: open work grouped by workflow and stage.</summary>
 /// <param name="Workflows">The workflows with their stages.</param>

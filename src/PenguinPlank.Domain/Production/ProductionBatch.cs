@@ -55,4 +55,13 @@ public class ProductionBatch : VersionedEntity
     /// idempotency key is rejected as "already completed" (requirement 5.11).
     /// </summary>
     public Guid? IdempotencyCompletionToken { get; set; }
+
+    /// <summary>When the Owner canceled the batch, or <see langword="null"/> when it was not canceled.</summary>
+    public DateTimeOffset? CanceledAtUtc { get; set; }
+
+    /// <summary>The Owner who canceled the batch, or <see langword="null"/> when it was not canceled.</summary>
+    public Guid? CanceledByUserId { get; set; }
+
+    /// <summary>Why the batch was canceled, or <see langword="null"/> when it was not canceled.</summary>
+    public string? CancelReason { get; set; }
 }

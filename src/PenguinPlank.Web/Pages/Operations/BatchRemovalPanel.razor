@@ -1,0 +1,153 @@
+@inject IProductionApiClient ProductionApi
+
+@* Owner-only controls to cancel or delete one open batch. Both ask for confirmation before anything changes. *@
+<div class="ops-actions">
+    @if (_mode == Mode.None)
+    {
+        <button type="button" class="ops-button secondary" disabled="@_isBusy" @onclick="() => Open(Mode.Cancel)"
+                aria-label="Cancel batch due @TargetText"
+                title="Stops the batch and removes it from the board. Its history is kept.">
+            Cancel batch
+        </button>
+        @if (Batch.CanDelete)
+        {
+            <button type="button" class="ops-button secondary" disabled="@_isBusy" @onclick="() => Open(Mode.Delete)"
+                    aria-label="Delete batch due @TargetText"
+                    title="Removes the batch completely. Only possible before any work is recorded on it.">
+                Delete batch
+            </button>
+        }
+    }
+</div>
+
+@if (_mode == Mode.Cancel)
+{
+    <form class="ops-form" novalidate @onsubmit="CancelAsync" aria-label="Cancel batch">
+        <p>
+            Canceling stops this batch and takes it off the workshop board. Its lines can no longer move between stages
+            or be completed. The batch and its stage history are kept. This cannot be undone.
+        </p>
+        <div class="ops-field">
+            <label for="@ReasonId">Reason for canceling (required)</label>
+            <input id="@ReasonId" maxlength="500" aria-required="true" aria-describedby="@(ReasonId + "-help")"
+                   @bind="_reason" @bind:event="oninput" />
+            <div class="form-text" id="@(ReasonId + "-help")">For example "Customer order canceled" or "Wood failed inspection".</div>
+        </div>
+        <div class="ops-actions">
+            <button type="submit" class="ops-button" disabled="@_isBusy">@(_isBusy ? "Canceling..." : "Yes, cancel this batch")</button>
+            <button type="button" class="ops-button secondary" disabled="@_isBusy" @onclick="Close">Keep batch</button>
+        </div>
+    </form>
+}
+else if (_mode == Mode.Delete)
+{
+    <div class="ops-banner warning" role="alertdialog" aria-labelledby="@(ReasonId + "-delete")">
+        <p id="@(ReasonId + "-delete")">
+            Delete this batch permanently? It and its lines are removed completely. Use this only for a batch created by
+            mistake. This cannot be undone.
+        </p>
+        <div class="ops-actions">
+            <button type="button" class="ops-button" disabled="@_isBusy" @onclick="DeleteAsync">@(_isBusy ? "Deleting..." : "Yes, delete permanently")</button>
+            <button type="button" class="ops-button secondary" disabled="@_isBusy" @onclick="Close">Keep batch</button>
+        </div>
+    </div>
+}
+
+<OpsBanner Message="@_message" IsError="true" Tone="@(_isStale ? "warning" : "error")">
+    <Actions>
+        @if (_isStale)
+        {
+            <button type="button" class="ops-button secondary" @onclick="() => OnChanged.InvokeAsync(null)">Refresh board</button>
+        }
+    </Actions>
+</OpsBanner>
+
+@code {
+    private enum Mode
+    {
+        None,
+        Cancel,
+        Delete,
+    }
+
+    private Mode _mode;
+    private string? _reason;
+    private string? _message;
+    private bool _isBusy;
+    private bool _isStale;
+
+    /// <summary>Gets or sets the batch the controls act on.</summary>
+    [Parameter, EditorRequired]
+    public BoardBatch Batch { get; set; } = null!;
+
+    /// <summary>Gets or sets the callback raised after a change or a refresh request; the argument is a success message or <see langword="null"/>.</summary>
+    [Parameter]
+    public EventCallback<string?> OnChanged { get; set; }
+
+    private string ReasonId => $"cancel-reason-{Batch.BatchId:N}";
+
+    private string TargetText =>
+        Batch.TargetDate is DateOnly date ? date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "with no target date";
+
+    private void Open(Mode mode)
+    {
+        _mode = mode;
+        _message = null;
+        _isStale = false;
+    }
+
+    private void Close()
+    {
+        _mode = Mode.None;
+        _reason = null;
+        _message = null;
+    }
+
+    private async Task CancelAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_reason))
+        {
+            _message = "Enter a reason before canceling the batch.";
+            return;
+        }
+
+        await RunAsync(
+            () => ProductionApi.CancelBatchAsync(Batch.BatchId, new CancelBatchContract { Reason = _reason.Trim() }, Batch.ETag),
+            "Batch canceled.");
+    }
+
+    private Task DeleteAsync() =>
+        RunAsync(() => ProductionApi.DeleteBatchAsync(Batch.BatchId, Batch.ETag), "Batch deleted.");
+
+    private async Task RunAsync(Func<Task<ApiResult>> send, string successMessage)
+    {
+        _isBusy = true;
+        _message = null;
+        _isStale = false;
+        try
+        {
+            ApiResult result = await send();
+            if (result.IsSuccess)
+            {
+                _mode = Mode.None;
+                await OnChanged.InvokeAsync(successMessage);
+                return;
+            }
+
+            ApiError error = result.Error!;
+            _isStale = error.IsStaleVersion;
+            _message = _isStale
+                ? "This batch changed since the board was loaded. Refresh the board, then try again."
+                : CatalogMessages.Describe(error);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

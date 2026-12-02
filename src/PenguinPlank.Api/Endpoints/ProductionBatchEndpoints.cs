@@ -128,6 +128,55 @@ public static class ProductionBatchEndpoints
             return Microsoft.AspNetCore.Http.Results.Ok(ProductionBatchContractMapper.ToResponse(result.Value));
         });
 
+        group.MapPost("/{id:guid}/cancel", async (
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            IActorContextAccessor actorAccessor,
+            BatchRemovalUseCase useCase,
+            Guid id,
+            CancelBatchContract body) =>
+        {
+            IResult? rejected = await CheckRemovalRequestAsync(httpContext, antiforgery, requiresBody: true, body).ConfigureAwait(false);
+            if (rejected is not null)
+            {
+                return rejected;
+            }
+
+            MutationHeaders.TryGetIfMatch(httpContext, out string? expectedVersion);
+            ActorContext actor = ActorContextResolver.Resolve(httpContext.User);
+            actorAccessor.SetCurrent(actor);
+            Result result = await useCase
+                .CancelAsync(id, expectedVersion, body.Reason, actor, httpContext.RequestAborted)
+                .ConfigureAwait(false);
+            return result.IsFailure
+                ? CatalogResults.Problem(result.Error, httpContext)
+                : Microsoft.AspNetCore.Http.Results.NoContent();
+        }).RequireAuthorization(AuthorizationPolicyNames.OwnerOnly);
+
+        group.MapDelete("/{id:guid}", async (
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            IActorContextAccessor actorAccessor,
+            BatchRemovalUseCase useCase,
+            Guid id) =>
+        {
+            IResult? rejected = await CheckRemovalRequestAsync(httpContext, antiforgery, requiresBody: false, body: null).ConfigureAwait(false);
+            if (rejected is not null)
+            {
+                return rejected;
+            }
+
+            MutationHeaders.TryGetIfMatch(httpContext, out string? expectedVersion);
+            ActorContext actor = ActorContextResolver.Resolve(httpContext.User);
+            actorAccessor.SetCurrent(actor);
+            Result result = await useCase
+                .DeleteAsync(id, expectedVersion, actor, httpContext.RequestAborted)
+                .ConfigureAwait(false);
+            return result.IsFailure
+                ? CatalogResults.Problem(result.Error, httpContext)
+                : Microsoft.AspNetCore.Http.Results.NoContent();
+        }).RequireAuthorization(AuthorizationPolicyNames.OwnerOnly);
+
         MapLineEndpoints(group);
 
         return routes;
@@ -311,6 +360,31 @@ public static class ProductionBatchEndpoints
         httpContext.Response.Headers[Microsoft.Net.Http.Headers.HeaderNames.ETag] = result.Value.ETag;
         return Microsoft.AspNetCore.Http.Results.Ok(ProductionBatchContractMapper.ToResponse(result.Value));
     }
+    // Cancel and delete change a whole batch, so they need the CSRF token and the batch version the Owner saw.
+    private static async Task<IResult?> CheckRemovalRequestAsync(
+        HttpContext httpContext,
+        IAntiforgery antiforgery,
+        bool requiresBody,
+        object? body)
+    {
+        IResult? csrfFailure = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+        if (csrfFailure is not null)
+        {
+            return csrfFailure;
+        }
+
+        if (requiresBody && body is null)
+        {
+            return MalformedRequest(httpContext, "A request body is required.");
+        }
+
+        return MutationHeaders.TryGetIfMatch(httpContext, out _)
+            ? null
+            : MalformedRequest(
+                httpContext,
+                "The 'If-Match' header is required to change a mutable record (optimistic concurrency).");
+    }
+
     private static IResult MalformedRequest(HttpContext httpContext, string detail) =>
         CatalogResults.Problem(new BusinessError(ErrorCode.Validation, detail), httpContext);
 }

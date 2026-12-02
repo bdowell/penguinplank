@@ -44,6 +44,8 @@ public static class ProductionServiceCollectionExtensions
 
         services.AddScoped<IBatchCompletionStore, EfBatchCompletionStore>();
         services.AddScoped<CompleteBatchUseCase>();
+        services.AddScoped<IBatchRemovalStore, EfBatchRemovalStore>();
+        services.AddScoped<BatchRemovalUseCase>();
 
         return services;
     }

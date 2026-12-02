@@ -12,6 +12,17 @@ public sealed record ProductionBatchDetailResponse : ProductionBatchResponse
     /// </summary>
     public IReadOnlyList<BatchStageResponse> Stages { get; init; } = [];
 
+    /// <summary>Whether the Owner can still permanently delete the batch, because nothing has happened to it yet.</summary>
+    public bool CanDelete { get; init; }
+
+    /// <summary>Why the batch was canceled. Omitted when it was not canceled.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CancelReason { get; init; }
+
+    /// <summary>When the batch was canceled. Omitted when it was not canceled.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? CanceledAtUtc { get; init; }
+
     /// <summary>Every line and sublot, oldest first. A sublot names its parent line.</summary>
     public IReadOnlyList<ProductionBatchLineResponse> Lines { get; init; } = [];
 }
