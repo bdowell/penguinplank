@@ -1,4 +1,4 @@
-using PenguinPlank.Contracts.Markets;
+﻿using PenguinPlank.Contracts.Markets;
 using PenguinPlank.Web.Catalog;
 
 namespace PenguinPlank.Web.Markets;
@@ -21,8 +21,8 @@ public sealed class EventDraft
     /// <summary>Gets or sets the address.</summary>
     public string? Address { get; set; }
 
-    /// <summary>Gets or sets the IANA timezone identifier.</summary>
-    public string Timezone { get; set; } = string.Empty;
+    /// <summary>Gets or sets the IANA timezone identifier. New Events default to the business timezone.</summary>
+    public string Timezone { get; set; } = TimezoneOptions.DefaultTimezoneId;
 
     /// <summary>Gets or sets the local start.</summary>
     public DateTime? Start { get; set; }
@@ -105,7 +105,7 @@ public sealed class EventDraft
 
         if (string.IsNullOrWhiteSpace(Timezone))
         {
-            problems.Add("Timezone is required, for example America/Chicago.");
+            problems.Add("Timezone is required.");
         }
 
         if (Start is null)

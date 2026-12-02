@@ -14,11 +14,19 @@ public sealed class EventViewModelTests
     [Fact]
     public void Validate_EmptyDraft_ReportsEveryRequiredField()
     {
-        IReadOnlyList<string> problems = new EventDraft().Validate();
+        EventDraft draft = new() { Timezone = string.Empty };
+
+        IReadOnlyList<string> problems = draft.Validate();
 
         Assert.Equal(
-            ["Name is required.", "Venue is required.", "Timezone is required, for example America/Chicago.", "Start is required.", "End is required."],
+            ["Name is required.", "Venue is required.", "Timezone is required.", "Start is required.", "End is required."],
             problems);
+    }
+
+    [Fact]
+    public void NewDraft_Timezone_DefaultsToTheBusinessTimezone()
+    {
+        Assert.Equal("America/Los_Angeles", new EventDraft().Timezone);
     }
 
     [Fact]

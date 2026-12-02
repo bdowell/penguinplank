@@ -331,7 +331,7 @@ public sealed class EventViewsComponentTests : IDisposable
 
         page.Find("#event-name").Input("  Fall Fair ");
         page.Find("#event-venue").Input("Hall");
-        page.Find("#event-timezone").Input("America/Chicago");
+        page.Find("#event-timezone").Change("America/Chicago");
         page.Find("#event-start").Change("2026-10-01T09:00");
         page.Find("#event-end").Change("2026-10-01T17:00");
         page.Find("#event-booth-fee").Change("75.50");

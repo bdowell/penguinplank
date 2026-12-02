@@ -78,9 +78,18 @@
                     </div>
                     <div class="cp-field">
                         <label for="event-timezone">Timezone (required)</label>
-                        <input id="event-timezone" aria-required="true" aria-describedby="event-timezone-hint"
-                               @bind="_draft.Timezone" @bind:event="oninput" />
-                        <span id="event-timezone-hint" class="cp-hint">An IANA identifier such as America/Chicago. The times below are local to it.</span>
+                        <select id="event-timezone" aria-required="true" aria-describedby="event-timezone-hint" @bind="_draft.Timezone">
+                            @foreach (TimezoneOptionGroup group in _timezoneGroups)
+                            {
+                                <optgroup label="@group.Name">
+                                    @foreach (TimezoneOption option in group.Options)
+                                    {
+                                        <option value="@option.Id">@option.Label</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                        <span id="event-timezone-hint" class="cp-hint">Where the event takes place. The start, end, setup and load-out times below are local to this timezone. Defaults to Pacific time.</span>
                     </div>
                     <div class="cp-field">
                         <label for="event-start">Start (required)</label>
@@ -143,6 +152,7 @@
     private CatalogEditSession<EventContract>? _editSession;
     private EventResponse? _loaded;
     private EventDraft _draft = new();
+    private IReadOnlyList<TimezoneOptionGroup> _timezoneGroups = TimezoneOptions.Build(TimezoneOptions.SystemZoneIds(), TimezoneOptions.DefaultTimezoneId);
     private IReadOnlyList<string> _problems = [];
     private ApiError? _loadError;
     private bool _sessionLoaded;
@@ -234,6 +244,7 @@
         {
             _loaded = loaded;
             _draft = EventDraft.From(loaded);
+            _timezoneGroups = TimezoneOptions.Build(TimezoneOptions.SystemZoneIds(), loaded.Timezone);
             _problems = [];
             EditSession.Load(loaded.ETag);
         }

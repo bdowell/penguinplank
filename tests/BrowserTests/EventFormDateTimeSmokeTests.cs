@@ -30,7 +30,8 @@ public sealed class EventFormDateTimeSmokeTests
 
         await page.Locator("#event-name").FillAsync($"Browser date test {Guid.NewGuid():N}");
         await page.Locator("#event-venue").FillAsync("Hall");
-        await page.Locator("#event-timezone").FillAsync("America/Chicago");
+        await Assertions.Expect(page.Locator("#event-timezone")).ToHaveValueAsync("America/Los_Angeles");
+        await page.Locator("#event-timezone").SelectOptionAsync("America/Chicago");
         foreach ((string field, string value) in new[]
         {
             ("#event-start", "2031-06-07T10:30"),
@@ -49,6 +50,7 @@ public sealed class EventFormDateTimeSmokeTests
 
         Guid eventId = Guid.Parse(page.Url[(page.Url.LastIndexOf('/') + 1)..]);
         EventResponse saved = await _fixture.Seed.GetEventAsync(eventId);
+        Assert.Equal("America/Chicago", saved.Timezone);
         Assert.Equal(new DateTime(2031, 6, 7, 10, 30, 0), saved.Start);
         Assert.Equal(new DateTime(2031, 6, 7, 16, 0, 0), saved.End);
         Assert.Equal(new DateTime(2031, 6, 7, 8, 0, 0), saved.Setup);
