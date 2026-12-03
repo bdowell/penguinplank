@@ -1119,6 +1119,108 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.ToTable("CostEstimateLines", (string)null);
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Costing.LumberRecipe", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Grain")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<decimal>("LengthInches")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("decimal(12,4)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("ThicknessInches")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("decimal(12,4)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("WastePercent")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("decimal(12,4)");
+
+                    b.Property<decimal>("WidthInches")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("decimal(12,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VariantId")
+                        .IsUnique();
+
+                    b.ToTable("LumberRecipes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LumberRecipes_Dimensions", "[LengthInches] > 0 AND [WidthInches] > 0 AND [ThicknessInches] > 0");
+
+                            t.HasCheckConstraint("CK_LumberRecipes_Grain", "[Grain] IN ('Face', 'Edge', 'End')");
+
+                            t.HasCheckConstraint("CK_LumberRecipes_Waste", "[WastePercent] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Costing.LumberRecipeStrip", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("LumberRecipeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PricePerBoardFoot")
+                        .HasPrecision(19, 6)
+                        .HasColumnType("decimal(19,6)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("WidthInches")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("decimal(12,4)");
+
+                    b.Property<Guid>("WoodSpeciesId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LumberRecipeId");
+
+                    b.HasIndex("WoodSpeciesId");
+
+                    b.ToTable("LumberRecipeStrips", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LumberRecipeStrips_Count", "[Count] > 0");
+
+                            t.HasCheckConstraint("CK_LumberRecipeStrips_Price", "[PricePerBoardFoot] IS NULL OR [PricePerBoardFoot] >= 0");
+
+                            t.HasCheckConstraint("CK_LumberRecipeStrips_Width", "[WidthInches] > 0");
+                        });
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.IdentityAdministration.BusinessSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3701,6 +3803,30 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasOne("PenguinPlank.Domain.Costing.CostEstimate", null)
                         .WithMany()
                         .HasForeignKey("CostEstimateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Costing.LumberRecipe", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Costing.LumberRecipeStrip", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Costing.LumberRecipe", null)
+                        .WithMany()
+                        .HasForeignKey("LumberRecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PenguinPlank.Domain.Catalog.WoodSpecies", null)
+                        .WithMany()
+                        .HasForeignKey("WoodSpeciesId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

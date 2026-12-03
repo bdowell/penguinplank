@@ -288,6 +288,12 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Cost estimate lines (designed-only).</summary>
     public DbSet<CostEstimateLine> CostEstimateLines => Set<CostEstimateLine>();
 
+    /// <summary>Per-variant lumber recipes.</summary>
+    public DbSet<LumberRecipe> LumberRecipes => Set<LumberRecipe>();
+
+    /// <summary>Wood strip groups belonging to lumber recipes.</summary>
+    public DbSet<LumberRecipeStrip> LumberRecipeStrips => Set<LumberRecipeStrip>();
+
     // Marketing & Wholesale (R07, R08) — designed-only.
 
     /// <summary>Marketing/listing tasks (designed-only).</summary>
