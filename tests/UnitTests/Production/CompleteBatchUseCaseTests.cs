@@ -425,7 +425,7 @@ public sealed class CompleteBatchUseCaseTests
         Assert.Null(harness.Store.Saved.Single().Pieces.Single().CareProfileVersionId);
     }
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public static readonly Guid SerializedVariant = Guid.NewGuid();
         public static readonly Guid QuantityVariant = Guid.NewGuid();
@@ -539,7 +539,7 @@ public sealed class CompleteBatchUseCaseTests
                 CancellationToken.None);
     }
 
-    private sealed class FakeCompletionStore : IBatchCompletionStore
+    internal sealed class FakeCompletionStore : IBatchCompletionStore
     {
         public BatchForCompletion? Batch { get; set; }
 
@@ -622,7 +622,7 @@ public sealed class CompleteBatchUseCaseTests
         }
     }
 
-    private sealed class FakeRunner : ITransactionRunner
+    internal sealed class FakeRunner : ITransactionRunner
     {
         private readonly FakeCompletionStore _store;
 
@@ -647,7 +647,7 @@ public sealed class CompleteBatchUseCaseTests
         }
     }
 
-    private sealed class FakeStock : IStockCommandService
+    internal sealed class FakeStock : IStockCommandService
     {
         public List<ReceiveStockRequest> Receipts { get; } = [];
 
@@ -678,12 +678,12 @@ public sealed class CompleteBatchUseCaseTests
             throw new NotSupportedException();
     }
 
-    private sealed class GuidGenerator : IIdentifierGenerator
+    internal sealed class GuidGenerator : IIdentifierGenerator
     {
         public Guid NewId() => Guid.NewGuid();
     }
 
-    private sealed class InMemoryIdempotencyStore : IIdempotencyStore
+    internal sealed class InMemoryIdempotencyStore : IIdempotencyStore
     {
         private readonly Dictionary<string, (PayloadHash Hash, ResultRef? Result)> _records = new(StringComparer.Ordinal);
 

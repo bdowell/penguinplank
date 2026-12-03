@@ -395,7 +395,7 @@ public sealed class BatchLineProgressUseCaseTests
         Assert.Empty(harness.Store.Changes);
     }
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public Harness()
         {
@@ -477,7 +477,7 @@ public sealed class BatchLineProgressUseCaseTests
             };
     }
 
-    private sealed class FakeStore : IBatchLineProgressStore
+    internal sealed class FakeStore : IBatchLineProgressStore
     {
         private readonly Guid _batchId;
         private long _version = 1;
@@ -532,7 +532,7 @@ public sealed class BatchLineProgressUseCaseTests
         }
     }
 
-    private sealed class GuidGenerator : IIdentifierGenerator
+    internal sealed class GuidGenerator : IIdentifierGenerator
     {
         public Guid NewId() => Guid.NewGuid();
     }

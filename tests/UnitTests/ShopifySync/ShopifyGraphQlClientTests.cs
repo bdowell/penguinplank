@@ -16,7 +16,7 @@ public class ShopifyGraphQlClientTests
     private static readonly ShopifyStore s_store = new("demo-shop", "2025-01", "main");
 
     [Fact]
-    public async Task FetchCatalog_PagesProductsAndReadsLocationsAndLevels()
+    public async Task FetchCatalog_PagesProductsAndReadsLocationsAndLevelsAsync()
     {
         var handler = new FakeShopify(query =>
         {
@@ -30,7 +30,7 @@ public class ShopifyGraphQlClientTests
                 return """{"data":{"locations":{"nodes":[{"id":"gid://shopify/Location/9","name":"Warehouse"}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}""";
             }
 
-            bool secondPage = handler_Cursor(query) is not null;
+            bool secondPage = HandlerCursor(query) is not null;
             string handle = secondPage ? "b" : "a";
             string next = secondPage ? "false" : "true";
             return """{"data":{"products":{"nodes":[{"id":"gid://shopify/Product/@H","handle":"@H","title":"T","options":[{"name":"Size","position":1}],"variants":{"nodes":[{"id":"gid://shopify/ProductVariant/@H","sku":"S-@H","selectedOptions":[{"name":"Size","value":"M"}],"inventoryItem":{"id":"gid://shopify/InventoryItem/1"}}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}],"pageInfo":{"hasNextPage":@N,"endCursor":"c1"}}}}""".Replace("@H", handle, StringComparison.Ordinal).Replace("@N", next, StringComparison.Ordinal);
@@ -47,7 +47,7 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
-    public async Task FetchCatalog_Throttled_RetriesAfterWaiting()
+    public async Task FetchCatalog_Throttled_RetriesAfterWaitingAsync()
     {
         var clock = new FakeTimeProvider();
         int calls = 0;
@@ -75,7 +75,7 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
-    public async Task FetchCatalog_Unauthorized_FailsWithoutLeakingToken()
+    public async Task FetchCatalog_Unauthorized_FailsWithoutLeakingTokenAsync()
     {
         var handler = new FakeShopify(_ => "{}", HttpStatusCode.Unauthorized);
 
@@ -90,7 +90,7 @@ public class ShopifyGraphQlClientTests
     [InlineData("evil.example.com")]
     [InlineData("demo-shop.myshopify.com.evil.com")]
     [InlineData("demo shop")]
-    public async Task FetchCatalog_NonShopifyHost_IsRejectedBeforeAnyRequest(string account)
+    public async Task FetchCatalog_NonShopifyHost_IsRejectedBeforeAnyRequestAsync(string account)
     {
         var handler = new FakeShopify(_ => "{}");
 
@@ -115,7 +115,7 @@ public class ShopifyGraphQlClientTests
         Assert.Equal(ShopifyCatalogCsvBuilder.VariantKey(product, variant), ShopifyCatalogCsvBuilder.VariantKey(product, variant));
     }
 
-    private static string? handler_Cursor(string query) => query.Contains("\"cursor\":\"c1\"", StringComparison.Ordinal) ? "c1" : null;
+    private static string? HandlerCursor(string query) => query.Contains("\"cursor\":\"c1\"", StringComparison.Ordinal) ? "c1" : null;
 
     private static ShopifyGraphQlClient CreateClient(FakeShopify handler, TimeProvider? clock = null)
     {

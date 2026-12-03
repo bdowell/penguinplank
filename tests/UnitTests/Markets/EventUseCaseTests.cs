@@ -304,7 +304,7 @@ public sealed class EventUseCaseTests
         public ChangeEventStatusUseCase Status { get; }
     }
 
-    private sealed class FakeEventStore : IEventStore
+    internal sealed class FakeEventStore : IEventStore
     {
         public List<NewEventRecord> Created { get; } = [];
 

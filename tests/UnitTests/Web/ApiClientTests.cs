@@ -43,8 +43,12 @@ public sealed class ApiClientTests
             new HttpClient(handler) { BaseAddress = s_origin }, new SequentialKeys()));
         var contract = new RegisterConnectionContract
         {
-            Platform = "Shopify", Account = "demo.myshopify.com", Scopes = "read_products",
-            ApiVersion = "2026-10", EnabledCapabilities = "catalog", SyncDirection = "Inbound",
+            Platform = "Shopify",
+            Account = "demo.myshopify.com",
+            Scopes = "read_products",
+            ApiVersion = "2026-10",
+            EnabledCapabilities = "catalog",
+            SyncDirection = "Inbound",
         };
 
         ApiResult<CreatedResource> result = await client.CreateConnectionAsync(contract, "retry-key");

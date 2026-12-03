@@ -3,6 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using PenguinPlank.Contracts.Catalog;
+using PenguinPlank.Contracts.Common;
+using PenguinPlank.Contracts.Inventory;
+using PenguinPlank.Contracts.Markets;
+using PenguinPlank.Contracts.Sales;
+using PenguinPlank.Infrastructure.Persistence.ReferenceData;
 
 namespace BrowserTests.Hosting;
 
@@ -181,10 +186,121 @@ public sealed class SeedApiClient : IDisposable
             ?? throw new InvalidOperationException($"The {step} response was empty.");
     }
 
+    /// <summary>Creates a planned Event (which also creates its Event Location) through the Owner-only endpoint.</summary>
+    /// <param name="name">The Event name.</param>
+    /// <returns>The new Event's id.</returns>
+    public async Task<Guid> CreateEventAsync(string name)
+    {
+        EventContract contract = new()
+        {
+            Name = name,
+            Venue = "Pier 39",
+            Timezone = "America/Los_Angeles",
+            Start = new DateTime(2031, 6, 7, 9, 0, 0, DateTimeKind.Unspecified),
+            End = new DateTime(2031, 6, 7, 17, 0, 0, DateTimeKind.Unspecified),
+        };
+        return await PostCreateAsync("/api/v1/events", contract, "create event");
+    }
+
+    /// <summary>Receives stock of a variant into the seeded Workshop Location.</summary>
+    /// <param name="variantId">The variant to receive.</param>
+    /// <param name="quantity">The quantity to receive.</param>
+    /// <returns>A task that completes when the receipt is recorded.</returns>
+    public async Task ReceiveWorkshopStockAsync(Guid variantId, int quantity)
+    {
+        ReceiveStockContract contract = new()
+        {
+            LocationId = PhaseBReferenceData.WorkshopLocationId,
+            Lines = [new StockLineContract { VariantId = variantId, Quantity = quantity }],
+            Reason = "Browser test receipt",
+        };
+        await PostAsync("/api/v1/inventory/receipts", contract, "receive stock");
+    }
+
+    /// <summary>Creates a packing template holding one Product line and one Consumable line.</summary>
+    /// <param name="name">The template name.</param>
+    /// <param name="variantId">The variant of the Product line.</param>
+    /// <param name="productQuantity">The planned quantity of the Product line.</param>
+    /// <param name="consumableName">The display name of the Consumable line.</param>
+    /// <returns>The new template's id.</returns>
+    public async Task<Guid> CreatePackingTemplateAsync(
+        string name,
+        Guid variantId,
+        int productQuantity,
+        string consumableName)
+    {
+        PackingTemplateContract contract = new()
+        {
+            Name = name,
+            Items =
+            [
+                new PackingTemplateItemContract { Kind = "Product", ReferenceId = variantId, PlannedQuantity = productQuantity },
+                new PackingTemplateItemContract { Kind = "Consumable", DisplayName = consumableName, PlannedQuantity = 10 },
+            ],
+        };
+        return await PostCreateAsync("/api/v1/packing-templates", contract, "create packing template");
+    }
+
+    /// <summary>Reserves stock of a variant for an Event.</summary>
+    /// <param name="eventId">The Event receiving the allocation.</param>
+    /// <param name="variantId">The variant to reserve.</param>
+    /// <param name="quantity">The quantity to reserve.</param>
+    /// <returns>A task that completes when the allocation exists.</returns>
+    public async Task AllocateAsync(Guid eventId, Guid variantId, int quantity)
+    {
+        CreateAllocationContract contract = new() { VariantId = variantId, Quantity = quantity };
+        await PostAsync($"/api/v1/events/{eventId}/allocations", contract, "allocate stock");
+    }
+
+    /// <summary>Copies a packing template into an Event's packing checklist.</summary>
+    /// <param name="eventId">The Event to plan.</param>
+    /// <param name="templateId">The template to copy.</param>
+    /// <returns>A task that completes when the packing plan exists.</returns>
+    public async Task CreatePackingPlanAsync(Guid eventId, Guid templateId)
+    {
+        CreatePackingPlanContract contract = new() { TemplateId = templateId };
+        await PostAsync($"/api/v1/events/{eventId}/packing-plan", contract, "create packing plan");
+    }
+
+    /// <summary>Reads the on-hand quantity of a variant at a Location (zero when no balance row exists).</summary>
+    /// <param name="variantId">The variant to read.</param>
+    /// <param name="locationId">The Location to read.</param>
+    /// <returns>The persisted on-hand quantity.</returns>
+    public async Task<int> GetBalanceQuantityAsync(Guid variantId, Guid locationId)
+    {
+        PagedResponse<InventoryBalanceResponse> page = await GetAsync<PagedResponse<InventoryBalanceResponse>>(
+            $"/api/v1/inventory/balances?variantId={variantId}&locationId={locationId}",
+            "read balance");
+        return page.Items.Sum(balance => balance.Quantity);
+    }
+
+    /// <summary>Reads a Sale as the signed-in Owner.</summary>
+    /// <param name="saleId">The Sale to read.</param>
+    /// <returns>The persisted Sale.</returns>
+    public Task<SaleResponse> GetSaleAsync(Guid saleId) =>
+        GetAsync<SaleResponse>($"/api/v1/sales/{saleId}", "read sale");
+
+    /// <summary>Reads an Event's packing checklist items as the signed-in Owner.</summary>
+    /// <param name="eventId">The Event to read.</param>
+    /// <returns>The persisted checklist items grouped by kind.</returns>
+    public Task<EventPackingItemsResponse> GetPackingItemsAsync(Guid eventId) =>
+        GetAsync<EventPackingItemsResponse>($"/api/v1/events/{eventId}/packing-items", "read packing items");
+
     /// <inheritdoc />
     public void Dispose()
     {
         _client.Dispose();
+    }
+
+    private async Task PostAsync<TContract>(string path, TContract contract, string step)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, path)
+        {
+            Content = JsonContent.Create(contract, options: s_json),
+        };
+        request.Headers.Add(CsrfHeaderName, await FetchCsrfTokenAsync(_client));
+        request.Headers.Add(IdempotencyHeaderName, Guid.NewGuid().ToString());
+        await SendExpectingSuccessAsync(_client, request, step);
     }
 
     private async Task<Guid> PostCreateAsync<TContract>(string path, TContract contract, string step)

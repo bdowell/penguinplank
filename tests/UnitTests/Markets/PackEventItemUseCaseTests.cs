@@ -21,7 +21,7 @@ public sealed class PackEventItemUseCaseTests
     private static readonly Guid s_workshop = Guid.NewGuid();
     private static readonly Guid s_eventLocation = Guid.NewGuid();
 
-    private static PackFacts QuantityFacts(int planned = 6, int packed = 0, int workshop = 10, int allocated = 4) =>
+    internal static PackFacts QuantityFacts(int planned = 6, int packed = 0, int workshop = 10, int allocated = 4) =>
         new()
         {
             EventId = s_eventId,
@@ -267,7 +267,7 @@ public sealed class PackEventItemUseCaseTests
         Assert.Null(line.PieceId);
     }
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         private static readonly Guid s_itemId = Guid.NewGuid();
 

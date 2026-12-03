@@ -329,7 +329,7 @@ public sealed class CreateBatchUseCaseTests
         Assert.Empty(harness.Store.Created);
     }
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public Harness()
         {
@@ -380,7 +380,7 @@ public sealed class CreateBatchUseCaseTests
             };
     }
 
-    private sealed class FakeBatchStore : IProductionBatchStore
+    internal sealed class FakeBatchStore : IProductionBatchStore
     {
         private readonly Harness _harness;
 
@@ -408,12 +408,12 @@ public sealed class CreateBatchUseCaseTests
         }
     }
 
-    private sealed class SequentialIdentifierGenerator : IIdentifierGenerator
+    internal sealed class SequentialIdentifierGenerator : IIdentifierGenerator
     {
         public Guid NewId() => Guid.NewGuid();
     }
 
-    private sealed class FixedTimeProvider : TimeProvider
+    internal sealed class FixedTimeProvider : TimeProvider
     {
         private readonly DateTimeOffset _now;
 
@@ -425,7 +425,7 @@ public sealed class CreateBatchUseCaseTests
         public override DateTimeOffset GetUtcNow() => _now;
     }
 
-    private sealed class InMemoryIdempotencyStore : IIdempotencyStore
+    internal sealed class InMemoryIdempotencyStore : IIdempotencyStore
     {
         private readonly Dictionary<string, (PayloadHash Hash, ResultRef? Result)> _records = new(StringComparer.Ordinal);
 

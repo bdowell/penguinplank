@@ -257,7 +257,7 @@ public sealed class ReverseSaleUseCaseTests
     private static ReversalSaleFacts Sale(params ReversalLineFacts[] lines) =>
         new(s_saleId, false, false, "Market", null, null, s_source, 20m, 0m, lines);
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public Harness()
         {
@@ -286,7 +286,7 @@ public sealed class ReverseSaleUseCaseTests
             UseCase.ReverseAsync(request, key, actor, CancellationToken.None);
     }
 
-    private sealed class FakeReversalStore : ISaleReversalStore
+    internal sealed class FakeReversalStore : ISaleReversalStore
     {
         private readonly List<string> _order;
 
@@ -330,7 +330,7 @@ public sealed class ReverseSaleUseCaseTests
         }
     }
 
-    private sealed class FakeReversalStock : IStockCommandService
+    internal sealed class FakeReversalStock : IStockCommandService
     {
         private readonly List<string> _order;
 

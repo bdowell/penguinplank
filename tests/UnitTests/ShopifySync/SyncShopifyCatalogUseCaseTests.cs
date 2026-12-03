@@ -19,7 +19,7 @@ public class SyncShopifyCatalogUseCaseTests
     private static readonly ActorContext s_owner = new(Guid.NewGuid(), Role.Owner);
 
     [Fact]
-    public async Task Execute_NonOwner_IsForbiddenAndReadsNothing()
+    public async Task Execute_NonOwner_IsForbiddenAndReadsNothingAsync()
     {
         Harness harness = new();
 
@@ -33,7 +33,7 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_RepeatSync_LinksOnceAndDoesNotReapplyStock()
+    public async Task Execute_RepeatSync_LinksOnceAndDoesNotReapplyStockAsync()
     {
         Harness harness = new();
 
@@ -52,7 +52,7 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_ItemGoneFromShopify_ZeroesLocalBalance()
+    public async Task Execute_ItemGoneFromShopify_ZeroesLocalBalanceAsync()
     {
         Harness harness = new();
         await harness.Run();
@@ -64,7 +64,7 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_StockWriteFails_DoesNotAdvanceLastSuccess()
+    public async Task Execute_StockWriteFails_DoesNotAdvanceLastSuccessAsync()
     {
         Harness harness = new();
         harness.Stock.Fail = true;
@@ -76,7 +76,7 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_ShopifyFails_FailsRunWithoutLastSuccess()
+    public async Task Execute_ShopifyFails_FailsRunWithoutLastSuccessAsync()
     {
         Harness harness = new();
         harness.Client.Failure = true;

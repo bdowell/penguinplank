@@ -226,7 +226,7 @@ public sealed class RecordSaleUseCaseTests
             ],
         };
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public Harness()
         {
@@ -243,9 +243,9 @@ public sealed class RecordSaleUseCaseTests
             UseCase.RecordAsync(request, key, s_staff, CancellationToken.None);
     }
 
-    private sealed record SaleStoreCalls(int Records);
+    internal sealed record SaleStoreCalls(int Records);
 
-    private sealed class FakeSaleStore : ISaleStore
+    internal sealed class FakeSaleStore : ISaleStore
     {
         private int _records;
 

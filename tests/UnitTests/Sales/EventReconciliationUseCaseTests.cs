@@ -370,10 +370,10 @@ public sealed class EventReconciliationUseCaseTests
         Assert.Equal(ErrorCode.NotFound, result.Error.Code);
     }
 
-    private static EventReconciliationFacts Facts(params VariantReconciliationFacts[] variants) =>
+    internal static EventReconciliationFacts Facts(params VariantReconciliationFacts[] variants) =>
         new(s_eventId, EventStatus.InProgress, s_version, s_eventLocation, s_reconciliationId, variants);
 
-    private static VariantReconciliationFacts Variant(
+    internal static VariantReconciliationFacts Variant(
         Guid variantId,
         int transfersIn = 0,
         int sales = 0,
@@ -392,7 +392,7 @@ public sealed class EventReconciliationUseCaseTests
             reason,
             reason is null ? null : s_owner.UserId);
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public Harness()
         {
@@ -438,7 +438,7 @@ public sealed class EventReconciliationUseCaseTests
             Closer.CloseAsync(new CloseEventRequest(s_eventId), key, actor, CancellationToken.None);
     }
 
-    private sealed class FakeReconciliationStore : IEventReconciliationStore
+    internal sealed class FakeReconciliationStore : IEventReconciliationStore
     {
         public EventReconciliationFacts? Facts { get; set; } = EventReconciliationUseCaseTests.Facts();
 
@@ -481,7 +481,7 @@ public sealed class EventReconciliationUseCaseTests
         }
     }
 
-    private sealed class FakeCorrectionStock : IStockCommandService
+    internal sealed class FakeCorrectionStock : IStockCommandService
     {
         public Guid MovementId { get; } = Guid.NewGuid();
 

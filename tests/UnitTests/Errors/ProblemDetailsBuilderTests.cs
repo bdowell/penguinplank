@@ -17,6 +17,29 @@ public class ProblemDetailsBuilderTests
 {
     private const string CorrelationId = "corr-123";
 
+    [Theory]
+    [InlineData(ErrorCode.InsufficientStock)]
+    [InlineData(ErrorCode.SerializedPieceUnavailable)]
+    [InlineData(ErrorCode.AllocationExceedsAvailability)]
+    [InlineData(ErrorCode.IllegalStateTransition)]
+    [InlineData(ErrorCode.WaitPeriodActive)]
+    [InlineData(ErrorCode.DispositionIncomplete)]
+    [InlineData(ErrorCode.BatchAlreadyCompleted)]
+    [InlineData(ErrorCode.EventClosed)]
+    [InlineData(ErrorCode.VarianceUnresolved)]
+    [InlineData(ErrorCode.ReturnExceedsSoldQuantity)]
+    [InlineData(ErrorCode.SaleAlreadyReversed)]
+    public void FromBusinessError_PhaseBCode_RendersMappedStatusStableCodeAndCorrelationId(ErrorCode errorCode)
+    {
+        var error = new BusinessError(errorCode, "A safe message.");
+
+        ProblemDetails problem = ProblemDetailsBuilder.FromBusinessError(error, CorrelationId);
+
+        Assert.Equal(ErrorCodeHttpMapping.Map(errorCode).StatusCode, problem.Status);
+        Assert.Equal(errorCode.ToString(), problem.Extensions[ProblemDetailsBuilder.ErrorCodeExtension]);
+        Assert.Equal(CorrelationId, problem.Extensions[ProblemDetailsBuilder.CorrelationIdExtension]);
+    }
+
     [Fact]
     public void FromBusinessError_SetsMappedStatusStableCodeAndCorrelationId()
     {

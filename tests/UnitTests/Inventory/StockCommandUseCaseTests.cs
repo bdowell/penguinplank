@@ -221,7 +221,7 @@ public sealed class StockCommandUseCaseTests
     private static DamageOrDonationRequest Removal(MovementType type) =>
         new() { MovementType = type, SourceLocationId = s_location, Lines = [Line(1)] };
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public Harness()
         {
@@ -235,7 +235,7 @@ public sealed class StockCommandUseCaseTests
         public StockCommandUseCase UseCase { get; }
     }
 
-    private sealed class FakeStockCommandService : IStockCommandService
+    internal sealed class FakeStockCommandService : IStockCommandService
     {
         public int CallCount { get; private set; }
 
@@ -277,7 +277,7 @@ public sealed class StockCommandUseCaseTests
         }
     }
 
-    private sealed class InMemoryIdempotencyStore : IIdempotencyStore
+    internal sealed class InMemoryIdempotencyStore : IIdempotencyStore
     {
         private readonly Dictionary<string, (PayloadHash Hash, ResultRef? Result)> _records = new(StringComparer.Ordinal);
 

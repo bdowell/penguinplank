@@ -341,7 +341,7 @@ public sealed class RecordReturnUseCaseTests
     private static ReturnLineFacts Line(int sold, int returned, Guid? pieceId = null, SaleDisposition? pieceDisposition = null) =>
         new(s_saleLineId, s_variantId, pieceId, sold, returned, pieceDisposition);
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public Harness()
         {
@@ -371,7 +371,7 @@ public sealed class RecordReturnUseCaseTests
             UseCase.RecordAsync(request, key, s_staff, CancellationToken.None);
     }
 
-    private sealed class FakeReturnStore : ISaleReturnStore
+    internal sealed class FakeReturnStore : ISaleReturnStore
     {
         private readonly List<string> _order;
 
@@ -425,7 +425,7 @@ public sealed class RecordReturnUseCaseTests
         }
     }
 
-    private sealed class FakeReturnStock : IStockCommandService
+    internal sealed class FakeReturnStock : IStockCommandService
     {
         private readonly List<string> _order;
 

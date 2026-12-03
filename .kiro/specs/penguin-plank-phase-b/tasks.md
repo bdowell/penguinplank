@@ -35,7 +35,7 @@ Conventions:
     - Add `MovementType` (Receipt, Transfer, Sale, Return, Damage, Donation, Correction), `LocationType` (Workshop, Event, Quarantine), `AllocationState` (Reserved, Fulfilled, Released), `EventStatus` (Planned, Applied, Accepted, InProgress, Closed, Canceled), `SaleDisposition` (None, Sold, Returned), `ReturnDisposition` (Restock, Quarantine, Scrap), `QualityDisposition` (Accepted, Rework, Scrap), `PaymentMethod` (Cash, Card), packing item kind (Product, Consumable, Equipment), and the `SignedMovementLine`/`SignedMovementTotals` records.
     - Domain only; no EF Core, ASP.NET Core, HTTP, UI, or file I/O dependencies.
     - _Requirements: 1.2, 6.10, 9.2, 10.1, 17.10_
-  - [ ]* 1.4 Write unit tests for the Phase B error-code mapping
+  - [x]* 1.4 Write unit tests for the Phase B error-code mapping
     - Verify each new code maps to its documented status and renders a ProblemDetails with the stable code and a correlation identifier.
     - _Requirements: 15.8, 15.9_
 
@@ -44,10 +44,10 @@ Conventions:
     - `MovementQuantityPolicy.ValidateWholePositive`, `BalanceProjectionPolicy.Replay` (signed-sum ledger replay), `AvailableStockPolicy.CalculateAvailable`, and `PieceLocationPolicy.ValidateSourceMatchesCurrentLocation`.
     - Pure static functions with explicit inputs returning `Result`; no I/O.
     - _Requirements: 1.3, 1.9, 1.11, 1.12, 7.2_
-  - [ ]* 2.2 Write property test for movement quantity validation
+  - [x]* 2.2 Write property test for movement quantity validation
     - **Property 1: Movement line quantity must be a positive whole number**
     - **Validates: Requirements 1.3**
-  - [ ]* 2.3 Write property test for ledger replay
+  - [x]* 2.3 Write property test for ledger replay
     - **Property 2: Ledger replay equals the projected balance**
     - **Validates: Requirements 1.9, 12.1, 12.2, 12.12**
 
@@ -62,7 +62,7 @@ Conventions:
     - Idempotently seed the Workshop Location, the default Quarantine Location, and the default board Workflow_Template (planned, glue-up, flatten/dimension, CNC/detailing, sanding, grain raising, final sanding, oiling, conditioning, quality check, ready) as editable reference data.
     - Never seed demonstration stock or sales in production; mark any development/test example data clearly and keep it out of production by default.
     - _Requirements: 1.10, 3.1, 17.7, 17.8_
-  - [ ]* 3.3 Write integration tests for B1 schema constraints against real SQL Server
+  - [x]* 3.3 Write integration tests for B1 schema constraints against real SQL Server
     - Using actual migrations, attempt forbidden writes and assert the database rejects them: negative balance, zero movement quantity, duplicate balance pair, duplicate location code, second Event Location per Event, duplicate active Sold piece, update/delete of ledger rows blocked, no cascade delete.
     - _Requirements: 1.4, 1.5, 17.2, 17.3, 17.4_
 
@@ -90,28 +90,28 @@ Conventions:
     - `GET /inventory/balances`, `/inventory/movements`; `POST /inventory/receipts`, `/transfers`, `/adjustments` (Owner policy), `/damage`, `/donations`; require `Idempotency-Key` via `MutationHeaders`; expose balance Row_Version as ETag; expose no endpoint that updates or deletes a balance.
     - Register services in an `InventoryServiceCollectionExtensions` composition extension; no service locator use.
     - _Requirements: 2.7, 2.11, 2.12, 2.14, 15.1, 15.7_
-  - [ ]* 4.7 Write property test for decreasing stock commands
+  - [x]* 4.7 Write property test for decreasing stock commands
     - **Property 3: A decreasing stock command never drives a balance below zero**
     - **Validates: Requirements 1.6, 2.2, 2.6, 8.7, 8.8, 9.5**
-  - [ ]* 4.8 Write property test for increasing stock commands
+  - [x]* 4.8 Write property test for increasing stock commands
     - **Property 4: A receiving/correcting stock command increases a balance by exactly the signed quantity**
     - **Validates: Requirements 2.1, 2.3, 10.3**
-  - [ ]* 4.9 Write property test for transfers
+  - [x]* 4.9 Write property test for transfers
     - **Property 5: Transfer preserves total quantity across locations**
     - **Validates: Requirements 2.2, 8.2, 8.7**
-  - [ ]* 4.10 Write integration property test for concurrent consumption on real SQL Server
+  - [x]* 4.10 Write integration property test for concurrent consumption on real SQL Server
     - **Property 10: Concurrent commands consuming the same balance never oversell**
     - **Validates: Requirements 2.10, 7.6, 9.7**
-  - [ ]* 4.11 Write property test for serialized piece location
+  - [x]* 4.11 Write property test for serialized piece location
     - **Property 11: A serialized piece has exactly one current Location, equal to its latest movement's destination**
     - **Validates: Requirements 1.11, 1.12, 8.12**
-  - [ ]* 4.12 Write property test for the stock-history flag
+  - [x]* 4.12 Write property test for the stock-history flag
     - **Property 13: Recording the first movement for a variant flips its stock-history flag permanently**
     - **Validates: Requirements 1.14**
-  - [ ]* 4.13 Write property test for cost carry-through on transfer
+  - [x]* 4.13 Write property test for cost carry-through on transfer
     - **Property 14: Cost fields are carried unchanged through a transfer, never recalculated**
     - **Validates: Requirements 1.15**
-  - [ ]* 4.14 Write integration tests for atomicity and the append-only ledger
+  - [x]* 4.14 Write integration tests for atomicity and the append-only ledger
     - Real SQL Server: a mid-command failure leaves no movement or balance change; idempotent retry of a receipt writes nothing new; ledger update/delete attempts are rejected; archived variant/piece commands are rejected.
     - _Requirements: 1.4, 1.7, 1.8, 1.13, 2.8_
 
@@ -143,37 +143,37 @@ Conventions:
   - [x] 6.7 Implement production list queries, StageHistory read, endpoints, and composition
     - `GET/POST /production-batches` with status, priority, target-date range, and variant filters, stable sort, paging 50/200, and total count; `POST /production-batches/{id}/lines/{lineId}/transition`, `/split`, `/complete`; StageHistory returned chronologically; register in `ProductionServiceCollectionExtensions`.
     - _Requirements: 3.9, 4.11, 4.12, 5.9, 15.1, 15.7_
-  - [ ]* 6.8 Write property test for batch creation validity
+  - [x]* 6.8 Write property test for batch creation validity
     - **Property 16: Batch creation is accepted only when every line is valid**
     - **Validates: Requirements 3.3, 3.6**
-  - [ ]* 6.9 Write property test for immutable workflow snapshots
+  - [x]* 6.9 Write property test for immutable workflow snapshots
     - **Property 17: Starting a batch snapshots its workflow immutably**
     - **Validates: Requirements 3.4, 3.5, 3.7**
-  - [ ]* 6.10 Write property test that work-in-progress stays out of stock
+  - [x]* 6.10 Write property test that work-in-progress stays out of stock
     - **Property 18: Work-in-progress never appears in a finished-stock balance**
     - **Validates: Requirements 3.8**
-  - [ ]* 6.11 Write property test for append-only, snapshot-scoped transitions
+  - [x]* 6.11 Write property test for append-only, snapshot-scoped transitions
     - **Property 19: A stage transition is append-only and snapshot-scoped**
     - **Validates: Requirements 4.1, 4.2, 4.10, 5.8**
-  - [ ]* 6.12 Write property test for sublot splitting
+  - [x]* 6.12 Write property test for sublot splitting
     - **Property 20: Splitting a batch line preserves total quantity**
     - **Validates: Requirements 4.4, 4.5, 4.6**
-  - [ ]* 6.13 Write property test for wait gating
+  - [x]* 6.13 Write property test for wait gating
     - **Property 21: Wait_Until is entry time plus expected wait, and gates transition until elapsed or overridden**
     - **Validates: Requirements 4.7, 4.8, 4.9**
-  - [ ]* 6.14 Write property test for StageHistory ordering
+  - [x]* 6.14 Write property test for StageHistory ordering
     - **Property 22: StageHistory reads back in chronological order**
     - **Validates: Requirements 4.12**
-  - [ ]* 6.15 Write property test for disposition sums
+  - [x]* 6.15 Write property test for disposition sums
     - **Property 23: Batch completion requires dispositions to sum exactly to each line's quantity**
     - **Validates: Requirements 5.1, 5.2**
-  - [ ]* 6.16 Write property test for exactly-once accepted output
+  - [x]* 6.16 Write property test for exactly-once accepted output
     - **Property 24: Accepted output becomes Workshop stock exactly once, Rework/Scrap never do**
     - **Validates: Requirements 5.3, 5.4, 5.6, 5.14**
-  - [ ]* 6.17 Write property test for rework and repeated completion
+  - [x]* 6.17 Write property test for rework and repeated completion
     - **Property 25: Reworked units transition within the snapshot; a repeated or cross-key completion has no further effect**
     - **Validates: Requirements 5.7, 5.11**
-  - [ ]* 6.18 Write integration tests for production scenarios on real SQL Server
+  - [x]* 6.18 Write integration tests for production scenarios on real SQL Server
     - Master scenario 1: mixed-output board batch with pieces received once, rework outside saleable stock, scrap recorded. Master scenario 2: split a line, advance parts independently, planned quantity unchanged. Add a completion rollback test and a stale-ETag transition test.
     - _Requirements: 18.1, 18.2, 5.12, 5.13, 4.3_
 
@@ -200,37 +200,37 @@ Conventions:
   - [x] 8.6 Implement pack, check, return-stock, and cancel use cases and endpoints
     - `POST /packing-items/{id}/pack` as a Workshop to Event transfer via `IStockCommandService` that draws down the allocation exactly once and records packed quantity; `POST /packing-items/{id}/check` records checklist state only (Equipment and Consumables never touch stock); `POST /events/{id}/return-stock` supports partial Event to Workshop transfers; `POST /events/{id}/cancel` releases unfulfilled allocations, leaves Event Location balance unchanged, and lists quantities still to return before the final canceled state; require `Idempotency-Key` on pack, return-stock, and allocation commands.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 8.11, 8.12_
-  - [ ]* 8.7 Write property test for Event date-range validation
+  - [x]* 8.7 Write property test for Event date-range validation
     - **Property 26: Event date-range validation is exact**
     - **Validates: Requirements 6.2**
-  - [ ]* 8.8 Write property test for the linked Event Location
+  - [x]* 8.8 Write property test for the linked Event Location
     - **Property 27: Creating an Event creates exactly one linked Event Location**
     - **Validates: Requirements 6.4**
-  - [ ]* 8.9 Write property test for timezone and DST round trip
+  - [x]* 8.9 Write property test for timezone and DST round trip
     - **Property 28: Event local times round-trip through their stored timezone, including across DST boundaries**
     - **Validates: Requirements 6.5**
-  - [ ]* 8.10 Write property test for legal Event_Status transitions
+  - [x]* 8.10 Write property test for legal Event_Status transitions
     - **Property 29: Only legal Event_Status transitions are accepted**
     - **Validates: Requirements 6.6**
-  - [ ]* 8.11 Write property test for packing template copy
+  - [x]* 8.11 Write property test for packing template copy
     - **Property 30: Packing template items and their copy into an event's packing plan round-trip and resist later template edits**
     - **Validates: Requirements 6.8, 6.9, 6.10**
-  - [ ]* 8.12 Write property test for allocation limits
+  - [x]* 8.12 Write property test for allocation limits
     - **Property 32: Allocations never move stock and never oversell Available_Stock**
     - **Validates: Requirements 7.1, 7.3, 7.4, 7.5**
-  - [ ]* 8.13 Write property test for allocation release
+  - [x]* 8.13 Write property test for allocation release
     - **Property 33: Releasing an allocation is the exact inverse of reserving it**
     - **Validates: Requirements 7.8**
-  - [ ]* 8.14 Write property test that checklist toggles never move stock
+  - [x]* 8.14 Write property test that checklist toggles never move stock
     - **Property 34: Checking a packing checklist item never moves stock**
     - **Validates: Requirements 8.1, 8.5, 8.6**
-  - [ ]* 8.15 Write property test for packing transfers
+  - [x]* 8.15 Write property test for packing transfers
     - **Property 35: Packing transfers stock and draws down the allocation exactly once**
     - **Validates: Requirements 8.2, 8.3**
-  - [ ]* 8.16 Write property test for Event cancellation
+  - [x]* 8.16 Write property test for Event cancellation
     - **Property 36: Canceling an Event releases only its unfulfilled allocations and never alters Event-Location stock**
     - **Validates: Requirements 8.9, 8.10**
-  - [ ]* 8.17 Write integration tests for market scenarios on real SQL Server
+  - [x]* 8.17 Write integration tests for market scenarios on real SQL Server
     - Master scenario 3: allocate to two Events and reject the conflicting allocation, including two concurrent allocation commands. Add a pack-with-retry test and a stale-ETag Event edit returning 412 (master scenario 13 for a Phase B aggregate).
     - _Requirements: 18.3, 18.9, 7.6, 8.4_
 
@@ -257,40 +257,40 @@ Conventions:
   - [x] 10.6 Implement the item lookup use case, store, and endpoint
     - `GET /inventory/lookup?code=`; trim whitespace, ignore case, treat a trailing CR/LF as a complete query; match SKU, barcode, or piece code exactly; return on-hand by Location, archived flag when applicable, and a not-found indication with no side effects; never create a Sale or Stock_Command.
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.6, 11.7_
-  - [ ]* 10.7 Write property test for payment-method restriction
+  - [x]* 10.7 Write property test for payment-method restriction
     - **Property 37: Payment method is restricted to the enum; card details never persist**
     - **Validates: Requirements 9.2**
-  - [ ]* 10.8 Write property test for all-or-nothing multi-line sales
+  - [x]* 10.8 Write property test for all-or-nothing multi-line sales
     - **Property 38: A multi-line sale is all-or-nothing on insufficient stock**
     - **Validates: Requirements 9.5**
-  - [ ]* 10.9 Write property test for one active Sold disposition
+  - [x]* 10.9 Write property test for one active Sold disposition
     - **Property 39: A serialized piece has at most one active Sold disposition across all sale attempts**
     - **Validates: Requirements 9.6**
-  - [ ]* 10.10 Write property test for sale line validation
+  - [x]* 10.10 Write property test for sale line validation
     - **Property 40: Sale line validation rejects negative or inconsistent money fields**
     - **Validates: Requirements 9.10**
-  - [ ]* 10.11 Write property test for cents rounding
+  - [x]* 10.11 Write property test for cents rounding
     - **Property 41: Sale amounts round to the nearest cent**
     - **Validates: Requirements 9.11**
-  - [ ]* 10.12 Write property test for unknown cost
+  - [x]* 10.12 Write property test for unknown cost
     - **Property 42: Unknown cost is stored as absent, never as zero**
     - **Validates: Requirements 9.13**
-  - [ ]* 10.13 Write property test for return quantity limits
+  - [x]* 10.13 Write property test for return quantity limits
     - **Property 43: A return is accepted only within the remaining sold quantity**
     - **Validates: Requirements 10.2**
-  - [ ]* 10.14 Write property test for return dispositions
+  - [x]* 10.14 Write property test for return dispositions
     - **Property 44: Restock, Quarantine, and Scrap return dispositions affect exactly the balances their disposition allows**
     - **Validates: Requirements 10.4, 10.5**
-  - [ ]* 10.15 Write property test for resale after restock
+  - [x]* 10.15 Write property test for resale after restock
     - **Property 45: A Restock-returned serialized piece can be sold again**
     - **Validates: Requirements 10.6**
-  - [ ]* 10.16 Write integration property test for reversal with partial returns
+  - [x]* 10.16 Write integration property test for reversal with partial returns
     - **Property 46: A sale reversal preserves the original records and compensates only the unreturned quantity**
     - **Validates: Requirements 10.8, 10.10, 10.11**
-  - [ ]* 10.17 Write property test for lookup normalization and read-only behavior
+  - [x]* 10.17 Write property test for lookup normalization and read-only behavior
     - **Property 47: Lookup is read-only and normalizes its input**
     - **Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.6, 11.7**
-  - [ ]* 10.18 Write integration tests for sales scenarios on real SQL Server
+  - [x]* 10.18 Write integration tests for sales scenarios on real SQL Server
     - Master scenario 4: transfer stock to an Event and sell the last unit from two clients concurrently with exactly one success. Master scenario 5: retry a sale and a batch completion with the same key yielding one economic result. Master scenario 6: reverse a sale and process partial returns with Restock and Quarantine, balances reconciling to the ledger.
     - _Requirements: 18.4, 18.5, 18.6, 9.7, 9.8_
 
@@ -304,22 +304,22 @@ Conventions:
   - [x] 11.3 Implement reconciliation use cases, store, and endpoints
     - `GET /events/{id}/reconciliation`, `POST /events/{id}/reconciliation/count`, `/resolve-variance` (Owner only; records a Correction movement equal to the variance via `IStockCommandService.RecordCorrectionAsync`), `POST /events/{id}/close` (idempotent; rejects unresolved nonzero variance with VarianceUnresolved; Staff forbidden when variance is nonzero); on close persist the reconciliation per variant, set status Closed, leave remaining Event Location stock unchanged and list it for return or disposition, never create stock; reject later sales with EventClosed; Staff view excludes cost and profit; apply rate limiting to reconciliation.
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 12.11, 12.14, 15.10_
-  - [ ]* 11.4 Write property test for variance resolution
+  - [x]* 11.4 Write property test for variance resolution
     - **Property 48: An approved variance resolution's correction exactly cancels the variance**
     - **Validates: Requirements 12.5**
-  - [ ]* 11.5 Write property test for the close gate
+  - [x]* 11.5 Write property test for the close gate
     - **Property 49: An Event cannot close while any variant has an unresolved nonzero variance**
     - **Validates: Requirements 12.3, 12.4**
-  - [ ]* 11.6 Write property test for the closed reconciliation record
+  - [x]* 11.6 Write property test for the closed reconciliation record
     - **Property 50: A closed Event's reconciliation record matches the values that gated its closure, and never invents or discards stock**
     - **Validates: Requirements 12.7, 12.8, 12.9**
-  - [ ]* 11.7 Write property test for closed-Event sales
+  - [x]* 11.7 Write property test for closed-Event sales
     - **Property 51: A closed Event rejects new sales against its Location**
     - **Validates: Requirements 12.10**
-  - [ ]* 11.8 Write integration property test for end-to-end reconciliation
+  - [x]* 11.8 Write integration property test for end-to-end reconciliation
     - **Property 52: An end-to-end pack/sell/donate/count/return/close sequence reconciles to the ledger**
     - **Validates: Requirements 12.13**
-  - [ ]* 11.9 Write integration test for the Event close scenario on real SQL Server
+  - [x]* 11.9 Write integration test for the Event close scenario on real SQL Server
     - Master scenario 7: pack, sell, donate, count, return, and close an Event, requiring a documented resolution for a discrepancy.
     - _Requirements: 18.7, 12.13_
 
@@ -336,22 +336,22 @@ Conventions:
   - [x] 12.4 Implement the Packing_List read model and `GET /events/{id}/packing-list`
     - Group products, Consumables, and Equipment by kind with planned, allocated, packed, and checklist state; flag shortages, missing Equipment, and unfinished products; Staff response excludes cost and fee fields.
     - _Requirements: 14.1, 14.2, 14.7_
-  - [ ]* 12.5 Write property test for upcoming events
+  - [x]* 12.5 Write property test for upcoming events
     - **Property 53: The Dashboard's upcoming-events list is exactly the future events, sorted by start time**
     - **Validates: Requirements 13.1**
-  - [ ]* 12.6 Write property test for batch flags
+  - [x]* 12.6 Write property test for batch flags
     - **Property 54: The Dashboard's batch overdue and due-before-next-event flags are exact**
     - **Validates: Requirements 13.2**
-  - [ ]* 12.7 Write property test for the shortage formula
+  - [x]* 12.7 Write property test for the shortage formula
     - **Property 55: The packing/stock shortage formula is exact**
     - **Validates: Requirements 7.10, 8.11, 13.4**
-  - [ ]* 12.8 Write property test for missing equipment and unpacked consumables
+  - [x]* 12.8 Write property test for missing equipment and unpacked consumables
     - **Property 56: Missing Equipment and unpacked Consumables are exactly the unchecked items**
     - **Validates: Requirements 13.5**
-  - [ ]* 12.9 Write property test for search recall
+  - [x]* 12.9 Write property test for search recall
     - **Property 57: A search term drawn from a record's own SKU, piece code, name, or Event name finds that record**
     - **Validates: Requirements 13.6**
-  - [ ]* 12.10 Write property test for Packing_List grouping
+  - [x]* 12.10 Write property test for Packing_List grouping
     - **Property 58: A Packing_List groups every item under its correct kind with its fields intact**
     - **Validates: Requirements 14.1**
 
@@ -362,33 +362,33 @@ Conventions:
   - [x] 13.2 Apply authorization, CSRF, rate limiting, and audit to every Phase B route
     - Require authentication on all Phase B endpoints; apply Owner policies (adjustments, reversal, variance resolution, wait overrides, stage correction, workflow edit); require CSRF on browser mutations; apply rate limiting to reconciliation and dashboard; confirm audit entries record Actor, action, entities, timestamp, and permitted summary without card details, contact details, or secrets.
     - _Requirements: 15.1, 15.3, 15.4, 15.5, 15.6, 15.10_
-  - [ ]* 13.3 Write property test for Staff field exclusion
+  - [x]* 13.3 Write property test for Staff field exclusion
     - **Property 31: Staff-facing views exclude every Owner-only field**
     - **Validates: Requirements 6.12, 9.14, 12.14, 14.7, 15.2**
-  - [ ]* 13.4 Write integration tests for authentication and Staff exclusion across Phase B routes
+  - [x]* 13.4 Write integration tests for authentication and Staff exclusion across Phase B routes
     - Parameterized route enumeration asserts 401 for every Phase B route without a session; Staff cannot obtain unit cost, margin, profit, or fees from any Phase B endpoint (master scenarios 10 and 11).
     - _Requirements: 18.8, 15.1, 15.2_
-  - [ ]* 13.5 Write tests for audit content and CSRF
+  - [x]* 13.5 Write tests for audit content and CSRF
     - Audit entries exist for each Phase B mutation type and never contain card details, contact details, or secrets; browser mutations without a CSRF token are rejected.
     - _Requirements: 15.3, 15.4, 15.5, 15.6_
 
-- [ ] 14. Verify cross-command correctness properties
-  - [ ]* 14.1 Write property test for Owner-only commands
+- [x] 14. Verify cross-command correctness properties
+  - [x]* 14.1 Write property test for Owner-only commands
     - **Property 6: Staff cannot perform an Owner-only stock or sale command**
     - **Validates: Requirements 2.4, 10.9, 12.6**
-  - [ ]* 14.2 Write property test for blank reasons
+  - [x]* 14.2 Write property test for blank reasons
     - **Property 7: A blank reason is never accepted where a reason is required**
     - **Validates: Requirements 2.5, 4.9, 5.8**
-  - [ ]* 14.3 Write property test for idempotent retries across all Phase B commands
+  - [x]* 14.3 Write property test for idempotent retries across all Phase B commands
     - **Property 8: Retrying a Phase B command with the same key and payload has no additional effect**
     - **Validates: Requirements 2.8, 5.10, 7.9, 8.4, 9.8, 10.7, 10.12, 12.11**
-  - [ ]* 14.4 Write property test for key reuse with a changed payload
+  - [x]* 14.4 Write property test for key reuse with a changed payload
     - **Property 9: Reusing a key with a changed payload is a conflict, not a replay**
     - **Validates: Requirements 2.9, 9.9**
-  - [ ]* 14.5 Write property test for archived master data
+  - [x]* 14.5 Write property test for archived master data
     - **Property 12: Archived master data rejects every new Phase B transaction**
     - **Validates: Requirements 1.13, 9.15**
-  - [ ]* 14.6 Write property test for list filters and counts
+  - [x]* 14.6 Write property test for list filters and counts
     - **Property 15: A list query's results all satisfy its filter**
     - **Validates: Requirements 2.12, 3.9, 6.11**
 
@@ -421,10 +421,10 @@ Conventions:
   - [x] 16.8 Implement client idempotency-key reuse and stale-edit handling
     - Generate one Idempotency_Key per pending command and reuse it for user-initiated retries; on a 412 response show a refresh prompt without overwriting current state.
     - _Requirements: 16.5, 16.8_
-  - [ ]* 16.9 Write bUnit component tests
+  - [x]* 16.9 Write bUnit component tests
     - Cover workshop board, stock entry, allocation, packing checklist confirmation, unreachable-API unsaved state, sale success-after-confirmation, 412 refresh prompt, Owner-only control visibility, and narrow-width card layout.
     - _Requirements: 14.5, 14.6, 16.2, 16.5, 16.6, 16.7, 16.9_
-  - [ ]* 16.10 Write Playwright tests for the mobile packing and sale flow
+  - [x]* 16.10 Write Playwright tests for the mobile packing and sale flow
     - Complete packing and a sale in a narrow mobile viewport using only accessible controls (master scenario 15).
     - _Requirements: 18.10_
 

@@ -56,6 +56,24 @@ public sealed class StockComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Balances_NarrowLayout_RendersCardsWithAccessibleLabelsAsync()
+    {
+        _inventory.BalancePages.Enqueue(BalancePage(unitCost: 4.5m));
+
+        IRenderedComponent<StockPage> page = await RenderAsync("Owner");
+
+        // The stacking table becomes one card per balance at narrow widths (CSS-switched); each card is
+        // headed by its variant and every value carries the label shown in place of the column header.
+        IElement table = page.Find("table[aria-label='Balances']");
+        Assert.Contains("table-stack", table.ClassList);
+        IElement row = Assert.Single(table.QuerySelectorAll("tbody tr"));
+        Assert.Equal("SKU-1 (Plank)", row.QuerySelector("th[scope='row']")?.TextContent.Trim());
+        Assert.Equal(
+            ["Location", "Quantity", "Unit cost", "Total cost"],
+            row.QuerySelectorAll("td").Select(cell => cell.GetAttribute("data-label")));
+    }
+
+    [Fact]
     public async Task Balances_ApplyFilters_SendsFiltersAndStartsAtFirstPageAsync()
     {
         IRenderedComponent<StockPage> page = await RenderAsync("Staff");
