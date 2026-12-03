@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Common;
@@ -36,6 +37,12 @@ namespace PenguinPlank.Infrastructure.Inventory;
 /// </remarks>
 public sealed class EfStockCommandService : IStockCommandService
 {
+    // SQL Server error 1205: the transaction was chosen as the victim of a deadlock and rolled back.
+    private const int SqlServerDeadlockVictimErrorNumber = 1205;
+
+    // Enough runs for several simultaneous commands on one balance to take turns; a persistent failure still surfaces.
+    private const int MaximumDeadlockAttempts = 5;
+
     private readonly PenguinPlankDbContext _dbContext;
     private readonly ITransactionRunner _transactionRunner;
     private readonly IIdentifierGenerator _identifierGenerator;
@@ -242,16 +249,42 @@ public sealed class EfStockCommandService : IStockCommandService
         return ExecuteAsync(plan, actor, cancellationToken);
     }
 
-    private Task<Result<Guid>> ExecuteAsync(MovementPlan plan, ActorContext actor, CancellationToken cancellationToken)
+    private async Task<Result<Guid>> ExecuteAsync(MovementPlan plan, ActorContext actor, CancellationToken cancellationToken)
     {
         // A caller that already owns a transaction (the sales use case) is joined; its runner rolls back
         // on a failed result. Otherwise this command owns one.
         if (_dbContext.Database.CurrentTransaction is not null)
         {
-            return ApplyAsync(plan, actor, cancellationToken);
+            return await ApplyAsync(plan, actor, cancellationToken).ConfigureAwait(false);
         }
 
-        return _transactionRunner.RunAsync(token => ApplyAsync(plan, actor, token), cancellationToken);
+        // Concurrent commands on the same balances can make SQL Server choose one as a deadlock victim. The
+        // victim's transaction is rolled back with no effect, so running the command again is safe.
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await _transactionRunner.RunAsync(token => ApplyAsync(plan, actor, token), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (attempt < MaximumDeadlockAttempts && IsDeadlockVictim(exception))
+            {
+                // Run again in a fresh transaction. The runner has already rolled back and cleared tracked changes.
+            }
+        }
+    }
+
+    private static bool IsDeadlockVictim(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException sqlException && sqlException.Number == SqlServerDeadlockVictimErrorNumber)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<Result<Guid>> ApplyAsync(MovementPlan plan, ActorContext actor, CancellationToken cancellationToken)

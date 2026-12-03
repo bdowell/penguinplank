@@ -20,7 +20,8 @@ internal sealed class InventoryMovementConfiguration : IEntityTypeConfiguration<
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.ToTable("InventoryMovements");
+        // The trigger is declared so EF stops using an OUTPUT clause on inserts, which SQL Server rejects on tables with triggers.
+        builder.ToTable("InventoryMovements", table => table.HasTrigger(LedgerAppendOnlyTriggers.MovementsTriggerName));
 
         builder.Property(movement => movement.MovementType)
             .IsRequired()

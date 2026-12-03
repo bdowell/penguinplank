@@ -19,12 +19,16 @@ internal sealed class InventoryMovementLineConfiguration : IEntityTypeConfigurat
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.ToTable("InventoryMovementLines");
 
         builder.Property(line => line.CarriedCost)
             .HasPrecision(DecimalPrecision.MoneyPrecision, DecimalPrecision.MoneyScale);
 
-        builder.ToTable(table => table.HasCheckConstraint("CK_InventoryMovementLines_Quantity", "[Quantity] > 0"));
+        // The trigger is declared so EF stops using an OUTPUT clause on inserts, which SQL Server rejects on tables with triggers.
+        builder.ToTable("InventoryMovementLines", table =>
+        {
+            table.HasCheckConstraint("CK_InventoryMovementLines_Quantity", "[Quantity] > 0");
+            table.HasTrigger(LedgerAppendOnlyTriggers.LinesTriggerName);
+        });
 
         builder.HasIndex(line => line.PieceId)
             .HasFilter("[PieceId] IS NOT NULL");

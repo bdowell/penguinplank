@@ -1983,7 +1983,12 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("MovementDate");
 
-                    b.ToTable("InventoryMovements", (string)null);
+                    b.ToTable("InventoryMovements", null, t =>
+                        {
+                            t.HasTrigger("TR_InventoryMovements_AppendOnly");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Inventory.InventoryMovementLine", b =>
@@ -2023,8 +2028,12 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.ToTable("InventoryMovementLines", null, t =>
                         {
+                            t.HasTrigger("TR_InventoryMovementLines_AppendOnly");
+
                             t.HasCheckConstraint("CK_InventoryMovementLines_Quantity", "[Quantity] > 0");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Inventory.Location", b =>
