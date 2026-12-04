@@ -931,6 +931,16 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<decimal?>("PricePerBoardFoot")
+                        .HasPrecision(19, 6)
+                        .HasColumnType("decimal(19,6)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -939,7 +949,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("WoodSpecies", (string)null);
+                    b.ToTable("WoodSpecies", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WoodSpecies_Price", "[PricePerBoardFoot] IS NULL OR [PricePerBoardFoot] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Channel.ChannelAllocation", b =>

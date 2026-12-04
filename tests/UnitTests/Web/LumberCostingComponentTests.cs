@@ -37,7 +37,7 @@ public sealed class LumberCostingComponentTests : IDisposable
         page.Find("#wood-0").Change("Maple");
         page.Find("#width-0").Change("12");
         page.Find("#price-0").Change("10");
-        page.FindAll("form")[1].Submit();
+        page.Find("#recipe-form").Submit();
 
         Assert.Contains("Recipe saved.", page.Markup, StringComparison.Ordinal);
         Assert.Equal("Maple", Assert.Single(_costing.Created).Strips[0].Wood);
@@ -58,7 +58,7 @@ public sealed class LumberCostingComponentTests : IDisposable
         page.Find("#wood-0").Change("Maple");
         page.Find("#width-0").Change("12");
         page.Find("#price-0").Change("10");
-        page.FindAll("form")[1].Submit();
+        page.Find("#recipe-form").Submit();
 
         Assert.Contains("Recipe saved, but could not be reloaded", page.Markup, StringComparison.Ordinal);
         Assert.True(Button(page, "Save recipe").HasAttribute("disabled"));
@@ -72,7 +72,7 @@ public sealed class LumberCostingComponentTests : IDisposable
         _costing.CreateResult = ApiResult.Failure(new ApiError(ApiErrorKind.Connectivity, null, null, "error", null, null));
         IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
         Open(page, _first);
-        page.FindAll("form")[1].Submit();
+        page.Find("#recipe-form").Submit();
 
         Assert.Contains("The save could not be confirmed", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Recipe saved.", page.Markup, StringComparison.Ordinal);
@@ -103,6 +103,120 @@ public sealed class LumberCostingComponentTests : IDisposable
         Assert.Contains("30.37", page.Markup, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Render_WoodTypes_ListsNamesAndPrices()
+    {
+        _costing.Woods.Add(Wood("Walnut", 14.5m, true));
+        _costing.Woods.Add(Wood("Cherry", null, true));
+
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        string table = page.Find("table[aria-label='Wood types']").TextContent;
+        Assert.Contains("Maple", table, StringComparison.Ordinal);
+        Assert.Contains("14.5", table, StringComparison.Ordinal);
+        Assert.Contains("Not priced", table, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddWoodType_ValidInput_SendsTrimmedNameAndPrice()
+    {
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        page.Find("#wood-new-name").Change("  Walnut ");
+        page.Find("#wood-new-price").Change("12.5");
+        page.Find("#wood-add-form").Submit();
+
+        WoodTypeContract sent = Assert.Single(_costing.CreatedWoods);
+        Assert.Equal("Walnut", sent.Name);
+        Assert.Equal(12.5m, sent.PricePerBoardFoot);
+        Assert.Contains("Wood type added.", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Walnut", page.Find("table[aria-label='Wood types']").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChooseWoodType_InRecipe_FillsPriceFromList()
+    {
+        _costing.Woods.Add(Wood("Walnut", 14m, true));
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+        Open(page, _first);
+
+        page.Find("#wood-0").Change("Walnut");
+
+        Assert.Equal("14", page.Find("#price-0").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void ChooseWoodType_InRecipe_OffersOnlyActiveWoodTypes()
+    {
+        _costing.Woods.Add(Wood("Oak", 8m, false));
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+        Open(page, _first);
+
+        string[] options = [.. page.FindAll("#wood-0 option").Select(option => option.GetAttribute("value") ?? string.Empty)];
+
+        Assert.Contains("Maple", options);
+        Assert.DoesNotContain("Oak", options);
+    }
+
+    [Fact]
+    public void EditWoodType_NewPrice_SendsUpdateWithLastReadVersion()
+    {
+        WoodTypeResponse maple = _costing.Woods[0];
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        page.Find("button[aria-label='Edit Maple']").Click();
+        page.Find("#wood-edit-price").Change("11");
+        page.Find("#wood-edit-form").Submit();
+
+        (Guid id, WoodTypeContract wood, string eTag) = Assert.Single(_costing.UpdatedWoods);
+        Assert.Equal(maple.Id, id);
+        Assert.Equal(11m, wood.PricePerBoardFoot);
+        Assert.True(wood.IsActive);
+        Assert.Equal(maple.ETag, eTag);
+        Assert.Contains("Wood type saved.", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EditWoodType_Unticked_ArchivesAndHidesItFromTheList()
+    {
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        page.Find("button[aria-label='Edit Maple']").Click();
+        page.Find("#wood-edit-active").Change(false);
+        page.Find("#wood-edit-form").Submit();
+
+        Assert.False(Assert.Single(_costing.UpdatedWoods).Wood.IsActive);
+    }
+
+    [Fact]
+    public void ArchivedWoodTypes_AreHiddenUntilRequested()
+    {
+        _costing.Woods.Add(Wood("Oak", 8m, false));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+        Assert.DoesNotContain("Oak", page.Find("table[aria-label='Wood types']").TextContent, StringComparison.Ordinal);
+
+        page.Find("#wood-show-archived").Change(true);
+
+        string table = page.Find("table[aria-label='Wood types']").TextContent;
+        Assert.Contains("Oak", table, StringComparison.Ordinal);
+        Assert.Contains("Archived", table, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EditWoodType_StaleVersion_ShowsErrorAndReloadsList()
+    {
+        _costing.UpdateWoodResult = ApiResult.Failure(new ApiError(ApiErrorKind.StaleVersion, null, null, "error", null, null));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        page.Find("button[aria-label='Edit Maple']").Click();
+        page.Find("#wood-edit-form").Submit();
+
+        Assert.NotEmpty(page.FindAll(".alert-danger"));
+        Assert.Empty(page.FindAll("#wood-edit-form"));
+    }
+
     private static void Open(IRenderedComponent<LumberCosting> page, Guid id)
     {
         page.Find("#costing-variant").Change(id.ToString());
@@ -112,23 +226,42 @@ public sealed class LumberCostingComponentTests : IDisposable
     private static AngleSharp.Dom.IElement Button(IRenderedComponent<LumberCosting> page, string text) =>
         page.FindAll("button").Single(button => button.TextContent.Trim() == text);
 
+    private static WoodTypeResponse Wood(string name, decimal? price, bool active) => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = name,
+        PricePerBoardFoot = price,
+        IsActive = active,
+        ETag = "\"wood-version\"",
+    };
+
     private static ApiResult<T> Failure<T>(ApiErrorKind kind) =>
         ApiResult.Failure<T>(new ApiError(kind, null, null, "error", null, null));
 
     private static ApiResult<LumberRecipeResponse> Saved(Guid variant) => ApiResult.Success(new LumberRecipeResponse
     {
-        VariantId = variant, ETag = "\"version\"",
+        VariantId = variant,
+        ETag = "\"version\"",
         Recipe = new LumberRecipeContract
         {
-            Grain = "Edge", LengthInches = 12, WidthInches = 12, ThicknessInches = 1,
+            Grain = "Edge",
+            LengthInches = 12,
+            WidthInches = 12,
+            ThicknessInches = 1,
             Strips = [new() { Wood = "Maple", Count = 1, WidthInches = 12, PricePerBoardFoot = 10 }],
         },
     });
 
     private static VariantResponse Variant(Guid id, string sku) => new()
     {
-        VariantId = id, ProductId = Guid.NewGuid(), Sku = sku, TrackingMode = "Quantity", UnitOfMeasure = "each",
-        Currency = "USD", IsActive = true, ETag = "\"variant\"",
+        VariantId = id,
+        ProductId = Guid.NewGuid(),
+        Sku = sku,
+        TrackingMode = "Quantity",
+        UnitOfMeasure = "each",
+        Currency = "USD",
+        IsActive = true,
+        ETag = "\"variant\"",
     };
 
     private sealed class Keys : IIdempotencyKeyGenerator
@@ -143,6 +276,10 @@ public sealed class LumberCostingComponentTests : IDisposable
         public List<LumberOrderContract> Orders { get; } = [];
         public ApiResult CreateResult { get; set; } = ApiResult.Success();
         public ApiResult<LumberEstimateResponse>? Estimate { get; set; }
+        public List<WoodTypeResponse> Woods { get; } = [Wood("Maple", 10m, true)];
+        public List<WoodTypeContract> CreatedWoods { get; } = [];
+        public List<(Guid Id, WoodTypeContract Wood, string ETag)> UpdatedWoods { get; } = [];
+        public ApiResult UpdateWoodResult { get; set; } = ApiResult.Success();
         public Task<ApiResult<LumberRecipeResponse>> GetRecipeAsync(Guid variantId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Reads.Dequeue());
         public Task<ApiResult> CreateRecipeAsync(Guid variantId, LumberRecipeContract recipe, string key, CancellationToken cancellationToken = default)
@@ -156,6 +293,22 @@ public sealed class LumberCostingComponentTests : IDisposable
         {
             Orders.Add(order);
             return Task.FromResult(Estimate!);
+        }
+
+        public Task<ApiResult<WoodTypeListResponse>> ListWoodTypesAsync(bool includeArchived, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApiResult.Success(new WoodTypeListResponse { Items = [.. Woods] }));
+
+        public Task<ApiResult> CreateWoodTypeAsync(WoodTypeContract woodType, string key, CancellationToken cancellationToken = default)
+        {
+            CreatedWoods.Add(woodType);
+            Woods.Add(Wood(woodType.Name, woodType.PricePerBoardFoot, true));
+            return Task.FromResult(ApiResult.Success());
+        }
+
+        public Task<ApiResult> UpdateWoodTypeAsync(Guid id, WoodTypeContract woodType, string eTag, CancellationToken cancellationToken = default)
+        {
+            UpdatedWoods.Add((id, woodType, eTag));
+            return Task.FromResult(UpdateWoodResult);
         }
     }
 

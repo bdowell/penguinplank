@@ -30,4 +30,16 @@ public sealed class CostingApiClient : ICostingApiClient
     public Task<ApiResult<LumberEstimateResponse>> EstimateAsync(LumberOrderContract order, CancellationToken cancellationToken = default) =>
         _sender.SendAsync<LumberOrderContract, LumberEstimateResponse>(
             HttpMethod.Post, "api/v1/costing/estimate", order, ifMatch: null, idempotencyKey: null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult<WoodTypeListResponse>> ListWoodTypesAsync(bool includeArchived, CancellationToken cancellationToken = default) =>
+        _sender.GetAsync<WoodTypeListResponse>($"api/v1/costing/wood-types?includeArchived={(includeArchived ? "true" : "false")}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult> CreateWoodTypeAsync(WoodTypeContract woodType, string key, CancellationToken cancellationToken = default) =>
+        _sender.SendAsync(HttpMethod.Post, "api/v1/costing/wood-types", woodType, ifMatch: null, key, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult> UpdateWoodTypeAsync(Guid id, WoodTypeContract woodType, string eTag, CancellationToken cancellationToken = default) =>
+        _sender.SendAsync(HttpMethod.Put, $"api/v1/costing/wood-types/{id:D}", woodType, eTag, idempotencyKey: null, cancellationToken);
 }

@@ -93,8 +93,12 @@ public sealed class LumberCostingApiTests(AcceptanceApiFactory factory)
 
     private static LumberRecipeContract Recipe(decimal waste, params LumberStripContract[] strips) => new()
     {
-        Grain = "Edge", LengthInches = 12, WidthInches = 12, ThicknessInches = 1,
-        WastePercent = waste, Strips = strips,
+        Grain = "Edge",
+        LengthInches = 12,
+        WidthInches = 12,
+        ThicknessInches = 1,
+        WastePercent = waste,
+        Strips = strips,
     };
 
     private static LumberStripContract Strip(string wood, int count, decimal width, decimal? price) =>
@@ -106,8 +110,12 @@ public sealed class LumberCostingApiTests(AcceptanceApiFactory factory)
         var product = new Product { Id = Guid.NewGuid(), Name = "Costing board", PublicationState = PublicationState.Draft, ActiveFlag = true };
         var variant = new ProductVariant
         {
-            Id = Guid.NewGuid(), ProductId = product.Id, Sku = $"COST-{Guid.NewGuid():N}",
-            TrackingMode = TrackingMode.Quantity, UnitOfMeasure = "each", ActiveFlag = true,
+            Id = Guid.NewGuid(),
+            ProductId = product.Id,
+            Sku = $"COST-{Guid.NewGuid():N}",
+            TrackingMode = TrackingMode.Quantity,
+            UnitOfMeasure = "each",
+            ActiveFlag = true,
         };
         context.Products.Add(product);
         context.ProductVariants.Add(variant);

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PenguinPlank.Domain.Catalog;
+using PenguinPlank.Infrastructure.Persistence;
 
 namespace PenguinPlank.Infrastructure.Catalog;
 
@@ -17,7 +18,10 @@ internal sealed class WoodSpeciesConfiguration : IEntityTypeConfiguration<WoodSp
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.ToTable("WoodSpecies");
+        builder.ToTable("WoodSpecies", table =>
+        {
+            table.HasCheckConstraint("CK_WoodSpecies_Price", "[PricePerBoardFoot] IS NULL OR [PricePerBoardFoot] >= 0");
+        });
 
         builder.Property(species => species.Name)
             .IsRequired()
@@ -25,6 +29,9 @@ internal sealed class WoodSpeciesConfiguration : IEntityTypeConfiguration<WoodSp
 
         builder.Property(species => species.ActiveFlag)
             .HasDefaultValue(true);
+
+        builder.Property(species => species.PricePerBoardFoot)
+            .HasPrecision(DecimalPrecision.RatePrecision, DecimalPrecision.RateScale);
 
         builder.HasIndex(species => species.Name)
             .IsUnique();

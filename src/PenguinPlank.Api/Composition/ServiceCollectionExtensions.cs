@@ -90,6 +90,8 @@ public static class ServiceCollectionExtensions
         services.AddPenguinPlankCatalogPersistence();
         services.AddScoped<PenguinPlank.Application.Costing.ILumberRecipeStore, PenguinPlank.Infrastructure.Costing.EfLumberRecipeStore>();
         services.AddScoped<PenguinPlank.Application.Costing.LumberRecipeService>();
+        services.AddScoped<PenguinPlank.Application.Costing.IWoodTypeStore, PenguinPlank.Infrastructure.Costing.EfWoodTypeStore>();
+        services.AddScoped<PenguinPlank.Application.Costing.WoodTypeService>();
 
         // Catalog CSV import (task 12.2): validated options, stores, transaction runner, and use
         // cases. After catalog persistence, idempotency, auditing, and the entity-mapping store

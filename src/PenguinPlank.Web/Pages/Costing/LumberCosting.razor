@@ -18,30 +18,119 @@
     <div class="alert @(_isError ? "alert-danger" : "alert-success")" role="@(_isError ? "alert" : "status")">@_message</div>
 }
 
+<section aria-labelledby="wood-heading">
+    <h2 id="wood-heading">Wood types</h2>
+    <p>Keep a list of the wood you buy and its price per board foot in USD. Choosing a wood type in a recipe fills in its price, which you can still change for that recipe.</p>
+    <div class="form-check mb-3">
+        <input id="wood-show-archived" class="form-check-input" type="checkbox" @bind="_showArchivedWoods" />
+        <label for="wood-show-archived" class="form-check-label">Show archived wood types</label>
+    </div>
+    @if (VisibleWoods.Count == 0)
+    {
+        <p>No wood types yet. Add the first one below.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-stack table-striped align-middle" aria-label="Wood types">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Price / board foot (USD)</th>
+                        <th scope="col">Status</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (WoodTypeResponse wood in VisibleWoods)
+                    {
+                        <tr @key="wood.Id">
+                            <th scope="row" data-label="Name">@wood.Name</th>
+                            <td data-label="Price / board foot (USD)">@(wood.PricePerBoardFoot is decimal price ? price.ToString("#,##0.######") : "Not priced")</td>
+                            <td data-label="Status">@(wood.IsActive ? "Active" : "Archived")</td>
+                            <td data-label="">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => EditWood(wood)" disabled="@_busy" aria-label="@($"Edit {wood.Name}")">Edit</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (_woodEdit is null)
+    {
+        <form id="wood-add-form" class="row g-2 align-items-end mb-3" @onsubmit="AddWoodAsync" @onsubmit:preventDefault>
+            <div class="col-12 col-md">
+                <label for="wood-new-name" class="form-label">New wood type</label>
+                <input id="wood-new-name" class="form-control" maxlength="100" required @bind="_newWood.Name" />
+            </div>
+            <div class="col-12 col-md-4">
+                <label for="wood-new-price" class="form-label">Price per board foot (USD)</label>
+                <input id="wood-new-price" class="form-control" type="number" min="0" step="0.000001" required @bind="_newWood.Price" />
+            </div>
+            <div class="col-12 col-md-auto">
+                <button type="submit" class="btn btn-primary" disabled="@_busy">Add wood type</button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <form id="wood-edit-form" class="border rounded p-3 mb-3" @onsubmit="SaveWoodAsync" @onsubmit:preventDefault>
+            <h3 class="fs-5">Edit wood type</h3>
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md">
+                    <label for="wood-edit-name" class="form-label">Name</label>
+                    <input id="wood-edit-name" class="form-control" maxlength="100" required @bind="_woodEdit.Name" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label for="wood-edit-price" class="form-label">Price per board foot (USD)</label>
+                    <input id="wood-edit-price" class="form-control" type="number" min="0" step="0.000001" required @bind="_woodEdit.Price" />
+                </div>
+                <div class="col-12 col-md-auto">
+                    <div class="form-check">
+                        <input id="wood-edit-active" class="form-check-input" type="checkbox" @bind="_woodEdit.IsActive" />
+                        <label for="wood-edit-active" class="form-check-label">Active</label>
+                    </div>
+                    <div class="form-text">Untick to archive. Archived wood types are not offered for recipes.</div>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="submit" class="btn btn-primary" disabled="@_busy">Save wood type</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CancelWoodEdit" disabled="@_busy">Cancel</button>
+            </div>
+        </form>
+    }
+</section>
 <section aria-labelledby="variant-heading">
     <h2 id="variant-heading">Choose a variant</h2>
-    <form @onsubmit="SearchAsync" @onsubmit:preventDefault>
-        <label for="costing-search">Search SKU or name</label>
-        <input id="costing-search" type="search" @bind="_search" />
-        <button type="submit" class="btn btn-secondary" disabled="@_busy">Search</button>
+    <form class="row g-2 align-items-end mb-3" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+        <div class="col-12 col-md">
+            <label for="costing-search" class="form-label">Search SKU or name</label>
+            <input id="costing-search" type="search" class="form-control" @bind="_search" />
+        </div>
+        <div class="col-12 col-md-auto">
+            <button type="submit" class="btn btn-secondary" disabled="@_busy">Search</button>
+        </div>
     </form>
     @if (_variants.Count > 0)
     {
-        <label for="costing-variant">Variant</label>
-        <select id="costing-variant" @bind="_selectedId" disabled="@_busy">
+        <div class="mb-3">
+        <label for="costing-variant" class="form-label">Variant</label>
+        <select id="costing-variant" class="form-select" @bind="_selectedId" disabled="@_busy">
             <option value="">Choose a variant</option>
             @foreach (VariantResponse variant in _variants)
             {
                 <option value="@variant.VariantId">@VariantLabel(variant)</option>
             }
         </select>
+        </div>
         <button type="button" class="btn btn-primary" @onclick="OpenRecipeAsync" disabled="@(_busy || _selectedId is null)">Open recipe</button>
     }
     else if (!_busy)
     {
         <p>No matching variants. Add a variant in Products &amp; Stock first.</p>
     }
-    <div class="my-2">
+    <div class="d-flex align-items-center gap-2 my-3">
         <button type="button" class="btn btn-secondary" @onclick="PreviousPageAsync" disabled="@(_busy || _page <= 1)">Previous</button>
         <span>Page @_page</span>
         <button type="button" class="btn btn-secondary" @onclick="NextPageAsync" disabled="@(_busy || !_hasNext)">Next</button>
@@ -53,31 +142,31 @@
     <section aria-labelledby="recipe-heading">
         <h2 id="recipe-heading">Recipe: @VariantLabel(_openedVariant)</h2>
         <p>@(_mustReload ? "Reopen the recipe before saving." : _eTag is null ? "New recipe" : "Saved recipe")</p>
-        <form @onsubmit="SaveRecipeAsync" @onsubmit:preventDefault>
+        <form id="recipe-form" @onsubmit="SaveRecipeAsync" @onsubmit:preventDefault>
             <fieldset disabled="@_busy">
-                <div>
-                    <label for="recipe-grain">Construction</label>
-                    <select id="recipe-grain" @bind="_draft.Grain">
+                <div class="mb-3">
+                    <label for="recipe-grain" class="form-label">Construction</label>
+                    <select id="recipe-grain" class="form-select" @bind="_draft.Grain">
                         <option value="Face">Face grain</option>
                         <option value="Edge">Edge grain</option>
                         <option value="End">End grain</option>
                     </select>
                 </div>
-                <div>
-                    <label for="recipe-length">Finished length (inches)</label>
-                    <input id="recipe-length" type="number" min="0.0001" step="0.0001" required @bind="_draft.LengthInches" />
+                <div class="mb-3">
+                    <label for="recipe-length" class="form-label">Finished length (inches)</label>
+                    <input id="recipe-length" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="_draft.LengthInches" />
                 </div>
-                <div>
-                    <label for="recipe-width">Finished width (inches)</label>
-                    <input id="recipe-width" type="number" min="0.0001" step="0.0001" required @bind="_draft.WidthInches" />
+                <div class="mb-3">
+                    <label for="recipe-width" class="form-label">Finished width (inches)</label>
+                    <input id="recipe-width" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="_draft.WidthInches" />
                 </div>
-                <div>
-                    <label for="recipe-thickness">Finished thickness (inches)</label>
-                    <input id="recipe-thickness" type="number" min="0.0001" step="0.0001" required @bind="_draft.ThicknessInches" />
+                <div class="mb-3">
+                    <label for="recipe-thickness" class="form-label">Finished thickness (inches)</label>
+                    <input id="recipe-thickness" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="_draft.ThicknessInches" />
                 </div>
-                <div>
-                    <label for="recipe-waste">Extra waste allowance (% of finished volume)</label>
-                    <input id="recipe-waste" type="number" min="0" step="0.0001" required @bind="_draft.WastePercent" />
+                <div class="mb-3">
+                    <label for="recipe-waste" class="form-label">Extra waste allowance (% of finished volume)</label>
+                    <input id="recipe-waste" class="form-control" type="number" min="0" step="0.0001" required @bind="_draft.WastePercent" />
                 </div>
                 <h3>Wood strips</h3>
                 <p>Enter the finished widths across the board. The strip widths multiplied by their counts must add up to the finished width. Prices are USD per board foot; leave a price blank if unknown.</p>
@@ -85,25 +174,47 @@
                 {
                     int index = i;
                     StripEdit strip = _draft.Strips[index];
-                    <fieldset @key="strip" class="border rounded p-2 mb-2">
-                        <legend>Wood group @(index + 1)</legend>
-                        <label for="@($"wood-{index}")">Wood type</label>
-                        <input id="@($"wood-{index}")" maxlength="100" required @bind="strip.Wood" />
-                        <label for="@($"count-{index}")">Strip count</label>
-                        <input id="@($"count-{index}")" type="number" min="1" step="1" required @bind="strip.Count" />
-                        <label for="@($"width-{index}")">Finished strip width (inches)</label>
-                        <input id="@($"width-{index}")" type="number" min="0.0001" step="0.0001" required @bind="strip.WidthInches" />
-                        <label for="@($"price-{index}")">Price per board foot (USD)</label>
-                        <input id="@($"price-{index}")" type="number" min="0" step="0.000001" @bind="strip.PricePerBoardFoot" />
-                        <button type="button" class="btn btn-secondary" @onclick="() => RemoveStrip(strip)" aria-label="@($"Remove wood group {index + 1}")">Remove</button>
+                    <fieldset @key="strip" class="border rounded p-3 mb-3">
+                        <legend class="fs-6 float-none w-auto px-2">Wood group @(index + 1)</legend>
+                        <div class="row g-3 align-items-end">
+                            <div class="col-12 col-md-4">
+                                <label for="@($"wood-{index}")" class="form-label">Wood type</label>
+                                <select id="@($"wood-{index}")" class="form-select" required @bind="strip.Wood" @bind:after="() => ApplyWoodPrice(strip)">
+                                    <option value="">Choose a wood type</option>
+                                    @foreach (WoodTypeResponse wood in ChoosableWoods(strip.Wood))
+                                    {
+                                        <option value="@wood.Name">@WoodOptionLabel(wood)</option>
+                                    }
+                                    @if (IsUnlistedWood(strip.Wood))
+                                    {
+                                        <option value="@strip.Wood">@strip.Wood (not in list)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label for="@($"count-{index}")" class="form-label">Strip count</label>
+                                <input id="@($"count-{index}")" class="form-control" type="number" min="1" step="1" required @bind="strip.Count" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label for="@($"width-{index}")" class="form-label">Finished strip width (inches)</label>
+                                <input id="@($"width-{index}")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="strip.WidthInches" />
+                            </div>
+                            <div class="col-12 col-md-3">
+                                <label for="@($"price-{index}")" class="form-label">Price per board foot (USD)</label>
+                                <input id="@($"price-{index}")" class="form-control" type="number" min="0" step="0.000001" @bind="strip.PricePerBoardFoot" />
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-outline-danger btn-sm mt-3" @onclick="() => RemoveStrip(strip)" aria-label="@($"Remove wood group {index + 1}")">Remove</button>
                     </fieldset>
                 }
-                <button type="button" class="btn btn-secondary" @onclick="AddStrip" disabled="@(_draft.Strips.Count >= 100)">Add wood group</button>
-                <button type="submit" class="btn btn-primary" disabled="@_mustReload">Save recipe</button>
-                @if (_eTag is not null && !_mustReload)
-                {
-                    <button type="button" class="btn btn-secondary" @onclick="AddToOrder">Add saved recipe to order</button>
-                }
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="AddStrip" disabled="@(_draft.Strips.Count >= 100)">Add wood group</button>
+                    <button type="submit" class="btn btn-primary" disabled="@_mustReload">Save recipe</button>
+                    @if (_eTag is not null && !_mustReload)
+                    {
+                        <button type="button" class="btn btn-outline-primary" @onclick="AddToOrder">Add saved recipe to order</button>
+                    }
+                </div>
             </fieldset>
         </form>
         <p>Adding to the order uses the saved recipe. Save changes first.</p>
@@ -120,11 +231,15 @@
     {
         @foreach (OrderLine line in _order)
         {
-            <div @key="line" class="mb-2">
-                <strong>@line.Label</strong>
-                <label for="@($"quantity-{line.VariantId:N}")">Quantity</label>
-                <input id="@($"quantity-{line.VariantId:N}")" type="number" min="1" step="1" @bind="line.Quantity" @bind:after="ClearEstimate" disabled="@_busy" />
-                <button type="button" class="btn btn-secondary" @onclick="() => RemoveOrderLine(line)" disabled="@_busy">Remove</button>
+            <div @key="line" class="row g-2 align-items-end mb-3">
+                <div class="col-12 col-md"><strong>@line.Label</strong></div>
+                <div class="col-6 col-md-2">
+                    <label for="@($"quantity-{line.VariantId:N}")" class="form-label">Quantity</label>
+                    <input id="@($"quantity-{line.VariantId:N}")" class="form-control" type="number" min="1" step="1" @bind="line.Quantity" @bind:after="ClearEstimate" disabled="@_busy" />
+                </div>
+                <div class="col-6 col-md-auto">
+                    <button type="button" class="btn btn-outline-danger" @onclick="() => RemoveOrderLine(line)" disabled="@_busy">Remove</button>
+                </div>
             </div>
         }
         <button type="button" class="btn btn-primary" @onclick="EstimateAsync" disabled="@_busy">Calculate order</button>
@@ -151,6 +266,11 @@
 
 @code {
     private IReadOnlyList<VariantResponse> _variants = [];
+    private IReadOnlyList<WoodTypeResponse> _woods = [];
+    private readonly WoodEdit _newWood = new();
+    private WoodEdit? _woodEdit;
+    private CommandKeyTracker? _woodKeys;
+    private bool _showArchivedWoods;
     private readonly List<OrderLine> _order = [];
     private CommandKeyTracker? _keys;
     private string? _search;
@@ -170,7 +290,113 @@
     protected override async Task OnInitializedAsync()
     {
         _keys = new CommandKeyTracker(KeyGenerator);
+        _woodKeys = new CommandKeyTracker(KeyGenerator);
         await LoadVariantsAsync(1);
+        await LoadWoodsAsync();
+    }
+
+    private IReadOnlyList<WoodTypeResponse> VisibleWoods =>
+        _showArchivedWoods ? _woods : [.. _woods.Where(wood => wood.IsActive)];
+
+    private IEnumerable<WoodTypeResponse> ChoosableWoods(string current) =>
+        _woods.Where(wood => wood.IsActive || IsSameWood(wood.Name, current));
+
+    private bool IsUnlistedWood(string wood) =>
+        wood.Length > 0 && !_woods.Any(candidate => IsSameWood(candidate.Name, wood));
+
+    private static bool IsSameWood(string left, string right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+
+    private static string WoodOptionLabel(WoodTypeResponse wood)
+    {
+        string name = wood.IsActive ? wood.Name : $"{wood.Name} (archived)";
+        return wood.PricePerBoardFoot is decimal price ? $"{name} - {price:#,##0.00####} USD per board foot" : name;
+    }
+
+    private void ApplyWoodPrice(StripEdit strip)
+    {
+        WoodTypeResponse? wood = _woods.FirstOrDefault(candidate => IsSameWood(candidate.Name, strip.Wood));
+        if (wood?.PricePerBoardFoot is decimal price)
+        {
+            strip.PricePerBoardFoot = price;
+        }
+    }
+
+    private async Task<bool> LoadWoodsAsync()
+    {
+        ApiResult<WoodTypeListResponse> result = await CostingApi.ListWoodTypesAsync(includeArchived: true);
+        if (result.Error is not null)
+        {
+            ShowError(CatalogMessages.DescribeLoad(result.Error));
+            return false;
+        }
+
+        _woods = result.Value!.Items;
+        return true;
+    }
+
+    private async Task AddWoodAsync()
+    {
+        WoodTypeContract wood = new() { Name = _newWood.Name.Trim(), PricePerBoardFoot = _newWood.Price };
+        string key = _woodKeys!.KeyFor(JsonSerializer.Serialize(wood));
+        _busy = true;
+        ApiResult result = await CostingApi.CreateWoodTypeAsync(wood, key);
+        _woodKeys.Record(result.Error);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            bool unknown = CommandKeyTracker.IsOutcomeUnknown(result.Error.Kind);
+            if (unknown)
+            {
+                await LoadWoodsAsync();
+            }
+
+            ShowError(unknown
+                ? "The save could not be confirmed. Check the list before adding the wood type again."
+                : CatalogMessages.Describe(result.Error));
+            return;
+        }
+
+        _newWood.Name = string.Empty;
+        _newWood.Price = null;
+        if (await LoadWoodsAsync())
+        {
+            _isError = false;
+            _message = "Wood type added.";
+        }
+    }
+
+    private void EditWood(WoodTypeResponse wood) =>
+        _woodEdit = new WoodEdit { Id = wood.Id, Name = wood.Name, Price = wood.PricePerBoardFoot, IsActive = wood.IsActive, ETag = wood.ETag };
+
+    private void CancelWoodEdit() => _woodEdit = null;
+
+    private async Task SaveWoodAsync()
+    {
+        if (_woodEdit is null)
+        {
+            return;
+        }
+
+        var wood = new WoodTypeContract { Name = _woodEdit.Name.Trim(), PricePerBoardFoot = _woodEdit.Price, IsActive = _woodEdit.IsActive };
+        _busy = true;
+        ApiResult result = await CostingApi.UpdateWoodTypeAsync(_woodEdit.Id, wood, _woodEdit.ETag);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            string message = CatalogMessages.Describe(result.Error);
+            _woodEdit = null;
+            await LoadWoodsAsync();
+            ShowError(message);
+            return;
+        }
+
+        _woodEdit = null;
+        if (await LoadWoodsAsync())
+        {
+            _isError = false;
+            _message = "Wood type saved.";
+        }
     }
 
     private async Task SearchAsync()
@@ -387,6 +613,15 @@
                 PricePerBoardFoot = strip.PricePerBoardFoot,
             })],
         };
+    }
+
+    private sealed class WoodEdit
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public decimal? Price { get; set; }
+        public bool IsActive { get; set; } = true;
+        public string ETag { get; set; } = string.Empty;
     }
 
     private sealed class StripEdit
