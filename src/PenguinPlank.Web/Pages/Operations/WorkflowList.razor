@@ -6,10 +6,10 @@
 
 <OpsPage Title="Workflows" Description="A workflow is the list of stages a production batch moves through, in order. Mark a stage optional when some jobs skip it; you choose which optional stages to include each time you create a batch. Changing a workflow only affects batches created afterwards.">
     <p class="d-flex flex-wrap gap-2">
-        <a class="ops-button secondary" href="workshop">Back to the workshop board</a>
+        <a class="btn btn-secondary" href="workshop">Back to the workshop board</a>
         @if (Session.IsOwner)
         {
-            <a class="ops-button" href="workshop/workflows/new">New workflow</a>
+            <a class="btn btn-primary" href="workshop/workflows/new">New workflow</a>
         }
     </p>
 
@@ -20,7 +20,7 @@
 
     <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="ops-button secondary" @onclick="LoadAsync">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="LoadAsync">Try again</button>
         </Actions>
     </OpsBanner>
 
@@ -55,7 +55,7 @@
                                 <td data-label="Optional" class="text-end">@workflow.Stages.Count(stage => stage.IsOptional)</td>
                                 <td data-label="Status">@(workflow.ActiveFlag ? "Active" : "Archived")</td>
                                 <td data-label="" class="text-end">
-                                    <a class="ops-button secondary" href="workshop/workflows/@workflow.WorkflowId"
+                                    <a class="btn btn-secondary" href="workshop/workflows/@workflow.WorkflowId"
                                        aria-label="@((Session.IsOwner ? "Edit workflow " : "View workflow ") + workflow.Name)">@(Session.IsOwner ? "Edit" : "View")</a>
                                 </td>
                             </tr>

@@ -1,20 +1,20 @@
-﻿@inject IProductionApiClient ProductionApi
+@inject IProductionApiClient ProductionApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
-<section class="ops-panel" aria-labelledby="batch-create-heading">
-    <h2 id="batch-create-heading">New batch</h2>
-    <div class="ops-actions">
-        <button type="button" class="ops-button secondary" aria-expanded="@(_isOpen ? "true" : "false")" aria-controls="batch-create-form" @onclick="ToggleOpen">
+<section class="card card-body mb-3" aria-labelledby="batch-create-heading">
+    <h2 id="batch-create-heading" class="h5">New batch</h2>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        <button type="button" class="btn btn-secondary" aria-expanded="@(_isOpen ? "true" : "false")" aria-controls="batch-create-form" @onclick="ToggleOpen">
             @(_isOpen ? "Close new batch form" : "Create a batch")
         </button>
     </div>
 
     @if (_isOpen)
     {
-        <form id="batch-create-form" class="ops-form" novalidate @onsubmit="SubmitAsync" aria-busy="@(_isBusy ? "true" : "false")">
+        <form id="batch-create-form" novalidate @onsubmit="SubmitAsync" aria-busy="@(_isBusy ? "true" : "false")">
             @if (_problems.Count > 0)
             {
-                <div class="ops-banner error" role="alert">
+                <div class="alert alert-danger" role="alert">
                     <p>Fix these before saving:</p>
                     <ul>
                         @foreach (string problem in _problems)
@@ -29,16 +29,16 @@
                 <Actions>
                     @if (_canRetry)
                     {
-                        <button type="button" class="ops-button secondary" @onclick="SubmitAsync">Try again</button>
+                        <button type="button" class="btn btn-secondary" @onclick="SubmitAsync">Try again</button>
                     }
                 </Actions>
             </OpsBanner>
 
             <fieldset disabled="@_isBusy">
                 <legend>Batch details</legend>
-                <div class="ops-field">
-                    <label for="batch-workflow">Workflow (required)</label>
-                    <select id="batch-workflow" aria-required="true" value="@(_draft.WorkflowId ?? string.Empty)" @onchange="OnWorkflowChanged">
+                <div class="mb-3">
+                    <label class="form-label" for="batch-workflow">Workflow (required)</label>
+                    <select class="form-select" id="batch-workflow" aria-required="true" value="@(_draft.WorkflowId ?? string.Empty)" @onchange="OnWorkflowChanged">
                         <option value="">Select a workflow</option>
                         @foreach (WorkflowResponse workflow in ActiveWorkflows)
                         {
@@ -48,7 +48,7 @@
                 </div>
                 @if (SelectedWorkflow is { } selected && selected.Stages.Count > 0)
                 {
-                    <fieldset class="ops-card" aria-describedby="batch-stages-help">
+                    <fieldset class="border rounded p-3 mb-3" aria-describedby="batch-stages-help">
                         <legend>Stages for this batch</legend>
                         <div class="form-text" id="batch-stages-help">
                             Untick any optional stage this job does not need. The batch skips it and moves straight to the next ticked stage. Required stages are always included.
@@ -75,19 +75,19 @@
                         }
                     </fieldset>
                 }
-                <div class="ops-field">
-                    <label for="batch-target">Target date</label>
-                    <input id="batch-target" type="date" value="@_draft.TargetDate" @onchange="e => _draft.TargetDate = e.Value?.ToString()" />
+                <div class="mb-3">
+                    <label class="form-label" for="batch-target">Target date</label>
+                    <input class="form-control" id="batch-target" type="date" value="@_draft.TargetDate" @onchange="e => _draft.TargetDate = e.Value?.ToString()" />
                     <div class="form-text" id="batch-target-help">Optional. When the batch should be finished. Batches past this date show as overdue on the dashboard.</div>
                 </div>
-                <div class="ops-field">
-                    <label for="batch-start">Planned start date</label>
-                    <input id="batch-start" type="date" value="@_draft.PlannedStartDate" @onchange="e => _draft.PlannedStartDate = e.Value?.ToString()" />
+                <div class="mb-3">
+                    <label class="form-label" for="batch-start">Planned start date</label>
+                    <input class="form-control" id="batch-start" type="date" value="@_draft.PlannedStartDate" @onchange="e => _draft.PlannedStartDate = e.Value?.ToString()" />
                     <div class="form-text" id="batch-start-help">Optional. When you plan to begin work.</div>
                 </div>
-                <div class="ops-field">
-                    <label for="batch-priority">Priority</label>
-                    <input id="batch-priority" inputmode="numeric" autocomplete="off" @bind="_draft.Priority" @bind:event="oninput" />
+                <div class="mb-3">
+                    <label class="form-label" for="batch-priority">Priority</label>
+                    <input class="form-control" id="batch-priority" inputmode="numeric" autocomplete="off" @bind="_draft.Priority" @bind:event="oninput" />
                     <div class="form-text" id="batch-priority-help">Optional. A whole number. A higher number runs sooner.</div>
                 </div>
 
@@ -95,11 +95,11 @@
                 {
                     BatchLineDraft line = _draft.Lines[index];
                     int number = index + 1;
-                    <fieldset class="ops-card">
+                    <fieldset class="border rounded p-3 mb-3">
                         <legend>Line @number</legend>
-                        <div class="ops-field">
-                            <label for="@($"batch-line-{number}-variant")">Variant (required)</label>
-                            <select id="@($"batch-line-{number}-variant")" aria-required="true" @bind="line.VariantId">
+                        <div class="mb-3">
+                            <label class="form-label" for="@($"batch-line-{number}-variant")">Variant (required)</label>
+                            <select class="form-select" id="@($"batch-line-{number}-variant")" aria-required="true" @bind="line.VariantId">
                                 <option value="">Select a variant</option>
                                 @foreach (VariantOption variant in Variants)
                                 {
@@ -107,20 +107,20 @@
                                 }
                             </select>
                         </div>
-                        <div class="ops-field">
-                            <label for="@($"batch-line-{number}-quantity")">Quantity (required)</label>
-                            <input id="@($"batch-line-{number}-quantity")" inputmode="numeric" autocomplete="off" aria-required="true" @bind="line.Quantity" @bind:event="oninput" />
+                        <div class="mb-3">
+                            <label class="form-label" for="@($"batch-line-{number}-quantity")">Quantity (required)</label>
+                            <input class="form-control" id="@($"batch-line-{number}-quantity")" inputmode="numeric" autocomplete="off" aria-required="true" @bind="line.Quantity" @bind:event="oninput" />
                         </div>
                         @if (_draft.Lines.Count > 1)
                         {
-                            <button type="button" class="ops-button secondary" aria-label="@($"Remove line {number}")" @onclick="() => RemoveLine(line)">Remove line</button>
+                            <button type="button" class="btn btn-secondary" aria-label="@($"Remove line {number}")" @onclick="() => RemoveLine(line)">Remove line</button>
                         }
                     </fieldset>
                 }
 
-                <div class="ops-actions">
-                    <button type="button" class="ops-button secondary" @onclick="AddLine">Add line</button>
-                    <button type="submit" class="ops-button">Save batch</button>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <button type="button" class="btn btn-secondary" @onclick="AddLine">Add line</button>
+                    <button type="submit" class="btn btn-primary">Save batch</button>
                 </div>
             </fieldset>
         </form>

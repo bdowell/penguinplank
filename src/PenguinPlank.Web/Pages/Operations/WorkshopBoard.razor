@@ -1,15 +1,15 @@
-﻿@page "/workshop"
+@page "/workshop"
 @implements IDisposable
 @inject WorkshopBoardLoader Loader
 @inject AuthSession Session
 
 <OpsPage Title="Workshop" Description="Production batches and where each line is in its workflow. Move a line forward when a stage is done. Finished items enter stock only when the batch is completed.">
-    <p><a class="ops-button secondary" href="workshop/workflows">@(Session.IsOwner ? "Manage workflows" : "View workflows")</a></p>
+    <p><a class="btn btn-secondary" href="workshop/workflows">@(Session.IsOwner ? "Manage workflows" : "View workflows")</a></p>
     <OpsBanner Message="@_successMessage" Tone="success" />
 
     <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="ops-button secondary" @onclick="() => LoadAsync(null)">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="() => LoadAsync(null)">Try again</button>
         </Actions>
     </OpsBanner>
 
@@ -35,25 +35,27 @@
             foreach (BoardWorkflow workflow in _data.View.Workflows)
             {
                 string headingId = $"workflow-{workflow.WorkflowId:N}";
-                <section class="ops-workflow" aria-labelledby="@headingId">
+                <section aria-labelledby="@headingId">
                     <h2 id="@headingId">@workflow.Name</h2>
-                    <div class="ops-grid">
+                    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 align-items-start">
                         @foreach (BoardStage stage in workflow.Stages)
                         {
                             string stageHeading = $"stage-{workflow.WorkflowId:N}-{stage.StageId?.ToString("N") ?? "none"}";
-                            <section class="ops-panel ops-stage" aria-labelledby="@stageHeading">
-                                <h3 id="@stageHeading">@stage.Name (@stage.Lines.Count)</h3>
-                                @if (stage.Lines.Count == 0)
-                                {
-                                    <p>No lines at this stage.</p>
-                                }
-                                @foreach (BoardLine line in stage.Lines)
-                                {
-                                    <WorkshopLineCard @key="line.LineId" Line="line" IsOwner="Session.IsOwner"
-                                                      IsFocused="@(line.BatchId == Batch)"
-                                                      Stages="StagesOfBatch(line.BatchId)" OnChanged="LoadAsync" />
-                                }
-                            </section>
+                            <div class="col">
+                                <section class="card card-body" aria-labelledby="@stageHeading">
+                                    <h3 id="@stageHeading" class="h5">@stage.Name (@stage.Lines.Count)</h3>
+                                    @if (stage.Lines.Count == 0)
+                                    {
+                                        <p>No lines at this stage.</p>
+                                    }
+                                    @foreach (BoardLine line in stage.Lines)
+                                    {
+                                        <WorkshopLineCard @key="line.LineId" Line="line" IsOwner="Session.IsOwner"
+                                                          IsFocused="@(line.BatchId == Batch)"
+                                                          Stages="StagesOfBatch(line.BatchId)" OnChanged="LoadAsync" />
+                                    }
+                                </section>
+                            </div>
                         }
                     </div>
                 </section>
@@ -63,20 +65,20 @@
             {
                 <section aria-labelledby="open-batches-heading">
                     <h2 id="open-batches-heading">Open batches</h2>
-                    <ul class="ops-list">
+                    <ul class="list-unstyled">
                         @foreach (BoardBatch batch in _data.View.Batches)
                         {
-                            <li @key="batch.BatchId" id="batch-@batch.BatchId.ToString("N")">
-                                <div class="ops-card@(batch.BatchId == Batch ? " focused" : string.Empty)">
-                                    <h3>@batch.WorkflowName batch, due @DescribeTarget(batch.TargetDate)</h3>
+                            <li @key="batch.BatchId" id="batch-@batch.BatchId.ToString("N")" class="mb-3">
+                                <div class="card card-body@(batch.BatchId == Batch ? " border-primary border-3" : string.Empty)">
+                                    <h3 class="h5">@batch.WorkflowName batch, due @DescribeTarget(batch.TargetDate)</h3>
                                     <p>
                                         @if (batch.IsOverdue)
                                         {
-                                            <span class="ops-badge danger">Overdue</span>
+                                            <span class="badge text-bg-danger me-1">Overdue</span>
                                         }
                                         @if (batch.IsDueBeforeNextEvent)
                                         {
-                                            <span class="ops-badge warning">Due before next market</span>
+                                            <span class="badge text-bg-warning me-1">Due before next market</span>
                                         }
                                     </p>
                                     <p>

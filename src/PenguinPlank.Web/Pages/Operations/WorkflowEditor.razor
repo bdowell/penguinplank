@@ -7,7 +7,7 @@
 @inject NavigationManager Navigation
 
 <OpsPage Title="@PageTitle" Description="List the stages in the order the work happens. Mark a stage optional when some jobs skip it. A wait holds a line at that stage, for example while glue or oil cures, until the time has passed.">
-    <p><a class="ops-button secondary" href="workshop/workflows">Back to workflows</a></p>
+    <p><a class="btn btn-secondary" href="workshop/workflows">Back to workflows</a></p>
 
     @if (!IsEdit && !Session.IsOwner)
     {
@@ -21,7 +21,7 @@
     {
         <OpsBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
             <Actions>
-                <button type="button" class="ops-button secondary" @onclick="LoadAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="LoadAsync">Try again</button>
             </Actions>
         </OpsBanner>
     }
@@ -29,7 +29,7 @@
     {
         @if (_problems.Count > 0)
         {
-            <div class="ops-banner error" role="alert">
+            <div class="alert alert-danger" role="alert">
                 <p>Fix these before saving:</p>
                 <ul>
                     @foreach (string problem in _problems)
@@ -45,11 +45,11 @@
             <Actions>
                 @if (_isStale)
                 {
-                    <button type="button" class="ops-button" @onclick="LoadAsync">Reload latest version</button>
+                    <button type="button" class="btn btn-primary" @onclick="LoadAsync">Reload latest version</button>
                 }
                 else if (_canRetry)
                 {
-                    <button type="button" class="ops-button secondary" @onclick="SaveAsync">Try again</button>
+                    <button type="button" class="btn btn-secondary" @onclick="SaveAsync">Try again</button>
                 }
             </Actions>
         </OpsBanner>
@@ -57,15 +57,15 @@
         <form novalidate @onsubmit="SaveAsync" aria-busy="@(_isSaving ? "true" : "false")" aria-label="Workflow details">
             <fieldset disabled="@(_isSaving || !Session.IsOwner)">
                 <legend>Workflow</legend>
-                <div class="ops-field">
-                    <label for="workflow-name">Name (required)</label>
-                    <input id="workflow-name" maxlength="@WorkflowDraft.MaximumNameLength" aria-required="true" aria-describedby="workflow-name-help"
+                <div class="mb-3">
+                    <label class="form-label" for="workflow-name">Name (required)</label>
+                    <input class="form-control" id="workflow-name" maxlength="@WorkflowDraft.MaximumNameLength" aria-required="true" aria-describedby="workflow-name-help"
                            @bind="_draft.Name" @bind:event="oninput" />
                     <div class="form-text" id="workflow-name-help">Shown when you create a batch, for example "Edge-grain cutting board" or "CNC cut-out".</div>
                 </div>
-                <div class="ops-field">
-                    <label for="workflow-description">Description</label>
-                    <textarea id="workflow-description" rows="2" maxlength="@WorkflowDraft.MaximumDescriptionLength" aria-describedby="workflow-description-help"
+                <div class="mb-3">
+                    <label class="form-label" for="workflow-description">Description</label>
+                    <textarea class="form-control" id="workflow-description" rows="2" maxlength="@WorkflowDraft.MaximumDescriptionLength" aria-describedby="workflow-description-help"
                               @bind="_draft.Description" @bind:event="oninput"></textarea>
                     <div class="form-text" id="workflow-description-help">Optional. Which products or jobs this workflow is for.</div>
                 </div>
@@ -114,11 +114,11 @@
                                         <label class="visually-hidden" for="stage-optional-@number">Stage @number is optional</label>
                                     </td>
                                     <td data-label="" class="text-end text-nowrap">
-                                        <button type="button" class="ops-button secondary" disabled="@(index == 0)"
+                                        <button type="button" class="btn btn-secondary" disabled="@(index == 0)"
                                                 aria-label="Move stage @number up" @onclick="() => _draft.MoveStage(row, -1)">Up</button>
-                                        <button type="button" class="ops-button secondary" disabled="@(index == _draft.Stages.Count - 1)"
+                                        <button type="button" class="btn btn-secondary" disabled="@(index == _draft.Stages.Count - 1)"
                                                 aria-label="Move stage @number down" @onclick="() => _draft.MoveStage(row, 1)">Down</button>
-                                        <button type="button" class="ops-button secondary" disabled="@(_draft.Stages.Count == 1)"
+                                        <button type="button" class="btn btn-secondary" disabled="@(_draft.Stages.Count == 1)"
                                                 aria-label="Remove stage @number" @onclick="() => _draft.RemoveStage(row)">Remove</button>
                                     </td>
                                 </tr>
@@ -133,9 +133,9 @@
                 </div>
                 @if (Session.IsOwner)
                 {
-                    <div class="ops-actions">
-                        <button type="button" class="ops-button secondary" @onclick="() => _draft.AddStage()">Add stage</button>
-                        <button type="submit" class="ops-button" disabled="@_isSaving">@(_isSaving ? "Saving..." : IsEdit ? "Save changes" : "Create workflow")</button>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <button type="button" class="btn btn-secondary" @onclick="() => _draft.AddStage()">Add stage</button>
+                        <button type="submit" class="btn btn-primary" disabled="@_isSaving">@(_isSaving ? "Saving..." : IsEdit ? "Save changes" : "Create workflow")</button>
                     </div>
                 }
             </fieldset>

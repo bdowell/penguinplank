@@ -61,7 +61,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
         Assert.Equal(
             ["Next markets", "Production deadlines", "Blocked stages", "Shortages", "Missing equipment", "Unpacked consumables"],
-            page.FindAll("section.ops-panel h2").Select(heading => heading.TextContent));
+            page.FindAll("section.card h2").Select(heading => heading.TextContent));
         Assert.Contains(page.FindAll("a"), a => a.GetAttribute("href") == $"events/{s_eventId}" && a.TextContent == "Spring Market");
         Assert.Contains(page.FindAll("a"), a => a.GetAttribute("href") == $"workshop?batch={s_batchId}");
         Assert.Contains(page.FindAll("a"), a => a.GetAttribute("href") == $"events/{s_eventId}/packing" && a.TextContent == "Oil");
@@ -95,7 +95,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
 
-        Assert.Equal(["Cut (1)", "Dry (1)"], page.FindAll("section.ops-stage h3").Select(heading => heading.TextContent));
+        Assert.Equal(["Cut (1)", "Dry (1)"], page.FindAll("section.card h3").Select(heading => heading.TextContent));
         Assert.Contains("Waiting, 2 h 0 min remaining.", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Overdue", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Blocked by wait", page.Markup, StringComparison.Ordinal);
