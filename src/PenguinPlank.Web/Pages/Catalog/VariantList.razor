@@ -1,29 +1,31 @@
-﻿@page "/catalog/variants"
+@page "/catalog/variants"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
 @inject AuthSession Session
 
 <CatalogPage Title="Variants" Description="A variant is one sellable version of a product, with its own SKU and price. Quantity-tracked variants are counted in bulk. Serialized variants are tracked piece by piece.">
-    <p><a class="cp-button" href="catalog/variants/new">Add variant</a></p>
+    <p><a class="btn btn-primary" href="catalog/variants/new">Add variant</a></p>
 
-    <form class="cp-toolbar" role="search" @onsubmit="SearchAsync">
-        <div class="cp-field">
-            <label for="variant-search">Search variants</label>
-            <input id="variant-search" type="search" @bind="_search" @bind:event="oninput" />
+    <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SearchAsync">
+        <div class="col-12 col-md">
+            <label for="variant-search" class="form-label">Search variants</label>
+            <input id="variant-search" class="form-control" type="search" @bind="_search" @bind:event="oninput" />
         </div>
-        <div class="cp-field">
-            <label for="variant-archived">
-                <input id="variant-archived" type="checkbox" @bind="_includeArchived" />
-                Include archived
-            </label>
+        <div class="col-auto">
+            <div class="form-check">
+                <input id="variant-archived" class="form-check-input" type="checkbox" @bind="_includeArchived" />
+                <label for="variant-archived" class="form-check-label">Include archived</label>
+            </div>
         </div>
-        <button type="submit" class="cp-button">Search</button>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Search</button>
+        </div>
     </form>
 
     <CatalogBanner Message="@_list.ErrorMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 
@@ -60,7 +62,7 @@
                                 <td data-label="Retail price" class="text-end">@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</td>
                                 <td data-label="Status">@(variant.IsActive ? "Active" : "Archived")</td>
                                 <td data-label="" class="text-end">
-                                    <a class="cp-button" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
+                                    <a class="btn btn-primary" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
                                     <RecipeLink Variant="variant" Recipes="_recipes" />
                                 </td>
                             </tr>

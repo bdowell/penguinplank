@@ -53,7 +53,7 @@ public sealed class StaleEditConflictSmokeTests
 
         // Assert: the Owner sees a conflict with a refresh prompt and cannot resubmit blindly. The
         // banner text is read first so a failure reports what the page showed instead.
-        ILocator banner = ownerPage.Locator(".cp-banner-text");
+        ILocator banner = ownerPage.Locator(".alert p");
         await Assertions.Expect(banner).ToBeVisibleAsync();
         await Assertions.Expect(banner).Not.ToHaveTextAsync(SavingText);
         Assert.Contains(ConflictText, await banner.InnerTextAsync(), StringComparison.Ordinal);

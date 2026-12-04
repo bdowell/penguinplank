@@ -49,7 +49,7 @@ public sealed class CatalogEditComponentTests : IDisposable
         Assert.Equal("v1", call.ETag);
         Assert.Equal("key-1", call.Key);
         Assert.Equal("Board", page.Find("#product-name").GetAttribute("value"));
-        Assert.Equal("status", page.Find("div.cp-status").GetAttribute("role"));
+        Assert.Equal("status", page.Find("div[aria-live]").GetAttribute("role"));
     }
 
     [Fact]
@@ -112,8 +112,8 @@ public sealed class CatalogEditComponentTests : IDisposable
         page.Find("form").Submit();
         await WaitForTextAsync(page, "changed by someone else");
 
-        Assert.Equal("alert", page.Find("div.cp-status").GetAttribute("role"));
-        Assert.Equal("assertive", page.Find("div.cp-status").GetAttribute("aria-live"));
+        Assert.Equal("alert", page.Find("div[aria-live]").GetAttribute("role"));
+        Assert.Equal("assertive", page.Find("div[aria-live]").GetAttribute("aria-live"));
         Assert.NotNull(FindButton(page, "Reload latest version"));
         Assert.True(FindButton(page, "Save changes").HasAttribute("disabled"));
         Assert.Equal("My edit", page.Find("#product-name").GetAttribute("value"));
@@ -162,7 +162,7 @@ public sealed class CatalogEditComponentTests : IDisposable
         page.Find("form").Submit();
         await WaitForTextAsync(page, "Your change is not saved and nothing is queued");
 
-        Assert.Equal("alert", page.Find("div.cp-status").GetAttribute("role"));
+        Assert.Equal("alert", page.Find("div[aria-live]").GetAttribute("role"));
         Assert.Equal("Board", page.Find("#product-name").GetAttribute("value"));
         Assert.False(FindButton(page, "Try again").HasAttribute("disabled"));
         Assert.Throws<ElementNotFoundException>(() => FindButton(page, "Reload latest version"));
@@ -257,7 +257,7 @@ public sealed class CatalogEditComponentTests : IDisposable
         page.Find("form").Submit();
         await WaitForTextAsync(page, "Your change is not saved and nothing is queued");
 
-        Assert.Equal("alert", page.Find("div.cp-status").GetAttribute("role"));
+        Assert.Equal("alert", page.Find("div[aria-live]").GetAttribute("role"));
         Assert.Equal("Gloss", page.Find("#variant-finish").GetAttribute("value"));
         Assert.NotNull(FindButton(page, "Try again"));
     }

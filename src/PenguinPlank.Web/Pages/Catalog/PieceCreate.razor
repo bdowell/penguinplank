@@ -1,4 +1,4 @@
-﻿@page "/catalog/pieces/new"
+@page "/catalog/pieces/new"
 @using PenguinPlank.Contracts.Common
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
@@ -14,7 +14,7 @@
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
             <Actions>
-                <button type="button" class="cp-button secondary" @onclick="LoadVariantsAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="LoadVariantsAsync">Try again</button>
             </Actions>
         </CatalogBanner>
     }
@@ -28,14 +28,14 @@
             <Actions>
                 @if (Session.Status == CatalogCreateStatus.Unsaved)
                 {
-                    <button type="button" class="cp-button secondary" @onclick="SaveAsync">Try again</button>
+                    <button type="button" class="btn btn-secondary" @onclick="SaveAsync">Try again</button>
                 }
             </Actions>
         </CatalogBanner>
 
         @if (_problems.Count > 0)
         {
-            <div class="cp-banner error cp-status" role="alert">
+            <div class="alert alert-danger" role="alert">
                 <p>Fix these before saving:</p>
                 <ul>
                     @foreach (string problem in _problems)
@@ -54,10 +54,10 @@
         <form novalidate @onsubmit="SaveAsync" aria-busy="@(Session.Status == CatalogCreateStatus.Saving ? "true" : "false")">
             <fieldset disabled="@(Session.Status == CatalogCreateStatus.Saving)">
                 <legend>Piece details</legend>
-                <div class="cp-form-grid">
-                    <div class="cp-field">
-                        <label for="piece-variant">Variant (required)</label>
-                        <select id="piece-variant" @ref="_variantInput" aria-required="true" aria-describedby="piece-variant-hint"
+                <div class="row g-3 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label" for="piece-variant">Variant (required)</label>
+                        <select class="form-select" id="piece-variant" @ref="_variantInput" aria-required="true" aria-describedby="piece-variant-hint"
                                 aria-invalid="@(HasVariantProblem ? "true" : null)"
                                 @bind="_draft.VariantId">
                             <option value="">Choose a variant</option>
@@ -66,62 +66,62 @@
                                 <option value="@variant.VariantId">@DescribeVariant(variant)</option>
                             }
                         </select>
-                        <span id="piece-variant-hint" class="cp-hint">Only active serialized variants are listed.</span>
+                        <div id="piece-variant-hint" class="form-text">Only active serialized variants are listed.</div>
                     </div>
-                    <div class="cp-field">
-                        <label for="piece-code">Piece code</label>
-                        <input id="piece-code" @ref="_pieceCodeInput" aria-describedby="@PieceCodeDescribedBy"
+                    <div class="col-md-6">
+                        <label class="form-label" for="piece-code">Piece code</label>
+                        <input class="form-control" id="piece-code" @ref="_pieceCodeInput" aria-describedby="@PieceCodeDescribedBy"
                                aria-invalid="@(HasDuplicatePieceCode ? "true" : null)"
                                @bind="_draft.PieceCode" @bind:event="oninput" />
-                        <span id="piece-code-hint" class="cp-hint">Optional. Must be unique when supplied.</span>
+                        <div id="piece-code-hint" class="form-text">Optional. Must be unique when supplied.</div>
                         @if (HasDuplicatePieceCode)
                         {
-                            <span id="piece-code-error" class="cp-error" role="alert">This piece code is already in use. Enter a different code or leave it blank.</span>
+                            <div id="piece-code-error" class="invalid-feedback d-block" role="alert">This piece code is already in use. Enter a different code or leave it blank.</div>
                         }
                     </div>
-                    <div class="cp-field">
-                        <label for="piece-finish">Finish</label>
-                        <input id="piece-finish" @bind="_draft.Finish" @bind:event="oninput" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="piece-finish">Finish</label>
+                        <input class="form-control" id="piece-finish" @bind="_draft.Finish" @bind:event="oninput" />
                     </div>
-                    <div class="cp-field">
-                        <label for="piece-production-date">Production date</label>
-                        <input id="piece-production-date" type="date" @bind="_productionDate" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="piece-production-date">Production date</label>
+                        <input class="form-control" id="piece-production-date" type="date" @bind="_productionDate" />
                     </div>
                 </div>
                 <fieldset>
                     <legend>Actual dimensions</legend>
-                    <div class="cp-form-grid">
-                        <div class="cp-field">
-                            <label for="piece-length">Length</label>
-                            <input id="piece-length" @ref="_firstDimensionInput" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Length" />
+                    <div class="row g-3 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label" for="piece-length">Length</label>
+                            <input class="form-control" id="piece-length" @ref="_firstDimensionInput" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Length" />
                         </div>
-                        <div class="cp-field">
-                            <label for="piece-width">Width</label>
-                            <input id="piece-width" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Width" />
+                        <div class="col-md-6">
+                            <label class="form-label" for="piece-width">Width</label>
+                            <input class="form-control" id="piece-width" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Width" />
                         </div>
-                        <div class="cp-field">
-                            <label for="piece-thickness">Thickness</label>
-                            <input id="piece-thickness" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Thickness" />
+                        <div class="col-md-6">
+                            <label class="form-label" for="piece-thickness">Thickness</label>
+                            <input class="form-control" id="piece-thickness" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Thickness" />
                         </div>
-                        <div class="cp-field">
-                            <label for="piece-diameter">Diameter (round pieces)</label>
-                            <input id="piece-diameter" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Diameter" />
+                        <div class="col-md-6">
+                            <label class="form-label" for="piece-diameter">Diameter (round pieces)</label>
+                            <input class="form-control" id="piece-diameter" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Diameter" />
                         </div>
-                        <div class="cp-field">
-                            <label for="piece-dimension-unit">Dimension unit</label>
-                            <input id="piece-dimension-unit" aria-describedby="piece-dimension-unit-hint" @bind="_draft.DimensionUnit" @bind:event="oninput" />
-                            <span id="piece-dimension-unit-hint" class="cp-hint">For example in or cm. Required when any dimension is entered.</span>
+                        <div class="col-md-6">
+                            <label class="form-label" for="piece-dimension-unit">Dimension unit</label>
+                            <input class="form-control" id="piece-dimension-unit" aria-describedby="piece-dimension-unit-hint" @bind="_draft.DimensionUnit" @bind:event="oninput" />
+                            <div id="piece-dimension-unit-hint" class="form-text">For example in or cm. Required when any dimension is entered.</div>
                         </div>
                     </div>
                 </fieldset>
-                <div class="cp-field">
-                    <label for="piece-story">Story</label>
-                    <textarea id="piece-story" rows="4" aria-describedby="piece-story-hint"
+                <div class="mb-3">
+                    <label class="form-label" for="piece-story">Story</label>
+                    <textarea class="form-control" id="piece-story" rows="4" aria-describedby="piece-story-hint"
                               @bind="_draft.Story" @bind:event="oninput"></textarea>
-                    <span id="piece-story-hint" class="cp-hint">Created in Draft. Shown to customers only after it is approved for publication.</span>
+                    <div id="piece-story-hint" class="form-text">Created in Draft. Shown to customers only after it is approved for publication.</div>
                 </div>
             </fieldset>
-            <button type="submit" class="cp-button" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
+            <button type="submit" class="btn btn-primary" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
         </form>
     }
 </CatalogPage>

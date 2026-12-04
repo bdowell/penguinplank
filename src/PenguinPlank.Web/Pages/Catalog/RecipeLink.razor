@@ -1,11 +1,12 @@
 @using PenguinPlank.Contracts.Catalog
 @inject AuthSession Session
-@* A link from a variant to its lumber recipe on the Costing page: "Add recipe" when it has none, "Edit recipe" when it has one.
+@* A link from a variant to its lumber recipe on the Costing page. "Add recipe" is a yellow button, because a variant without a recipe needs attention;
+   "Edit recipe" is a quiet outline button. The wording differs too, so color is never the only cue.
    Shown only to the owner, only for active variants, and only once the recipe lookup has succeeded. *@
 @if (Session.IsOwner && Variant.IsActive && Recipes is not null)
 {
     bool hasRecipe = Recipes.Contains(Variant.VariantId);
-    <a class="cp-button secondary" href="costing?variantId=@Variant.VariantId" aria-label="@($"{(hasRecipe ? "Edit" : "Add")} recipe for variant {Variant.Sku}")">@(hasRecipe ? "Edit recipe" : "Add recipe")</a>
+    <a class="btn @(hasRecipe ? "btn-outline-secondary" : "btn-warning")" href="costing?variantId=@Variant.VariantId" aria-label="@($"{(hasRecipe ? "Edit" : "Add")} recipe for variant {Variant.Sku}")">@(hasRecipe ? "Edit recipe" : "Add recipe")</a>
 }
 @code {
     /// <summary>Gets or sets the variant the link is for.</summary>

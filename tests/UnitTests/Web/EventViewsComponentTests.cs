@@ -203,7 +203,7 @@ public sealed class EventViewsComponentTests : IDisposable
         Button(page, "Pack and transfer to event").Click();
         await WaitForTextAsync(page, "Could not reach the server");
 
-        Assert.Equal("alert", page.Find("div.cp-status").GetAttribute("role"));
+        Assert.Equal("alert", page.Find("div[aria-live]").GetAttribute("role"));
         Button(page, "Try again").Click();
         await WaitForTextAsync(page, "transferred to the event location");
 

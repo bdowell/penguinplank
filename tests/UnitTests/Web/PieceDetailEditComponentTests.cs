@@ -52,7 +52,7 @@ public sealed class PieceDetailEditComponentTests : IDisposable
         Assert.Equal("v1", call.ETag);
         Assert.Equal("key-1", call.Key);
         Assert.Equal("Gloss", page.Find("#piece-finish").GetAttribute("value"));
-        Assert.Equal("status", page.Find("div.cp-status").GetAttribute("role"));
+        Assert.Equal("status", page.Find("div[aria-live]").GetAttribute("role"));
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class PieceDetailEditComponentTests : IDisposable
         page.Find("form").Submit();
         await WaitForTextAsync(page, "changed by someone else");
 
-        Assert.Equal("alert", page.Find("div.cp-status").GetAttribute("role"));
+        Assert.Equal("alert", page.Find("div[aria-live]").GetAttribute("role"));
         Assert.NotNull(FindButton(page, "Reload latest version"));
         Assert.True(FindButton(page, "Save changes").HasAttribute("disabled"));
         Assert.Equal("My edit", page.Find("#piece-finish").GetAttribute("value"));
@@ -114,7 +114,7 @@ public sealed class PieceDetailEditComponentTests : IDisposable
         page.Find("form").Submit();
         await WaitForTextAsync(page, "Your change is not saved and nothing is queued");
 
-        Assert.Equal("alert", page.Find("div.cp-status").GetAttribute("role"));
+        Assert.Equal("alert", page.Find("div[aria-live]").GetAttribute("role"));
         Assert.Equal("Gloss", page.Find("#piece-finish").GetAttribute("value"));
         Assert.Equal("Kept story", page.Find("#piece-story").GetAttribute("value"));
         Assert.False(FindButton(page, "Try again").HasAttribute("disabled"));

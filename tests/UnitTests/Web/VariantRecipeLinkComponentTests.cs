@@ -42,6 +42,8 @@ public sealed class VariantRecipeLinkComponentTests : IDisposable
 
         AngleSharp.Dom.IElement anchor = link.Find("a");
         Assert.Equal("Edit recipe", anchor.TextContent.Trim());
+        Assert.Contains("btn-outline-secondary", anchor.ClassList);
+        Assert.DoesNotContain("btn-warning", anchor.ClassList);
         Assert.Equal($"costing?variantId={_withRecipe}", anchor.GetAttribute("href"));
         Assert.Equal("Edit recipe for variant WITH", anchor.GetAttribute("aria-label"));
     }
@@ -56,6 +58,7 @@ public sealed class VariantRecipeLinkComponentTests : IDisposable
             .Add(component => component.Recipes, new HashSet<Guid> { _withRecipe }));
 
         Assert.Equal("Add recipe", link.Find("a").TextContent.Trim());
+        Assert.Contains("btn-warning", link.Find("a").ClassList);
     }
 
     [Fact]
