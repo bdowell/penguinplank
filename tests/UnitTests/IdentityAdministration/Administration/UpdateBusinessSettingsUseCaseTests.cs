@@ -96,6 +96,20 @@ public sealed class UpdateBusinessSettingsUseCaseTests
         Assert.Null(_store.AppliedUpdate);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0.00001)]
+    [InlineData(100000000)]
+    public async Task ExecuteAsync_InvalidRecipeWaste_RejectsWithoutTouchingStoreAsync(double value)
+    {
+        UpdateBusinessSettingsRequest request = ValidRequest() with { DefaultRecipeWastePercent = Convert.ToDecimal(value) };
+
+        Result<BusinessSettingsView> result = await CreateUseCase().ExecuteAsync(request, s_owner, CancellationToken.None);
+
+        Assert.Equal(ErrorCode.Validation, result.Error.Code);
+        Assert.Null(_store.AppliedUpdate);
+    }
+
     [Fact]
     public async Task ExecuteAsync_StaleIfMatch_SurfacesStaleVersionFailureAsync()
     {

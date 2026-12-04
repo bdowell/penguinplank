@@ -1,4 +1,5 @@
 using System.Net;
+using PenguinPlank.Contracts.Administration;
 using PenguinPlank.Contracts.Authentication;
 using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Integrations;
@@ -10,6 +11,28 @@ public sealed class ApiClientTests
 {
     private const string CsrfJson = """{"requestToken":"csrf-1","headerName":"X-CSRF-TOKEN"}""";
     private static readonly Uri s_origin = new("https://app.example/");
+
+    [Fact]
+    public async Task Settings_Update_UsesSettingsEndpointAndConcurrencyTokenAsync()
+    {
+        const string settingsJson = """{"timezone":"America/Los_Angeles","currency":"USD","defaultLaborRate":0,"defaultOverheadRate":0,"defaultDimensionUnit":"in","imageSizeLimitBytes":1,"videoSizeLimitBytes":1,"defaultRecipeWastePercent":12.5,"eTag":"new"}""";
+        var handler = new FakeHttpMessageHandler(r => Route(r, FakeHttpMessageHandler.Json(HttpStatusCode.OK, settingsJson)));
+        var client = new BusinessSettingsApiClient(new ApiRequestSender(new HttpClient(handler) { BaseAddress = s_origin }, new SequentialKeys()));
+        var body = new UpdateBusinessSettingsContract
+        {
+            Timezone = "America/Los_Angeles", Currency = "USD", DefaultLaborRate = 0, DefaultOverheadRate = 0,
+            DefaultDimensionUnit = "in", ImageSizeLimitBytes = 1, VideoSizeLimitBytes = 1, DefaultRecipeWastePercent = 12.5m,
+        };
+
+        ApiResult<BusinessSettingsResponse> result = await client.UpdateAsync(body, "old");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(12.5m, result.Value!.DefaultRecipeWastePercent);
+        RecordedRequest request = handler.Requests.Single(r => r.Method == HttpMethod.Patch);
+        Assert.EndsWith("/api/v1/settings", request.Uri, StringComparison.Ordinal);
+        Assert.Equal("\"old\"", request.Headers["If-Match"]);
+        Assert.Equal("csrf-1", request.Headers["X-CSRF-TOKEN"]);
+    }
 
     private sealed class SequentialKeys : IIdempotencyKeyGenerator
     {

@@ -44,6 +44,10 @@ internal sealed class BusinessSettingsConfiguration : IEntityTypeConfiguration<B
             .HasMaxLength(16)
             .HasDefaultValue("in");
 
+        builder.Property(settings => settings.DefaultRecipeWastePercent)
+            .HasPrecision(12, 4)
+            .HasDefaultValue(0m);
+
         builder.Property(settings => settings.ImageSizeLimitBytes)
             .HasDefaultValue(20L * 1024 * 1024);
 
