@@ -80,6 +80,7 @@ app.UseAntiforgery();
 // paging/filter/stable-sort/total-count on lists, Idempotency-Key on mutations, and ETag/If-Match
 // on edits. All run under the StaffOrOwner policy so an unauthenticated caller is challenged.
 app.MapCatalogEndpoints();
+app.MapLumberCostingEndpoints();
 
 // The thin /api/v1/inventory endpoints (Phase B task 4.6): balance and movement reads, and the
 // receipt, transfer, adjustment (Owner only), damage, and donation commands. Every command requires an

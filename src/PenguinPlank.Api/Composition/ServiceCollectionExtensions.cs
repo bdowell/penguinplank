@@ -88,6 +88,8 @@ public static class ServiceCollectionExtensions
         // scoped (they capture the scoped DbContext); registered after AddPenguinPlankCatalog so
         // the identifier-generator/TimeProvider seams it needs are already present.
         services.AddPenguinPlankCatalogPersistence();
+        services.AddScoped<PenguinPlank.Application.Costing.ILumberRecipeStore, PenguinPlank.Infrastructure.Costing.EfLumberRecipeStore>();
+        services.AddScoped<PenguinPlank.Application.Costing.LumberRecipeService>();
 
         // Catalog CSV import (task 12.2): validated options, stores, transaction runner, and use
         // cases. After catalog persistence, idempotency, auditing, and the entity-mapping store

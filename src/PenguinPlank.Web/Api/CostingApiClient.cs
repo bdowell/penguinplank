@@ -1,0 +1,33 @@
+using PenguinPlank.Contracts.Costing;
+
+namespace PenguinPlank.Web.Api;
+
+/// <summary>Same-origin costing API client.</summary>
+public sealed class CostingApiClient : ICostingApiClient
+{
+    private readonly ApiRequestSender _sender;
+
+    /// <summary>Initializes the client.</summary>
+    public CostingApiClient(ApiRequestSender sender)
+    {
+        ArgumentNullException.ThrowIfNull(sender);
+        _sender = sender;
+    }
+
+    /// <inheritdoc />
+    public Task<ApiResult<LumberRecipeResponse>> GetRecipeAsync(Guid variantId, CancellationToken cancellationToken = default) =>
+        _sender.GetAsync<LumberRecipeResponse>($"api/v1/costing/recipes/{variantId:D}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult> CreateRecipeAsync(Guid variantId, LumberRecipeContract recipe, string key, CancellationToken cancellationToken = default) =>
+        _sender.SendAsync(HttpMethod.Post, $"api/v1/costing/recipes/{variantId:D}", recipe, ifMatch: null, key, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult> UpdateRecipeAsync(Guid variantId, LumberRecipeContract recipe, string eTag, CancellationToken cancellationToken = default) =>
+        _sender.SendAsync(HttpMethod.Put, $"api/v1/costing/recipes/{variantId:D}", recipe, eTag, idempotencyKey: null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult<LumberEstimateResponse>> EstimateAsync(LumberOrderContract order, CancellationToken cancellationToken = default) =>
+        _sender.SendAsync<LumberOrderContract, LumberEstimateResponse>(
+            HttpMethod.Post, "api/v1/costing/estimate", order, ifMatch: null, idempotencyKey: null, cancellationToken);
+}
