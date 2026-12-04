@@ -353,6 +353,10 @@
         Order,
     }
 
+    /// <summary>Gets or sets a variant whose recipe is opened as soon as the page loads, for links from the catalog.</summary>
+    [Parameter]
+    public Guid? InitialVariantId { get; set; }
+
     private CostingTab _tab = CostingTab.Recipes;
     private IReadOnlyList<WoodTypeResponse> _woods = [];
     private readonly WoodEdit _newWood = new();
@@ -383,6 +387,37 @@
         _woodKeys = new CommandKeyTracker(KeyGenerator);
         await LoadVariantsAsync(1);
         await LoadWoodsAsync();
+        if (InitialVariantId is Guid initialVariantId)
+        {
+            await OpenInitialVariantAsync(initialVariantId);
+        }
+    }
+
+    private async Task OpenInitialVariantAsync(Guid variantId)
+    {
+        _busy = true;
+        ApiResult<VariantResponse> result = await CatalogApi.GetVariantAsync(variantId);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            ShowError(CatalogMessages.DescribeLoad(result.Error));
+            return;
+        }
+
+        VariantResponse variant = result.Value!;
+        if (!variant.IsActive)
+        {
+            ShowError("An archived variant cannot have a recipe.");
+            return;
+        }
+
+        _variants = [variant];
+        _selectedId = variant.VariantId;
+        _search = variant.Sku;
+        _appliedSearch = variant.Sku;
+        _page = 1;
+        _hasNext = false;
+        await OpenRecipeAsync();
     }
 
     private void SelectTab(CostingTab tab)

@@ -35,6 +35,9 @@ public interface ILumberRecipeStore
     /// <summary>Reads a saved recipe by variant.</summary>
     Task<RecipeSnapshot?> GetAsync(Guid variantId, CancellationToken cancellationToken);
 
+    /// <summary>Returns the subset of the given variants that have a saved recipe.</summary>
+    Task<IReadOnlyList<Guid>> FindVariantsWithRecipesAsync(IReadOnlyList<Guid> variantIds, CancellationToken cancellationToken);
+
     /// <summary>Creates a recipe and any new wood reference records atomically.</summary>
     Task<Result> CreateAsync(RecipeDraft draft, CancellationToken cancellationToken);
 
@@ -60,6 +63,37 @@ public sealed class LumberRecipeService
     /// <summary>Reads a saved recipe.</summary>
     public Task<RecipeSnapshot?> GetAsync(Guid variantId, CancellationToken cancellationToken) =>
         _store.GetAsync(variantId, cancellationToken);
+
+    /// <summary>The most variants one lookup may ask about.</summary>
+    public const int MaximumLookupVariants = 100;
+
+    /// <summary>Finds which of the given variants already have a saved recipe.</summary>
+    /// <param name="variantIds">The variants to check, up to <see cref="MaximumLookupVariants"/>.</param>
+    /// <param name="actor">The authenticated actor; only the owner may look.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    public async Task<Result<IReadOnlyList<Guid>>> FindVariantsWithRecipesAsync(
+        IReadOnlyList<Guid> variantIds, ActorContext actor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(variantIds);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (actor.Role != Role.Owner)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(ErrorCode.Forbidden, "Only the owner can view lumber recipes.");
+        }
+
+        if (variantIds.Count > MaximumLookupVariants)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(ErrorCode.Validation, $"Ask about at most {MaximumLookupVariants} variants at a time.");
+        }
+
+        Guid[] distinct = [.. variantIds.Where(id => id != Guid.Empty).Distinct()];
+        if (distinct.Length == 0)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        return Result.Success(await _store.FindVariantsWithRecipesAsync(distinct, cancellationToken).ConfigureAwait(false));
+    }
 
     /// <summary>Creates a recipe idempotently.</summary>
     public async Task<Result> CreateAsync(RecipeDraft draft, string? key, ActorContext actor, CancellationToken cancellationToken)

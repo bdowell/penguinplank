@@ -63,3 +63,9 @@ public sealed record LumberEstimateResponse
 {
     public IReadOnlyList<LumberRequirementContract> Requirements { get; init; } = [];
 }
+
+/// <summary>The requested variants that already have a saved lumber recipe.</summary>
+public sealed record LumberRecipeVariantsResponse
+{
+    public IReadOnlyList<Guid> VariantIds { get; init; } = [];
+}

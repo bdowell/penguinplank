@@ -36,8 +36,12 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
             context.Products.Add(new Product { Id = productId, Name = "Board", PublicationState = PublicationState.Draft, ActiveFlag = true });
             context.ProductVariants.Add(new ProductVariant
             {
-                Id = variantId, ProductId = productId, Sku = Guid.NewGuid().ToString("N"), TrackingMode = TrackingMode.Quantity,
-                UnitOfMeasure = "each", ActiveFlag = true,
+                Id = variantId,
+                ProductId = productId,
+                Sku = Guid.NewGuid().ToString("N"),
+                TrackingMode = TrackingMode.Quantity,
+                UnitOfMeasure = "each",
+                ActiveFlag = true,
             });
             context.FaireOrders.Add(new FaireOrder { Id = orderId, OrderNumber = Guid.NewGuid().ToString("N"), OrderDate = new DateOnly(2026, 12, 2), ShipDate = new DateOnly(2026, 12, 10) });
             context.FaireOrderLines.Add(new FaireOrderLine { Id = lineId, FaireOrderId = orderId, Description = "Board", Quantity = 1 });
@@ -61,6 +65,9 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
 
     private static FaireOrder Order(string number) => new()
     {
-        Id = Guid.NewGuid(), OrderNumber = number, OrderDate = new DateOnly(2026, 12, 2), ShipDate = new DateOnly(2026, 12, 10),
+        Id = Guid.NewGuid(),
+        OrderNumber = number,
+        OrderDate = new DateOnly(2026, 12, 2),
+        ShipDate = new DateOnly(2026, 12, 10),
     };
 }

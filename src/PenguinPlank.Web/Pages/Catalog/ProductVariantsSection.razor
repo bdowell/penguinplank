@@ -1,6 +1,8 @@
 @using PenguinPlank.Contracts.Common
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
+@inject ICostingApiClient CostingApi
+@inject AuthSession Session
 
 @* The variants of one product, shown on its edit page. Archived variants are listed too, marked as archived. *@
 <section class="mt-4" aria-labelledby="product-variants-heading">
@@ -48,6 +50,7 @@
                                 <td data-label="Status">@(variant.IsActive ? "Active" : "Archived")</td>
                                 <td data-label="" class="text-end">
                                     <a class="cp-button" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
+                                    <RecipeLink Variant="variant" Recipes="_recipes" />
                                 </td>
                             </tr>
                         }
@@ -69,6 +72,7 @@
     private const int PageSize = 200;
     private readonly CancellationTokenSource _cts = new();
     private IReadOnlyList<VariantResponse>? _variants;
+    private IReadOnlySet<Guid>? _recipes;
     private long _totalCount;
     private string? _errorMessage;
     private bool _isLoading;
@@ -98,6 +102,9 @@
             {
                 _variants = page.Items;
                 _totalCount = page.TotalCount;
+                _recipes = Session.IsOwner
+                    ? await VariantRecipeLookup.FindAsync(CostingApi, page.Items.Select(item => item.VariantId), _cts.Token)
+                    : null;
             }
             else
             {

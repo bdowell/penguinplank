@@ -17,6 +17,16 @@ public static class LumberCostingEndpoints
         ArgumentNullException.ThrowIfNull(routes);
         RouteGroupBuilder group = routes.MapGroup("/api/v1/costing").RequireAuthorization(AuthorizationPolicyNames.OwnerOnly);
 
+        group.MapGet("/recipes/variants", async (HttpContext context, LumberRecipeService service, Guid[]? variantIds) =>
+        {
+            ActorContext actor = ActorContextResolver.Resolve(context.User);
+            Result<IReadOnlyList<Guid>> result = await service.FindVariantsWithRecipesAsync(
+                variantIds ?? [], actor, context.RequestAborted).ConfigureAwait(false);
+            return result.IsFailure
+                ? CatalogResults.Problem(result.Error, context)
+                : Results.Ok(new LumberRecipeVariantsResponse { VariantIds = result.Value });
+        });
+
         group.MapGet("/recipes/{variantId:guid}", async (Guid variantId, HttpContext context, LumberRecipeService service) =>
         {
             RecipeSnapshot? snapshot = await service.GetAsync(variantId, context.RequestAborted).ConfigureAwait(false);

@@ -6,6 +6,7 @@ using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Common;
 using PenguinPlank.Web.Api;
 using PenguinPlank.Web.Pages.Catalog;
+using PenguinPlank.Web.Shell;
 
 namespace PenguinPlank.UnitTests.Web;
 
@@ -24,6 +25,8 @@ public sealed class CatalogEditComponentTests : IDisposable
     public CatalogEditComponentTests()
     {
         _context.Services.AddSingleton<ICatalogApiClient>(_api);
+        _context.Services.AddSingleton<ICostingApiClient>(new RecipeLookupCostingClient());
+        _context.Services.AddSingleton(new AuthSession(new FixedRoleAuthClient("Staff")));
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new SequentialKeys());
     }
 
