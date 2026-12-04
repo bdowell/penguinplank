@@ -10,7 +10,7 @@ using PenguinPlank.Infrastructure.Persistence;
 
 namespace PenguinPlank.Infrastructure.Costing;
 
-/// <summary>Persists per-variant lumber recipes in SQL Server.</summary>
+/// <summary>Persists per-variant lumber recipes, their parts and wood strips in SQL Server.</summary>
 public sealed class EfLumberRecipeStore : ILumberRecipeStore
 {
     private readonly PenguinPlankDbContext _context;
@@ -34,34 +34,43 @@ public sealed class EfLumberRecipeStore : ILumberRecipeStore
     /// <inheritdoc />
     public async Task<RecipeSnapshot?> GetAsync(Guid variantId, CancellationToken cancellationToken)
     {
-        var rows = await (
-            from recipe in _context.LumberRecipes.AsNoTracking()
-            join strip in _context.LumberRecipeStrips.AsNoTracking() on recipe.Id equals strip.LumberRecipeId into strips
-            from strip in strips.DefaultIfEmpty()
-            join wood in _context.WoodSpecies.AsNoTracking() on strip!.WoodSpeciesId equals wood.Id into woods
-            from wood in woods.DefaultIfEmpty()
-            where recipe.VariantId == variantId
-            orderby wood!.Name, strip!.WidthInches, strip.Id
-            select new { Recipe = recipe, Strip = strip, Wood = wood })
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-
-        if (rows.Count == 0)
+        LumberRecipe? recipe = await _context.LumberRecipes.AsNoTracking()
+            .SingleOrDefaultAsync(candidate => candidate.VariantId == variantId, cancellationToken).ConfigureAwait(false);
+        if (recipe is null)
         {
             return null;
         }
 
-        if (rows.Any(row => row.Strip is null || row.Wood is null))
+        List<LumberRecipePart> parts = await _context.LumberRecipeParts.AsNoTracking()
+            .Where(part => part.LumberRecipeId == recipe.Id)
+            .OrderBy(part => part.SortOrder)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (parts.Count == 0)
         {
-            throw new InvalidOperationException("The saved lumber recipe has missing strips or wood species.");
+            throw new InvalidOperationException("The saved lumber recipe has no parts.");
         }
 
-        LumberRecipe savedRecipe = rows[0].Recipe;
+        var strips = await (
+            from strip in _context.LumberRecipeStrips.AsNoTracking()
+            join wood in _context.WoodSpecies.AsNoTracking() on strip.WoodSpeciesId equals wood.Id
+            join part in _context.LumberRecipeParts.AsNoTracking() on strip.LumberRecipePartId equals part.Id
+            where part.LumberRecipeId == recipe.Id
+            orderby wood.Name, strip.WidthInches, strip.Id
+            select new { strip.LumberRecipePartId, WoodName = wood.Name, Strip = strip })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (parts.Any(part => strips.All(row => row.LumberRecipePartId != part.Id)))
+        {
+            throw new InvalidOperationException("The saved lumber recipe has a part without strips.");
+        }
+
         return new RecipeSnapshot(
             new RecipeDraft(
-                savedRecipe.VariantId, savedRecipe.Grain, savedRecipe.LengthInches, savedRecipe.WidthInches,
-                savedRecipe.ThicknessInches, savedRecipe.WastePercent,
-                [.. rows.Select(row => new RecipeStripDraft(row.Wood!.Name, row.Strip!.Count, row.Strip.WidthInches, row.Strip.PricePerBoardFoot))]),
-            ETag.Encode(savedRecipe.RowVersion));
+                recipe.VariantId,
+                [.. parts.Select(part => new RecipePartDraft(
+                    part.Name, part.Quantity, part.Grain, part.LengthInches, part.WidthInches, part.ThicknessInches, part.WastePercent,
+                    [.. strips.Where(row => row.LumberRecipePartId == part.Id)
+                        .Select(row => new RecipeStripDraft(row.WoodName, row.Strip.Count, row.Strip.WidthInches, row.Strip.PricePerBoardFoot))]))]),
+            ETag.Encode(recipe.RowVersion));
     }
 
     /// <inheritdoc />
@@ -86,10 +95,8 @@ public sealed class EfLumberRecipeStore : ILumberRecipeStore
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
         };
-        Apply(recipe, draft);
         _context.LumberRecipes.Add(recipe);
-        await AddStripsAsync(recipe.Id, draft.Strips, now, cancellationToken).ConfigureAwait(false);
-
+        await AddPartsAsync(recipe.Id, draft.Parts, now, cancellationToken).ConfigureAwait(false);
         try
         {
             await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -118,15 +125,17 @@ public sealed class EfLumberRecipeStore : ILumberRecipeStore
             return Result.Failure(ErrorCode.NotFound, "This variant has no saved recipe.");
         }
 
+        List<LumberRecipePart> oldParts = await _context.LumberRecipeParts
+            .Where(part => part.LumberRecipeId == recipe.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        Guid[] oldPartIds = [.. oldParts.Select(part => part.Id)];
         List<LumberRecipeStrip> oldStrips = await _context.LumberRecipeStrips
-            .Where(strip => strip.LumberRecipeId == recipe.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+            .Where(strip => oldPartIds.Contains(strip.LumberRecipePartId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         _context.LumberRecipeStrips.RemoveRange(oldStrips);
+        _context.LumberRecipeParts.RemoveRange(oldParts);
         DateTimeOffset now = _clock.GetUtcNow();
-        Apply(recipe, draft);
         recipe.UpdatedAtUtc = now;
         _context.Entry(recipe).Property(item => item.UpdatedAtUtc).IsModified = true;
-        await AddStripsAsync(recipe.Id, draft.Strips, now, cancellationToken).ConfigureAwait(false);
-
+        await AddPartsAsync(recipe.Id, draft.Parts, now, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _concurrency.ExecuteAsync(recipe, expectedVersion, cancellationToken).ConfigureAwait(false);
@@ -154,7 +163,7 @@ public sealed class EfLumberRecipeStore : ILumberRecipeStore
             return Result.Failure(ErrorCode.ArchivedRecord, "An archived variant cannot have its recipe changed.");
         }
 
-        string[] names = [.. draft.Strips.Select(strip => strip.Wood.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
+        string[] names = [.. draft.Parts.SelectMany(part => part.Strips).Select(strip => strip.Wood.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
         bool archived = await _context.WoodSpecies.AsNoTracking()
             .AnyAsync(wood => names.Contains(wood.Name) && !wood.ActiveFlag, cancellationToken).ConfigureAwait(false);
         return archived
@@ -162,44 +171,56 @@ public sealed class EfLumberRecipeStore : ILumberRecipeStore
             : Result.Success();
     }
 
-    private async Task AddStripsAsync(Guid recipeId, IReadOnlyList<RecipeStripDraft> strips, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task AddPartsAsync(Guid recipeId, IReadOnlyList<RecipePartDraft> parts, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var woods = new Dictionary<string, WoodSpecies>(StringComparer.OrdinalIgnoreCase);
-        foreach (RecipeStripDraft strip in strips)
+        for (int index = 0; index < parts.Count; index++)
         {
-            string name = strip.Wood.Trim();
-            if (!woods.TryGetValue(name, out WoodSpecies? wood))
-            {
-                wood = await _context.WoodSpecies.SingleOrDefaultAsync(candidate => candidate.Name == name, cancellationToken).ConfigureAwait(false);
-                if (wood is null)
-                {
-                    wood = new WoodSpecies { Id = _ids.NewId(), Name = name, ActiveFlag = true, CreatedAtUtc = now, UpdatedAtUtc = now };
-                    _context.WoodSpecies.Add(wood);
-                }
-                woods.Add(name, wood);
-            }
-
-            _context.LumberRecipeStrips.Add(new LumberRecipeStrip
+            RecipePartDraft draft = parts[index];
+            var part = new LumberRecipePart
             {
                 Id = _ids.NewId(),
                 LumberRecipeId = recipeId,
-                WoodSpeciesId = wood.Id,
-                Count = strip.Count,
-                WidthInches = strip.WidthInches,
-                PricePerBoardFoot = strip.PricePerBoardFoot,
+                Name = draft.Name.Trim(),
+                SortOrder = index,
+                Quantity = draft.Quantity,
+                Grain = draft.Grain,
+                LengthInches = draft.LengthInches,
+                WidthInches = draft.WidthInches,
+                ThicknessInches = draft.ThicknessInches,
+                WastePercent = draft.WastePercent,
                 CreatedAtUtc = now,
                 UpdatedAtUtc = now,
-            });
-        }
-    }
+            };
+            _context.LumberRecipeParts.Add(part);
+            foreach (RecipeStripDraft strip in draft.Strips)
+            {
+                string name = strip.Wood.Trim();
+                if (!woods.TryGetValue(name, out WoodSpecies? wood))
+                {
+                    wood = await _context.WoodSpecies.SingleOrDefaultAsync(candidate => candidate.Name == name, cancellationToken).ConfigureAwait(false);
+                    if (wood is null)
+                    {
+                        wood = new WoodSpecies { Id = _ids.NewId(), Name = name, ActiveFlag = true, CreatedAtUtc = now, UpdatedAtUtc = now };
+                        _context.WoodSpecies.Add(wood);
+                    }
 
-    private static void Apply(LumberRecipe recipe, RecipeDraft draft)
-    {
-        recipe.Grain = draft.Grain;
-        recipe.LengthInches = draft.LengthInches;
-        recipe.WidthInches = draft.WidthInches;
-        recipe.ThicknessInches = draft.ThicknessInches;
-        recipe.WastePercent = draft.WastePercent;
+                    woods.Add(name, wood);
+                }
+
+                _context.LumberRecipeStrips.Add(new LumberRecipeStrip
+                {
+                    Id = _ids.NewId(),
+                    LumberRecipePartId = part.Id,
+                    WoodSpeciesId = wood.Id,
+                    Count = strip.Count,
+                    WidthInches = strip.WidthInches,
+                    PricePerBoardFoot = strip.PricePerBoardFoot,
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now,
+                });
+            }
+        }
     }
 
     private static bool IsDuplicate(DbUpdateException exception) =>

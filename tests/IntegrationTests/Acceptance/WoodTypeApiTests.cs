@@ -136,11 +136,14 @@ public sealed class WoodTypeApiTests(AcceptanceApiFactory factory)
 
     private static LumberRecipeContract Recipe(string wood) => new()
     {
-        Grain = "Edge",
-        LengthInches = 12,
-        WidthInches = 12,
-        ThicknessInches = 1,
-        Strips = [new() { Wood = wood, Count = 1, WidthInches = 12, PricePerBoardFoot = 8m }],
+        Parts =
+        [
+            new()
+            {
+                Name = "Main", Quantity = 1, Grain = "Edge", LengthInches = 12, WidthInches = 12, ThicknessInches = 1,
+                Strips = [new() { Wood = wood, Count = 1, WidthInches = 12, PricePerBoardFoot = 8m }],
+            },
+        ],
     };
 
     private static async Task CreateAsync(HttpClient client, string name, decimal price)

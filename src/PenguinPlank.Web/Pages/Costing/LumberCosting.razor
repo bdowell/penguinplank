@@ -5,6 +5,7 @@
 @using PenguinPlank.Contracts.Inventory
 @using PenguinPlank.Web.Api
 @using PenguinPlank.Web.Catalog
+@using PenguinPlank.Web.Costing
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
 @inject IInventoryApiClient InventoryApi
@@ -158,75 +159,103 @@
         <section aria-labelledby="recipe-heading">
             <h2 id="recipe-heading">Recipe: @VariantLabel(_openedVariant)</h2>
             <p>@(_mustReload ? "Reopen the recipe before saving." : _eTag is null ? "New recipe" : "Saved recipe")</p>
+            <p>A product made of more than one separately milled piece, such as a base and a cutting top, has one part for each piece. Each part has its own grain, size, waste allowance and wood groups.</p>
             <form id="recipe-form" @onsubmit="SaveRecipeAsync" @onsubmit:preventDefault>
                 <fieldset disabled="@_busy">
-                    <div class="row g-3 mb-3">
-                        <div class="col-6 col-lg">
-                            <label for="recipe-grain" class="form-label">Construction</label>
-                            <select id="recipe-grain" class="form-select" @bind="_draft.Grain">
-                                <option value="Face">Face grain</option>
-                                <option value="Edge">Edge grain</option>
-                                <option value="End">End grain</option>
-                            </select>
-                        </div>
-                        <div class="col-6 col-lg">
-                            <label for="recipe-length" class="form-label">Finished length (inches)</label>
-                            <input id="recipe-length" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="_draft.LengthInches" />
-                        </div>
-                        <div class="col-6 col-lg">
-                            <label for="recipe-width" class="form-label">Finished width (inches)</label>
-                            <input id="recipe-width" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="_draft.WidthInches" />
-                        </div>
-                        <div class="col-6 col-lg">
-                            <label for="recipe-thickness" class="form-label">Finished thickness (inches)</label>
-                            <input id="recipe-thickness" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="_draft.ThicknessInches" />
-                        </div>
-                        <div class="col-6 col-lg">
-                            <label for="recipe-waste" class="form-label">Extra waste allowance (% of finished volume)</label>
-                            <input id="recipe-waste" class="form-control" type="number" min="0" step="0.0001" required @bind="_draft.WastePercent" />
-                        </div>
-                    </div>
-                    <h3>Wood strips</h3>
-                    <p>Enter the finished widths across the board. The strip widths multiplied by their counts must add up to the finished width. Prices are USD per board foot; leave a price blank if unknown.</p>
-                    @for (int i = 0; i < _draft.Strips.Count; i++)
+                    @for (int p = 0; p < _draft.Parts.Count; p++)
                     {
-                        int index = i;
-                        StripEdit strip = _draft.Strips[index];
-                        <fieldset @key="strip" class="border rounded p-3 mb-3">
-                            <legend class="fs-6 float-none w-auto px-2">Wood group @(index + 1)</legend>
-                            <div class="row g-3 align-items-end">
-                                <div class="col-12 col-md-4">
-                                    <label for="@($"wood-{index}")" class="form-label">Wood type</label>
-                                    <select id="@($"wood-{index}")" class="form-select" required @bind="strip.Wood" @bind:after="() => ApplyWoodPrice(strip)">
-                                        <option value="">Choose a wood type</option>
-                                        @foreach (WoodTypeResponse wood in ChoosableWoods(strip.Wood))
-                                        {
-                                            <option value="@wood.Name">@WoodOptionLabel(wood)</option>
-                                        }
-                                        @if (IsUnlistedWood(strip.Wood))
-                                        {
-                                            <option value="@strip.Wood">@strip.Wood (not in list)</option>
-                                        }
-                                    </select>
-                                </div>
-                                <div class="col-6 col-md-2">
-                                    <label for="@($"count-{index}")" class="form-label">Strip count</label>
-                                    <input id="@($"count-{index}")" class="form-control" type="number" min="1" step="1" required @bind="strip.Count" />
+                        int partIndex = p;
+                        PartEdit part = _draft.Parts[partIndex];
+                        <fieldset @key="part" class="border rounded p-3 mb-3">
+                            <legend class="fs-5 float-none w-auto px-2">Part @(partIndex + 1)@(string.IsNullOrWhiteSpace(part.Name) ? string.Empty : $": {part.Name}")</legend>
+                            <div class="row g-3 mb-3">
+                                <div class="col-12 col-md-6">
+                                    <label for="@($"part-{partIndex}-name")" class="form-label">Part name</label>
+                                    <input id="@($"part-{partIndex}-name")" class="form-control" maxlength="100" required @bind="part.Name" />
                                 </div>
                                 <div class="col-6 col-md-3">
-                                    <label for="@($"width-{index}")" class="form-label">Finished strip width (inches)</label>
-                                    <input id="@($"width-{index}")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="strip.WidthInches" />
+                                    <label for="@($"part-{partIndex}-quantity")" class="form-label">Pieces per product</label>
+                                    <input id="@($"part-{partIndex}-quantity")" class="form-control" type="number" min="1" max="100" step="1" required @bind="part.Quantity" />
                                 </div>
-                                <div class="col-12 col-md-3">
-                                    <label for="@($"price-{index}")" class="form-label">Price per board foot (USD)</label>
-                                    <input id="@($"price-{index}")" class="form-control" type="number" min="0" step="0.000001" @bind="strip.PricePerBoardFoot" />
+                                <div class="col-6 col-md-3">
+                                    <label for="@($"part-{partIndex}-grain")" class="form-label">Construction</label>
+                                    <select id="@($"part-{partIndex}-grain")" class="form-select" @bind="part.Grain">
+                                        <option value="Face">Face grain</option>
+                                        <option value="Edge">Edge grain</option>
+                                        <option value="End">End grain</option>
+                                    </select>
                                 </div>
                             </div>
-                            <button type="button" class="btn btn-outline-danger btn-sm mt-3" @onclick="() => RemoveStrip(strip)" aria-label="@($"Remove wood group {index + 1}")">Remove</button>
+                            <div class="row g-3 mb-3">
+                                <div class="col-6 col-lg">
+                                    <label for="@($"part-{partIndex}-length")" class="form-label">Finished length (inches)</label>
+                                    <input id="@($"part-{partIndex}-length")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="part.LengthInches" />
+                                </div>
+                                <div class="col-6 col-lg">
+                                    <label for="@($"part-{partIndex}-width")" class="form-label">Finished width (inches)</label>
+                                    <input id="@($"part-{partIndex}-width")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="part.WidthInches" />
+                                </div>
+                                <div class="col-6 col-lg">
+                                    <label for="@($"part-{partIndex}-thickness")" class="form-label">Finished thickness (inches)</label>
+                                    <input id="@($"part-{partIndex}-thickness")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="part.ThicknessInches" />
+                                </div>
+                                <div class="col-6 col-lg">
+                                    <label for="@($"part-{partIndex}-waste")" class="form-label">Extra waste allowance (% of finished volume)</label>
+                                    <input id="@($"part-{partIndex}-waste")" class="form-control" type="number" min="0" step="0.0001" required @bind="part.WastePercent" />
+                                </div>
+                            </div>
+                            <h3 class="fs-6">Wood strips</h3>
+                            <p>Enter the finished widths across the part. The strip widths multiplied by their counts must add up to the part's finished width. Prices are USD per board foot; leave a price blank if unknown.</p>
+                            @for (int i = 0; i < part.Strips.Count; i++)
+                            {
+                                int index = i;
+                                StripEdit strip = part.Strips[index];
+                                <fieldset @key="strip" class="border rounded p-3 mb-3">
+                                    <legend class="fs-6 float-none w-auto px-2">Wood group @(index + 1)</legend>
+                                    <div class="row g-3 align-items-end">
+                                        <div class="col-12 col-md-4">
+                                            <label for="@($"part-{partIndex}-strip-{index}-wood")" class="form-label">Wood type</label>
+                                            <select id="@($"part-{partIndex}-strip-{index}-wood")" class="form-select" required @bind="strip.Wood" @bind:after="() => ApplyWoodPrice(strip)">
+                                                <option value="">Choose a wood type</option>
+                                                @foreach (WoodTypeResponse wood in ChoosableWoods(strip.Wood))
+                                                {
+                                                    <option value="@wood.Name">@WoodOptionLabel(wood)</option>
+                                                }
+                                                @if (IsUnlistedWood(strip.Wood))
+                                                {
+                                                    <option value="@strip.Wood">@strip.Wood (not in list)</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-6 col-md-2">
+                                            <label for="@($"part-{partIndex}-strip-{index}-count")" class="form-label">Strip count</label>
+                                            <input id="@($"part-{partIndex}-strip-{index}-count")" class="form-control" type="number" min="1" step="1" required @bind="strip.Count" />
+                                        </div>
+                                        <div class="col-6 col-md-3">
+                                            <label for="@($"part-{partIndex}-strip-{index}-width")" class="form-label">Finished strip width (inches)</label>
+                                            <input id="@($"part-{partIndex}-strip-{index}-width")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="strip.WidthInches" />
+                                        </div>
+                                        <div class="col-12 col-md-3">
+                                            <label for="@($"part-{partIndex}-strip-{index}-price")" class="form-label">Price per board foot (USD)</label>
+                                            <input id="@($"part-{partIndex}-strip-{index}-price")" class="form-control" type="number" min="0" step="0.000001" @bind="strip.PricePerBoardFoot" />
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-danger btn-sm mt-3" @onclick="() => RemoveStrip(part, strip)" aria-label="@($"Remove wood group {index + 1} from part {partIndex + 1}")">Remove</button>
+                                </fieldset>
+                            }
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => AddStrip(part)" disabled="@(part.Strips.Count >= 100)" aria-label="@($"Add wood group to part {partIndex + 1}")">Add wood group</button>
+                                @if (_draft.Parts.Count > 1)
+                                {
+                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => RemovePart(part)" aria-label="@($"Remove part {partIndex + 1}")">Remove part</button>
+                                }
+                                <span id="@($"part-{partIndex}-board-feet")" class="ms-auto">@PartBoardFeetText(part)</span>
+                            </div>
                         </fieldset>
                     }
+                    <p id="recipe-board-feet" class="fw-semibold">@RecipeBoardFeetText()</p>
                     <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-outline-secondary" @onclick="AddStrip" disabled="@(_draft.Strips.Count >= 100)">Add wood group</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="AddPart" disabled="@(_draft.Parts.Count >= MaximumParts)">Add part</button>
                         <button type="submit" class="btn btn-primary" disabled="@_mustReload">Save recipe</button>
                         @if (_eTag is not null && !_mustReload)
                         {
@@ -238,7 +267,6 @@
             <p>Adding to the order uses the saved recipe. Save changes first.</p>
         </section>
     }
-
 </div>
 <div id="costing-pane-order" role="tabpanel" aria-labelledby="costing-tab-order" hidden="@(_tab != CostingTab.Order)">
     <section aria-labelledby="order-heading">
@@ -568,8 +596,61 @@
         _message = "Recipe saved.";
     }
 
-    private void AddStrip() => _draft!.Strips.Add(new StripEdit());
-    private void RemoveStrip(StripEdit strip) => _draft!.Strips.Remove(strip);
+    private const int MaximumParts = 20;
+
+    private static void AddStrip(PartEdit part) => part.Strips.Add(new StripEdit());
+
+    private static void RemoveStrip(PartEdit part, StripEdit strip) => part.Strips.Remove(strip);
+
+    private void AddPart()
+    {
+        if (_draft!.Parts.Count < MaximumParts)
+        {
+            _draft.Parts.Add(new PartEdit { Name = NextPartName() });
+        }
+    }
+
+    private void RemovePart(PartEdit part)
+    {
+        if (_draft!.Parts.Count > 1)
+        {
+            _draft.Parts.Remove(part);
+        }
+    }
+
+    private string NextPartName()
+    {
+        int number = _draft!.Parts.Count + 1;
+        string name = $"Part {number}";
+        while (_draft.Parts.Any(part => string.Equals(part.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
+        {
+            number++;
+            name = $"Part {number}";
+        }
+
+        return name;
+    }
+
+    private static string PartBoardFeetText(PartEdit part) =>
+        part.BoardFeet() is decimal boardFeet
+            ? $"Board feet for this part, all pieces, with waste: {boardFeet:N3}"
+            : "Enter the size and wood groups to see this part's board feet.";
+
+    private string RecipeBoardFeetText()
+    {
+        decimal total = 0;
+        foreach (PartEdit part in _draft!.Parts)
+        {
+            if (part.BoardFeet() is not decimal boardFeet)
+            {
+                return "Enter every part's size and wood groups to see the total board feet.";
+            }
+
+            total += boardFeet;
+        }
+
+        return $"Board feet for one finished product, all parts, with waste: {total:N3}";
+    }
 
     private void AddToOrder()
     {
@@ -671,14 +752,70 @@
         bool inches = string.Equals(variant.Dimensions?.Unit, "in", StringComparison.OrdinalIgnoreCase);
         return new RecipeEdit
         {
-            LengthInches = inches ? variant.Dimensions?.Length : null,
-            WidthInches = inches ? variant.Dimensions?.Width : null,
-            ThicknessInches = inches ? variant.Dimensions?.Thickness : null,
+            Parts =
+            [
+                new PartEdit
+                {
+                    Name = "Main",
+                    LengthInches = inches ? variant.Dimensions?.Length : null,
+                    WidthInches = inches ? variant.Dimensions?.Width : null,
+                    ThicknessInches = inches ? variant.Dimensions?.Thickness : null,
+                },
+            ],
         };
     }
 
     private sealed class RecipeEdit
     {
+        public List<PartEdit> Parts { get; set; } = [new()];
+
+        public static RecipeEdit FromContract(LumberRecipeContract recipe) => new()
+        {
+            Parts = [.. recipe.Parts.Select(part => new PartEdit
+            {
+                Name = part.Name,
+                Quantity = part.Quantity,
+                Grain = part.Grain,
+                LengthInches = part.LengthInches,
+                WidthInches = part.WidthInches,
+                ThicknessInches = part.ThicknessInches,
+                WastePercent = part.WastePercent,
+                Strips = [.. part.Strips.Select(strip => new StripEdit
+                {
+                    Wood = strip.Wood,
+                    Count = strip.Count,
+                    WidthInches = strip.WidthInches,
+                    PricePerBoardFoot = strip.PricePerBoardFoot,
+                })],
+            })],
+        };
+
+        public LumberRecipeContract ToContract() => new()
+        {
+            Parts = [.. Parts.Select(part => new LumberPartContract
+            {
+                Name = part.Name.Trim(),
+                Quantity = part.Quantity,
+                Grain = part.Grain,
+                LengthInches = part.LengthInches ?? 0,
+                WidthInches = part.WidthInches ?? 0,
+                ThicknessInches = part.ThicknessInches ?? 0,
+                WastePercent = part.WastePercent,
+                Strips = [.. part.Strips.Select(strip => new LumberStripContract
+                {
+                    Wood = strip.Wood,
+                    Count = strip.Count,
+                    WidthInches = strip.WidthInches ?? 0,
+                    PricePerBoardFoot = strip.PricePerBoardFoot,
+                })],
+            })],
+        };
+    }
+
+    private sealed class PartEdit
+    {
+        public string Name { get; set; } = string.Empty;
+        public int Quantity { get; set; } = 1;
         public string Grain { get; set; } = "Edge";
         public decimal? LengthInches { get; set; }
         public decimal? WidthInches { get; set; }
@@ -686,37 +823,8 @@
         public decimal WastePercent { get; set; }
         public List<StripEdit> Strips { get; set; } = [new()];
 
-        public static RecipeEdit FromContract(LumberRecipeContract recipe) => new()
-        {
-            Grain = recipe.Grain,
-            LengthInches = recipe.LengthInches,
-            WidthInches = recipe.WidthInches,
-            ThicknessInches = recipe.ThicknessInches,
-            WastePercent = recipe.WastePercent,
-            Strips = [.. recipe.Strips.Select(strip => new StripEdit
-            {
-                Wood = strip.Wood,
-                Count = strip.Count,
-                WidthInches = strip.WidthInches,
-                PricePerBoardFoot = strip.PricePerBoardFoot,
-            })],
-        };
-
-        public LumberRecipeContract ToContract() => new()
-        {
-            Grain = Grain,
-            LengthInches = LengthInches ?? 0,
-            WidthInches = WidthInches ?? 0,
-            ThicknessInches = ThicknessInches ?? 0,
-            WastePercent = WastePercent,
-            Strips = [.. Strips.Select(strip => new LumberStripContract
-            {
-                Wood = strip.Wood,
-                Count = strip.Count,
-                WidthInches = strip.WidthInches ?? 0,
-                PricePerBoardFoot = strip.PricePerBoardFoot,
-            })],
-        };
+        public decimal? BoardFeet() => LumberBoardFeet.ForPart(
+            LengthInches, ThicknessInches, Quantity, WastePercent, Strips.Select(strip => (strip.Count, strip.WidthInches)));
     }
 
     private sealed class WoodEdit

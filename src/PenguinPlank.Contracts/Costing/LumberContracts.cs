@@ -9,15 +9,23 @@ public sealed record LumberStripContract
     public decimal? PricePerBoardFoot { get; init; }
 }
 
-/// <summary>Finished dimensions and strip groups for a catalog variant.</summary>
-public sealed record LumberRecipeContract
+/// <summary>One separately milled piece of a product: its grain, finished dimensions, waste and strip groups.</summary>
+public sealed record LumberPartContract
 {
+    public string Name { get; init; } = string.Empty;
+    public int Quantity { get; init; } = 1;
     public string Grain { get; init; } = string.Empty;
     public decimal LengthInches { get; init; }
     public decimal WidthInches { get; init; }
     public decimal ThicknessInches { get; init; }
     public decimal WastePercent { get; init; }
     public IReadOnlyList<LumberStripContract> Strips { get; init; } = [];
+}
+
+/// <summary>The parts that make up one finished product for a catalog variant.</summary>
+public sealed record LumberRecipeContract
+{
+    public IReadOnlyList<LumberPartContract> Parts { get; init; } = [];
 }
 
 /// <summary>A saved recipe and its opaque concurrency token.</summary>

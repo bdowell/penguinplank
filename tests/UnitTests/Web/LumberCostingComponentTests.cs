@@ -34,16 +34,16 @@ public sealed class LumberCostingComponentTests : IDisposable
         _costing.Reads.Enqueue(Saved(_first));
         IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
         Open(page, _first);
-        page.Find("#recipe-length").Change("12");
-        page.Find("#recipe-width").Change("12");
-        page.Find("#recipe-thickness").Change("1");
-        page.Find("#wood-0").Change("Maple");
-        page.Find("#width-0").Change("12");
-        page.Find("#price-0").Change("10");
+        page.Find("#part-0-length").Change("12");
+        page.Find("#part-0-width").Change("12");
+        page.Find("#part-0-thickness").Change("1");
+        page.Find("#part-0-strip-0-wood").Change("Maple");
+        page.Find("#part-0-strip-0-width").Change("12");
+        page.Find("#part-0-strip-0-price").Change("10");
         page.Find("#recipe-form").Submit();
 
         Assert.Contains("Recipe saved.", page.Markup, StringComparison.Ordinal);
-        Assert.Equal("Maple", Assert.Single(_costing.Created).Strips[0].Wood);
+        Assert.Equal("Maple", Assert.Single(_costing.Created).Parts[0].Strips[0].Wood);
         Button(page, "Add saved recipe to order").Click();
         Assert.Contains("FIRST", page.Find("#order-heading").ParentElement!.TextContent, StringComparison.Ordinal);
     }
@@ -55,17 +55,17 @@ public sealed class LumberCostingComponentTests : IDisposable
         _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.Connectivity));
         IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
         Open(page, _first);
-        page.Find("#recipe-length").Change("12");
-        page.Find("#recipe-width").Change("12");
-        page.Find("#recipe-thickness").Change("1");
-        page.Find("#wood-0").Change("Maple");
-        page.Find("#width-0").Change("12");
-        page.Find("#price-0").Change("10");
+        page.Find("#part-0-length").Change("12");
+        page.Find("#part-0-width").Change("12");
+        page.Find("#part-0-thickness").Change("1");
+        page.Find("#part-0-strip-0-wood").Change("Maple");
+        page.Find("#part-0-strip-0-width").Change("12");
+        page.Find("#part-0-strip-0-price").Change("10");
         page.Find("#recipe-form").Submit();
 
         Assert.Contains("Recipe saved, but could not be reloaded", page.Markup, StringComparison.Ordinal);
         Assert.True(Button(page, "Save recipe").HasAttribute("disabled"));
-        Assert.Equal("Maple", Assert.Single(_costing.Created).Strips[0].Wood);
+        Assert.Equal("Maple", Assert.Single(_costing.Created).Parts[0].Strips[0].Wood);
     }
 
     [Fact]
@@ -104,6 +104,135 @@ public sealed class LumberCostingComponentTests : IDisposable
         Assert.Equal(1, order.Items.Single(item => item.VariantId == _second).Quantity);
         Assert.Contains("10.123456", page.Markup, StringComparison.Ordinal);
         Assert.Contains("30.37", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NewRecipe_StartsWithOnePartNamedMainAndNoRemoveButton()
+    {
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Open(page, _first);
+
+        Assert.Equal("Main", page.Find("#part-0-name").GetAttribute("value"));
+        Assert.Empty(page.FindAll("#part-1-name"));
+        Assert.Empty(page.FindAll("button[aria-label='Remove part 1']"));
+    }
+
+    [Fact]
+    public void AddPart_SecondPart_GetsAUniqueNameAndAnEmptyWoodGroup()
+    {
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+        Open(page, _first);
+
+        Button(page, "Add part").Click();
+
+        Assert.Equal("Part 2", page.Find("#part-1-name").GetAttribute("value"));
+        Assert.NotNull(page.Find("#part-1-strip-0-wood"));
+        Assert.NotEmpty(page.FindAll("button[aria-label='Remove part 1']"));
+    }
+
+    [Fact]
+    public void Save_TwoParts_SendsEachPartWithItsOwnGrainQuantityAndWood()
+    {
+        _costing.Woods.Add(Wood("Walnut", 20m, true));
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        _costing.Reads.Enqueue(Saved(_first));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+        Open(page, _first);
+        FillPart(page, 0, "Catcher base", "Edge", "1", "Maple", "12");
+        Button(page, "Add part").Click();
+        FillPart(page, 1, "Cutting top", "End", "2", "Walnut", "12");
+
+        page.Find("#recipe-form").Submit();
+
+        LumberRecipeContract sent = Assert.Single(_costing.Created);
+        Assert.Collection(
+            sent.Parts,
+            catcher =>
+            {
+                Assert.Equal("Catcher base", catcher.Name);
+                Assert.Equal("Edge", catcher.Grain);
+                Assert.Equal(1, catcher.Quantity);
+                Assert.Equal("Maple", Assert.Single(catcher.Strips).Wood);
+            },
+            top =>
+            {
+                Assert.Equal("Cutting top", top.Name);
+                Assert.Equal("End", top.Grain);
+                Assert.Equal(2, top.Quantity);
+                Assert.Equal("Walnut", Assert.Single(top.Strips).Wood);
+            });
+    }
+
+    [Fact]
+    public void RemovePart_SecondPart_LeavesTheFirstAndHidesTheRemoveButton()
+    {
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+        Open(page, _first);
+        Button(page, "Add part").Click();
+
+        page.Find("button[aria-label='Remove part 2']").Click();
+
+        Assert.Empty(page.FindAll("#part-1-name"));
+        Assert.Empty(page.FindAll("button[aria-label='Remove part 1']"));
+    }
+
+    [Fact]
+    public void Open_SavedRecipeWithTwoParts_ShowsBothInOrder()
+    {
+        _costing.Reads.Enqueue(ApiResult.Success(new LumberRecipeResponse
+        {
+            VariantId = _first,
+            ETag = "\"version\"",
+            Recipe = new LumberRecipeContract { Parts = [PartContract("Base", "Edge", 1), PartContract("Top", "End", 2)] },
+        }));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Open(page, _first);
+
+        Assert.Equal("Base", page.Find("#part-0-name").GetAttribute("value"));
+        Assert.Equal("Top", page.Find("#part-1-name").GetAttribute("value"));
+        Assert.Equal("2", page.Find("#part-1-quantity").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void BoardFeet_TwoParts_ShowsEachPartAndTheRecipeTotal()
+    {
+        _costing.Reads.Enqueue(ApiResult.Success(new LumberRecipeResponse
+        {
+            VariantId = _first,
+            ETag = "\"version\"",
+            Recipe = new LumberRecipeContract
+            {
+                Parts =
+                [
+                    PartContract("Base", "Edge", 1) with { LengthInches = 18, WidthInches = 12, ThicknessInches = 1 },
+                    PartContract("Top", "End", 2) with { LengthInches = 18, WidthInches = 12, ThicknessInches = 0.75m },
+                ],
+            },
+        }));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Open(page, _first);
+
+        Assert.Contains("1.500", page.Find("#part-0-board-feet").TextContent, StringComparison.Ordinal);
+        Assert.Contains("2.250", page.Find("#part-1-board-feet").TextContent, StringComparison.Ordinal);
+        Assert.Contains("3.750", page.Find("#recipe-board-feet").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BoardFeet_IncompletePart_AsksForTheMissingInputInsteadOfAFigure()
+    {
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Open(page, _first);
+
+        Assert.Contains("Enter", page.Find("#part-0-board-feet").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Enter", page.Find("#recipe-board-feet").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -243,9 +372,9 @@ public sealed class LumberCostingComponentTests : IDisposable
         IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
         Open(page, _first);
 
-        page.Find("#wood-0").Change("Walnut");
+        page.Find("#part-0-strip-0-wood").Change("Walnut");
 
-        Assert.Equal("14", page.Find("#price-0").GetAttribute("value"));
+        Assert.Equal("14", page.Find("#part-0-strip-0-price").GetAttribute("value"));
     }
 
     [Fact]
@@ -256,7 +385,7 @@ public sealed class LumberCostingComponentTests : IDisposable
         IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
         Open(page, _first);
 
-        string[] options = [.. page.FindAll("#wood-0 option").Select(option => option.GetAttribute("value") ?? string.Empty)];
+        string[] options = [.. page.FindAll("#part-0-strip-0-wood option").Select(option => option.GetAttribute("value") ?? string.Empty)];
 
         Assert.Contains("Maple", options);
         Assert.DoesNotContain("Oak", options);
@@ -319,6 +448,20 @@ public sealed class LumberCostingComponentTests : IDisposable
         Assert.Empty(page.FindAll("#wood-edit-form"));
     }
 
+    private static void FillPart(
+        IRenderedComponent<LumberCosting> page, int index, string name, string grain, string pieces, string wood, string width)
+    {
+        page.Find($"#part-{index}-name").Change(name);
+        page.Find($"#part-{index}-grain").Change(grain);
+        page.Find($"#part-{index}-quantity").Change(pieces);
+        page.Find($"#part-{index}-length").Change("18");
+        page.Find($"#part-{index}-width").Change(width);
+        page.Find($"#part-{index}-thickness").Change("1");
+        page.Find($"#part-{index}-strip-0-wood").Change(wood);
+        page.Find($"#part-{index}-strip-0-width").Change(width);
+        page.Find($"#part-{index}-strip-0-price").Change("10");
+    }
+
     private static void Open(IRenderedComponent<LumberCosting> page, Guid id)
     {
         page.Find("#costing-variant").Change(id.ToString());
@@ -346,13 +489,20 @@ public sealed class LumberCostingComponentTests : IDisposable
         ETag = "\"version\"",
         Recipe = new LumberRecipeContract
         {
-            Grain = "Edge",
-            LengthInches = 12,
-            WidthInches = 12,
-            ThicknessInches = 1,
-            Strips = [new() { Wood = "Maple", Count = 1, WidthInches = 12, PricePerBoardFoot = 10 }],
+            Parts = [PartContract("Main", "Edge", 1)],
         },
     });
+
+    private static LumberPartContract PartContract(string name, string grain, int quantity) => new()
+    {
+        Name = name,
+        Quantity = quantity,
+        Grain = grain,
+        LengthInches = 12,
+        WidthInches = 12,
+        ThicknessInches = 1,
+        Strips = [new() { Wood = "Maple", Count = 1, WidthInches = 12, PricePerBoardFoot = 10 }],
+    };
 
     private static VariantResponse Variant(Guid id, string sku) => new()
     {
