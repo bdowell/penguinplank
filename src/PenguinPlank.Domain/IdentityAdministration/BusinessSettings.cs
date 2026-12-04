@@ -39,6 +39,9 @@ public class BusinessSettings : VersionedEntity
     /// <summary>The default unit of measure for dimensions (for example, "in" or "cm").</summary>
     public string DefaultDimensionUnit { get; set; } = "in";
 
+    /// <summary>Initial waste percentage for newly added lumber recipe parts.</summary>
+    public decimal DefaultRecipeWastePercent { get; set; }
+
     /// <summary>
     /// The image upload size-limit warning threshold in bytes. Defaults to 20 MB (requirement 6.10).
     /// </summary>

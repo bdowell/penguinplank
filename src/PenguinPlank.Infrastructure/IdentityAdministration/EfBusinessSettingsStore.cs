@@ -88,6 +88,10 @@ public sealed class EfBusinessSettingsStore : IBusinessSettingsStore
         settings.DefaultLaborRate = request.DefaultLaborRate;
         settings.DefaultOverheadRate = request.DefaultOverheadRate;
         settings.DefaultDimensionUnit = request.DefaultDimensionUnit;
+        if (request.DefaultRecipeWastePercent is decimal waste)
+        {
+            settings.DefaultRecipeWastePercent = waste;
+        }
         settings.ImageSizeLimitBytes = request.ImageSizeLimitBytes;
         settings.VideoSizeLimitBytes = request.VideoSizeLimitBytes;
         settings.UpdatedAtUtc = updatedAtUtc;
@@ -111,6 +115,7 @@ public sealed class EfBusinessSettingsStore : IBusinessSettingsStore
         DefaultLaborRate = settings.DefaultLaborRate,
         DefaultOverheadRate = settings.DefaultOverheadRate,
         DefaultDimensionUnit = settings.DefaultDimensionUnit,
+        DefaultRecipeWastePercent = settings.DefaultRecipeWastePercent,
         ImageSizeLimitBytes = settings.ImageSizeLimitBytes,
         VideoSizeLimitBytes = settings.VideoSizeLimitBytes,
         ETagToken = ETag.Encode(settings.RowVersion),

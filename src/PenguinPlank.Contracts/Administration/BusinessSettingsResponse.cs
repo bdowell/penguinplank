@@ -29,6 +29,9 @@ public sealed record BusinessSettingsResponse
     /// <summary>The default unit of measure for dimensions (for example "in").</summary>
     public required string DefaultDimensionUnit { get; init; }
 
+    /// <summary>Initial waste percentage for new recipe parts.</summary>
+    public decimal DefaultRecipeWastePercent { get; init; }
+
     /// <summary>The image upload size-limit warning threshold in bytes.</summary>
     public required long ImageSizeLimitBytes { get; init; }
 

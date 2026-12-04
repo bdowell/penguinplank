@@ -67,29 +67,38 @@ public sealed class UpdateBusinessSettingsUseCase
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
 
-        if (string.IsNullOrWhiteSpace(request.Timezone))
+        if (string.IsNullOrWhiteSpace(request.Timezone) || request.Timezone.Length > 64)
         {
-            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Business settings require a timezone.");
+            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Timezone is required and must be at most 64 characters.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.Currency))
+        if (string.IsNullOrWhiteSpace(request.Currency) || request.Currency.Length > 3)
         {
-            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Business settings require a currency.");
+            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Currency is required and must be at most 3 characters.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.DefaultDimensionUnit))
+        if (string.IsNullOrWhiteSpace(request.DefaultDimensionUnit) || request.DefaultDimensionUnit.Length > 16)
         {
-            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Business settings require a default dimension unit.");
+            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "A default dimension unit of at most 16 characters is required.");
         }
 
-        if (request.DefaultLaborRate < 0 || request.DefaultOverheadRate < 0)
+        if (request.DefaultLaborRate < 0 || request.DefaultOverheadRate < 0
+            || request.DefaultLaborRate > 9999999999999.999999m || request.DefaultOverheadRate > 9999999999999.999999m
+            || decimal.Round(request.DefaultLaborRate, 6) != request.DefaultLaborRate
+            || decimal.Round(request.DefaultOverheadRate, 6) != request.DefaultOverheadRate)
         {
-            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Default rates must be non-negative.");
+            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Default rates must be nonnegative and have at most six decimal places.");
         }
 
         if (request.ImageSizeLimitBytes <= 0 || request.VideoSizeLimitBytes <= 0)
         {
             return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Media size limits must be positive.");
+        }
+
+        if (request.DefaultRecipeWastePercent is decimal waste
+            && (waste < 0 || waste > 99999999.9999m || decimal.Round(waste, 4) != waste))
+        {
+            return Result.Failure<BusinessSettingsView>(ErrorCode.Validation, "Recipe waste must be nonnegative and have at most four decimal places.");
         }
 
         // The actor is validated above and attributed through the scoped IActorContextAccessor the
