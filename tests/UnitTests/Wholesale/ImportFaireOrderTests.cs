@@ -8,7 +8,7 @@ namespace PenguinPlank.UnitTests.Wholesale;
 public sealed class ImportFaireOrderTests
 {
     [Fact]
-    public async Task ExecuteAsync_IdenticalRetry_ReplaysWithoutImportingAgain()
+    public async Task ExecuteAsync_IdenticalRetry_ReplaysWithoutImportingAgainAsync()
     {
         var catalog = new Catalog();
         var command = new ImportFaireOrder(catalog, new IdempotencyPipeline(new Keys()));
@@ -25,7 +25,7 @@ public sealed class ImportFaireOrderTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_Staff_CannotImport()
+    public async Task ExecuteAsync_Staff_CannotImportAsync()
     {
         var catalog = new Catalog();
         var command = new ImportFaireOrder(catalog, new IdempotencyPipeline(new Keys()));

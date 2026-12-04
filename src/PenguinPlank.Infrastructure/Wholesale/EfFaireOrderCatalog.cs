@@ -62,8 +62,12 @@ public sealed class EfFaireOrderCatalog(
         DateTimeOffset now = clock.GetUtcNow();
         var order = new FaireOrder
         {
-            Id = ids.NewId(), OrderNumber = slip.OrderNumber, OrderDate = slip.OrderDate, ShipDate = slip.ShipDate,
-            CreatedAtUtc = now, UpdatedAtUtc = now,
+            Id = ids.NewId(),
+            OrderNumber = slip.OrderNumber,
+            OrderDate = slip.OrderDate,
+            ShipDate = slip.ShipDate,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
         };
         context.FaireOrders.Add(order);
         for (int i = 0; i < slip.Lines.Count; i++)
@@ -71,8 +75,15 @@ public sealed class EfFaireOrderCatalog(
             FaireSlipLine line = slip.Lines[i];
             context.FaireOrderLines.Add(new FaireOrderLine
             {
-                Id = ids.NewId(), FaireOrderId = order.Id, Position = i, Sku = line.Sku, Description = line.Description,
-                Quantity = line.Quantity, UnitPrice = line.UnitPrice, CreatedAtUtc = now, UpdatedAtUtc = now,
+                Id = ids.NewId(),
+                FaireOrderId = order.Id,
+                Position = i,
+                Sku = line.Sku,
+                Description = line.Description,
+                Quantity = line.Quantity,
+                UnitPrice = line.UnitPrice,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now,
             });
         }
 
