@@ -104,6 +104,59 @@ public sealed class LumberCostingComponentTests : IDisposable
     }
 
     [Fact]
+    public void Render_Initially_ShowsOnlyTheRecipesTab()
+    {
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Assert.Equal("true", page.Find("#costing-tab-recipes").GetAttribute("aria-selected"));
+        Assert.Equal("false", page.Find("#costing-tab-wood").GetAttribute("aria-selected"));
+        Assert.False(page.Find("#costing-pane-recipes").HasAttribute("hidden"));
+        Assert.True(page.Find("#costing-pane-wood").HasAttribute("hidden"));
+        Assert.True(page.Find("#costing-pane-order").HasAttribute("hidden"));
+    }
+
+    [Fact]
+    public void SelectTab_WoodTypes_ShowsThatPaneAndHidesTheOthers()
+    {
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        page.Find("#costing-tab-wood").Click();
+
+        Assert.False(page.Find("#costing-pane-wood").HasAttribute("hidden"));
+        Assert.True(page.Find("#costing-pane-recipes").HasAttribute("hidden"));
+        Assert.Contains("active", page.Find("#costing-tab-wood").ClassList);
+        Assert.Equal("true", page.Find("#costing-tab-wood").GetAttribute("aria-selected"));
+    }
+
+    [Fact]
+    public void SelectTab_AfterAMessage_ClearsTheMessage()
+    {
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+        page.Find("#costing-tab-wood").Click();
+        page.Find("#wood-new-name").Change("Walnut");
+        page.Find("#wood-new-price").Change("12");
+        page.Find("#wood-add-form").Submit();
+        Assert.Contains("Wood type added.", page.Markup, StringComparison.Ordinal);
+
+        page.Find("#costing-tab-order").Click();
+
+        Assert.DoesNotContain("Wood type added.", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddToOrder_ShowsTheCountOnTheOrderTabAndConfirms()
+    {
+        _costing.Reads.Enqueue(Saved(_first));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+        Open(page, _first);
+
+        Button(page, "Add saved recipe to order").Click();
+
+        Assert.Contains("(1)", page.Find("#costing-tab-order").TextContent, StringComparison.Ordinal);
+        Assert.Contains("is in the order estimate", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Render_WoodTypes_ListsNamesAndPrices()
     {
         _costing.Woods.Add(Wood("Walnut", 14.5m, true));
