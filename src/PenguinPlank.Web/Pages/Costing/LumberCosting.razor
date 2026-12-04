@@ -2,16 +2,18 @@
 @using PenguinPlank.Contracts.Catalog
 @using PenguinPlank.Contracts.Common
 @using PenguinPlank.Contracts.Costing
+@using PenguinPlank.Contracts.Inventory
 @using PenguinPlank.Web.Api
 @using PenguinPlank.Web.Catalog
 @using PenguinPlank.Web.Costing
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
+@inject IInventoryApiClient InventoryApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
 <PageTitle>Costing</PageTitle>
 <h1>Costing</h1>
-<p>Save a lumber recipe for each variant, then add variants to an order estimate.</p>
+<p>Save a lumber recipe for each variant, then reconcile an order against available Workshop stock and estimate the lumber needed for any shortfall. Planning does not reserve stock.</p>
 <p>Estimates use finished volume plus the waste allowance, not a cut plan. They do not account for stock sizes, saw kerf, grain rotation, or labor.</p>
 
 @if (_message is not null)
@@ -27,7 +29,7 @@
         <button id="costing-tab-recipes" type="button" role="tab" class="nav-link @TabClass(CostingTab.Recipes)" aria-selected="@TabSelected(CostingTab.Recipes)" aria-controls="costing-pane-recipes" @onclick="() => SelectTab(CostingTab.Recipes)">Recipes</button>
     </li>
     <li class="nav-item" role="presentation">
-        <button id="costing-tab-order" type="button" role="tab" class="nav-link @TabClass(CostingTab.Order)" aria-selected="@TabSelected(CostingTab.Order)" aria-controls="costing-pane-order" @onclick="() => SelectTab(CostingTab.Order)">Order estimate@(_order.Count > 0 ? $" ({_order.Count})" : string.Empty)</button>
+        <button id="costing-tab-order" type="button" role="tab" class="nav-link @TabClass(CostingTab.Order)" aria-selected="@TabSelected(CostingTab.Order)" aria-controls="costing-pane-order" @onclick="() => SelectTab(CostingTab.Order)">Order planning@(_order.Count > 0 ? $" ({_order.Count})" : string.Empty)</button>
     </li>
 </ul>
 <div id="costing-pane-wood" role="tabpanel" aria-labelledby="costing-tab-wood" hidden="@(_tab != CostingTab.Wood)">
@@ -268,10 +270,10 @@
 </div>
 <div id="costing-pane-order" role="tabpanel" aria-labelledby="costing-tab-order" hidden="@(_tab != CostingTab.Order)">
     <section aria-labelledby="order-heading">
-        <h2 id="order-heading">Order estimate</h2>
+        <h2 id="order-heading">Order planning</h2>
         @if (_order.Count == 0)
         {
-            <p>Add one or more saved recipes to estimate an order.</p>
+            <p>Add one or more saved recipes to plan an order.</p>
         }
         else
         {
@@ -281,21 +283,46 @@
                     <div class="col-12 col-md"><strong>@line.Label</strong></div>
                     <div class="col-6 col-md-2">
                         <label for="@($"quantity-{line.VariantId:N}")" class="form-label">Quantity</label>
-                        <input id="@($"quantity-{line.VariantId:N}")" class="form-control" type="number" min="1" step="1" @bind="line.Quantity" @bind:after="ClearEstimate" disabled="@_busy" />
+                        <input id="@($"quantity-{line.VariantId:N}")" class="form-control" type="number" min="1" step="1" @bind="line.Quantity" @bind:after="ClearReconciliation" disabled="@_busy" />
                     </div>
                     <div class="col-6 col-md-auto">
                         <button type="button" class="btn btn-outline-danger" @onclick="() => RemoveOrderLine(line)" disabled="@_busy">Remove</button>
                     </div>
                 </div>
             }
-            <button type="button" class="btn btn-primary" @onclick="EstimateAsync" disabled="@_busy">Calculate order</button>
+            <button type="button" class="btn btn-primary" @onclick="EstimateAsync" disabled="@_busy">Reconcile order</button>
+        }
+
+        @if (_reconciliationCompleted)
+        {
+            <div class="table-responsive mt-4">
+                <table class="table table-striped" aria-label="Order stock reconciliation">
+                    <caption>Available stock is unreserved Workshop inventory; quarantined stock and active market allocations are excluded.</caption>
+                    <thead><tr><th>Product</th><th>Ordered</th><th>Available</th><th>To manufacture</th></tr></thead>
+                    <tbody>
+                        @foreach (OrderLine line in _order)
+                        {
+                            <tr>
+                                <th scope="row">@line.Label</th>
+                                <td>@line.Quantity</td>
+                                <td>@line.AvailableQuantity</td>
+                                <td>@line.ManufacturingQuantity</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (_order.All(line => line.ManufacturingQuantity == 0))
+            {
+                <p role="status">All order quantities are covered by available stock. No manufacturing is needed.</p>
+            }
         }
 
         @if (_estimate is not null)
         {
             <div class="table-responsive">
                 <table class="table table-striped">
-                    <caption>Estimated lumber purchase including waste</caption>
+                    <caption>Estimated lumber required to manufacture the shortfall, including waste</caption>
                     <thead><tr><th>Wood</th><th>Price / board foot (USD)</th><th>Board feet</th><th>Cost (USD)</th></tr></thead>
                     <tbody>
                         @foreach (LumberRequirementContract requirement in _estimate.Requirements)
@@ -340,6 +367,7 @@
     private bool _mustReload;
     private int _page = 1;
     private bool _hasNext;
+    private bool _reconciliationCompleted;
     private LumberEstimateResponse? _estimate;
 
     protected override async Task OnInitializedAsync()
@@ -541,7 +569,7 @@
             _mustReload = unknown || result.Error.Kind == ApiErrorKind.StaleVersion;
             if (unknown)
             {
-                ClearEstimate();
+                ClearReconciliation();
             }
             string message = unknown
                 ? "The save could not be confirmed. Reload the recipe before editing or retrying."
@@ -550,7 +578,7 @@
             return;
         }
 
-        ClearEstimate();
+        ClearReconciliation();
         Guid savedVariantId = _openedVariant.VariantId;
         _busy = true;
         ApiResult<LumberRecipeResponse> loaded = await CostingApi.GetRecipeAsync(savedVariantId);
@@ -637,17 +665,26 @@
         }
 
         _isError = false;
-        _message = $"{VariantLabel(_openedVariant)} is in the order estimate.";
-        ClearEstimate();
+        _message = $"{VariantLabel(_openedVariant)} is in order planning.";
+        ClearReconciliation();
     }
 
     private void RemoveOrderLine(OrderLine line)
     {
         _order.Remove(line);
-        ClearEstimate();
+        ClearReconciliation();
     }
 
-    private void ClearEstimate() => _estimate = null;
+    private void ClearReconciliation()
+    {
+        _estimate = null;
+        _reconciliationCompleted = false;
+        foreach (OrderLine line in _order)
+        {
+            line.AvailableQuantity = null;
+            line.ManufacturingQuantity = null;
+        }
+    }
 
     private async Task EstimateAsync()
     {
@@ -657,12 +694,39 @@
             return;
         }
 
-        _estimate = null;
+        ClearReconciliation();
         _busy = true;
-        ApiResult<LumberEstimateResponse> result = await CostingApi.EstimateAsync(new LumberOrderContract
+
+        List<LumberOrderLineContract> manufacturingItems = [];
+        foreach (OrderLine line in _order)
         {
-            Items = [.. _order.Select(line => new LumberOrderLineContract { VariantId = line.VariantId, Quantity = line.Quantity })],
-        });
+            ApiResult<AvailableStockResponse> stock = await InventoryApi.GetAvailableStockAsync(line.VariantId);
+            if (stock.Error is not null)
+            {
+                _busy = false;
+                ShowError(CatalogMessages.DescribeLoad(stock.Error));
+                return;
+            }
+
+            int available = stock.Value!.AvailableQuantity;
+            int toManufacture = Math.Max(0, line.Quantity - available);
+            line.AvailableQuantity = available;
+            line.ManufacturingQuantity = toManufacture;
+            if (toManufacture > 0)
+            {
+                manufacturingItems.Add(new LumberOrderLineContract { VariantId = line.VariantId, Quantity = toManufacture });
+            }
+        }
+
+        _reconciliationCompleted = true;
+        if (manufacturingItems.Count == 0)
+        {
+            _busy = false;
+            _message = null;
+            return;
+        }
+
+        ApiResult<LumberEstimateResponse> result = await CostingApi.EstimateAsync(new LumberOrderContract { Items = manufacturingItems });
         _busy = false;
         if (result.Error is not null)
         {
@@ -785,5 +849,7 @@
         public Guid VariantId { get; } = variantId;
         public string Label { get; } = label;
         public int Quantity { get; set; } = 1;
+        public int? AvailableQuantity { get; set; }
+        public int? ManufacturingQuantity { get; set; }
     }
 }

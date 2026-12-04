@@ -17,6 +17,12 @@ public interface IInventoryApiClient
     /// <returns>The page of balances.</returns>
     Task<ApiResult<PagedResponse<InventoryBalanceResponse>>> ListBalancesAsync(InventoryBalanceQuery query, CancellationToken cancellationToken = default);
 
+    /// <summary>Reads unreserved quantity at the Workshop, excluding quarantine and active Event allocations.</summary>
+    /// <param name="variantId">The variant to check.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The available stock.</returns>
+    Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default);
+
     /// <summary>Lists inventory movements.</summary>
     /// <param name="query">The filters and paging.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

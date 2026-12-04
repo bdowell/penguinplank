@@ -349,6 +349,9 @@ public sealed class StockComponentTests : IDisposable
             return Task.FromResult(BalancePages.Count > 0 ? BalancePages.Dequeue() : BalancePage(totalCount: 0));
         }
 
+        public Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<ApiResult<PagedResponse<InventoryMovementResponse>>> ListMovementsAsync(InventoryMovementQuery query, CancellationToken cancellationToken = default)
         {
             MovementQueries.Add(query);

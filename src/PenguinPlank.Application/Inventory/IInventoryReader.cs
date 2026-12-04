@@ -22,6 +22,12 @@ public interface IInventoryReader
     /// <returns>A page of <see cref="InventoryBalanceView"/> read models, or a failure.</returns>
     Task<Result<Page<InventoryBalanceView>>> ListBalancesAsync(InventoryBalanceQuery query, ActorContext actor, CancellationToken cancellationToken);
 
+    /// <summary>Reads unreserved quantity at the Workshop, excluding quarantine and active allocations.</summary>
+    /// <param name="variantId">The variant to check.</param>
+    /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
+    /// <returns>The quantity available to fulfill an unallocated order, or a failure.</returns>
+    Task<Result<int>> GetAvailableQuantityAsync(Guid variantId, CancellationToken cancellationToken);
+
     /// <summary>Lists ledger movements matching the query, as a page with a total count.</summary>
     /// <param name="query">The movement filter and paging intent.</param>
     /// <param name="actor">The authenticated actor, used to scope cost fields.</param>

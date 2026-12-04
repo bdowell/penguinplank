@@ -101,6 +101,28 @@ public static class InventoryEndpoints
                     view => InventoryContractMapper.ToResponse(view, actor.Role)));
         });
 
+        group.MapGet("/available-stock", async (
+            HttpContext httpContext,
+            IInventoryReader reader,
+            Guid? variantId) =>
+        {
+            if (variantId is not Guid id)
+            {
+                return MalformedRequest(httpContext, "A variant is required.");
+            }
+
+            Result<int> result = await reader
+                .GetAvailableQuantityAsync(id, httpContext.RequestAborted)
+                .ConfigureAwait(false);
+            return result.IsFailure
+                ? CatalogResults.Problem(result.Error, httpContext)
+                : Microsoft.AspNetCore.Http.Results.Ok(new AvailableStockResponse
+                {
+                    VariantId = id,
+                    AvailableQuantity = result.Value,
+                });
+        });
+
         // Read-only item lookup (requirement 11). GET never creates a Sale or stock command, and the
         // response is staff-safe: no cost field exists on the contract. No match is a 200 with found=false.
         group.MapGet("/lookup", async (

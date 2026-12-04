@@ -527,6 +527,9 @@ public sealed class EventViewsComponentTests : IDisposable
                 PageSize = 100,
             }));
 
+        public Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<ApiResult<PagedResponse<InventoryMovementResponse>>> ListMovementsAsync(InventoryMovementQuery query, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
