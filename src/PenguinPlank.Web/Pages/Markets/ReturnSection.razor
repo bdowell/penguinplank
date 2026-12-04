@@ -1,13 +1,13 @@
 <section aria-labelledby="return-heading">
     <h2 id="return-heading">Return stock</h2>
-    <p class="cp-hint">
+    <p class="text-body-secondary">
         <strong>Return to workshop</strong> moves the quantities you enter from this event's location back to the workshop.
         Nothing moves until you choose that button.
     </p>
 
     @if (CancelOutcome is not null)
     {
-        <div class="cp-banner warning cp-status" role="status">
+        <div class="alert alert-warning" role="status">
             <p>This event is canceled. Its stock was not moved. Return these quantities to the workshop:</p>
             @if (CancelOutcome.StockToReturn.Count == 0)
             {
@@ -40,25 +40,25 @@
                 <legend>Stock held at the event</legend>
                 @foreach (ReturnRow row in Rows)
                 {
-                    <div class="cp-card">
+                    <div class="card card-body mb-3">
                         <h3>@row.Label</h3>
                         <p>At event: @row.Quantity</p>
                         @if (row.IsSerialized)
                         {
                             @foreach (Guid pieceId in row.PieceIds)
                             {
-                                <div class="cp-check">
-                                    <input type="checkbox" id="@("return-piece-" + pieceId)" checked="@_pieces.Contains(pieceId)"
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="@("return-piece-" + pieceId)" checked="@_pieces.Contains(pieceId)"
                                            @onchange="args => TogglePiece(pieceId, args)" />
-                                    <label for="@("return-piece-" + pieceId)">Return piece @pieceId.ToString("N")[..8]</label>
+                                    <label class="form-check-label" for="@("return-piece-" + pieceId)">Return piece @pieceId.ToString("N")[..8]</label>
                                 </div>
                             }
                         }
                         else
                         {
-                            <div class="cp-field">
-                                <label for="@("return-qty-" + row.VariantId)">Quantity to return of @row.Label</label>
-                                <input id="@("return-qty-" + row.VariantId)" type="number" min="0" max="@row.Quantity" step="1" inputmode="numeric"
+                            <div class="mb-3">
+                                <label class="form-label" for="@("return-qty-" + row.VariantId)">Quantity to return of @row.Label</label>
+                                <input class="form-control" id="@("return-qty-" + row.VariantId)" type="number" min="0" max="@row.Quantity" step="1" inputmode="numeric"
                                        value="@(_quantities.GetValueOrDefault(row.VariantId))"
                                        @onchange="args => SetQuantity(row.VariantId, args)" />
                             </div>
@@ -67,9 +67,9 @@
                 }
                 @if (_problem is not null)
                 {
-                    <p role="alert" class="cp-shortage">@_problem</p>
+                    <p role="alert" class="text-danger fw-bold">@_problem</p>
                 }
-                <button type="submit" class="cp-button">Return to workshop (moves stock)</button>
+                <button type="submit" class="btn btn-primary">Return to workshop (moves stock)</button>
             </fieldset>
         </form>
     }

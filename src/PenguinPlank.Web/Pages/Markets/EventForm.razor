@@ -1,4 +1,4 @@
-﻿@page "/events/new"
+@page "/events/new"
 @page "/events/{EventId:guid}/edit"
 @implements IDisposable
 @inject IMarketsApiClient MarketsApi
@@ -19,7 +19,7 @@
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
             <Actions>
-                <button type="button" class="cp-button secondary" @onclick="LoadAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="LoadAsync">Try again</button>
             </Actions>
         </CatalogBanner>
     }
@@ -38,14 +38,14 @@
             <Actions>
                 @if (IsEdit && EditSession.RequiresReload)
                 {
-                    <button type="button" class="cp-button" @onclick="LoadAsync">Reload latest version</button>
+                    <button type="button" class="btn btn-primary" @onclick="LoadAsync">Reload latest version</button>
                 }
             </Actions>
         </CatalogBanner>
 
         if (_problems.Count > 0)
         {
-            <div class="cp-banner error cp-status" role="alert">
+            <div class="alert alert-danger" role="alert">
                 <p>Fix these before saving:</p>
                 <ul>
                     @foreach (string problem in _problems)
@@ -59,26 +59,26 @@
         <form novalidate @onsubmit="SaveAsync" aria-busy="@(IsSaving ? "true" : "false")">
             <fieldset disabled="@IsSaving">
                 <legend>Event details</legend>
-                <div class="cp-form-grid">
-                    <div class="cp-field">
-                        <label for="event-name">Name (required)</label>
-                        <input id="event-name" aria-required="true" maxlength="@EventDraft.MaximumNameLength"
+                <div class="row g-3 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-name">Name (required)</label>
+                        <input class="form-control" id="event-name" aria-required="true" maxlength="@EventDraft.MaximumNameLength"
                                @bind="_draft.Name" @bind:event="oninput" />
                     </div>
-                    <div class="cp-field">
-                        <label for="event-venue">Venue (required)</label>
-                        <input id="event-venue" aria-required="true" maxlength="@EventDraft.MaximumVenueLength"
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-venue">Venue (required)</label>
+                        <input class="form-control" id="event-venue" aria-required="true" maxlength="@EventDraft.MaximumVenueLength"
                                @bind="_draft.Venue" @bind:event="oninput" />
                                <div class="form-text" id="event-venue-help">The name of the market or place, for example "Riverside Farmers Market".</div>
                     </div>
-                    <div class="cp-field">
-                        <label for="event-address">Address</label>
-                        <input id="event-address" maxlength="@EventDraft.MaximumVenueLength" @bind="_draft.Address" @bind:event="oninput" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-address">Address</label>
+                        <input class="form-control" id="event-address" maxlength="@EventDraft.MaximumVenueLength" @bind="_draft.Address" @bind:event="oninput" />
                         <div class="form-text" id="event-address-help">Optional. Handy for the day-of directions.</div>
                     </div>
-                    <div class="cp-field">
-                        <label for="event-timezone">Timezone (required)</label>
-                        <select id="event-timezone" aria-required="true" aria-describedby="event-timezone-hint" @bind="_draft.Timezone">
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-timezone">Timezone (required)</label>
+                        <select class="form-select" id="event-timezone" aria-required="true" aria-describedby="event-timezone-hint" @bind="_draft.Timezone">
                             @foreach (TimezoneOptionGroup group in _timezoneGroups)
                             {
                                 <optgroup label="@group.Name">
@@ -89,59 +89,59 @@
                                 </optgroup>
                             }
                         </select>
-                        <span id="event-timezone-hint" class="cp-hint">Where the event takes place. The start, end, setup and load-out times below are local to this timezone. Defaults to Pacific time.</span>
+                        <div id="event-timezone-hint" class="form-text">Where the event takes place. The start, end, setup and load-out times below are local to this timezone. Defaults to Pacific time.</div>
                     </div>
-                    <div class="cp-field">
-                        <label for="event-start">Start (required)</label>
-                        <input id="event-start" type="datetime-local" aria-required="true" value="@LocalDateTimeText.Format(_draft.Start)" @onchange="e => _draft.Start = LocalDateTimeText.Parse(e.Value?.ToString())" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-start">Start (required)</label>
+                        <input class="form-control" id="event-start" type="datetime-local" aria-required="true" value="@LocalDateTimeText.Format(_draft.Start)" @onchange="e => _draft.Start = LocalDateTimeText.Parse(e.Value?.ToString())" />
                     </div>
-                    <div class="cp-field">
-                        <label for="event-end">End (required)</label>
-                        <input id="event-end" type="datetime-local" aria-required="true" value="@LocalDateTimeText.Format(_draft.End)" @onchange="e => _draft.End = LocalDateTimeText.Parse(e.Value?.ToString())" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-end">End (required)</label>
+                        <input class="form-control" id="event-end" type="datetime-local" aria-required="true" value="@LocalDateTimeText.Format(_draft.End)" @onchange="e => _draft.End = LocalDateTimeText.Parse(e.Value?.ToString())" />
                     </div>
-                    <div class="cp-field">
-                        <label for="event-setup">Setup</label>
-                        <input id="event-setup" type="datetime-local" value="@LocalDateTimeText.Format(_draft.Setup)" @onchange="e => _draft.Setup = LocalDateTimeText.Parse(e.Value?.ToString())" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-setup">Setup</label>
+                        <input class="form-control" id="event-setup" type="datetime-local" value="@LocalDateTimeText.Format(_draft.Setup)" @onchange="e => _draft.Setup = LocalDateTimeText.Parse(e.Value?.ToString())" />
                         <div class="form-text" id="event-setup-help">Optional. When you can start setting up your booth.</div>
                     </div>
-                    <div class="cp-field">
-                        <label for="event-loadout">Load-out</label>
-                        <input id="event-loadout" type="datetime-local" value="@LocalDateTimeText.Format(_draft.LoadOut)" @onchange="e => _draft.LoadOut = LocalDateTimeText.Parse(e.Value?.ToString())" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-loadout">Load-out</label>
+                        <input class="form-control" id="event-loadout" type="datetime-local" value="@LocalDateTimeText.Format(_draft.LoadOut)" @onchange="e => _draft.LoadOut = LocalDateTimeText.Parse(e.Value?.ToString())" />
                         <div class="form-text" id="event-loadout-help">Optional. When you must be packed up and out.</div>
                     </div>
-                    <div class="cp-field">
-                        <label for="event-application-status">Application status</label>
-                        <input id="event-application-status" @bind="_draft.ApplicationStatus" @bind:event="oninput" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-application-status">Application status</label>
+                        <input class="form-control" id="event-application-status" @bind="_draft.ApplicationStatus" @bind:event="oninput" />
                         <div class="form-text" id="event-application-status-help">Optional. A note on where your application stands, such as "Submitted" or "Waitlisted". This is separate from the event status.</div>
                     </div>
-                    <div class="cp-field">
-                        <label for="event-application-fee">Application fee (USD)</label>
-                        <input id="event-application-fee" type="number" min="0" step="0.01" inputmode="decimal" @bind="_draft.ApplicationFee" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-application-fee">Application fee (USD)</label>
+                        <input class="form-control" id="event-application-fee" type="number" min="0" step="0.01" inputmode="decimal" @bind="_draft.ApplicationFee" />
                         <div class="form-text" id="event-application-fee-help">Optional. What it cost to apply. Leave blank if there was no fee.</div>
                     </div>
-                    <div class="cp-field">
-                        <label for="event-booth-fee">Booth fee (USD)</label>
-                        <input id="event-booth-fee" type="number" min="0" step="0.01" inputmode="decimal" @bind="_draft.BoothFee" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="event-booth-fee">Booth fee (USD)</label>
+                        <input class="form-control" id="event-booth-fee" type="number" min="0" step="0.01" inputmode="decimal" @bind="_draft.BoothFee" />
                         <div class="form-text" id="event-booth-fee-help">Optional. The booth or table fee for the event.</div>
                     </div>
                 </div>
-                <div class="cp-field">
-                    <label for="event-notes">Notes</label>
-                    <textarea id="event-notes" rows="3" @bind="_draft.Notes" @bind:event="oninput"></textarea>
+                <div class="mb-3">
+                    <label class="form-label" for="event-notes">Notes</label>
+                    <textarea class="form-control" id="event-notes" rows="3" @bind="_draft.Notes" @bind:event="oninput"></textarea>
                     
                 </div>
-                <div class="cp-field">
-                    <label for="event-internal-description">Internal description</label>
-                    <textarea id="event-internal-description" rows="3" aria-describedby="event-internal-hint"
+                <div class="mb-3">
+                    <label class="form-label" for="event-internal-description">Internal description</label>
+                    <textarea class="form-control" id="event-internal-description" rows="3" aria-describedby="event-internal-hint"
                               @bind="_draft.InternalDescription" @bind:event="oninput"></textarea>
-                    <span id="event-internal-hint" class="cp-hint">Never shown to customers.</span>
+                    <div id="event-internal-hint" class="form-text">Never shown to customers.</div>
                 </div>
-                <div class="cp-field">
-                    <label for="event-public-description">Public description</label>
-                    <textarea id="event-public-description" rows="3" @bind="_draft.PublicDescription" @bind:event="oninput"></textarea>
+                <div class="mb-3">
+                    <label class="form-label" for="event-public-description">Public description</label>
+                    <textarea class="form-control" id="event-public-description" rows="3" @bind="_draft.PublicDescription" @bind:event="oninput"></textarea>
                 </div>
             </fieldset>
-            <button type="submit" class="cp-button" disabled="@(!CanSubmit)">@SaveLabel</button>
+            <button type="submit" class="btn btn-primary" disabled="@(!CanSubmit)">@SaveLabel</button>
         </form>
     }
 </MarketPage>

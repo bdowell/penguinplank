@@ -1,4 +1,4 @@
-﻿@page "/events/{EventId:guid}"
+@page "/events/{EventId:guid}"
 @implements IDisposable
 @inject IMarketsApiClient MarketsApi
 @inject IInventoryApiClient InventoryApi
@@ -10,7 +10,7 @@
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
             <Actions>
-                <button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="LoadAllAsync">Try again</button>
             </Actions>
         </CatalogBanner>
     }
@@ -24,86 +24,86 @@
             <Actions>
                 @if (Commands.Status == MarketCommandStatus.StaleVersion)
                 {
-                    <button type="button" class="cp-button" @onclick="ReloadLatestAsync">Reload latest version</button>
+                    <button type="button" class="btn btn-primary" @onclick="ReloadLatestAsync">Reload latest version</button>
                 }
                 else if (Commands.Status == MarketCommandStatus.Unsaved)
                 {
-                    <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+                    <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
                 }
             </Actions>
         </CatalogBanner>
 
         @foreach (string sectionError in _sectionErrors)
         {
-            <p role="alert" class="cp-banner error cp-status">@sectionError</p>
+            <p role="alert" class="alert alert-danger">@sectionError</p>
         }
         @if (_sectionErrors.Count > 0)
         {
-            <p><button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
+            <p><button type="button" class="btn btn-secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
         }
 
         <section aria-labelledby="event-summary-heading">
             <h2 id="event-summary-heading">Details</h2>
-            <dl>
-                <dt>Status</dt>
-                <dd>@_event.Status</dd>
-                <dt>When</dt>
-                <dd>@_event.Start.ToString("f") to @_event.End.ToString("f") (@_event.Timezone)</dd>
+            <dl class="mb-2">
+                <dt class="fw-semibold">Status</dt>
+                <dd class="mb-1">@_event.Status</dd>
+                <dt class="fw-semibold">When</dt>
+                <dd class="mb-1">@_event.Start.ToString("f") to @_event.End.ToString("f") (@_event.Timezone)</dd>
                 @if (_event.Setup is { } setup)
                 {
-                    <dt>Setup</dt>
-                    <dd>@setup.ToString("f")</dd>
+                    <dt class="fw-semibold">Setup</dt>
+                    <dd class="mb-1">@setup.ToString("f")</dd>
                 }
                 @if (_event.LoadOut is { } loadOut)
                 {
-                    <dt>Load-out</dt>
-                    <dd>@loadOut.ToString("f")</dd>
+                    <dt class="fw-semibold">Load-out</dt>
+                    <dd class="mb-1">@loadOut.ToString("f")</dd>
                 }
-                <dt>Venue</dt>
-                <dd>@(_event.Venue ?? "Not set")</dd>
+                <dt class="fw-semibold">Venue</dt>
+                <dd class="mb-1">@(_event.Venue ?? "Not set")</dd>
                 @if (!string.IsNullOrWhiteSpace(_event.Address))
                 {
-                    <dt>Address</dt>
-                    <dd>@_event.Address</dd>
+                    <dt class="fw-semibold">Address</dt>
+                    <dd class="mb-1">@_event.Address</dd>
                 }
                 @if (!string.IsNullOrWhiteSpace(_event.LocationCode))
                 {
-                    <dt>Event location</dt>
-                    <dd>@_event.LocationCode</dd>
+                    <dt class="fw-semibold">Event location</dt>
+                    <dd class="mb-1">@_event.LocationCode</dd>
                 }
                 @if (!string.IsNullOrWhiteSpace(_event.Notes))
                 {
-                    <dt>Notes</dt>
-                    <dd>@_event.Notes</dd>
+                    <dt class="fw-semibold">Notes</dt>
+                    <dd class="mb-1">@_event.Notes</dd>
                 }
                 @if (_event.ApplicationFee is { } applicationFee)
                 {
-                    <dt>Application fee</dt>
-                    <dd>@applicationFee.ToString("C")</dd>
+                    <dt class="fw-semibold">Application fee</dt>
+                    <dd class="mb-1">@applicationFee.ToString("C")</dd>
                 }
                 @if (_event.BoothFee is { } boothFee)
                 {
-                    <dt>Booth fee</dt>
-                    <dd>@boothFee.ToString("C")</dd>
+                    <dt class="fw-semibold">Booth fee</dt>
+                    <dd class="mb-1">@boothFee.ToString("C")</dd>
                 }
             </dl>
 
-            <div class="cp-actions" role="group" aria-label="Event actions">
+            <div class="d-flex flex-wrap gap-2 my-2" role="group" aria-label="Event actions">
                 @if (Session.IsOwner)
                 {
-                    <a class="cp-button secondary" href="events/@EventId/edit">Edit event</a>
+                    <a class="btn btn-secondary" href="events/@EventId/edit">Edit event</a>
                 }
-                <a class="cp-button secondary" href="events/@EventId/reconciliation">Ending count and close</a>
+                <a class="btn btn-secondary" href="events/@EventId/reconciliation">Ending count and close</a>
                 @foreach (string target in EventStatusActions.NextStatuses(_event.Status))
                 {
-                    <button type="button" class="cp-button secondary" disabled="@Commands.IsBusy"
+                    <button type="button" class="btn btn-secondary" disabled="@Commands.IsBusy"
                             @onclick="() => ChangeStatusAsync(target)">
                         @EventStatusActions.Label(target)
                     </button>
                 }
                 @if (!EventStatusActions.IsFinal(_event.Status))
                 {
-                    <button type="button" class="cp-button danger" disabled="@Commands.IsBusy" title="Cancels the event. This cannot be undone."
+                    <button type="button" class="btn btn-outline-danger" disabled="@Commands.IsBusy" title="Cancels the event. This cannot be undone."
                             @onclick="() => _confirmCancel = true">
                         Cancel event
                     </button>
@@ -112,14 +112,14 @@
 
             @if (_confirmCancel)
             {
-                <div class="cp-banner warning cp-status" role="alertdialog" aria-labelledby="cancel-confirm-text">
+                <div class="alert alert-warning" role="alertdialog" aria-labelledby="cancel-confirm-text">
                     <p id="cancel-confirm-text">
                         Canceling is final. Stock already packed stays at the event until you return it.
                         You will see the quantities still to return.
                     </p>
-                    <div class="cp-banner-actions">
-                        <button type="button" class="cp-button danger" disabled="@Commands.IsBusy" @onclick="CancelEventAsync">Yes, cancel this event</button>
-                        <button type="button" class="cp-button secondary" @onclick="() => _confirmCancel = false">Keep event</button>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <button type="button" class="btn btn-outline-danger" disabled="@Commands.IsBusy" @onclick="CancelEventAsync">Yes, cancel this event</button>
+                        <button type="button" class="btn btn-secondary" @onclick="() => _confirmCancel = false">Keep event</button>
                     </div>
                 </div>
             }
