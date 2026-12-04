@@ -1,11 +1,11 @@
-﻿@inject IProductionApiClient ProductionApi
+@inject IProductionApiClient ProductionApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
 @if (Batch.OpenLines.Count > 0)
 {
     string panelId = $"complete-{Batch.BatchId:N}";
-    <div class="ops-actions">
-        <button type="button" class="ops-button secondary" disabled="@_isBusy"
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        <button type="button" class="btn btn-secondary" disabled="@_isBusy"
                 aria-expanded="@(_isOpen ? "true" : "false")" aria-controls="@panelId"
                 aria-label="Complete batch due @DescribeTarget()" title="Record the results of this batch. Accepted items are added to stock."
                 @onclick="ToggleOpen">
@@ -15,12 +15,12 @@
 
     if (_isOpen)
     {
-        <form id="@panelId" class="ops-form" novalidate @onsubmit="SubmitAsync" aria-label="Complete batch with dispositions" aria-busy="@(_isBusy ? "true" : "false")">
+        <form id="@panelId" novalidate @onsubmit="SubmitAsync" aria-label="Complete batch with dispositions" aria-busy="@(_isBusy ? "true" : "false")">
             <p>Give every unit a quality disposition: accepted, rework, or scrap.</p>
 
             @if (_problems.Count > 0)
             {
-                <div class="ops-banner error" role="alert">
+                <div class="alert alert-danger" role="alert">
                     <p>Fix these before completing:</p>
                     <ul>
                         @foreach (string problem in _problems)
@@ -35,7 +35,7 @@
                 <Actions>
                     @if (_stale.IsStale)
                     {
-                        <button type="button" class="ops-button secondary" @onclick="RefreshAsync">Refresh board</button>
+                        <button type="button" class="btn btn-secondary" @onclick="RefreshAsync">Refresh board</button>
                     }
                 </Actions>
             </OpsBanner>
@@ -44,21 +44,21 @@
                 @foreach (LineDispositionDraft draft in _drafts)
                 {
                     string prefix = $"{panelId}-{draft.LineId:N}";
-                    <fieldset class="ops-card">
+                    <fieldset class="border rounded p-3 mb-3">
                         <legend>@draft.Label (@draft.Quantity units)</legend>
-                        <div class="ops-field">
-                            <label for="@(prefix + "-accepted")">Accepted</label>
-                            <input id="@(prefix + "-accepted")" @bind="draft.Accepted" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                        <div class="mb-3">
+                            <label class="form-label" for="@(prefix + "-accepted")">Accepted</label>
+                            <input class="form-control" id="@(prefix + "-accepted")" @bind="draft.Accepted" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
                             <div class="form-text" id="completion-accepted-help">Finished and good enough to sell. These are added to stock.</div>
                         </div>
-                        <div class="ops-field">
-                            <label for="@(prefix + "-rework")">Rework</label>
-                            <input id="@(prefix + "-rework")" @bind="draft.Rework" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                        <div class="mb-3">
+                            <label class="form-label" for="@(prefix + "-rework")">Rework</label>
+                            <input class="form-control" id="@(prefix + "-rework")" @bind="draft.Rework" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
                             <div class="form-text" id="completion-rework-help">Needs more work. These go back to a stage and are not added to stock yet.</div>
                         </div>
-                        <div class="ops-field">
-                            <label for="@(prefix + "-stage")">Rework returns to stage</label>
-                            <select id="@(prefix + "-stage")" value="@(draft.ReworkStageId?.ToString() ?? string.Empty)" @onchange="e => SetReworkStage(draft, e.Value?.ToString())">
+                        <div class="mb-3">
+                            <label class="form-label" for="@(prefix + "-stage")">Rework returns to stage</label>
+                            <select class="form-select" id="@(prefix + "-stage")" value="@(draft.ReworkStageId?.ToString() ?? string.Empty)" @onchange="e => SetReworkStage(draft, e.Value?.ToString())">
                                 <option value="">Select a stage</option>
                                 @foreach (StageOption stage in Stages)
                                 {
@@ -66,18 +66,18 @@
                                 }
                             </select>
                         </div>
-                        <div class="ops-field">
-                            <label for="@(prefix + "-scrap")">Scrap</label>
-                            <input id="@(prefix + "-scrap")" @bind="draft.Scrap" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+                        <div class="mb-3">
+                            <label class="form-label" for="@(prefix + "-scrap")">Scrap</label>
+                            <input class="form-control" id="@(prefix + "-scrap")" @bind="draft.Scrap" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
                             <div class="form-text" id="completion-scrap-help">Unusable. These are written off. Accepted, rework and scrap must add up to the batch quantity.</div>
                         </div>
-                        <div class="ops-field">
-                            <label for="@(prefix + "-reason")">Scrap reason</label>
-                            <input id="@(prefix + "-reason")" @bind="draft.ScrapReason" @bind:event="oninput" maxlength="500" />
+                        <div class="mb-3">
+                            <label class="form-label" for="@(prefix + "-reason")">Scrap reason</label>
+                            <input class="form-control" id="@(prefix + "-reason")" @bind="draft.ScrapReason" @bind:event="oninput" maxlength="500" />
                         </div>
                     </fieldset>
                 }
-                <button type="submit" class="ops-button" disabled="@_isBusy">Confirm completion</button>
+                <button type="submit" class="btn btn-primary" disabled="@_isBusy">Confirm completion</button>
             </fieldset>
         </form>
     }

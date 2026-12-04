@@ -1,17 +1,17 @@
 @inject IProductionApiClient ProductionApi
 
 @* Owner-only controls to cancel or delete one open batch. Both ask for confirmation before anything changes. *@
-<div class="ops-actions">
+<div class="d-flex flex-wrap gap-2 mt-2">
     @if (_mode == Mode.None)
     {
-        <button type="button" class="ops-button secondary" disabled="@_isBusy" @onclick="() => Open(Mode.Cancel)"
+        <button type="button" class="btn btn-secondary" disabled="@_isBusy" @onclick="() => Open(Mode.Cancel)"
                 aria-label="Cancel batch due @TargetText"
                 title="Stops the batch and removes it from the board. Its history is kept.">
             Cancel batch
         </button>
         @if (Batch.CanDelete)
         {
-            <button type="button" class="ops-button secondary" disabled="@_isBusy" @onclick="() => Open(Mode.Delete)"
+            <button type="button" class="btn btn-secondary" disabled="@_isBusy" @onclick="() => Open(Mode.Delete)"
                     aria-label="Delete batch due @TargetText"
                     title="Removes the batch completely. Only possible before any work is recorded on it.">
                 Delete batch
@@ -22,33 +22,33 @@
 
 @if (_mode == Mode.Cancel)
 {
-    <form class="ops-form" novalidate @onsubmit="CancelAsync" aria-label="Cancel batch">
+    <form novalidate @onsubmit="CancelAsync" aria-label="Cancel batch">
         <p>
             Canceling stops this batch and takes it off the workshop board. Its lines can no longer move between stages
             or be completed. The batch and its stage history are kept. This cannot be undone.
         </p>
-        <div class="ops-field">
-            <label for="@ReasonId">Reason for canceling (required)</label>
-            <input id="@ReasonId" maxlength="500" aria-required="true" aria-describedby="@(ReasonId + "-help")"
+        <div class="mb-3">
+            <label class="form-label" for="@ReasonId">Reason for canceling (required)</label>
+            <input class="form-control" id="@ReasonId" maxlength="500" aria-required="true" aria-describedby="@(ReasonId + "-help")"
                    @bind="_reason" @bind:event="oninput" />
             <div class="form-text" id="@(ReasonId + "-help")">For example "Customer order canceled" or "Wood failed inspection".</div>
         </div>
-        <div class="ops-actions">
-            <button type="submit" class="ops-button" disabled="@_isBusy">@(_isBusy ? "Canceling..." : "Yes, cancel this batch")</button>
-            <button type="button" class="ops-button secondary" disabled="@_isBusy" @onclick="Close">Keep batch</button>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="submit" class="btn btn-primary" disabled="@_isBusy">@(_isBusy ? "Canceling..." : "Yes, cancel this batch")</button>
+            <button type="button" class="btn btn-secondary" disabled="@_isBusy" @onclick="Close">Keep batch</button>
         </div>
     </form>
 }
 else if (_mode == Mode.Delete)
 {
-    <div class="ops-banner warning" role="alertdialog" aria-labelledby="@(ReasonId + "-delete")">
+    <div class="alert alert-warning" role="alertdialog" aria-labelledby="@(ReasonId + "-delete")">
         <p id="@(ReasonId + "-delete")">
             Delete this batch permanently? It and its lines are removed completely. Use this only for a batch created by
             mistake. This cannot be undone.
         </p>
-        <div class="ops-actions">
-            <button type="button" class="ops-button" disabled="@_isBusy" @onclick="DeleteAsync">@(_isBusy ? "Deleting..." : "Yes, delete permanently")</button>
-            <button type="button" class="ops-button secondary" disabled="@_isBusy" @onclick="Close">Keep batch</button>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="button" class="btn btn-primary" disabled="@_isBusy" @onclick="DeleteAsync">@(_isBusy ? "Deleting..." : "Yes, delete permanently")</button>
+            <button type="button" class="btn btn-secondary" disabled="@_isBusy" @onclick="Close">Keep batch</button>
         </div>
     </div>
 }
@@ -57,7 +57,7 @@ else if (_mode == Mode.Delete)
     <Actions>
         @if (_isStale)
         {
-            <button type="button" class="ops-button secondary" @onclick="() => OnChanged.InvokeAsync(null)">Refresh board</button>
+            <button type="button" class="btn btn-secondary" @onclick="() => OnChanged.InvokeAsync(null)">Refresh board</button>
         }
     </Actions>
 </OpsBanner>

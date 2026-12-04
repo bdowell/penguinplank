@@ -1,4 +1,4 @@
-﻿@inject IProductionApiClient ProductionApi
+@inject IProductionApiClient ProductionApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject TimeProvider Clock
 
@@ -9,61 +9,61 @@
     bool advanceBlocked = wait.IsWaiting && !IsOwner;
 }
 
-<article class="ops-card@(IsFocused ? " focused" : string.Empty)" id="line-@Line.LineId.ToString("N")" aria-labelledby="@heading" aria-busy="@(_isBusy ? "true" : "false")">
+<article class="card card-body mb-2@(IsFocused ? " border-primary border-3" : string.Empty)" id="line-@Line.LineId.ToString("N")" aria-labelledby="@heading" aria-busy="@(_isBusy ? "true" : "false")">
     <h5 id="@heading">@Line.VariantLabel</h5>
     <p>
         @if (Line.IsOverdue)
         {
-            <span class="ops-badge danger">Overdue</span>
+            <span class="badge text-bg-danger me-1">Overdue</span>
         }
         @if (Line.IsDueBeforeNextEvent)
         {
-            <span class="ops-badge warning">Due before next market</span>
+            <span class="badge text-bg-warning me-1">Due before next market</span>
         }
         @if (wait.IsWaiting)
         {
-            <span class="ops-badge warning">Blocked by wait</span>
+            <span class="badge text-bg-warning me-1">Blocked by wait</span>
         }
         @if (Line.IsRework)
         {
-            <span class="ops-badge">Rework</span>
+            <span class="badge text-bg-secondary me-1">Rework</span>
         }
     </p>
-    <dl>
-        <dt>Remaining quantity</dt>
-        <dd>@Line.Quantity</dd>
-        <dt>Target date</dt>
-        <dd>@(Line.TargetDate is DateOnly target ? target.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "None")</dd>
-        <dt>Wait</dt>
+    <dl class="mb-2">
+        <dt class="fw-semibold">Remaining quantity</dt>
+        <dd class="mb-1">@Line.Quantity</dd>
+        <dt class="fw-semibold">Target date</dt>
+        <dd class="mb-1">@(Line.TargetDate is DateOnly target ? target.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "None")</dd>
+        <dt class="fw-semibold">Wait</dt>
         <dd id="@waitHint">@wait.Text</dd>
-        <dt>Next action</dt>
-        <dd>@NextActionText(wait)</dd>
+        <dt class="fw-semibold">Next action</dt>
+        <dd class="mb-1">@NextActionText(wait)</dd>
     </dl>
 
     <OpsBanner Message="@_message" IsError="@_isError" Tone="@(_isError ? "error" : "warning")">
         <Actions>
             @if (_stale.IsStale)
             {
-                <button type="button" class="ops-button secondary" @onclick="RefreshAsync">Refresh board</button>
+                <button type="button" class="btn btn-secondary" @onclick="RefreshAsync">Refresh board</button>
             }
             else if (_isError && _canRetry)
             {
-                <button type="button" class="ops-button secondary" @onclick="RetryAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
             }
         </Actions>
     </OpsBanner>
 
-    <div class="ops-actions">
+    <div class="d-flex flex-wrap gap-2 mt-2">
         @if (Line.NextStageId is not null)
         {
-            <button type="button" class="ops-button" disabled="@(_isBusy || advanceBlocked)"
+            <button type="button" class="btn btn-primary" disabled="@(_isBusy || advanceBlocked)"
                     aria-describedby="@waitHint"
                     aria-label="Advance @Line.VariantLabel to @Line.NextStageName"
                     @onclick="OnAdvanceClickedAsync">
                 Advance to @Line.NextStageName
             </button>
         }
-        <button type="button" class="ops-button secondary" disabled="@_isBusy"
+        <button type="button" class="btn btn-secondary" disabled="@_isBusy"
                 aria-expanded="@(_mode == CardMode.Split ? "true" : "false")"
                 aria-label="Split @Line.VariantLabel into sublots" title="Divide this line into smaller groups that can move through the stages separately."
                 @onclick="() => ToggleMode(CardMode.Split)">
@@ -71,7 +71,7 @@
         </button>
         @if (IsOwner)
         {
-            <button type="button" class="ops-button secondary" disabled="@_isBusy"
+            <button type="button" class="btn btn-secondary" disabled="@_isBusy"
                     aria-expanded="@(_mode == CardMode.Correct ? "true" : "false")"
                     aria-label="Correct the stage of @Line.VariantLabel" title="Owner only. Move a line to a different stage to fix a mistake. A reason is required."
                     @onclick="() => ToggleMode(CardMode.Correct)">
@@ -82,36 +82,36 @@
 
     @if (_mode == CardMode.Advance)
     {
-        <form class="ops-form" @onsubmit="SubmitAdvanceAsync" aria-label="Advance with wait override">
+        <form @onsubmit="SubmitAdvanceAsync" aria-label="Advance with wait override">
             <p>The wait period is still running. As the Owner you can advance anyway by giving a reason.</p>
-            <div class="ops-field">
-                <label for="@Id("override")">Override reason (required)</label>
-                <input id="@Id("override")" @bind="_overrideReason" @bind:event="oninput" maxlength="500" />
+            <div class="mb-3">
+                <label class="form-label" for="@Id("override")">Override reason (required)</label>
+                <input class="form-control" id="@Id("override")" @bind="_overrideReason" @bind:event="oninput" maxlength="500" />
             </div>
-            <div class="ops-field">
-                <label for="@Id("advance-note")">Note (optional)</label>
-                <input id="@Id("advance-note")" @bind="_note" @bind:event="oninput" maxlength="500" />
+            <div class="mb-3">
+                <label class="form-label" for="@Id("advance-note")">Note (optional)</label>
+                <input class="form-control" id="@Id("advance-note")" @bind="_note" @bind:event="oninput" maxlength="500" />
             </div>
-            <button type="submit" class="ops-button" disabled="@_isBusy">Confirm advance</button>
+            <button type="submit" class="btn btn-primary" disabled="@_isBusy">Confirm advance</button>
         </form>
     }
     else if (_mode == CardMode.Split)
     {
-        <form class="ops-form" @onsubmit="SubmitSplitAsync" aria-label="Split into sublots">
-            <div class="ops-field">
-                <label for="@Id("split")">Sublot quantities, separated by commas (total @Line.Quantity)</label>
-                <input id="@Id("split")" @bind="_splitText" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
+        <form @onsubmit="SubmitSplitAsync" aria-label="Split into sublots">
+            <div class="mb-3">
+                <label class="form-label" for="@Id("split")">Sublot quantities, separated by commas (total @Line.Quantity)</label>
+                <input class="form-control" id="@Id("split")" @bind="_splitText" @bind:event="oninput" inputmode="numeric" autocomplete="off" />
                 <div class="form-text" id="split-help">For example, 6, 4 splits a line of 10 into two groups. The numbers must add up to the line total.</div>
             </div>
-            <button type="submit" class="ops-button" disabled="@_isBusy">Confirm split</button>
+            <button type="submit" class="btn btn-primary" disabled="@_isBusy">Confirm split</button>
         </form>
     }
     else if (_mode == CardMode.Correct && IsOwner)
     {
-        <form class="ops-form" @onsubmit="SubmitCorrectionAsync" aria-label="Correct stage">
-            <div class="ops-field">
-                <label for="@Id("target")">Correct to stage</label>
-                <select id="@Id("target")" @bind="_targetStageId">
+        <form @onsubmit="SubmitCorrectionAsync" aria-label="Correct stage">
+            <div class="mb-3">
+                <label class="form-label" for="@Id("target")">Correct to stage</label>
+                <select class="form-select" id="@Id("target")" @bind="_targetStageId">
                     <option value="">Select a stage</option>
                     @foreach (StageOption stage in Stages.Where(stage => stage.StageId != Line.StageId))
                     {
@@ -119,12 +119,12 @@
                     }
                 </select>
             </div>
-            <div class="ops-field">
-                <label for="@Id("reason")">Reason (required)</label>
-                <input id="@Id("reason")" @bind="_correctionReason" @bind:event="oninput" maxlength="500" />
+            <div class="mb-3">
+                <label class="form-label" for="@Id("reason")">Reason (required)</label>
+                <input class="form-control" id="@Id("reason")" @bind="_correctionReason" @bind:event="oninput" maxlength="500" />
                 <div class="form-text" id="correction-reason-help">Why the stage is being changed. This is kept in the line history.</div>
             </div>
-            <button type="submit" class="ops-button" disabled="@_isBusy">Confirm correction</button>
+            <button type="submit" class="btn btn-primary" disabled="@_isBusy">Confirm correction</button>
         </form>
     }
 </article>
