@@ -73,7 +73,8 @@ public sealed class ArchivedMasterDataIntegrationPropertyTests : IClassFixture<S
 
                     Assert.Empty(await LedgerReconciliation.FindMismatchesAsync(_fixture.ConnectionString, CancellationToken.None));
                 },
-                iter: Iterations);
+                iter: Iterations,
+                threads: 1);
     }
 
     // A command is refused for the archived record only when it names that record.

@@ -30,7 +30,7 @@ public sealed class ItemLookupApiTests
         string raw = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        JsonElement body = JsonDocument.Parse(raw).RootElement;
+        JsonElement body = JsonElement.Parse(raw);
         Assert.True(body.GetProperty("found").GetBoolean());
         Assert.Equal("Sku", body.GetProperty("matchKind").GetString());
         Assert.Equal(item.VariantId, body.GetProperty("variantId").GetGuid());
