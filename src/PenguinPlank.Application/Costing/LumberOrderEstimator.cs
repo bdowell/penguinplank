@@ -8,11 +8,16 @@ namespace PenguinPlank.Application.Costing;
 /// <param name="WoodName">The name of its wood species.</param>
 public sealed record NamedRecipeStrip(LumberRecipeStrip Strip, string WoodName);
 
+/// <summary>One saved recipe part with its named strip groups.</summary>
+/// <param name="Part">The saved part.</param>
+/// <param name="Strips">Its wood strip groups.</param>
+public sealed record NamedRecipePart(LumberRecipePart Part, IReadOnlyList<NamedRecipeStrip> Strips);
+
 /// <summary>One saved recipe and the number of finished products required.</summary>
 /// <param name="Recipe">The saved recipe.</param>
-/// <param name="Strips">Its wood strip groups.</param>
+/// <param name="Parts">Its parts, each with its wood strip groups.</param>
 /// <param name="Quantity">The number of finished products.</param>
-public sealed record LumberOrderItem(LumberRecipe Recipe, IReadOnlyList<NamedRecipeStrip> Strips, int Quantity);
+public sealed record LumberOrderItem(LumberRecipe Recipe, IReadOnlyList<NamedRecipePart> Parts, int Quantity);
 
 /// <summary>Calculates an order from saved recipes without silently pricing missing wood at zero.</summary>
 public static class LumberOrderEstimator
@@ -28,41 +33,48 @@ public static class LumberOrderEstimator
             return Result.Failure<IReadOnlyList<LumberRequirement>>(ErrorCode.Validation, "Add at least one product to the order.");
         }
 
-        var products = new List<LumberProduct>(items.Count);
-        foreach (LumberOrderItem item in items)
-        {
-            if (item is null || item.Recipe is null || item.Strips is null || item.Quantity <= 0
-                || item.Strips.Any(strip => strip is null || strip.Strip is null))
-            {
-                return Result.Failure<IReadOnlyList<LumberRequirement>>(ErrorCode.Validation, "Each order item needs a recipe and a positive quantity.");
-            }
-
-            Result validation = LumberRecipePolicy.Validate(item.Recipe, item.Strips.Select(strip => strip.Strip).ToArray());
-            if (validation.IsFailure)
-            {
-                return Result.Failure<IReadOnlyList<LumberRequirement>>(validation.Error);
-            }
-
-            if (item.Strips.Any(strip => string.IsNullOrWhiteSpace(strip.WoodName) || strip.Strip.PricePerBoardFoot is null))
-            {
-                return Result.Failure<IReadOnlyList<LumberRequirement>>(ErrorCode.Validation, "Every strip needs a wood name and a price per board foot before estimating.");
-            }
-
-            products.Add(new LumberProduct(
-                item.Recipe.LengthInches,
-                item.Recipe.WidthInches,
-                item.Recipe.ThicknessInches,
-                item.Quantity,
-                item.Recipe.WastePercent,
-                item.Strips.Select(strip => new LumberStrip(
-                    strip.WoodName,
-                    strip.Strip.Count,
-                    strip.Strip.WidthInches,
-                    strip.Strip.PricePerBoardFoot!.Value)).ToArray()));
-        }
-
+        var products = new List<LumberProduct>();
         try
         {
+            foreach (LumberOrderItem item in items)
+            {
+                if (item is null || item.Recipe is null || item.Parts is null || item.Quantity <= 0
+                    || item.Parts.Any(part => part?.Part is null || part.Strips is null
+                        || part.Strips.Any(strip => strip?.Strip is null)))
+                {
+                    return Result.Failure<IReadOnlyList<LumberRequirement>>(ErrorCode.Validation, "Each order item needs a recipe and a positive quantity.");
+                }
+
+                Result validation = LumberRecipePolicy.Validate(
+                    item.Recipe,
+                    [.. item.Parts.Select(part => new LumberPartDetail(part.Part, [.. part.Strips.Select(strip => strip.Strip)]))]);
+                if (validation.IsFailure)
+                {
+                    return Result.Failure<IReadOnlyList<LumberRequirement>>(validation.Error);
+                }
+
+                if (item.Parts.Any(part => part.Strips.Any(strip =>
+                    string.IsNullOrWhiteSpace(strip.WoodName) || strip.Strip.PricePerBoardFoot is null)))
+                {
+                    return Result.Failure<IReadOnlyList<LumberRequirement>>(ErrorCode.Validation, "Every strip needs a wood name and a price per board foot before estimating.");
+                }
+
+                foreach (NamedRecipePart part in item.Parts)
+                {
+                    products.Add(new LumberProduct(
+                        part.Part.LengthInches,
+                        part.Part.WidthInches,
+                        part.Part.ThicknessInches,
+                        checked(item.Quantity * part.Part.Quantity),
+                        part.Part.WastePercent,
+                        [.. part.Strips.Select(strip => new LumberStrip(
+                            strip.WoodName,
+                            strip.Strip.Count,
+                            strip.Strip.WidthInches,
+                            strip.Strip.PricePerBoardFoot!.Value))]));
+                }
+            }
+
             IReadOnlyList<LumberRequirement> requirements = LumberEstimator.Estimate(products);
             _ = requirements.Sum(requirement => requirement.BoardFeet);
             _ = requirements.Sum(requirement => requirement.Cost);

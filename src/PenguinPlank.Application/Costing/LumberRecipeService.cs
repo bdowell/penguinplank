@@ -9,15 +9,19 @@ namespace PenguinPlank.Application.Costing;
 /// <summary>One wood strip group in a recipe.</summary>
 public sealed record RecipeStripDraft(string Wood, int Count, decimal WidthInches, decimal? PricePerBoardFoot);
 
-/// <summary>The editable values of a recipe for a variant.</summary>
-public sealed record RecipeDraft(
-    Guid VariantId,
+/// <summary>The editable values of one part of a recipe.</summary>
+public sealed record RecipePartDraft(
+    string Name,
+    int Quantity,
     LumberGrain Grain,
     decimal LengthInches,
     decimal WidthInches,
     decimal ThicknessInches,
     decimal WastePercent,
     IReadOnlyList<RecipeStripDraft> Strips);
+
+/// <summary>The editable values of a recipe for a variant.</summary>
+public sealed record RecipeDraft(Guid VariantId, IReadOnlyList<RecipePartDraft> Parts);
 
 /// <summary>A saved recipe, including its concurrency token.</summary>
 public sealed record RecipeSnapshot(RecipeDraft Recipe, string ETag);
@@ -161,10 +165,10 @@ public sealed class LumberRecipeService
             }
 
             RecipeDraft draft = snapshot.Recipe;
-            var recipe = ToRecipe(draft);
-            NamedRecipeStrip[] strips = [.. draft.Strips.Select(strip =>
-                new NamedRecipeStrip(ToStrip(strip), strip.Wood))];
-            items.Add(new LumberOrderItem(recipe, strips, item.Quantity));
+            NamedRecipePart[] parts = [.. draft.Parts.Select(part => new NamedRecipePart(
+                ToPart(part),
+                [.. part.Strips.Select(strip => new NamedRecipeStrip(ToStrip(strip), strip.Wood))]))];
+            items.Add(new LumberOrderItem(new LumberRecipe { VariantId = draft.VariantId }, parts, item.Quantity));
         }
 
         return LumberOrderEstimator.Estimate(items);
@@ -172,18 +176,27 @@ public sealed class LumberRecipeService
 
     private static Result Validate(RecipeDraft draft)
     {
-        if (draft.Strips is null || draft.Strips.Count is 0 or > 100
-            || draft.Strips.Any(strip => strip is null || string.IsNullOrWhiteSpace(strip.Wood) || strip.Wood.Trim().Length > 100))
+        if (draft.Parts is null || draft.Parts.Count is 0 or > LumberRecipePolicy.MaximumParts
+            || draft.Parts.Any(part => part is null || part.Strips is null))
         {
-            return Result.Failure(ErrorCode.Validation, "Enter 1 to 100 strip groups with wood names of at most 100 characters.");
+            return Result.Failure(ErrorCode.Validation, $"Enter 1 to {LumberRecipePolicy.MaximumParts} parts, each with its own wood groups.");
         }
 
-        return LumberRecipePolicy.Validate(ToRecipe(draft), [.. draft.Strips.Select(ToStrip)]);
+        if (draft.Parts.Any(part => part.Strips.Count is 0 or > 100
+            || part.Strips.Any(strip => strip is null || string.IsNullOrWhiteSpace(strip.Wood) || strip.Wood.Trim().Length > 100)))
+        {
+            return Result.Failure(ErrorCode.Validation, "Enter 1 to 100 strip groups per part with wood names of at most 100 characters.");
+        }
+
+        return LumberRecipePolicy.Validate(
+            new LumberRecipe { VariantId = draft.VariantId },
+            [.. draft.Parts.Select(part => new LumberPartDetail(ToPart(part), [.. part.Strips.Select(ToStrip)]))]);
     }
 
-    private static LumberRecipe ToRecipe(RecipeDraft draft) => new()
+    private static LumberRecipePart ToPart(RecipePartDraft draft) => new()
     {
-        VariantId = draft.VariantId,
+        Name = draft.Name?.Trim() ?? string.Empty,
+        Quantity = draft.Quantity,
         Grain = draft.Grain,
         LengthInches = draft.LengthInches,
         WidthInches = draft.WidthInches,

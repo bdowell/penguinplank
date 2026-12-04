@@ -20,7 +20,7 @@ internal sealed class LumberRecipeStripConfiguration : IEntityTypeConfiguration<
         });
         builder.Property(strip => strip.WidthInches).HasPrecision(DecimalPrecision.DimensionPrecision, DecimalPrecision.DimensionScale);
         builder.Property(strip => strip.PricePerBoardFoot).HasPrecision(DecimalPrecision.RatePrecision, DecimalPrecision.RateScale);
-        builder.HasOne<LumberRecipe>().WithMany().HasForeignKey(strip => strip.LumberRecipeId).IsRequired();
+        builder.HasOne<LumberRecipePart>().WithMany().HasForeignKey(strip => strip.LumberRecipePartId).IsRequired();
         builder.HasOne<WoodSpecies>().WithMany().HasForeignKey(strip => strip.WoodSpeciesId).IsRequired();
     }
 }

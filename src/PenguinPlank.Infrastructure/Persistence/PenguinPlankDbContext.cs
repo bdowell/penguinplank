@@ -291,6 +291,9 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Per-variant lumber recipes.</summary>
     public DbSet<LumberRecipe> LumberRecipes => Set<LumberRecipe>();
 
+    /// <summary>Separately milled parts of lumber recipes.</summary>
+    public DbSet<LumberRecipePart> LumberRecipeParts => Set<LumberRecipePart>();
+
     /// <summary>Wood strip groups belonging to lumber recipes.</summary>
     public DbSet<LumberRecipeStrip> LumberRecipeStrips => Set<LumberRecipeStrip>();
 

@@ -45,7 +45,7 @@ public static class LumberCostingEndpoints
 
             if (!TryMap(variantId, body, out RecipeDraft? draft))
             {
-                return Invalid(context, "Enter a valid grain orientation and strip groups.");
+                return Invalid(context, "Enter at least one part with a valid grain orientation and strip groups.");
             }
 
             ActorContext actor = ActorContextResolver.Resolve(context.User);
@@ -69,7 +69,7 @@ public static class LumberCostingEndpoints
 
             if (!TryMap(variantId, body, out RecipeDraft? draft))
             {
-                return Invalid(context, "Enter a valid grain orientation and strip groups.");
+                return Invalid(context, "Enter at least one part with a valid grain orientation and strip groups.");
             }
 
             ActorContext actor = ActorContextResolver.Resolve(context.User);
@@ -117,15 +117,25 @@ public static class LumberCostingEndpoints
     private static bool TryMap(Guid variantId, LumberRecipeContract? contract, out RecipeDraft? draft)
     {
         draft = null;
-        if (contract?.Strips is null || contract.Strips.Any(strip => strip is null)
-            || !Enum.TryParse(contract.Grain, ignoreCase: true, out LumberGrain grain) || !Enum.IsDefined(grain))
+        if (contract?.Parts is null || contract.Parts.Any(part => part?.Strips is null || part.Strips.Any(strip => strip is null)))
         {
             return false;
         }
 
-        draft = new RecipeDraft(
-            variantId, grain, contract.LengthInches, contract.WidthInches, contract.ThicknessInches, contract.WastePercent,
-            [.. contract.Strips.Select(strip => new RecipeStripDraft(strip.Wood, strip.Count, strip.WidthInches, strip.PricePerBoardFoot))]);
+        var parts = new List<RecipePartDraft>(contract.Parts.Count);
+        foreach (LumberPartContract part in contract.Parts)
+        {
+            if (!Enum.TryParse(part.Grain, ignoreCase: true, out LumberGrain grain) || !Enum.IsDefined(grain))
+            {
+                return false;
+            }
+
+            parts.Add(new RecipePartDraft(
+                part.Name, part.Quantity, grain, part.LengthInches, part.WidthInches, part.ThicknessInches, part.WastePercent,
+                [.. part.Strips.Select(strip => new RecipeStripDraft(strip.Wood, strip.Count, strip.WidthInches, strip.PricePerBoardFoot))]));
+        }
+
+        draft = new RecipeDraft(variantId, parts);
         return true;
     }
 
@@ -138,17 +148,22 @@ public static class LumberCostingEndpoints
             ETag = snapshot.ETag,
             Recipe = new LumberRecipeContract
             {
-                Grain = recipe.Grain.ToString(),
-                LengthInches = recipe.LengthInches,
-                WidthInches = recipe.WidthInches,
-                ThicknessInches = recipe.ThicknessInches,
-                WastePercent = recipe.WastePercent,
-                Strips = [.. recipe.Strips.Select(strip => new LumberStripContract
+                Parts = [.. recipe.Parts.Select(part => new LumberPartContract
                 {
-                    Wood = strip.Wood,
-                    Count = strip.Count,
-                    WidthInches = strip.WidthInches,
-                    PricePerBoardFoot = strip.PricePerBoardFoot,
+                    Name = part.Name,
+                    Quantity = part.Quantity,
+                    Grain = part.Grain.ToString(),
+                    LengthInches = part.LengthInches,
+                    WidthInches = part.WidthInches,
+                    ThicknessInches = part.ThicknessInches,
+                    WastePercent = part.WastePercent,
+                    Strips = [.. part.Strips.Select(strip => new LumberStripContract
+                    {
+                        Wood = strip.Wood,
+                        Count = strip.Count,
+                        WidthInches = strip.WidthInches,
+                        PricePerBoardFoot = strip.PricePerBoardFoot,
+                    })],
                 })],
             },
         };

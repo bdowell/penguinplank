@@ -35,7 +35,7 @@ public sealed class LumberCostingApiTests(AcceptanceApiFactory factory)
         Assert.Equal(HttpStatusCode.Conflict, changedReplay.StatusCode);
 
         LumberRecipeResponse saved = (await owner.GetFromJsonAsync<LumberRecipeResponse>($"{Route}/recipes/{first}"))!;
-        Assert.Equal(2, saved.Recipe.Strips.Count);
+        Assert.Equal(2, saved.Recipe.Parts[0].Strips.Count);
         using HttpResponseMessage estimate = await SendAsync(owner, HttpMethod.Post, "/estimate", new LumberOrderContract
         {
             Items = [new() { VariantId = first, Quantity = 2 }, new() { VariantId = second, Quantity = 3 }],
@@ -57,9 +57,121 @@ public sealed class LumberCostingApiTests(AcceptanceApiFactory factory)
         Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
         LumberRecipeResponse after = (await owner.GetFromJsonAsync<LumberRecipeResponse>($"{Route}/recipes/{first}"))!;
         Assert.NotEqual(saved.ETag, after.ETag);
-        Assert.Equal(11m, after.Recipe.Strips.Single(item => item.Wood.Equals(maple, StringComparison.OrdinalIgnoreCase)).PricePerBoardFoot);
+        Assert.Equal(11m, after.Recipe.Parts[0].Strips.Single(item => item.Wood.Equals(maple, StringComparison.OrdinalIgnoreCase)).PricePerBoardFoot);
         await using PenguinPlankDbContext context = factory.CreateContext();
         Assert.False(await context.WoodSpecies.AnyAsync(wood => wood.Name == uncommitted));
+    }
+
+    [Fact]
+    public async Task Recipes_TwoPartBreadBoard_EstimatesEveryPartAndRoundTripsTheOrderAsync()
+    {
+        using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(factory);
+        Guid variant = await SeedVariantAsync();
+        string maple = $"Maple-{Guid.NewGuid():N}";
+        string walnut = $"Walnut-{Guid.NewGuid():N}";
+        var recipe = new LumberRecipeContract
+        {
+            Parts =
+            [
+                Part("Catcher base", 1, "Edge", 18, 12, 1, 10, Strip(maple, 2, 6, 10)),
+                Part("Cutting top", 2, "End", 18, 12, 0.75m, 0, Strip(walnut, 1, 12, 20)),
+            ],
+        };
+
+        using HttpResponseMessage created = await SendAsync(owner, HttpMethod.Post, $"/recipes/{variant}", recipe, Guid.NewGuid().ToString());
+        LumberRecipeResponse saved = (await owner.GetFromJsonAsync<LumberRecipeResponse>($"{Route}/recipes/{variant}"))!;
+        using HttpResponseMessage estimate = await SendAsync(owner, HttpMethod.Post, "/estimate", new LumberOrderContract
+        {
+            Items = [new() { VariantId = variant, Quantity = 3 }],
+        });
+
+        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        Assert.Equal(["Catcher base", "Cutting top"], saved.Recipe.Parts.Select(part => part.Name));
+        Assert.Equal(["Edge", "End"], saved.Recipe.Parts.Select(part => part.Grain));
+        Assert.Equal([1, 2], saved.Recipe.Parts.Select(part => part.Quantity));
+        LumberEstimateResponse result = (await estimate.Content.ReadFromJsonAsync<LumberEstimateResponse>())!;
+        LumberRequirementContract mapleRequirement = result.Requirements.Single(item => item.Wood.Equals(maple, StringComparison.OrdinalIgnoreCase));
+        LumberRequirementContract walnutRequirement = result.Requirements.Single(item => item.Wood.Equals(walnut, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(4.95m, mapleRequirement.BoardFeet);
+        Assert.Equal(49.5m, mapleRequirement.Cost);
+        Assert.Equal(6.75m, walnutRequirement.BoardFeet);
+        Assert.Equal(135m, walnutRequirement.Cost);
+    }
+
+    [Fact]
+    public async Task Recipes_EditingParts_RenamesReordersAndRemovesThemUnderTheLastVersionAsync()
+    {
+        using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(factory);
+        Guid variant = await SeedVariantAsync();
+        string maple = $"Maple-{Guid.NewGuid():N}";
+        var original = new LumberRecipeContract
+        {
+            Parts =
+            [
+                Part("Base", 1, "Edge", 12, 12, 1, 0, Strip(maple, 1, 12, 10)),
+                Part("Top", 1, "End", 12, 12, 1, 0, Strip(maple, 1, 12, 10)),
+            ],
+        };
+        using HttpResponseMessage created = await SendAsync(owner, HttpMethod.Post, $"/recipes/{variant}", original, Guid.NewGuid().ToString());
+        LumberRecipeResponse saved = (await owner.GetFromJsonAsync<LumberRecipeResponse>($"{Route}/recipes/{variant}"))!;
+        var reordered = new LumberRecipeContract
+        {
+            Parts =
+            [
+                Part("Top", 2, "End", 12, 12, 1, 5, Strip(maple, 1, 12, 10)),
+                Part("Base", 1, "Edge", 12, 12, 1, 0, Strip(maple, 1, 12, 10)),
+            ],
+        };
+
+        using HttpResponseMessage reorder = await SendAsync(owner, HttpMethod.Put, $"/recipes/{variant}", reordered, ifMatch: saved.ETag);
+        LumberRecipeResponse afterReorder = (await owner.GetFromJsonAsync<LumberRecipeResponse>($"{Route}/recipes/{variant}"))!;
+        var single = new LumberRecipeContract { Parts = [Part("Whole", 1, "Face", 12, 12, 1, 0, Strip(maple, 1, 12, 10))] };
+        using HttpResponseMessage stale = await SendAsync(owner, HttpMethod.Put, $"/recipes/{variant}", single, ifMatch: saved.ETag);
+        using HttpResponseMessage shrink = await SendAsync(owner, HttpMethod.Put, $"/recipes/{variant}", single, ifMatch: afterReorder.ETag);
+        LumberRecipeResponse afterShrink = (await owner.GetFromJsonAsync<LumberRecipeResponse>($"{Route}/recipes/{variant}"))!;
+
+        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, reorder.StatusCode);
+        Assert.Equal(["Top", "Base"], afterReorder.Recipe.Parts.Select(part => part.Name));
+        Assert.Equal(2, afterReorder.Recipe.Parts[0].Quantity);
+        Assert.Equal(5m, afterReorder.Recipe.Parts[0].WastePercent);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, shrink.StatusCode);
+        LumberPartContract only = Assert.Single(afterShrink.Recipe.Parts);
+        Assert.Equal("Whole", only.Name);
+        Assert.Equal("Face", only.Grain);
+        await using PenguinPlankDbContext context = factory.CreateContext();
+        Guid recipeId = await context.LumberRecipes.Where(item => item.VariantId == variant).Select(item => item.Id).SingleAsync();
+        Assert.Equal(1, await context.LumberRecipeParts.CountAsync(part => part.LumberRecipeId == recipeId));
+        Assert.Equal(1, await context.LumberRecipeStrips.CountAsync(strip => context.LumberRecipeParts.Any(part => part.Id == strip.LumberRecipePartId && part.LumberRecipeId == recipeId)));
+    }
+
+    [Fact]
+    public async Task Recipes_InvalidPartLists_AreRejectedAndNothingIsSavedAsync()
+    {
+        using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(factory);
+        Guid variant = await SeedVariantAsync();
+        string maple = $"Maple-{Guid.NewGuid():N}";
+        LumberPartContract Valid(string name) => Part(name, 1, "Edge", 12, 12, 1, 0, Strip(maple, 1, 12, 10));
+        LumberRecipeContract[] invalid =
+        [
+            new() { Parts = [] },
+            new() { Parts = [Valid("Same"), Valid("same")] },
+            new() { Parts = [.. Enumerable.Range(0, 21).Select(index => Valid($"Part {index}"))] },
+            new() { Parts = [Part("Zero", 0, "Edge", 12, 12, 1, 0, Strip(maple, 1, 12, 10))] },
+            new() { Parts = [Part(" ", 1, "Edge", 12, 12, 1, 0, Strip(maple, 1, 12, 10))] },
+            new() { Parts = [Part("Short", 1, "Edge", 12, 12, 1, 0, Strip(maple, 1, 6, 10))] },
+            new() { Parts = [Part("Bad grain", 1, "Diagonal", 12, 12, 1, 0, Strip(maple, 1, 12, 10))] },
+        ];
+
+        foreach (LumberRecipeContract contract in invalid)
+        {
+            using HttpResponseMessage response = await SendAsync(owner, HttpMethod.Post, $"/recipes/{variant}", contract, Guid.NewGuid().ToString());
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        using HttpResponseMessage missing = await owner.GetAsync($"{Route}/recipes/{variant}");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     [Fact]
@@ -93,10 +205,17 @@ public sealed class LumberCostingApiTests(AcceptanceApiFactory factory)
 
     private static LumberRecipeContract Recipe(decimal waste, params LumberStripContract[] strips) => new()
     {
-        Grain = "Edge",
-        LengthInches = 12,
-        WidthInches = 12,
-        ThicknessInches = 1,
+        Parts = [Part("Main", 1, "Edge", 12, 12, 1, waste, strips)],
+    };
+
+    private static LumberPartContract Part(string name, int quantity, string grain, decimal length, decimal width, decimal thickness, decimal waste, params LumberStripContract[] strips) => new()
+    {
+        Name = name,
+        Quantity = quantity,
+        Grain = grain,
+        LengthInches = length,
+        WidthInches = width,
+        ThicknessInches = thickness,
         WastePercent = waste,
         Strips = strips,
     };
