@@ -1,4 +1,4 @@
-﻿@page "/events/{EventId:guid}/packing"
+@page "/events/{EventId:guid}/packing"
 @implements IDisposable
 @using Microsoft.JSInterop
 @using PenguinPlank.Web.Operations
@@ -12,7 +12,7 @@
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
             <Actions>
-                <button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="LoadAllAsync">Try again</button>
             </Actions>
         </CatalogBanner>
     }
@@ -23,42 +23,42 @@
     else
     {
         <div class="packing-screen">
-            <div class="cp-actions no-print" role="group" aria-label="Packing list actions">
-                <a class="cp-button secondary" href="@OperationsRoutes.Event(EventId)">Event details</a>
-                <button type="button" class="cp-button secondary" @onclick="PrintAsync">Print packing list</button>
+            <div class="d-flex flex-wrap gap-2 my-2 no-print" role="group" aria-label="Packing list actions">
+                <a class="btn btn-secondary" href="@OperationsRoutes.Event(EventId)">Event details</a>
+                <button type="button" class="btn btn-secondary" @onclick="PrintAsync">Print packing list</button>
             </div>
 
             @if (_printError is not null)
             {
-                <p role="alert" class="cp-banner error cp-status">@_printError</p>
+                <p role="alert" class="alert alert-danger">@_printError</p>
             }
 
             <CatalogBanner Message="@BannerMessage" IsError="@BannerIsError" Tone="@BannerTone">
                 <Actions>
                     @if (Commands.Status == MarketCommandStatus.StaleVersion)
                     {
-                        <button type="button" class="cp-button" @onclick="ReloadLatestAsync">Reload latest version</button>
+                        <button type="button" class="btn btn-primary" @onclick="ReloadLatestAsync">Reload latest version</button>
                     }
                     else if (Commands.Status == MarketCommandStatus.Unsaved)
                     {
-                        <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+                        <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
                     }
                 </Actions>
             </CatalogBanner>
 
             @foreach (string sectionError in _sectionErrors)
             {
-                <p role="alert" class="cp-banner error cp-status">@sectionError</p>
+                <p role="alert" class="alert alert-danger">@sectionError</p>
             }
             @if (_sectionErrors.Count > 0)
             {
-                <p><button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
+                <p><button type="button" class="btn btn-secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
             }
 
             <p class="packing-summary @(HasOutstandingProblems ? "has-problems" : null)" role="status">
                 @PackingListView.DescribeSummary(_list)
             </p>
-            <p class="cp-hint">
+            <p class="text-body-secondary">
                 A box is checked only after the server confirms it. Checking a box never moves stock.
                 <strong>Pack and transfer</strong> moves stock from the workshop to the event location.
             </p>
@@ -154,39 +154,39 @@
         }
         else
         {
-            <ul class="cp-cards packing-cards" aria-label="@label">
+            <ul class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 list-unstyled packing-cards" aria-label="@label">
                 @foreach (PackingListLineResponse line in group)
                 {
-                    <li @key="line.ItemId">@LineCard(line)</li>
+                    <li class="col" @key="line.ItemId">@LineCard(line)</li>
                 }
             </ul>
         }
     </text>;
 
-    private RenderFragment LineCard(PackingListLineResponse line) => @<article class="cp-card packing-card @(PackingListView.DescribeProblems(line).Count > 0 ? "short" : null)"
+    private RenderFragment LineCard(PackingListLineResponse line) => @<article class="card card-body packing-card @(PackingListView.DescribeProblems(line).Count > 0 ? "border-danger border-2" : null)"
                                                                              aria-labelledby="@("pl-item-" + line.ItemId)">
         <h3 id="@("pl-item-" + line.ItemId)">@(line.Label ?? line.Kind)</h3>
-        <dl>
-            <dt>Planned</dt>
-            <dd>@line.PlannedQuantity</dd>
+        <dl class="mb-2">
+            <dt class="fw-semibold">Planned</dt>
+            <dd class="mb-1">@line.PlannedQuantity</dd>
             @if (line.Kind != "Equipment")
             {
-                <dt>Allocated</dt>
-                <dd>@line.AllocatedQuantity</dd>
-                <dt>Packed</dt>
-                <dd>@line.PackedQuantity</dd>
+                <dt class="fw-semibold">Allocated</dt>
+                <dd class="mb-1">@line.AllocatedQuantity</dd>
+                <dt class="fw-semibold">Packed</dt>
+                <dd class="mb-1">@line.PackedQuantity</dd>
             }
-            <dt>Checklist</dt>
-            <dd>@(line.IsChecked ? "Checked off" : "Not checked off")</dd>
+            <dt class="fw-semibold">Checklist</dt>
+            <dd class="mb-1">@(line.IsChecked ? "Checked off" : "Not checked off")</dd>
             @if (!string.IsNullOrWhiteSpace(line.Instructions))
             {
-                <dt>Instructions</dt>
-                <dd>@line.Instructions</dd>
+                <dt class="fw-semibold">Instructions</dt>
+                <dd class="mb-1">@line.Instructions</dd>
             }
         </dl>
         @foreach (string problem in PackingListView.DescribeProblems(line))
         {
-            <p class="cp-shortage packing-problem">@problem</p>
+            <p class="text-danger fw-bold packing-problem">@problem</p>
         }
         @if (CanChangeStock && _items.TryGetValue(line.ItemId, out EventPackingItemResponse? item))
         {
@@ -194,11 +194,11 @@
             {
                 @PackControl(line, item)
             }
-            <div class="cp-check packing-check">
-                <input type="checkbox" id="@("pl-check-" + line.ItemId)" checked="@line.IsChecked" disabled="@Commands.IsBusy"
+            <div class="form-check packing-check">
+                <input class="form-check-input" type="checkbox" id="@("pl-check-" + line.ItemId)" checked="@line.IsChecked" disabled="@Commands.IsBusy"
                        @onclick="() => CheckAsync(new CheckRequest(item, !line.IsChecked, null))"
                        @onclick:preventDefault />
-                <label for="@("pl-check-" + line.ItemId)">Checked off @(line.Label ?? line.Kind) (checklist only, does not move stock)</label>
+                <label class="form-check-label" for="@("pl-check-" + line.ItemId)">Checked off @(line.Label ?? line.Kind) (checklist only, does not move stock)</label>
             </div>
         }
     </article>;
@@ -213,7 +213,7 @@
         }
         @if (quantity > 0)
         {
-            <button type="button" class="cp-button packing-pack" disabled="@Commands.IsBusy"
+            <button type="button" class="btn btn-primary packing-pack" disabled="@Commands.IsBusy"
                     aria-label="Pack and transfer @quantity of @(line.Label ?? line.Kind) to the event location"
                     @onclick="() => PackAsync(new PackRequest(item, quantity, pieces))">
                 Pack and transfer @quantity to event

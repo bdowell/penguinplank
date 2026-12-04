@@ -1,6 +1,6 @@
-﻿<section aria-labelledby="allocations-heading">
+<section aria-labelledby="allocations-heading">
     <h2 id="allocations-heading">Allocations</h2>
-    <p class="cp-hint">Allocating reserves workshop stock for this event. It does not move stock; packing does.</p>
+    <p class="text-body-secondary">Allocating reserves workshop stock for this event. It does not move stock; packing does.</p>
 
     @if (Allocations is null)
     {
@@ -37,7 +37,7 @@
                                 <td data-label="Shortage">
                                     @if (variant.ShortageQuantity > 0)
                                     {
-                                        <span class="cp-shortage">Short by @variant.ShortageQuantity</span>
+                                        <span class="text-danger fw-bold">Short by @variant.ShortageQuantity</span>
                                     }
                                     else
                                     {
@@ -82,7 +82,7 @@
                                 <td data-label="" class="text-end">
                                     @if (IsOwner && CanChange && allocation.State == "Reserved")
                                     {
-                                        <button type="button" class="cp-button danger" disabled="@Busy"
+                                        <button type="button" class="btn btn-outline-danger" disabled="@Busy"
                                                 aria-label="Release allocation of @VariantLabel(allocation.VariantId)"
                                                 title="Gives the reserved stock back so it can be used elsewhere."
                                                 @onclick="() => OnRelease.InvokeAsync(allocation)">
@@ -102,10 +102,10 @@
             <form @onsubmit="SubmitAllocationAsync" aria-label="Allocate stock">
                 <fieldset disabled="@Busy">
                     <legend>Allocate stock to this event</legend>
-                    <div class="cp-form-grid">
-                        <div class="cp-field">
-                            <label for="allocation-variant">Variant</label>
-                            <select id="allocation-variant" @bind="_variantId">
+                    <div class="row g-3 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label" for="allocation-variant">Variant</label>
+                            <select class="form-select" id="allocation-variant" @bind="_variantId">
                             
                                 <option value="">Select a variant</option>
                                 @foreach (EventAllocationVariantResponse variant in Allocations.Variants)
@@ -114,28 +114,28 @@
                                 }
                             </select>
                         </div>
-                        <div class="cp-field">
-                            <label for="allocation-quantity">Quantity</label>
-                            <input id="allocation-quantity" type="number" min="1" step="1" inputmode="numeric" @bind="_quantity" />
+                        <div class="col-md-6">
+                            <label class="form-label" for="allocation-quantity">Quantity</label>
+                            <input class="form-control" id="allocation-quantity" type="number" min="1" step="1" inputmode="numeric" @bind="_quantity" />
                             <div class="form-text" id="allocation-quantity-help">How many to set aside for this event. Allocating reserves stock so it is not promised twice. It does not move anything yet. Packing does that.</div>
                         </div>
-                        <div class="cp-field">
-                            <label for="allocation-piece">Piece ID (serialized variants only)</label>
-                            <input id="allocation-piece" aria-describedby="allocation-piece-hint" @bind="_pieceText" />
-                            <span id="allocation-piece-hint" class="cp-hint">Leave blank for a quantity-tracked variant. A piece is allocated one at a time.</span>
+                        <div class="col-md-6">
+                            <label class="form-label" for="allocation-piece">Piece ID (serialized variants only)</label>
+                            <input class="form-control" id="allocation-piece" aria-describedby="allocation-piece-hint" @bind="_pieceText" />
+                            <div id="allocation-piece-hint" class="form-text">Leave blank for a quantity-tracked variant. A piece is allocated one at a time.</div>
                         </div>
                     </div>
                     @if (_formProblem is not null)
                     {
-                        <p role="alert" class="cp-shortage">@_formProblem</p>
+                        <p role="alert" class="text-danger fw-bold">@_formProblem</p>
                     }
-                    <button type="submit" class="cp-button">Allocate stock</button>
+                    <button type="submit" class="btn btn-primary">Allocate stock</button>
                 </fieldset>
             </form>
         }
         else if (!IsOwner)
         {
-            <p class="cp-hint">Only the owner can allocate or release stock.</p>
+            <p class="text-body-secondary">Only the owner can allocate or release stock.</p>
         }
     }
 </section>

@@ -1,14 +1,14 @@
-﻿@page "/events"
+@page "/events"
 @page "/markets"
 @implements IDisposable
 @inject IMarketsApiClient MarketsApi
 @inject AuthSession Session
 
 <MarketPage Title="Events and markets" ShowNewEvent="@Session.IsOwner" Description="Your markets and shows. Open an event to plan what to bring, pack it, record sales and do the ending count.">
-    <form class="cp-toolbar" role="search" aria-label="Filter events" @onsubmit="FilterAsync">
-        <div class="cp-field">
-            <label for="event-status-filter">Status</label>
-            <select id="event-status-filter" @bind="_status">
+    <form class="row g-2 align-items-end mb-3" role="search" aria-label="Filter events" @onsubmit="FilterAsync">
+        <div class="col-12 col-md-auto">
+            <label class="form-label" for="event-status-filter">Status</label>
+            <select class="form-select" id="event-status-filter" @bind="_status">
                 <option value="">Any status</option>
                 @foreach (string status in s_statuses)
                 {
@@ -16,20 +16,20 @@
                 }
             </select>
         </div>
-        <div class="cp-field">
-            <label for="event-from-filter">Starts on or after</label>
-            <input id="event-from-filter" type="date" @bind="_from" />
+        <div class="col-12 col-md-auto">
+            <label class="form-label" for="event-from-filter">Starts on or after</label>
+            <input class="form-control" id="event-from-filter" type="date" @bind="_from" />
         </div>
-        <div class="cp-field">
-            <label for="event-to-filter">Starts on or before</label>
-            <input id="event-to-filter" type="date" @bind="_to" />
+        <div class="col-12 col-md-auto">
+            <label class="form-label" for="event-to-filter">Starts on or before</label>
+            <input class="form-control" id="event-to-filter" type="date" @bind="_to" />
         </div>
-        <button type="submit" class="cp-button">Apply filters</button>
+        <div class="col-auto"><button type="submit" class="btn btn-primary">Apply filters</button></div>
     </form>
 
     <CatalogBanner Message="@_list.ErrorMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 
@@ -74,7 +74,7 @@
                                     <td data-label="Booth fee" class="text-end">@(item.BoothFee is { } boothFee ? boothFee.ToString("C") : "-")</td>
                                 }
                                 <td data-label="" class="text-end">
-                                    <a class="cp-button" href="events/@item.EventId" aria-label="Open event @item.Name">Open</a>
+                                    <a class="btn btn-primary" href="events/@item.EventId" aria-label="Open event @item.Name">Open</a>
                                 </td>
                             </tr>
                         }

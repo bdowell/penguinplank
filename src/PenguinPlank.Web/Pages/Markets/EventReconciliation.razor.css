@@ -1,5 +1,5 @@
 /* Phone-friendly ending count: one card per variant, large targets, no wide tables. */
-.reconciliation-card ::deep .cp-button,
+.reconciliation-card ::deep .btn,
 .reconciliation-close {
     display: block;
     width: 100%;
@@ -31,7 +31,7 @@
 }
 
 @media (min-width: 40rem) {
-    .reconciliation-card ::deep .cp-button,
+    .reconciliation-card ::deep .btn,
     .reconciliation-close {
         display: inline-block;
         width: auto;

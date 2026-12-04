@@ -1,4 +1,4 @@
-﻿@page "/events/{EventId:guid}/reconciliation"
+@page "/events/{EventId:guid}/reconciliation"
 @implements IDisposable
 @using PenguinPlank.Contracts.Sales
 @using PenguinPlank.Web.Operations
@@ -12,7 +12,7 @@
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
             <Actions>
-                <button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="LoadAllAsync">Try again</button>
             </Actions>
         </CatalogBanner>
     }
@@ -27,30 +27,30 @@
         CloseGuidance guidance = ReconciliationView.GetCloseGuidance(data, Session.IsOwner);
 
         <div class="reconciliation-screen">
-            <div class="cp-actions" role="group" aria-label="Reconciliation navigation">
-                <a class="cp-button secondary" href="@OperationsRoutes.Event(EventId)">Event details</a>
+            <div class="d-flex flex-wrap gap-2 my-2" role="group" aria-label="Reconciliation navigation">
+                <a class="btn btn-secondary" href="@OperationsRoutes.Event(EventId)">Event details</a>
             </div>
 
             <CatalogBanner Message="@BannerMessage" IsError="@BannerIsError" Tone="@BannerTone">
                 <Actions>
                     @if (Commands.Status == MarketCommandStatus.StaleVersion)
                     {
-                        <button type="button" class="cp-button" @onclick="ReloadLatestAsync">Reload latest version</button>
+                        <button type="button" class="btn btn-primary" @onclick="ReloadLatestAsync">Reload latest version</button>
                     }
                     else if (Commands.Status == MarketCommandStatus.Unsaved)
                     {
-                        <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+                        <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
                     }
                 </Actions>
             </CatalogBanner>
 
             @foreach (string sectionError in _sectionErrors)
             {
-                <p role="alert" class="cp-banner error cp-status">@sectionError</p>
+                <p role="alert" class="alert alert-danger">@sectionError</p>
             }
             @if (_sectionErrors.Count > 0)
             {
-                <p><button type="button" class="cp-button secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
+                <p><button type="button" class="btn btn-secondary" @onclick="LoadAllAsync">Reload this page's data</button></p>
             }
 
             <p class="reconciliation-status" role="status">
@@ -65,7 +65,7 @@
                 <h2 id="count-heading">Expected and counted stock</h2>
                 @if (editable)
                 {
-                    <p class="cp-hint">
+                    <p class="text-body-secondary">
                         Count what is physically at the event, then choose <strong>Record count</strong>. The variance is the count minus the expected quantity.
                         Nothing is created to cover missing stock, and counting never returns stock to the workshop.
                     </p>
@@ -76,10 +76,10 @@
                 }
                 else
                 {
-                    <ul class="cp-cards reconciliation-cards" aria-label="Per-variant reconciliation">
+                    <ul class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 list-unstyled reconciliation-cards" aria-label="Per-variant reconciliation">
                         @foreach (EventReconciliationLineResponse line in data.Lines)
                         {
-                            <li @key="line.VariantId">@LineCard(line, data, editable)</li>
+                            <li class="col" @key="line.VariantId">@LineCard(line, data, editable)</li>
                         }
                     </ul>
                 }
@@ -98,14 +98,14 @@
                         <ul class="reconciliation-blockers" aria-label="Why this event cannot close yet">
                             @foreach (string message in guidance.Messages)
                             {
-                                <li class="cp-shortage">@message</li>
+                                <li class="text-danger fw-bold">@message</li>
                             }
                         </ul>
                     }
-                    <p class="cp-hint">
+                    <p class="text-body-secondary">
                         Closing records the reconciliation and blocks new sales at this event. Remaining stock stays at the event location until you return it.
                     </p>
-                    <button type="button" class="cp-button reconciliation-close" disabled="@(!guidance.CanSubmit || Commands.IsBusy)"
+                    <button type="button" class="btn btn-primary reconciliation-close" disabled="@(!guidance.CanSubmit || Commands.IsBusy)"
                             @onclick="CloseAsync">
                         Close event
                     </button>
@@ -120,7 +120,7 @@
                 }
                 else
                 {
-                    <p class="cp-hint">
+                    <p class="text-body-secondary">
                         These quantities stay where they are until someone returns or disposes of them.
                         @if (!editable)
                         {
@@ -201,76 +201,76 @@
         await LoadAllAsync();
     }
 
-    private RenderFragment LineCard(EventReconciliationLineResponse line, EventReconciliationResponse data, bool editable) => @<article class="cp-card reconciliation-card @(ReconciliationView.NeedsResolution(line) ? "short" : null)"
+    private RenderFragment LineCard(EventReconciliationLineResponse line, EventReconciliationResponse data, bool editable) => @<article class="card card-body reconciliation-card @(ReconciliationView.NeedsResolution(line) ? "border-danger border-2" : null)"
                                                                                                                                          aria-labelledby="@("rc-line-" + line.VariantId)">
         <h3 id="@("rc-line-" + line.VariantId)">@ReconciliationView.LabelOf(line)</h3>
-        <dl>
-            <dt>Opening</dt>
-            <dd>@line.OpeningQuantity</dd>
+        <dl class="mb-2">
+            <dt class="fw-semibold">Opening</dt>
+            <dd class="mb-1">@line.OpeningQuantity</dd>
             @if (line.Receipts != 0)
             {
-                <dt>Receipts</dt>
-                <dd>@line.Receipts</dd>
+                <dt class="fw-semibold">Receipts</dt>
+                <dd class="mb-1">@line.Receipts</dd>
             }
             @if (line.TransfersIn != 0)
             {
-                <dt>Transfers in</dt>
-                <dd>@line.TransfersIn</dd>
+                <dt class="fw-semibold">Transfers in</dt>
+                <dd class="mb-1">@line.TransfersIn</dd>
             }
             @if (line.RestockedReturns != 0)
             {
-                <dt>Restocked returns</dt>
-                <dd>@line.RestockedReturns</dd>
+                <dt class="fw-semibold">Restocked returns</dt>
+                <dd class="mb-1">@line.RestockedReturns</dd>
             }
-            <dt>Sales</dt>
-            <dd>@line.Sales</dd>
+            <dt class="fw-semibold">Sales</dt>
+            <dd class="mb-1">@line.Sales</dd>
             @if (line.TransfersOut != 0)
             {
-                <dt>Transfers out</dt>
-                <dd>@line.TransfersOut</dd>
+                <dt class="fw-semibold">Transfers out</dt>
+                <dd class="mb-1">@line.TransfersOut</dd>
             }
             @if (line.Donations != 0)
             {
-                <dt>Donations</dt>
-                <dd>@line.Donations</dd>
+                <dt class="fw-semibold">Donations</dt>
+                <dd class="mb-1">@line.Donations</dd>
             }
             @if (line.Damage != 0)
             {
-                <dt>Damage</dt>
-                <dd>@line.Damage</dd>
+                <dt class="fw-semibold">Damage</dt>
+                <dd class="mb-1">@line.Damage</dd>
             }
             @if (line.Corrections != 0)
             {
-                <dt>Corrections</dt>
-                <dd>@line.Corrections</dd>
+                <dt class="fw-semibold">Corrections</dt>
+                <dd class="mb-1">@line.Corrections</dd>
             }
-            <dt>Expected</dt>
-            <dd>@line.ExpectedEndingQuantity</dd>
-            <dt>Counted</dt>
-            <dd>@(line.CountedQuantity?.ToString() ?? "Not counted")</dd>
-            <dt>Variance</dt>
+            <dt class="fw-semibold">Expected</dt>
+            <dd class="mb-1">@line.ExpectedEndingQuantity</dd>
+            <dt class="fw-semibold">Counted</dt>
+            <dd class="mb-1">@(line.CountedQuantity?.ToString() ?? "Not counted")</dd>
+            <dt class="fw-semibold">Variance</dt>
             <dd class="reconciliation-variance">@ReconciliationView.FormatVariance(line.Variance)</dd>
         </dl>
-        <p class="@(ReconciliationView.NeedsResolution(line) || line.RequiresCount ? "cp-shortage" : null)">@ReconciliationView.DescribeState(line)</p>
+        <p class="@(ReconciliationView.NeedsResolution(line) || line.RequiresCount ? "text-danger fw-bold" : null)">@ReconciliationView.DescribeState(line)</p>
         @if (line.IsResolved && !string.IsNullOrWhiteSpace(line.ResolutionReason))
         {
             <p>Reason: @line.ResolutionReason</p>
         }
         @if (_lineProblems.TryGetValue(line.VariantId, out string? problem))
         {
-            <p role="alert" class="cp-shortage">@problem</p>
+            <p role="alert" class="text-danger fw-bold">@problem</p>
         }
         @if (editable)
         {
             <form @onsubmit="() => RecordCountAsync(line)" aria-label="@("Ending count for " + ReconciliationView.LabelOf(line))">
-                <div class="cp-field">
-                    <label for="@("rc-count-" + line.VariantId)">Counted quantity of @ReconciliationView.LabelOf(line)</label>
-                    <input id="@("rc-count-" + line.VariantId)" type="number" min="0" step="1" inputmode="numeric"
+                <div class="mb-3">
+                    <label class="form-label" for="@("rc-count-" + line.VariantId)">Counted quantity of @ReconciliationView.LabelOf(line)</label>
+                    <input class="form-control" id="@("rc-count-" + line.VariantId)" type="number" min="0" step="1" inputmode="numeric"
                            value="@_countText.GetValueOrDefault(line.VariantId)" disabled="@Commands.IsBusy"
                            @onchange="args => _countText[line.VariantId] = args.Value?.ToString() ?? string.Empty" />
                            <div class="form-text" id="rc-count-help">Count what is physically left at the event. The difference from what we expected is the variance.</div>
                 </div>
-                <button type="submit" class="cp-button" disabled="@Commands.IsBusy"
+                <button type="submit" class="btn btn-primary" disabled="@Commands.IsBusy"
                         aria-label="@("Record count for " + ReconciliationView.LabelOf(line))">Record count</button>
             </form>
             @if (Session.IsOwner && ReconciliationView.NeedsResolution(line))
@@ -288,9 +288,9 @@
         }
         @if (pieces.Count > 0)
         {
-            <div class="cp-field">
-                <label for="@("rc-piece-" + line.VariantId)">Piece corrected for @ReconciliationView.LabelOf(line)</label>
-                <select id="@("rc-piece-" + line.VariantId)" disabled="@Commands.IsBusy"
+            <div class="mb-3">
+                <label class="form-label" for="@("rc-piece-" + line.VariantId)">Piece corrected for @ReconciliationView.LabelOf(line)</label>
+                <select class="form-select" id="@("rc-piece-" + line.VariantId)" disabled="@Commands.IsBusy"
                         @onchange="args => _pieceChoice[line.VariantId] = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null">
                     <option value="">Choose a piece</option>
                     @foreach (Guid pieceId in pieces)
@@ -300,13 +300,13 @@
                 </select>
             </div>
         }
-        <div class="cp-field">
-            <label for="@("rc-reason-" + line.VariantId)">Reason for the variance of @ReconciliationView.LabelOf(line) (required)</label>
-            <textarea id="@("rc-reason-" + line.VariantId)" rows="2" maxlength="500" required
+        <div class="mb-3">
+            <label class="form-label" for="@("rc-reason-" + line.VariantId)">Reason for the variance of @ReconciliationView.LabelOf(line) (required)</label>
+            <textarea class="form-control" id="@("rc-reason-" + line.VariantId)" rows="2" maxlength="500" required
                       disabled="@Commands.IsBusy"
                       @onchange="args => _reasonText[line.VariantId] = args.Value?.ToString() ?? string.Empty">@_reasonText.GetValueOrDefault(line.VariantId)</textarea>
         </div>
-        <button type="submit" class="cp-button secondary" disabled="@Commands.IsBusy"
+        <button type="submit" class="btn btn-secondary" disabled="@Commands.IsBusy"
                 aria-label="@("Resolve variance for " + ReconciliationView.LabelOf(line))">
             Approve correction of @ReconciliationView.FormatVariance(line.Variance)
         </button>

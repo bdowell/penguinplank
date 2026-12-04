@@ -1,12 +1,14 @@
-﻿<PageTitle>@Title - Penguin Plank</PageTitle>
+<PageTitle>@Title - Penguin Plank</PageTitle>
 
-<section class="market-page" aria-labelledby="market-heading">
-    <nav class="market-tabs" aria-label="Event sections">
-        <a href="events">Events</a>
-        @if (ShowNewEvent)
-        {
-            <a href="events/new">New event</a>
-        }
+<section class="market-page container-xl px-2" aria-labelledby="market-heading">
+    <nav aria-label="Event sections">
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item"><NavLink class="nav-link" href="events" Match="NavLinkMatch.All">Events</NavLink></li>
+            @if (ShowNewEvent)
+            {
+                <li class="nav-item"><NavLink class="nav-link" href="events/new" Match="NavLinkMatch.All">New event</NavLink></li>
+            }
+        </ul>
     </nav>
     <h1 id="market-heading" tabindex="-1">@Title</h1>
     @if (!string.IsNullOrWhiteSpace(Description))

@@ -1,5 +1,5 @@
 /* Phone packing view: large targets for gloved or hurried hands. */
-.packing-card ::deep .cp-button {
+.packing-card ::deep .btn {
     display: block;
     width: 100%;
     min-height: 3.5rem;
@@ -8,10 +8,16 @@
 }
 
 .packing-card .packing-check {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding-left: 0;
     min-height: 3.5rem;
 }
 
 .packing-card .packing-check input[type="checkbox"] {
+    float: none;
+    margin: 0;
     flex: 0 0 auto;
     width: 2.25rem;
     height: 2.25rem;

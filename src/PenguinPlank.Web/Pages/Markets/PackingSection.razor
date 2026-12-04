@@ -1,6 +1,6 @@
 <section aria-labelledby="packing-heading">
     <h2 id="packing-heading">Packing</h2>
-    <p class="cp-hint">
+    <p class="text-body-secondary">
         <strong>Pack and transfer</strong> moves stock from the workshop to this event's location.
         The checklist box only records that you checked the item off. It never moves stock.
     </p>
@@ -23,11 +23,11 @@
         else if (CanChange)
         {
             <h3>Packing templates</h3>
-            <ul class="cp-cards" aria-label="Packing templates">
+            <ul class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 list-unstyled" aria-label="Packing templates">
                 @foreach (PackingTemplateResponse template in Templates.Where(t => t.IsActive))
                 {
-                    <li>
-                        <article class="cp-card" aria-labelledby="template-@template.TemplateId">
+                    <li class="col">
+                        <article class="card card-body" aria-labelledby="template-@template.TemplateId">
                             <h3 id="template-@template.TemplateId">@template.Name</h3>
                             @if (!string.IsNullOrWhiteSpace(template.Description))
                             {
@@ -40,7 +40,7 @@
                                     <li>@templateItem.PlannedQuantity × @(templateItem.Label ?? templateItem.Kind) (@templateItem.Kind)</li>
                                 }
                             </ul>
-                            <button type="button" class="cp-button" disabled="@Busy"
+                            <button type="button" class="btn btn-primary" disabled="@Busy"
                                     aria-label="Create packing plan from template @template.Name"
                                     @onclick="() => OnCreatePlan.InvokeAsync(template.TemplateId)">
                                 Create packing plan
@@ -101,31 +101,31 @@
         }
         else
         {
-            <ul class="cp-cards" aria-label="@label">
+            <ul class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 list-unstyled" aria-label="@label">
                 @foreach (EventPackingItemResponse item in group)
                 {
-                    <li @key="item.ItemId">@ItemCard(item)</li>
+                    <li class="col" @key="item.ItemId">@ItemCard(item)</li>
                 }
             </ul>
         }
     </text>;
 
-    private RenderFragment ItemCard(EventPackingItemResponse item) => @<article class="cp-card" aria-labelledby="@("packing-item-" + item.ItemId)">
+    private RenderFragment ItemCard(EventPackingItemResponse item) => @<article class="card card-body" aria-labelledby="@("packing-item-" + item.ItemId)">
         <h4 id="@("packing-item-" + item.ItemId)">@(item.Label ?? item.Kind)</h4>
-        <dl>
-            <dt>Planned</dt>
-            <dd>@item.PlannedQuantity</dd>
+        <dl class="mb-2">
+            <dt class="fw-semibold">Planned</dt>
+            <dd class="mb-1">@item.PlannedQuantity</dd>
             @if (item.Kind != "Equipment")
             {
-                <dt>@(item.Kind == PackingQuantities.ProductKind ? "Packed" : "Packed count")</dt>
-                <dd>@item.ActualQuantity</dd>
+                <dt class="fw-semibold">@(item.Kind == PackingQuantities.ProductKind ? "Packed" : "Packed count")</dt>
+                <dd class="mb-1">@item.ActualQuantity</dd>
             }
-            <dt>Checklist</dt>
-            <dd>@(item.IsChecked ? "Checked off" : "Not checked off")</dd>
+            <dt class="fw-semibold">Checklist</dt>
+            <dd class="mb-1">@(item.IsChecked ? "Checked off" : "Not checked off")</dd>
             @if (!string.IsNullOrWhiteSpace(item.Instructions))
             {
-                <dt>Instructions</dt>
-                <dd>@item.Instructions</dd>
+                <dt class="fw-semibold">Instructions</dt>
+                <dd class="mb-1">@item.Instructions</dd>
             }
         </dl>
         @if (item.Kind == PackingQuantities.ProductKind)
@@ -138,11 +138,11 @@
         }
         @if (CanChange)
         {
-            <div class="cp-check">
-                <input type="checkbox" id="@("check-" + item.ItemId)" checked="@item.IsChecked" disabled="@Busy"
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="@("check-" + item.ItemId)" checked="@item.IsChecked" disabled="@Busy"
                        @onclick="() => OnCheck.InvokeAsync(new CheckRequest(item, !item.IsChecked, null))"
                        @onclick:preventDefault />
-                <label for="@("check-" + item.ItemId)">Checked off the list (checklist only, does not move stock)</label>
+                <label class="form-check-label" for="@("check-" + item.ItemId)">Checked off the list (checklist only, does not move stock)</label>
             </div>
         }
     </article>;
@@ -156,7 +156,7 @@
         }
         @if (!CanChange)
         {
-            <p class="cp-hint">This event no longer accepts packing.</p>
+            <p class="text-body-secondary">This event no longer accepts packing.</p>
         }
         else if (remaining == 0)
         {
@@ -168,14 +168,14 @@
                 <legend>Pieces to pack and transfer</legend>
                 @foreach (Guid pieceId in pieces)
                 {
-                    <div class="cp-check">
-                        <input type="checkbox" id="@("pack-piece-" + pieceId)" checked="@IsPieceSelected(item.ItemId, pieceId)"
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="@("pack-piece-" + pieceId)" checked="@IsPieceSelected(item.ItemId, pieceId)"
                                @onchange="args => TogglePiece(item.ItemId, pieceId, args)" />
-                        <label for="@("pack-piece-" + pieceId)">Piece @pieceId.ToString("N")[..8]</label>
+                        <label class="form-check-label" for="@("pack-piece-" + pieceId)">Piece @pieceId.ToString("N")[..8]</label>
                     </div>
                 }
             </fieldset>
-            <button type="button" class="cp-button" disabled="@Busy"
+            <button type="button" class="btn btn-primary" disabled="@Busy"
                     aria-label="Pack and transfer selected pieces of @(item.Label ?? item.Kind) to the event location"
                     @onclick="() => PackPiecesAsync(item, pieces)">
                 Pack selected pieces and transfer to event
@@ -183,13 +183,13 @@
         }
         else
         {
-            <div class="cp-field">
-                <label for="@("pack-qty-" + item.ItemId)">Quantity to pack (up to @remaining)</label>
-                <input id="@("pack-qty-" + item.ItemId)" type="number" min="1" max="@remaining" step="1" inputmode="numeric"
+            <div class="mb-3">
+                <label class="form-label" for="@("pack-qty-" + item.ItemId)">Quantity to pack (up to @remaining)</label>
+                <input class="form-control" id="@("pack-qty-" + item.ItemId)" type="number" min="1" max="@remaining" step="1" inputmode="numeric"
                        value="@(_packQuantities.GetValueOrDefault(item.ItemId) ?? remaining)"
                        @onchange="args => SetPackQuantity(item.ItemId, args)" />
             </div>
-            <button type="button" class="cp-button" disabled="@Busy"
+            <button type="button" class="btn btn-primary" disabled="@Busy"
                     aria-label="Pack and transfer @(item.Label ?? item.Kind) to the event location"
                     @onclick="() => PackQuantityAsync(item, remaining)">
                 Pack and transfer to event
@@ -200,13 +200,13 @@
     private RenderFragment ConsumableControls(EventPackingItemResponse item) => @<div>
         @if (CanChange)
         {
-            <div class="cp-field">
-                <label for="@("consumable-count-" + item.ItemId)">Packed count (checklist only)</label>
-                <input id="@("consumable-count-" + item.ItemId)" type="number" min="0" step="1" inputmode="numeric"
+            <div class="mb-3">
+                <label class="form-label" for="@("consumable-count-" + item.ItemId)">Packed count (checklist only)</label>
+                <input class="form-control" id="@("consumable-count-" + item.ItemId)" type="number" min="0" step="1" inputmode="numeric"
                        value="@(_consumableCounts.GetValueOrDefault(item.ItemId) ?? item.ActualQuantity)"
                        @onchange="args => SetConsumableCount(item.ItemId, args)" />
             </div>
-            <button type="button" class="cp-button secondary" disabled="@Busy"
+            <button type="button" class="btn btn-secondary" disabled="@Busy"
                     aria-label="Record packed count for @(item.Label ?? item.Kind), checklist only"
                     @onclick="() => RecordCountAsync(item)">
                 Record packed count (no stock moves)
