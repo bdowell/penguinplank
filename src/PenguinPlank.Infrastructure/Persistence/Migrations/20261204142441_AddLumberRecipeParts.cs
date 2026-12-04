@@ -57,12 +57,14 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
             migrationBuilder.Sql(
                 """
+                EXEC(N'
                 INSERT INTO [LumberRecipeParts]
                     ([Id], [LumberRecipeId], [Name], [SortOrder], [Quantity], [Grain],
                      [LengthInches], [WidthInches], [ThicknessInches], [WastePercent], [CreatedAtUtc], [UpdatedAtUtc])
-                SELECT [Id], [Id], N'Main', 0, 1, [Grain],
+                SELECT [Id], [Id], N''Main'', 0, 1, [Grain],
                        [LengthInches], [WidthInches], [ThicknessInches], [WastePercent], [CreatedAtUtc], [UpdatedAtUtc]
                 FROM [LumberRecipes];
+                ');
                 """);
 
             migrationBuilder.DropForeignKey(
@@ -173,6 +175,7 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
             migrationBuilder.Sql(
                 """
+                EXEC(N'
                 UPDATE r
                 SET r.[Grain] = p.[Grain], r.[LengthInches] = p.[LengthInches], r.[WidthInches] = p.[WidthInches],
                     r.[ThicknessInches] = p.[ThicknessInches], r.[WastePercent] = p.[WastePercent]
@@ -188,6 +191,7 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                 SET s.[LumberRecipePartId] = p.[LumberRecipeId]
                 FROM [LumberRecipeStrips] s
                 JOIN [LumberRecipeParts] p ON p.[Id] = s.[LumberRecipePartId];
+                ');
                 """);
 
             migrationBuilder.DropTable(
