@@ -1,6 +1,12 @@
 @page "/costing"
+@using Microsoft.AspNetCore.Components
 @using PenguinPlank.Web.Pages.Costing
-
 <OwnerOnly>
-    <LumberCosting />
+    <LumberCosting InitialVariantId="VariantId" />
 </OwnerOnly>
+@code {
+    /// <summary>Gets or sets the variant whose recipe should be opened, from the variantId query string value.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "variantId")]
+    public Guid? VariantId { get; set; }
+}

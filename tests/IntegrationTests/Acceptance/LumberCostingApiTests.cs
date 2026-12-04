@@ -175,6 +175,38 @@ public sealed class LumberCostingApiTests(AcceptanceApiFactory factory)
     }
 
     [Fact]
+    public async Task RecipeLookup_OwnerAsksAboutVariants_ReturnsOnlyThoseWithARecipeAsync()
+    {
+        using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(factory);
+        Guid withRecipe = await SeedVariantAsync();
+        Guid withoutRecipe = await SeedVariantAsync();
+        using HttpResponseMessage created = await SendAsync(
+            owner, HttpMethod.Post, $"/recipes/{withRecipe}", Recipe(0, Strip($"Maple-{Guid.NewGuid():N}", 1, 12, 10)), Guid.NewGuid().ToString());
+
+        LumberRecipeVariantsResponse? found = await owner.GetFromJsonAsync<LumberRecipeVariantsResponse>(
+            $"{Route}/recipes/variants?variantIds={withRecipe}&variantIds={withoutRecipe}&variantIds={Guid.NewGuid()}");
+        LumberRecipeVariantsResponse? none = await owner.GetFromJsonAsync<LumberRecipeVariantsResponse>($"{Route}/recipes/variants");
+
+        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        Assert.Equal([withRecipe], found!.VariantIds);
+        Assert.Empty(none!.VariantIds);
+    }
+
+    [Fact]
+    public async Task RecipeLookup_StaffOrTooManyVariants_AreRejectedAsync()
+    {
+        using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(factory);
+        using HttpClient staff = await AcceptanceApiSession.AuthenticateNewStaffAsync(factory, $"staff-{Guid.NewGuid():N}@example.test", "Staff!Member#2025");
+        string tooMany = string.Join('&', Enumerable.Range(0, 101).Select(_ => $"variantIds={Guid.NewGuid()}"));
+
+        using HttpResponseMessage staffLookup = await staff.GetAsync($"{Route}/recipes/variants?variantIds={Guid.NewGuid()}");
+        using HttpResponseMessage oversized = await owner.GetAsync($"{Route}/recipes/variants?{tooMany}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, staffLookup.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, oversized.StatusCode);
+    }
+
+    [Fact]
     public async Task Estimate_UnpricedWood_IsRejectedAsync()
     {
         using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(factory);

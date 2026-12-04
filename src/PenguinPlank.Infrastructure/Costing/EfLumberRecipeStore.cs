@@ -74,6 +74,17 @@ public sealed class EfLumberRecipeStore : ILumberRecipeStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> FindVariantsWithRecipesAsync(IReadOnlyList<Guid> variantIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(variantIds);
+        Guid[] ids = [.. variantIds];
+        return await _context.LumberRecipes.AsNoTracking()
+            .Where(recipe => ids.Contains(recipe.VariantId))
+            .Select(recipe => recipe.VariantId)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<Result> CreateAsync(RecipeDraft draft, CancellationToken cancellationToken)
     {
         Result check = await CheckVariantAndWoodsAsync(draft, cancellationToken).ConfigureAwait(false);

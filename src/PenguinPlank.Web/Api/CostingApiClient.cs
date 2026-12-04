@@ -19,6 +19,14 @@ public sealed class CostingApiClient : ICostingApiClient
         _sender.GetAsync<LumberRecipeResponse>($"api/v1/costing/recipes/{variantId:D}", cancellationToken);
 
     /// <inheritdoc />
+    public Task<ApiResult<LumberRecipeVariantsResponse>> ListVariantsWithRecipesAsync(IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(variantIds);
+        string query = string.Join('&', variantIds.Select(id => $"variantIds={id:D}"));
+        return _sender.GetAsync<LumberRecipeVariantsResponse>($"api/v1/costing/recipes/variants?{query}", cancellationToken);
+    }
+
+    /// <inheritdoc />
     public Task<ApiResult> CreateRecipeAsync(Guid variantId, LumberRecipeContract recipe, string key, CancellationToken cancellationToken = default) =>
         _sender.SendAsync(HttpMethod.Post, $"api/v1/costing/recipes/{variantId:D}", recipe, ifMatch: null, key, cancellationToken);
 
