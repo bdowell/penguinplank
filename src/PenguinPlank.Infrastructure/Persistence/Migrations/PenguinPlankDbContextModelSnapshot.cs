@@ -1303,6 +1303,12 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 6)
                         .HasColumnType("decimal(19,6)");
 
+                    b.Property<decimal>("DefaultRecipeWastePercent")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(12, 4)
+                        .HasColumnType("decimal(12,4)")
+                        .HasDefaultValue(0m);
+
                     b.Property<long>("ImageSizeLimitBytes")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")

@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using PenguinPlank.Contracts.Administration;
 using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Costing;
@@ -16,6 +17,7 @@ public sealed class LumberCostingComponentTests : IDisposable
     private readonly CostingClient _costing = new();
     private readonly InventoryClient _inventory = new();
     private readonly FaireClient _faire = new();
+    private readonly SettingsClient _settings = new();
     private readonly Guid _first = Guid.NewGuid();
     private readonly Guid _second = Guid.NewGuid();
 
@@ -25,6 +27,7 @@ public sealed class LumberCostingComponentTests : IDisposable
         _context.Services.AddSingleton<ICostingApiClient>(_costing);
         _context.Services.AddSingleton<IInventoryApiClient>(_inventory);
         _context.Services.AddSingleton<IFaireOrderApiClient>(_faire);
+        _context.Services.AddSingleton<IBusinessSettingsApiClient>(_settings);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new Keys());
     }
 
@@ -120,6 +123,36 @@ public sealed class LumberCostingComponentTests : IDisposable
         Assert.Equal("Main", page.Find("#part-0-name").GetAttribute("value"));
         Assert.Empty(page.FindAll("#part-1-name"));
         Assert.Empty(page.FindAll("button[aria-label='Remove part 1']"));
+    }
+
+    [Fact]
+    public void RecipeWaste_DefaultAppliesToNewPartsButNotSavedParts()
+    {
+        _settings.Waste = 18.5m;
+        _costing.Reads.Enqueue(Saved(_first));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Open(page, _first);
+        Assert.Equal("0", page.Find("#part-0-waste").GetAttribute("value"));
+        Button(page, "Add part").Click();
+        Assert.Equal("18.5", page.Find("#part-1-waste").GetAttribute("value"));
+
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        Open(page, _second);
+        Assert.Equal("18.5", page.Find("#part-0-waste").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void NewRecipe_SettingsUnavailable_DoesNotSilentlyUseZero()
+    {
+        _settings.Error = new ApiError(ApiErrorKind.Connectivity, null, null, "error", null, null);
+        _costing.Reads.Enqueue(Failure<LumberRecipeResponse>(ApiErrorKind.NotFound));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Open(page, _first);
+
+        Assert.Contains("Could not load the recipe waste default", page.Markup, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("#part-0-waste"));
     }
 
     [Fact]
@@ -576,6 +609,19 @@ public sealed class LumberCostingComponentTests : IDisposable
         IsActive = true,
         ETag = "\"variant\"",
     };
+
+    private sealed class SettingsClient : IBusinessSettingsApiClient
+    {
+        public decimal Waste { get; set; }
+        public ApiError? Error { get; set; }
+        public Task<ApiResult<BusinessSettingsResponse>> GetAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Error is not null ? ApiResult.Failure<BusinessSettingsResponse>(Error) : ApiResult.Success(new BusinessSettingsResponse
+            {
+                Timezone = "America/Los_Angeles", Currency = "USD", DefaultDimensionUnit = "in", DefaultLaborRate = 0,
+                DefaultOverheadRate = 0, ImageSizeLimitBytes = 1, VideoSizeLimitBytes = 1, DefaultRecipeWastePercent = Waste, ETag = "\"version\"",
+            }));
+        public Task<ApiResult<BusinessSettingsResponse>> UpdateAsync(UpdateBusinessSettingsContract settings, string eTag, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
 
     private sealed class FaireClient : IFaireOrderApiClient
     {

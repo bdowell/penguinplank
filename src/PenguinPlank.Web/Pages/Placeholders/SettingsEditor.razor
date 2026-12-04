@@ -1,0 +1,134 @@
+@using PenguinPlank.Contracts.Administration
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@inject IBusinessSettingsApiClient SettingsApi
+
+<PageTitle>Settings</PageTitle>
+<section aria-labelledby="settings-heading">
+    <h1 id="settings-heading">Settings</h1>
+    <p>The recipe waste default applies to new recipe parts. Other preferences are stored for future use; current costing and upload behavior does not automatically use them.</p>
+    @if (_message is not null)
+    {
+        <div class="alert @(_error ? "alert-danger" : "alert-success")" role="@(_error ? "alert" : "status")">@_message</div>
+    }
+    @if (_loading)
+    {
+        <p role="status">Loading settings...</p>
+    }
+    else if (_settings is null)
+    {
+        <button type="button" class="btn btn-secondary" @onclick="LoadAsync">Try again</button>
+    }
+    else
+    {
+        <form @onsubmit="SaveAsync" @onsubmit:preventDefault aria-label="Business settings">
+            <fieldset disabled="@(_saving || _mustReload)">
+                <legend class="fs-5">Business preferences</legend>
+                <div class="mb-3"><label class="form-label" for="settings-timezone">Timezone (IANA)</label><input id="settings-timezone" class="form-control" maxlength="64" required @bind="_timezone" /></div>
+                <div class="mb-3"><label class="form-label" for="settings-currency">Currency (ISO code)</label><input id="settings-currency" class="form-control" minlength="3" maxlength="3" required @bind="_currency" /></div>
+                <div class="mb-3"><label class="form-label" for="settings-unit">Default dimension unit</label><input id="settings-unit" class="form-control" maxlength="16" required @bind="_unit" /></div>
+                <div class="mb-3"><label class="form-label" for="settings-labor">Default labor rate</label><input id="settings-labor" class="form-control" type="number" min="0" max="9999999999999.999999" step="0.000001" required @bind="_labor" /></div>
+                <div class="mb-3"><label class="form-label" for="settings-overhead">Default overhead rate</label><input id="settings-overhead" class="form-control" type="number" min="0" max="9999999999999.999999" step="0.000001" required @bind="_overhead" /></div>
+                <div class="mb-3"><label class="form-label" for="settings-image">Image size warning threshold (bytes)</label><input id="settings-image" class="form-control" type="number" min="1" step="1" required @bind="_image" /></div>
+                <div class="mb-3"><label class="form-label" for="settings-video">Video size warning threshold (bytes)</label><input id="settings-video" class="form-control" type="number" min="1" step="1" required @bind="_video" /></div>
+                <div class="mb-3"><label class="form-label" for="settings-waste">Default recipe waste (%)</label><input id="settings-waste" class="form-control" type="number" min="0" max="99999999.9999" step="0.0001" required @bind="_waste" /></div>
+                <button type="submit" class="btn btn-primary" disabled="@_saving">Save settings</button>
+            </fieldset>
+        </form>
+        @if (_mustReload)
+        {
+            <button type="button" class="btn btn-secondary mt-2" @onclick="LoadAsync">Reload settings</button>
+        }
+    }
+</section>
+
+@code {
+    private BusinessSettingsResponse? _settings;
+    private string _timezone = string.Empty;
+    private string _currency = string.Empty;
+    private string _unit = string.Empty;
+    private decimal? _labor;
+    private decimal? _overhead;
+    private decimal? _waste;
+    private long? _image;
+    private long? _video;
+    private bool _loading;
+    private bool _saving;
+    private bool _mustReload;
+    private bool _error;
+    private string? _message;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var result = await SettingsApi.GetAsync();
+        _loading = false;
+        if (result.Error is not null)
+        {
+            _settings = null;
+            _error = true;
+            _message = CatalogMessages.DescribeLoad(result.Error);
+            return;
+        }
+
+        SetValues(result.Value!);
+        _mustReload = false;
+        _message = null;
+    }
+
+    private void SetValues(BusinessSettingsResponse settings)
+    {
+        _settings = settings;
+        _timezone = settings.Timezone;
+        _currency = settings.Currency;
+        _unit = settings.DefaultDimensionUnit;
+        _labor = settings.DefaultLaborRate;
+        _overhead = settings.DefaultOverheadRate;
+        _image = settings.ImageSizeLimitBytes;
+        _video = settings.VideoSizeLimitBytes;
+        _waste = settings.DefaultRecipeWastePercent;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_settings is null || _mustReload || _saving)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_timezone) || string.IsNullOrWhiteSpace(_currency)
+            || string.IsNullOrWhiteSpace(_unit) || _labor is null || _overhead is null
+            || _image is null || _video is null || _waste is null)
+        {
+            _error = true;
+            _message = "Complete every settings field.";
+            return;
+        }
+
+        var body = new UpdateBusinessSettingsContract
+        {
+            Timezone = _timezone.Trim(), Currency = _currency.Trim(), DefaultDimensionUnit = _unit.Trim(),
+            DefaultLaborRate = _labor.Value, DefaultOverheadRate = _overhead.Value,
+            ImageSizeLimitBytes = _image.Value, VideoSizeLimitBytes = _video.Value, DefaultRecipeWastePercent = _waste.Value,
+        };
+        _saving = true;
+        var result = await SettingsApi.UpdateAsync(body, _settings.ETag);
+        _saving = false;
+        if (result.Error is not null)
+        {
+            bool unknown = CommandKeyTracker.IsOutcomeUnknown(result.Error.Kind);
+            _mustReload = unknown || result.Error.IsStaleVersion;
+            _error = true;
+            _message = unknown
+                ? "The save could not be confirmed. Reload settings before editing or retrying."
+                : CatalogMessages.Describe(result.Error);
+            return;
+        }
+
+        SetValues(result.Value!);
+        _error = false;
+        _message = "Settings saved.";
+    }
+}

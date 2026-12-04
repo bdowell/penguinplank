@@ -10,6 +10,7 @@
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
 @inject IInventoryApiClient InventoryApi
+@inject IBusinessSettingsApiClient SettingsApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
 <PageTitle>Costing</PageTitle>
@@ -256,7 +257,7 @@
                     }
                     <p id="recipe-board-feet" class="fw-semibold">@RecipeBoardFeetText()</p>
                     <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-outline-secondary" @onclick="AddPart" disabled="@(_draft.Parts.Count >= MaximumParts)">Add part</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="AddPart" disabled="@(_busy || _draft.Parts.Count >= MaximumParts)">Add part</button>
                         <button type="submit" class="btn btn-primary" disabled="@_mustReload">Save recipe</button>
                         @if (_eTag is not null && !_mustReload)
                         {
@@ -573,17 +574,32 @@
 
         _busy = true;
         ApiResult<LumberRecipeResponse> result = await CostingApi.GetRecipeAsync(selected.VariantId);
-        _busy = false;
         if (result.Error is not null && result.Error.Kind != ApiErrorKind.NotFound)
         {
+            _busy = false;
             ShowError(CatalogMessages.DescribeLoad(result.Error));
             return;
         }
 
+        decimal waste = 0;
+        if (result.Value is null)
+        {
+            var settings = await SettingsApi.GetAsync();
+            if (settings.Error is not null)
+            {
+                _busy = false;
+                ShowError("Could not load the recipe waste default. " + CatalogMessages.DescribeLoad(settings.Error));
+                return;
+            }
+
+            waste = settings.Value!.DefaultRecipeWastePercent;
+        }
+
+        _busy = false;
         _openedVariant = selected;
         _mustReload = false;
         _eTag = result.Value?.ETag;
-        _draft = result.Value is null ? NewDraft(selected) : RecipeEdit.FromContract(result.Value.Recipe);
+        _draft = result.Value is null ? NewDraft(selected, waste) : RecipeEdit.FromContract(result.Value.Recipe);
         _keys!.Discard();
         _message = null;
     }
@@ -644,11 +660,26 @@
 
     private static void RemoveStrip(PartEdit part, StripEdit strip) => part.Strips.Remove(strip);
 
-    private void AddPart()
+    private async Task AddPart()
     {
         if (_draft!.Parts.Count < MaximumParts)
         {
-            _draft.Parts.Add(new PartEdit { Name = NextPartName() });
+            RecipeEdit draft = _draft;
+            _busy = true;
+            var settings = await SettingsApi.GetAsync();
+            _busy = false;
+            if (settings.Error is not null)
+            {
+                ShowError("Could not load the recipe waste default. " + CatalogMessages.DescribeLoad(settings.Error));
+                return;
+            }
+
+            if (!ReferenceEquals(draft, _draft))
+            {
+                return;
+            }
+
+            _draft.Parts.Add(new PartEdit { Name = NextPartName(), WastePercent = settings.Value!.DefaultRecipeWastePercent });
         }
     }
 
@@ -812,7 +843,7 @@
     private static string VariantLabel(VariantResponse variant) =>
         string.IsNullOrWhiteSpace(variant.Name) ? variant.Sku : $"{variant.Sku} — {variant.Name}";
 
-    private static RecipeEdit NewDraft(VariantResponse variant)
+    private static RecipeEdit NewDraft(VariantResponse variant, decimal defaultWaste)
     {
         bool inches = string.Equals(variant.Dimensions?.Unit, "in", StringComparison.OrdinalIgnoreCase);
         return new RecipeEdit
@@ -822,6 +853,7 @@
                 new PartEdit
                 {
                     Name = "Main",
+                    WastePercent = defaultWaste,
                     LengthInches = inches ? variant.Dimensions?.Length : null,
                     WidthInches = inches ? variant.Dimensions?.Width : null,
                     ThicknessInches = inches ? variant.Dimensions?.Thickness : null,
