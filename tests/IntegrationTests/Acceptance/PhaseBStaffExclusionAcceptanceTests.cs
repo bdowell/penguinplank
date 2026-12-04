@@ -182,6 +182,7 @@ public sealed class PhaseBStaffExclusionAcceptanceTests
             ["/api/v1/inventory/balances"] = "/api/v1/inventory/balances",
             ["/api/v1/inventory/movements"] = "/api/v1/inventory/movements",
             ["/api/v1/inventory/lookup"] = $"/api/v1/inventory/lookup?code={seed.Sku}",
+            ["/api/v1/inventory/available-stock"] = $"/api/v1/inventory/available-stock?variantId={seed.VariantId}",
             ["/api/v1/packing-templates"] = "/api/v1/packing-templates",
             ["/api/v1/packing-templates/{id:guid}"] = $"/api/v1/packing-templates/{seed.TemplateId}",
             ["/api/v1/production-batches"] = "/api/v1/production-batches",
