@@ -20,8 +20,14 @@ public sealed class ApiClientTests
         var client = new BusinessSettingsApiClient(new ApiRequestSender(new HttpClient(handler) { BaseAddress = s_origin }, new SequentialKeys()));
         var body = new UpdateBusinessSettingsContract
         {
-            Timezone = "America/Los_Angeles", Currency = "USD", DefaultLaborRate = 0, DefaultOverheadRate = 0,
-            DefaultDimensionUnit = "in", ImageSizeLimitBytes = 1, VideoSizeLimitBytes = 1, DefaultRecipeWastePercent = 12.5m,
+            Timezone = "America/Los_Angeles",
+            Currency = "USD",
+            DefaultLaborRate = 0,
+            DefaultOverheadRate = 0,
+            DefaultDimensionUnit = "in",
+            ImageSizeLimitBytes = 1,
+            VideoSizeLimitBytes = 1,
+            DefaultRecipeWastePercent = 12.5m,
         };
 
         ApiResult<BusinessSettingsResponse> result = await client.UpdateAsync(body, "old");

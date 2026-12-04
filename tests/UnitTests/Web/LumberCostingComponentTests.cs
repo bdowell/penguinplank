@@ -617,8 +617,15 @@ public sealed class LumberCostingComponentTests : IDisposable
         public Task<ApiResult<BusinessSettingsResponse>> GetAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Error is not null ? ApiResult.Failure<BusinessSettingsResponse>(Error) : ApiResult.Success(new BusinessSettingsResponse
             {
-                Timezone = "America/Los_Angeles", Currency = "USD", DefaultDimensionUnit = "in", DefaultLaborRate = 0,
-                DefaultOverheadRate = 0, ImageSizeLimitBytes = 1, VideoSizeLimitBytes = 1, DefaultRecipeWastePercent = Waste, ETag = "\"version\"",
+                Timezone = "America/Los_Angeles",
+                Currency = "USD",
+                DefaultDimensionUnit = "in",
+                DefaultLaborRate = 0,
+                DefaultOverheadRate = 0,
+                ImageSizeLimitBytes = 1,
+                VideoSizeLimitBytes = 1,
+                DefaultRecipeWastePercent = Waste,
+                ETag = "\"version\"",
             }));
         public Task<ApiResult<BusinessSettingsResponse>> UpdateAsync(UpdateBusinessSettingsContract settings, string eTag, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }

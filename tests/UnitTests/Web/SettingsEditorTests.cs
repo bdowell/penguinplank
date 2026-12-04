@@ -46,9 +46,15 @@ public sealed class SettingsEditorTests : IDisposable
     {
         private readonly BusinessSettingsResponse _settings = new()
         {
-            Timezone = "America/Los_Angeles", Currency = "USD", DefaultLaborRate = 0, DefaultOverheadRate = 0,
-            DefaultDimensionUnit = "in", ImageSizeLimitBytes = 20971520, VideoSizeLimitBytes = 209715200,
-            DefaultRecipeWastePercent = 0, ETag = "\"version\"",
+            Timezone = "America/Los_Angeles",
+            Currency = "USD",
+            DefaultLaborRate = 0,
+            DefaultOverheadRate = 0,
+            DefaultDimensionUnit = "in",
+            ImageSizeLimitBytes = 20971520,
+            VideoSizeLimitBytes = 209715200,
+            DefaultRecipeWastePercent = 0,
+            ETag = "\"version\"",
         };
         public UpdateBusinessSettingsContract? Sent { get; private set; }
         public string? ETag { get; private set; }

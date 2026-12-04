@@ -19,10 +19,15 @@ public sealed class EfBusinessSettingsTests(SqlServerDatabaseFixture fixture) : 
 
         var request = new UpdateBusinessSettingsRequest
         {
-            Timezone = initial.Timezone, Currency = initial.Currency, DefaultDimensionUnit = initial.DefaultDimensionUnit,
-            DefaultLaborRate = initial.DefaultLaborRate, DefaultOverheadRate = initial.DefaultOverheadRate,
-            ImageSizeLimitBytes = initial.ImageSizeLimitBytes, VideoSizeLimitBytes = initial.VideoSizeLimitBytes,
-            DefaultRecipeWastePercent = 17.5m, ExpectedVersion = initial.ETagToken,
+            Timezone = initial.Timezone,
+            Currency = initial.Currency,
+            DefaultDimensionUnit = initial.DefaultDimensionUnit,
+            DefaultLaborRate = initial.DefaultLaborRate,
+            DefaultOverheadRate = initial.DefaultOverheadRate,
+            ImageSizeLimitBytes = initial.ImageSizeLimitBytes,
+            VideoSizeLimitBytes = initial.VideoSizeLimitBytes,
+            DefaultRecipeWastePercent = 17.5m,
+            ExpectedVersion = initial.ETagToken,
         };
         Result<BusinessSettingsView> saved = await store.UpdateAsync(request, DateTimeOffset.UtcNow, CancellationToken.None);
         Assert.True(saved.IsSuccess);
