@@ -4,6 +4,7 @@ using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Costing;
 using PenguinPlank.Contracts.Inventory;
+using PenguinPlank.Contracts.Wholesale;
 using PenguinPlank.Web.Api;
 using PenguinPlank.Web.Pages.Costing;
 
@@ -14,6 +15,7 @@ public sealed class LumberCostingComponentTests : IDisposable
     private readonly BunitContext _context = new();
     private readonly CostingClient _costing = new();
     private readonly InventoryClient _inventory = new();
+    private readonly FaireClient _faire = new();
     private readonly Guid _first = Guid.NewGuid();
     private readonly Guid _second = Guid.NewGuid();
 
@@ -22,6 +24,7 @@ public sealed class LumberCostingComponentTests : IDisposable
         _context.Services.AddSingleton<ICatalogApiClient>(new CatalogClient([Variant(_first, "FIRST"), Variant(_second, "SECOND")]));
         _context.Services.AddSingleton<ICostingApiClient>(_costing);
         _context.Services.AddSingleton<IInventoryApiClient>(_inventory);
+        _context.Services.AddSingleton<IFaireOrderApiClient>(_faire);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new Keys());
     }
 
@@ -265,6 +268,64 @@ public sealed class LumberCostingComponentTests : IDisposable
         Assert.Equal(["5", "3", "2"], quantities);
         Assert.Contains("Estimated lumber required to manufacture the shortfall", page.Markup, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void FaireOrders_CombinesVariantsBeforeSubtractingAvailableStock()
+    {
+        _faire.Orders = [
+            FaireOrder(_first, 2),
+            FaireOrder(_first, 3),
+        ];
+        _inventory.Available[_first] = 4;
+        _costing.Estimate = ApiResult.Success(new LumberEstimateResponse { Requirements = [] });
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Button(page, "Manage Faire orders").Click();
+        page.FindAll("#faire-heading ~ fieldset input[type=checkbox]")[0].Change(true);
+        page.FindAll("#faire-heading ~ fieldset input[type=checkbox]")[1].Change(true);
+        Button(page, "Plan selected orders").Click();
+        Button(page, "Reconcile order").Click();
+
+        LumberOrderLineContract shortfall = Assert.Single(Assert.Single(_costing.Orders).Items);
+        Assert.Equal(_first, shortfall.VariantId);
+        Assert.Equal(1, shortfall.Quantity);
+        Assert.Equal("5", page.Find($"#quantity-{_first:N}").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void FaireOrders_UnmatchedLine_BlocksPlanning()
+    {
+        _faire.Orders = [FaireOrder(null, 1)];
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Button(page, "Manage Faire orders").Click();
+        page.Find("#faire-heading ~ fieldset input[type=checkbox]").Change(true);
+        Button(page, "Plan selected orders").Click();
+
+        Assert.Contains("Review and match every line", page.Markup, StringComparison.Ordinal);
+        Assert.Empty(_costing.Orders);
+    }
+
+    [Fact]
+    public void FaireOrders_MissingSku_CanBeExplicitlyMatched()
+    {
+        _faire.Orders = [FaireOrder(null, 1)];
+        var line = _faire.Orders[0].Lines[0];
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Button(page, "Manage Faire orders").Click();
+        Button(page, "Review match").Click();
+        Assert.Null(_faire.MappedVariant);
+        page.FindAll("button").First(button => button.TextContent.Trim() == "Select").Click();
+
+        Assert.Equal(_first, _faire.MappedVariant);
+        Assert.Equal(line.ETag, _faire.SubmittedETag);
+        Assert.Contains("Catalog match: FIRST", page.Markup, StringComparison.Ordinal);
+    }
+
+    private static FaireOrderResponse FaireOrder(Guid? variantId, int quantity) =>
+        new(Guid.NewGuid(), Guid.NewGuid().ToString("N"), new DateOnly(2026, 12, 2), new DateOnly(2026, 12, 10),
+            [new FaireOrderLineResponse(Guid.NewGuid(), null, "Board", quantity, 10, variantId, variantId is null ? null : "FIRST", "\"version\"")]);
 
     [Fact]
     public void Reconcile_FullyAvailableOrder_DoesNotRequestLumberEstimate()
@@ -515,6 +576,23 @@ public sealed class LumberCostingComponentTests : IDisposable
         IsActive = true,
         ETag = "\"variant\"",
     };
+
+    private sealed class FaireClient : IFaireOrderApiClient
+    {
+        public IReadOnlyList<FaireOrderResponse> Orders { get; set; } = [];
+        public Guid? MappedVariant { get; private set; }
+        public string? SubmittedETag { get; private set; }
+        public Task<ApiResult<IReadOnlyList<FaireOrderResponse>>> ListAsync() => Task.FromResult(ApiResult.Success(Orders));
+        public Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key) => throw new NotSupportedException();
+        public Task<ApiResult> MapAsync(Guid lineId, Guid variantId, string eTag)
+        {
+            MappedVariant = variantId;
+            SubmittedETag = eTag;
+            Orders = [.. Orders.Select(order => order with { Lines = [.. order.Lines.Select(line =>
+                line.Id == lineId ? line with { VariantId = variantId, VariantLabel = "FIRST" } : line)] })];
+            return Task.FromResult(ApiResult.Success());
+        }
+    }
 
     private sealed class Keys : IIdempotencyKeyGenerator
     {

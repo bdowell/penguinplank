@@ -82,6 +82,7 @@ app.UseAntiforgery();
 app.MapCatalogEndpoints();
 app.MapLumberCostingEndpoints();
 app.MapWoodTypeEndpoints();
+app.MapFaireOrderEndpoints();
 
 // The thin /api/v1/inventory endpoints (Phase B task 4.6): balance and movement reads, and the
 // receipt, transfer, adjustment (Owner only), damage, and donation commands. Every command requires an

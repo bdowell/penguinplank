@@ -184,6 +184,12 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Stock reservations held against captured external orders.</summary>
     public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
 
+    /// <summary>Orders imported from Faire packing slips.</summary>
+    public DbSet<FaireOrder> FaireOrders => Set<FaireOrder>();
+
+    /// <summary>Imported Faire order lines and their reviewed variant mappings.</summary>
+    public DbSet<FaireOrderLine> FaireOrderLines => Set<FaireOrderLine>();
+
     // ---------------------------------------------------------------------
     // Identity / Administration (A2). This context derives from
     // IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>, so the ASP.NET Core
