@@ -1,0 +1,159 @@
+using Microsoft.AspNetCore.Antiforgery;
+using PenguinPlank.Application.Abstractions;
+using PenguinPlank.Application.Costing;
+using PenguinPlank.Application.IdentityAdministration.Authorization;
+using PenguinPlank.Contracts.Costing;
+using PenguinPlank.Domain.Common;
+using PenguinPlank.Domain.Costing;
+
+namespace PenguinPlank.Api.Endpoints;
+
+/// <summary>Owner-only recipe and lumber-estimate endpoints.</summary>
+public static class LumberCostingEndpoints
+{
+    /// <summary>Maps the costing endpoints.</summary>
+    public static IEndpointRouteBuilder MapLumberCostingEndpoints(this IEndpointRouteBuilder routes)
+    {
+        ArgumentNullException.ThrowIfNull(routes);
+        RouteGroupBuilder group = routes.MapGroup("/api/v1/costing").RequireAuthorization(AuthorizationPolicyNames.OwnerOnly);
+
+        group.MapGet("/recipes/{variantId:guid}", async (Guid variantId, HttpContext context, LumberRecipeService service) =>
+        {
+            RecipeSnapshot? snapshot = await service.GetAsync(variantId, context.RequestAborted).ConfigureAwait(false);
+            if (snapshot is null)
+            {
+                return CatalogResults.NotFound(context, "This variant has no saved lumber recipe.");
+            }
+
+            context.Response.Headers.ETag = snapshot.ETag;
+            return Results.Ok(ToResponse(snapshot));
+        });
+
+        group.MapPost("/recipes/{variantId:guid}", async (
+            Guid variantId, LumberRecipeContract body, HttpContext context, IAntiforgery antiforgery, LumberRecipeService service) =>
+        {
+            IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+            if (csrf is not null)
+            {
+                return csrf;
+            }
+
+            if (!MutationHeaders.TryGetIdempotencyKey(context, out string? key))
+            {
+                return Invalid(context, "An idempotency key is required.");
+            }
+
+            if (!TryMap(variantId, body, out RecipeDraft? draft))
+            {
+                return Invalid(context, "Enter a valid grain orientation and strip groups.");
+            }
+
+            ActorContext actor = ActorContextResolver.Resolve(context.User);
+            Result result = await service.CreateAsync(draft!, key, actor, context.RequestAborted).ConfigureAwait(false);
+            return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
+        });
+
+        group.MapPut("/recipes/{variantId:guid}", async (
+            Guid variantId, LumberRecipeContract body, HttpContext context, IAntiforgery antiforgery, LumberRecipeService service) =>
+        {
+            IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+            if (csrf is not null)
+            {
+                return csrf;
+            }
+
+            if (!MutationHeaders.TryGetIfMatch(context, out string? version))
+            {
+                return Invalid(context, "The If-Match header is required.");
+            }
+
+            if (!TryMap(variantId, body, out RecipeDraft? draft))
+            {
+                return Invalid(context, "Enter a valid grain orientation and strip groups.");
+            }
+
+            ActorContext actor = ActorContextResolver.Resolve(context.User);
+            Result result = await service.UpdateAsync(draft!, version, actor, context.RequestAborted).ConfigureAwait(false);
+            return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
+        });
+
+        group.MapPost("/estimate", async (
+            LumberOrderContract body, HttpContext context, IAntiforgery antiforgery, LumberRecipeService service) =>
+        {
+            IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+            if (csrf is not null)
+            {
+                return csrf;
+            }
+
+            if (body?.Items is null || body.Items.Any(item => item is null))
+            {
+                return Invalid(context, "Enter the products to estimate.");
+            }
+
+            Result<IReadOnlyList<LumberRequirement>> result = await service.EstimateAsync(
+                [.. body.Items.Select(item => new OrderItemRequest(item.VariantId, item.Quantity))],
+                context.RequestAborted).ConfigureAwait(false);
+            if (result.IsFailure)
+            {
+                return CatalogResults.Problem(result.Error, context);
+            }
+
+            return Results.Ok(new LumberEstimateResponse
+            {
+                Requirements = [.. result.Value.Select(line => new LumberRequirementContract
+                {
+                    Wood = line.Wood,
+                    PricePerBoardFoot = line.PricePerBoardFoot,
+                    BoardFeet = line.BoardFeet,
+                    Cost = line.Cost,
+                })],
+            });
+        });
+
+        return routes;
+    }
+
+    private static bool TryMap(Guid variantId, LumberRecipeContract? contract, out RecipeDraft? draft)
+    {
+        draft = null;
+        if (contract?.Strips is null || contract.Strips.Any(strip => strip is null)
+            || !Enum.TryParse(contract.Grain, ignoreCase: true, out LumberGrain grain) || !Enum.IsDefined(grain))
+        {
+            return false;
+        }
+
+        draft = new RecipeDraft(
+            variantId, grain, contract.LengthInches, contract.WidthInches, contract.ThicknessInches, contract.WastePercent,
+            [.. contract.Strips.Select(strip => new RecipeStripDraft(strip.Wood, strip.Count, strip.WidthInches, strip.PricePerBoardFoot))]);
+        return true;
+    }
+
+    private static LumberRecipeResponse ToResponse(RecipeSnapshot snapshot)
+    {
+        RecipeDraft recipe = snapshot.Recipe;
+        return new LumberRecipeResponse
+        {
+            VariantId = recipe.VariantId,
+            ETag = snapshot.ETag,
+            Recipe = new LumberRecipeContract
+            {
+                Grain = recipe.Grain.ToString(),
+                LengthInches = recipe.LengthInches,
+                WidthInches = recipe.WidthInches,
+                ThicknessInches = recipe.ThicknessInches,
+                WastePercent = recipe.WastePercent,
+                Strips = [.. recipe.Strips.Select(strip => new LumberStripContract
+                {
+                    Wood = strip.Wood,
+                    Count = strip.Count,
+                    WidthInches = strip.WidthInches,
+                    PricePerBoardFoot = strip.PricePerBoardFoot,
+                })],
+            },
+        };
+    }
+
+    private static IResult Invalid(HttpContext context, string detail) =>
+        CatalogResults.Problem(new BusinessError(ErrorCode.Validation, detail), context);
+}
