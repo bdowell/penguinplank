@@ -1,27 +1,29 @@
-﻿@page "/catalog/pieces"
+@page "/catalog/pieces"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 
 <CatalogPage Title="Pieces" Description="A piece is one individual, one-of-a-kind item that belongs to a serialized variant, such as a single cutting board.">
-    <p><a class="cp-button" href="catalog/pieces/new">Add piece</a></p>
+    <p><a class="btn btn-primary" href="catalog/pieces/new">Add piece</a></p>
 
-    <form class="cp-toolbar" role="search" @onsubmit="SearchAsync">
-        <div class="cp-field">
-            <label for="piece-search">Search pieces</label>
-            <input id="piece-search" type="search" @bind="_search" @bind:event="oninput" />
+    <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SearchAsync">
+        <div class="col-12 col-md">
+            <label for="piece-search" class="form-label">Search pieces</label>
+            <input id="piece-search" class="form-control" type="search" @bind="_search" @bind:event="oninput" />
         </div>
-        <div class="cp-field">
-            <label for="piece-archived">
-                <input id="piece-archived" type="checkbox" @bind="_includeArchived" />
-                Include archived
-            </label>
+        <div class="col-auto">
+            <div class="form-check">
+                <input id="piece-archived" class="form-check-input" type="checkbox" @bind="_includeArchived" />
+                <label for="piece-archived" class="form-check-label">Include archived</label>
+            </div>
         </div>
-        <button type="submit" class="cp-button">Search</button>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Search</button>
+        </div>
     </form>
 
     <CatalogBanner Message="@_list.ErrorMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="cp-button secondary" @onclick="RetryAsync">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 
@@ -57,7 +59,7 @@
                                 <td data-label="Publication">@piece.PublicationState</td>
                                 <td data-label="Record">@(piece.IsActive ? "Active" : "Archived")</td>
                                 <td data-label="" class="text-end">
-                                    <a class="cp-button" href="catalog/pieces/@piece.PieceId" aria-label="View piece @title">View</a>
+                                    <a class="btn btn-primary" href="catalog/pieces/@piece.PieceId" aria-label="View piece @title">View</a>
                                 </td>
                             </tr>
                         }

@@ -192,7 +192,7 @@ public sealed class StockComponentTests : IDisposable
 
         page.Find("form").Submit();
 
-        string alert = page.Find("div.cp-banner.error").TextContent;
+        string alert = page.Find("div.alert-danger").TextContent;
         Assert.Contains("Unknown location: Location does not exist.", alert, StringComparison.Ordinal);
         Assert.Contains("ref-9", alert, StringComparison.Ordinal);
         Assert.Equal("5", page.Find("#entry-quantity").GetAttribute("value"));

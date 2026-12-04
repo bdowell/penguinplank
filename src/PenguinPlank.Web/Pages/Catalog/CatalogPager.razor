@@ -1,9 +1,8 @@
-<nav class="cp-pager" aria-label="@Label pagination">
-    <button type="button" class="cp-button secondary" disabled="@(!HasPrevious)" @onclick="OnPrevious">Previous page</button>
+<nav class="d-flex flex-wrap align-items-center gap-3 my-3" aria-label="@Label pagination">
+    <button type="button" class="btn btn-outline-secondary" disabled="@(!HasPrevious)" @onclick="OnPrevious">Previous page</button>
     <span aria-live="polite">Page @PageNumber, @TotalCount @(TotalCount == 1 ? "result" : "results")</span>
-    <button type="button" class="cp-button secondary" disabled="@(!HasNext)" @onclick="OnNext">Next page</button>
+    <button type="button" class="btn btn-outline-secondary" disabled="@(!HasNext)" @onclick="OnNext">Next page</button>
 </nav>
-
 @code {
     [Parameter, EditorRequired]
     public string Label { get; set; } = string.Empty;

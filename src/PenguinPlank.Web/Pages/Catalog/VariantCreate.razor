@@ -1,4 +1,4 @@
-﻿@page "/catalog/variants/new"
+@page "/catalog/variants/new"
 @using PenguinPlank.Contracts.Common
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
@@ -14,7 +14,7 @@
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_productsError)" IsError="true" Tone="error">
             <Actions>
-                <button type="button" class="cp-button secondary" @onclick="LoadProductsAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="LoadProductsAsync">Try again</button>
             </Actions>
         </CatalogBanner>
     }
@@ -23,14 +23,14 @@
         <Actions>
             @if (Session.Status == CatalogCreateStatus.Unsaved)
             {
-                <button type="button" class="cp-button secondary" @onclick="SaveAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" @onclick="SaveAsync">Try again</button>
             }
         </Actions>
     </CatalogBanner>
 
     @if (_problems.Count > 0)
     {
-        <div class="cp-banner error cp-status" role="alert">
+        <div class="alert alert-danger" role="alert">
             <p>Fix these before saving:</p>
             <ul>
                 @foreach (string problem in _problems)
@@ -44,9 +44,9 @@
     <form novalidate @onsubmit="SaveAsync" aria-busy="@(Session.Status == CatalogCreateStatus.Saving ? "true" : "false")">
         <fieldset disabled="@(Session.Status == CatalogCreateStatus.Saving)">
             <legend>Variant details</legend>
-            <div class="cp-field">
-                <label for="variant-product">Product (required)</label>
-                <select id="variant-product" @ref="_productInput" aria-required="true"
+            <div class="mb-3">
+                <label class="form-label" for="variant-product">Product (required)</label>
+                <select class="form-select" id="variant-product" @ref="_productInput" aria-required="true"
                         aria-invalid="@(Invalid(VariantCreateField.Product))"
                         aria-describedby="@(_fieldError?.Field == VariantCreateField.Product ? "variant-product-error" : null)"
                         value="@(_draft.ProductId?.ToString() ?? string.Empty)"
@@ -59,28 +59,28 @@
                 </select>
                 @if (_productNotAvailable)
                 {
-                    <span class="cp-hint">The product in the link is archived or could not be found. Choose another product.</span>
+                    <div class="form-text">The product in the link is archived or could not be found. Choose another product.</div>
                 }
                 @FieldErrorFor(VariantCreateField.Product, "variant-product-error")
             </div>
-            <div class="cp-form-grid">
-                <div class="cp-field">
-                    <label for="variant-name">Variant name</label>
-                    <input id="variant-name" @ref="_nameInput" maxlength="@VariantCreateDraft.MaximumNameLength"
+            <div class="row g-3 mb-2">
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-name">Variant name</label>
+                    <input class="form-control" id="variant-name" @ref="_nameInput" maxlength="@VariantCreateDraft.MaximumNameLength"
                            aria-invalid="@(Invalid(VariantCreateField.Name))"
                            @bind="_draft.Name" @bind:event="oninput" />
                 </div>
-                <div class="cp-field">
-                    <label for="variant-sku">SKU (required)</label>
-                    <input id="variant-sku" @ref="_skuInput" aria-required="true"
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-sku">SKU (required)</label>
+                    <input class="form-control" id="variant-sku" @ref="_skuInput" aria-required="true"
                            aria-invalid="@(Invalid(VariantCreateField.Sku))"
                            aria-describedby="@(_fieldError?.Field == VariantCreateField.Sku ? "variant-sku-error" : null)"
                            @bind="_draft.Sku" @bind:event="oninput" />
                     @FieldErrorFor(VariantCreateField.Sku, "variant-sku-error")
                 </div>
-                <div class="cp-field">
-                    <label for="variant-tracking">Tracking mode (required)</label>
-                    <select id="variant-tracking" @ref="_trackingInput" aria-required="true"
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-tracking">Tracking mode (required)</label>
+                    <select class="form-select" id="variant-tracking" @ref="_trackingInput" aria-required="true"
                             aria-invalid="@(Invalid(VariantCreateField.TrackingMode))"
                             aria-describedby="variant-create-tracking-note"
                             value="@(_draft.TrackingMode ?? string.Empty)"
@@ -90,79 +90,79 @@
                         <option value="Quantity">Quantity (counted in bulk)</option>
                     </select>
                 </div>
-                <div class="cp-field">
-                    <label for="variant-unit">Unit of measure (required)</label>
-                    <input id="variant-unit" @ref="_unitInput" aria-required="true"
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-unit">Unit of measure (required)</label>
+                    <input class="form-control" id="variant-unit" @ref="_unitInput" aria-required="true"
                            aria-invalid="@(Invalid(VariantCreateField.UnitOfMeasure))"
                            @bind="_draft.UnitOfMeasure" @bind:event="oninput" />
                 </div>
-                <div class="cp-field">
-                    <label for="variant-barcode">Barcode</label>
-                    <input id="variant-barcode" @ref="_barcodeInput"
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-barcode">Barcode</label>
+                    <input class="form-control" id="variant-barcode" @ref="_barcodeInput"
                            aria-invalid="@(Invalid(VariantCreateField.Barcode))"
                            aria-describedby="@(_fieldError?.Field == VariantCreateField.Barcode ? "variant-barcode-error" : null)"
                            @bind="_draft.Barcode" @bind:event="oninput" />
                     @FieldErrorFor(VariantCreateField.Barcode, "variant-barcode-error")
                 </div>
-                <div class="cp-field">
-                    <label for="variant-finish">Finish</label>
-                    <input id="variant-finish" @bind="_draft.Finish" @bind:event="oninput" />
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-finish">Finish</label>
+                    <input class="form-control" id="variant-finish" @bind="_draft.Finish" @bind:event="oninput" />
                 </div>
-                <div class="cp-field">
-                    <label for="variant-case-pack">Case pack</label>
-                    <input id="variant-case-pack" @ref="_casePackInput" type="number" min="1" step="1"
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-case-pack">Case pack</label>
+                    <input class="form-control" id="variant-case-pack" @ref="_casePackInput" type="number" min="1" step="1"
                            aria-invalid="@(Invalid(VariantCreateField.CasePack))"
                            @bind="_draft.CasePack" />
                 </div>
-                <div class="cp-field">
-                    <label for="variant-retail">Retail price (USD)</label>
-                    <input id="variant-retail" @ref="_retailInput" type="number" min="0" step="0.01" inputmode="decimal"
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-retail">Retail price (USD)</label>
+                    <input class="form-control" id="variant-retail" @ref="_retailInput" type="number" min="0" step="0.01" inputmode="decimal"
                            aria-invalid="@(Invalid(VariantCreateField.RetailPrice))"
                            @bind="_draft.RetailPrice" />
                 </div>
-                <div class="cp-field">
-                    <label for="variant-wholesale">Wholesale price (USD)</label>
-                    <input id="variant-wholesale" @ref="_wholesaleInput" type="number" min="0" step="0.01" inputmode="decimal"
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-wholesale">Wholesale price (USD)</label>
+                    <input class="form-control" id="variant-wholesale" @ref="_wholesaleInput" type="number" min="0" step="0.01" inputmode="decimal"
                            aria-invalid="@(Invalid(VariantCreateField.WholesalePrice))"
                            @bind="_draft.WholesalePrice" />
                 </div>
-                <div class="cp-field">
-                    <label for="variant-care-profile">Care profile ID</label>
-                    <input id="variant-care-profile" aria-describedby="variant-care-profile-hint"
+                <div class="col-md-6">
+                    <label class="form-label" for="variant-care-profile">Care profile ID</label>
+                    <input class="form-control" id="variant-care-profile" aria-describedby="variant-care-profile-hint"
                            @bind="_draft.CareProfileId" />
-                    <span id="variant-care-profile-hint" class="cp-hint">Optional. Leave blank when the variant has no care profile.</span>
+                    <div id="variant-care-profile-hint" class="form-text">Optional. Leave blank when the variant has no care profile.</div>
                 </div>
             </div>
             <fieldset>
                 <legend>Dimensions</legend>
-                <div class="cp-form-grid">
-                    <div class="cp-field">
-                        <label for="variant-length">Length</label>
-                        <input id="variant-length" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Length" />
+                <div class="row g-3 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label" for="variant-length">Length</label>
+                        <input class="form-control" id="variant-length" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Length" />
                     </div>
-                    <div class="cp-field">
-                        <label for="variant-width">Width</label>
-                        <input id="variant-width" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Width" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="variant-width">Width</label>
+                        <input class="form-control" id="variant-width" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Width" />
                     </div>
-                    <div class="cp-field">
-                        <label for="variant-thickness">Thickness</label>
-                        <input id="variant-thickness" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Thickness" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="variant-thickness">Thickness</label>
+                        <input class="form-control" id="variant-thickness" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Thickness" />
                     </div>
-                    <div class="cp-field">
-                        <label for="variant-diameter">Diameter (round products)</label>
-                        <input id="variant-diameter" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Diameter" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="variant-diameter">Diameter (round products)</label>
+                        <input class="form-control" id="variant-diameter" type="number" min="0" step="any" inputmode="decimal" @bind="_draft.Diameter" />
                     </div>
-                    <div class="cp-field">
-                        <label for="variant-dimension-unit">Dimension unit</label>
-                        <input id="variant-dimension-unit" @ref="_dimensionUnitInput" aria-describedby="variant-dimension-unit-hint"
+                    <div class="col-md-6">
+                        <label class="form-label" for="variant-dimension-unit">Dimension unit</label>
+                        <input class="form-control" id="variant-dimension-unit" @ref="_dimensionUnitInput" aria-describedby="variant-dimension-unit-hint"
                                aria-invalid="@(Invalid(VariantCreateField.Dimensions))"
                                @bind="_draft.DimensionUnit" @bind:event="oninput" />
-                        <span id="variant-dimension-unit-hint" class="cp-hint">For example in or cm. Required when any dimension is entered.</span>
+                        <div id="variant-dimension-unit-hint" class="form-text">For example in or cm. Required when any dimension is entered.</div>
                     </div>
                 </div>
             </fieldset>
         </fieldset>
-        <button type="submit" class="cp-button" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
+        <button type="submit" class="btn btn-primary" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
     </form>
 </CatalogPage>
 
@@ -251,9 +251,9 @@
     {
         if (_fieldError is { } error && error.Field == field)
         {
-            builder.OpenElement(0, "span");
+            builder.OpenElement(0, "div");
             builder.AddAttribute(1, "id", id);
-            builder.AddAttribute(2, "class", "cp-hint cp-field-error");
+            builder.AddAttribute(2, "class", "form-text text-danger");
             builder.AddAttribute(3, "role", "alert");
             builder.AddContent(4, error.Message);
             builder.CloseElement();

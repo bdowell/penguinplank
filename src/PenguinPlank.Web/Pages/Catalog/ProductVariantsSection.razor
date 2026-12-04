@@ -7,12 +7,12 @@
 @* The variants of one product, shown on its edit page. Archived variants are listed too, marked as archived. *@
 <section class="mt-4" aria-labelledby="product-variants-heading">
     <h2 id="product-variants-heading">Variants</h2>
-    <p class="cp-hint">Each variant is one sellable version of this product (a size, wood or style) with its own SKU and price.</p>
-    <p><a class="cp-button secondary" href="catalog/variants/new?productId=@ProductId">Add variant</a></p>
+    <p class="text-body-secondary">Each variant is one sellable version of this product (a size, wood or style) with its own SKU and price.</p>
+    <p><a class="btn btn-secondary" href="catalog/variants/new?productId=@ProductId">Add variant</a></p>
 
     <CatalogBanner Message="@_errorMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="cp-button secondary" @onclick="LoadAsync">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="LoadAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 
@@ -49,7 +49,7 @@
                                 <td data-label="Retail price" class="text-end">@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</td>
                                 <td data-label="Status">@(variant.IsActive ? "Active" : "Archived")</td>
                                 <td data-label="" class="text-end">
-                                    <a class="cp-button" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
+                                    <a class="btn btn-primary" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
                                     <RecipeLink Variant="variant" Recipes="_recipes" />
                                 </td>
                             </tr>
@@ -59,7 +59,7 @@
             </div>
             @if (_totalCount > _variants.Count)
             {
-                <p class="cp-hint">
+                <p class="text-body-secondary">
                     Showing the first @_variants.Count of @_totalCount variants.
                     <a href="catalog/variants">Open the Variants list</a> to search all of them.
                 </p>

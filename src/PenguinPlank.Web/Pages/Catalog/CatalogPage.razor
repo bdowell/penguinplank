@@ -1,10 +1,12 @@
-﻿<PageTitle>@Title</PageTitle>
+<PageTitle>@Title</PageTitle>
 
-<section class="catalog-page" aria-labelledby="catalog-heading">
-    <nav class="catalog-tabs" aria-label="Catalog sections">
-        <a href="catalog/products">Products</a>
-        <a href="catalog/variants">Variants</a>
-        <a href="catalog/pieces">Pieces</a>
+<section class="catalog-page container-xl px-2" aria-labelledby="catalog-heading">
+    <nav aria-label="Catalog sections">
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item"><NavLink class="nav-link" href="catalog/products" Match="NavLinkMatch.Prefix">Products</NavLink></li>
+            <li class="nav-item"><NavLink class="nav-link" href="catalog/variants" Match="NavLinkMatch.Prefix">Variants</NavLink></li>
+            <li class="nav-item"><NavLink class="nav-link" href="catalog/pieces" Match="NavLinkMatch.Prefix">Pieces</NavLink></li>
+        </ul>
     </nav>
     <h1 id="catalog-heading" tabindex="-1">@Title</h1>
     @if (!string.IsNullOrWhiteSpace(Description))

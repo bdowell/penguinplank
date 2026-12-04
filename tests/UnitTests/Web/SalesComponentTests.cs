@@ -157,7 +157,7 @@ public sealed class SalesComponentTests : IDisposable
 
         page.Find("form[aria-label='Sale details']").Submit();
 
-        string alert = page.Find("div.cp-banner.error").TextContent;
+        string alert = page.Find("div.alert-danger").TextContent;
         Assert.Contains("not enough stock", alert, StringComparison.Ordinal);
         Assert.Contains("Only 1 on hand.", alert, StringComparison.Ordinal);
         Assert.Contains("ref-5", alert, StringComparison.Ordinal);
@@ -178,7 +178,7 @@ public sealed class SalesComponentTests : IDisposable
 
         page.Find("form[aria-label='Sale details']").Submit();
 
-        Assert.Contains("event is closed", page.Find("div.cp-banner.error").TextContent, StringComparison.Ordinal);
+        Assert.Contains("event is closed", page.Find("div.alert-danger").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Sale recorded", page.Markup, StringComparison.Ordinal);
     }
 
@@ -318,7 +318,7 @@ public sealed class SalesComponentTests : IDisposable
 
         page.Find("form[aria-label='Return details']").Submit();
 
-        Assert.Contains("More was returned than was sold", page.Find("div.cp-banner.error").TextContent, StringComparison.Ordinal);
+        Assert.Contains("More was returned than was sold", page.Find("div.alert-danger").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Return recorded", page.Markup, StringComparison.Ordinal);
     }
 
@@ -378,7 +378,7 @@ public sealed class SalesComponentTests : IDisposable
         page.Find("#reversal-sale-id").Input(s_saleId.ToString());
         page.Find("form").Submit();
 
-        Assert.Contains("already reversed", page.Find("div.cp-banner.error").TextContent, StringComparison.Ordinal);
+        Assert.Contains("already reversed", page.Find("div.alert-danger").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Sale reversed", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent == "Try again");
     }

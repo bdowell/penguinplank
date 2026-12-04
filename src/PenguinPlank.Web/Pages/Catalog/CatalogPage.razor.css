@@ -1,27 +1,5 @@
-.catalog-page {
-    max-width: 72rem;
-    margin: 0 auto;
-    padding: 0.5rem;
-}
-
-.catalog-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-}
-
-.catalog-tabs a {
-    display: inline-block;
-    min-height: 2.75rem;
-    padding: 0.6rem 0.9rem;
-    border: 1px solid #5a5a5a;
-    border-radius: 0.4rem;
-    color: var(--bs-primary);
-    text-decoration: none;
-}
-
-/* Styles for content rendered inside the page (cards, forms, buttons, status). */
+/* The catalog list, detail and form pages use Bootstrap. The rules below remain only for the catalog import
+   screens (Pages/Catalog/Import), which still use the cp-* classes until they are converted. */
 .catalog-page ::deep .cp-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -73,52 +51,6 @@
     cursor: not-allowed;
 }
 
-.catalog-page ::deep a:focus-visible,
-.catalog-page ::deep button:focus-visible,
-.catalog-page ::deep input:focus-visible,
-.catalog-page ::deep textarea:focus-visible,
-.catalog-page ::deep select:focus-visible {
-    outline: 3px solid #ffbf47;
-    outline-offset: 2px;
-    box-shadow: 0 0 0 5px #1b1b1b;
-}
-
-.catalog-page ::deep .cp-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-    gap: 0.75rem;
-    margin: 0 0 1rem;
-    padding: 0;
-    list-style: none;
-}
-
-.catalog-page ::deep .cp-card {
-    height: 100%;
-    padding: 0.9rem;
-    border: 1px solid #5a5a5a;
-    border-radius: 0.5rem;
-    background: #fff;
-}
-
-.catalog-page ::deep .cp-card h2 {
-    margin: 0 0 0.4rem;
-    font-size: 1.15rem;
-    overflow-wrap: anywhere;
-}
-
-.catalog-page ::deep .cp-card dl {
-    margin: 0 0 0.6rem;
-}
-
-.catalog-page ::deep .cp-card dt {
-    font-weight: 600;
-}
-
-.catalog-page ::deep .cp-card dd {
-    margin: 0 0 0.3rem;
-    overflow-wrap: anywhere;
-}
-
 .catalog-page ::deep .cp-status {
     margin: 0 0 1rem;
 }
@@ -151,20 +83,15 @@
     margin-top: 0.6rem;
 }
 
-.catalog-page ::deep .cp-pager {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-/* Wider screens: two-column form groups. */
-@media (min-width: 40rem) {
-    .catalog-page ::deep .cp-form-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 1rem;
-    }
+/* High-contrast focus ring and no motion for people who ask for less, for every catalog screen. */
+.catalog-page ::deep a:focus-visible,
+.catalog-page ::deep button:focus-visible,
+.catalog-page ::deep input:focus-visible,
+.catalog-page ::deep textarea:focus-visible,
+.catalog-page ::deep select:focus-visible {
+    outline: 3px solid #ffbf47;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #1b1b1b;
 }
 
 @media (prefers-reduced-motion: reduce) {
