@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Costing;
+using PenguinPlank.Contracts.Inventory;
 using PenguinPlank.Web.Api;
 using PenguinPlank.Web.Pages.Costing;
 
@@ -12,6 +13,7 @@ public sealed class LumberCostingComponentTests : IDisposable
 {
     private readonly BunitContext _context = new();
     private readonly CostingClient _costing = new();
+    private readonly InventoryClient _inventory = new();
     private readonly Guid _first = Guid.NewGuid();
     private readonly Guid _second = Guid.NewGuid();
 
@@ -19,6 +21,7 @@ public sealed class LumberCostingComponentTests : IDisposable
     {
         _context.Services.AddSingleton<ICatalogApiClient>(new CatalogClient([Variant(_first, "FIRST"), Variant(_second, "SECOND")]));
         _context.Services.AddSingleton<ICostingApiClient>(_costing);
+        _context.Services.AddSingleton<IInventoryApiClient>(_inventory);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new Keys());
     }
 
@@ -94,13 +97,59 @@ public sealed class LumberCostingComponentTests : IDisposable
         Open(page, _second);
         Button(page, "Add saved recipe to order").Click();
         page.Find($"#quantity-{_first:N}").Change("2");
-        Button(page, "Calculate order").Click();
+        Button(page, "Reconcile order").Click();
 
         LumberOrderContract order = Assert.Single(_costing.Orders);
         Assert.Equal(2, order.Items.Single(item => item.VariantId == _first).Quantity);
         Assert.Equal(1, order.Items.Single(item => item.VariantId == _second).Quantity);
         Assert.Contains("10.123456", page.Markup, StringComparison.Ordinal);
         Assert.Contains("30.37", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Reconcile_UsesAvailableStockAndEstimatesOnlyManufacturingShortfall()
+    {
+        _inventory.Available[_first] = 3;
+        _inventory.Available[_second] = 1;
+        _costing.Reads.Enqueue(Saved(_first));
+        _costing.Reads.Enqueue(Saved(_second));
+        _costing.Estimate = ApiResult.Success(new LumberEstimateResponse
+        {
+            Requirements = [new() { Wood = "MAPLE", PricePerBoardFoot = 10, BoardFeet = 2, Cost = 20 }],
+        });
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Open(page, _first);
+        Button(page, "Add saved recipe to order").Click();
+        Open(page, _second);
+        Button(page, "Add saved recipe to order").Click();
+        page.Find($"#quantity-{_first:N}").Change("5");
+        page.Find($"#quantity-{_second:N}").Change("1");
+        Button(page, "Reconcile order").Click();
+
+        LumberOrderContract estimate = Assert.Single(_costing.Orders);
+        LumberOrderLineContract shortfall = Assert.Single(estimate.Items);
+        Assert.Equal(_first, shortfall.VariantId);
+        Assert.Equal(2, shortfall.Quantity);
+        string[] quantities = [.. page.Find("table[aria-label='Order stock reconciliation'] tbody tr")
+            .QuerySelectorAll("td").Select(cell => cell.TextContent.Trim())];
+        Assert.Equal(["5", "3", "2"], quantities);
+        Assert.Contains("Estimated lumber required to manufacture the shortfall", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Reconcile_FullyAvailableOrder_DoesNotRequestLumberEstimate()
+    {
+        _inventory.Available[_first] = 2;
+        _costing.Reads.Enqueue(Saved(_first));
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
+
+        Open(page, _first);
+        Button(page, "Add saved recipe to order").Click();
+        Button(page, "Reconcile order").Click();
+
+        Assert.Empty(_costing.Orders);
+        Assert.Contains("No manufacturing is needed.", page.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -153,7 +202,7 @@ public sealed class LumberCostingComponentTests : IDisposable
         Button(page, "Add saved recipe to order").Click();
 
         Assert.Contains("(1)", page.Find("#costing-tab-order").TextContent, StringComparison.Ordinal);
-        Assert.Contains("is in the order estimate", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("is in order planning", page.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -363,6 +412,42 @@ public sealed class LumberCostingComponentTests : IDisposable
             UpdatedWoods.Add((id, woodType, eTag));
             return Task.FromResult(UpdateWoodResult);
         }
+    }
+
+    private sealed class InventoryClient : IInventoryApiClient
+    {
+        public Dictionary<Guid, int> Available { get; } = [];
+
+        public Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApiResult.Success(new AvailableStockResponse
+            {
+                VariantId = variantId,
+                AvailableQuantity = Available.GetValueOrDefault(variantId),
+            }));
+
+        public Task<ApiResult<PagedResponse<InventoryBalanceResponse>>> ListBalancesAsync(InventoryBalanceQuery query, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ApiResult<PagedResponse<InventoryMovementResponse>>> ListMovementsAsync(InventoryMovementQuery query, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ApiResult<ItemLookupResponse>> LookupItemAsync(string code, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ApiResult<StockMovementCreatedResponse>> ReceiveStockAsync(ReceiveStockContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ApiResult<StockMovementCreatedResponse>> TransferStockAsync(TransferStockContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ApiResult<StockMovementCreatedResponse>> AdjustStockAsync(AdjustStockContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ApiResult<StockMovementCreatedResponse>> RecordDamageAsync(DamageOrDonationContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ApiResult<StockMovementCreatedResponse>> RecordDonationAsync(DamageOrDonationContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class CatalogClient(IReadOnlyList<VariantResponse> variants) : ICatalogApiClient

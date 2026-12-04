@@ -5,6 +5,7 @@ using PenguinPlank.Application.IdentityAdministration.Authorization;
 using PenguinPlank.Application.Inventory;
 using PenguinPlank.Domain.Common;
 using PenguinPlank.Domain.Inventory;
+using PenguinPlank.Infrastructure.Markets;
 using PenguinPlank.Infrastructure.Persistence;
 
 namespace PenguinPlank.Infrastructure.Inventory;
@@ -90,6 +91,39 @@ public sealed class EfInventoryReader : IInventoryReader
         })];
 
         return Result.Success(Page.Create(items, totalCount, page));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<int>> GetAvailableQuantityAsync(Guid variantId, CancellationToken cancellationToken)
+    {
+        if (variantId == Guid.Empty)
+        {
+            return Result.Failure<int>(ErrorCode.Validation, "A variant is required.");
+        }
+
+        Guid? workshopLocationId = await WorkshopLocationResolver.GetAsync(_dbContext, cancellationToken).ConfigureAwait(false);
+        if (workshopLocationId is not Guid locationId)
+        {
+            return Result.Success(0);
+        }
+
+        int workshopQuantity = await _dbContext.InventoryBalances
+            .AsNoTracking()
+            .Where(balance => balance.VariantId == variantId && balance.LocationId == locationId)
+            .Select(balance => balance.Quantity)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        long activeAllocatedQuantity = await _dbContext.InventoryAllocations
+            .AsNoTracking()
+            .Where(allocation => allocation.VariantId == variantId && allocation.State == AllocationState.Reserved)
+            .SumAsync(allocation => (long)(allocation.AllocatedQuantity - allocation.FulfilledQuantity), cancellationToken)
+            .ConfigureAwait(false);
+
+        int boundedAllocatedQuantity = (int)Math.Min(int.MaxValue, Math.Max(0L, activeAllocatedQuantity));
+        return Result.Success(AvailableStockPolicy.CalculateAvailable(
+            Math.Max(0, workshopQuantity),
+            boundedAllocatedQuantity));
     }
 
     /// <inheritdoc />
