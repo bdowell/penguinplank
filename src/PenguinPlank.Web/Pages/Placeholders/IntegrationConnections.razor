@@ -13,9 +13,9 @@
     <h2>Existing connections</h2>
     @if (_loadError is not null)
     {
-        <div class="cp-banner error" role="alert">
+        <div class="alert alert-danger" role="alert">
             <p>@_loadError</p>
-            <button type="button" class="cp-button secondary" @onclick="LoadAsync">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="LoadAsync">Try again</button>
         </div>
     }
     @if (_isLoading)
@@ -56,57 +56,57 @@
     <p>New connections start disabled without credentials. Adding one does not connect to the platform or configure a token.</p>
     @if (_problems.Count > 0)
     {
-        <div class="cp-banner error" role="alert">
+        <div class="alert alert-danger" role="alert">
             <p>Fix these before adding the integration:</p>
             <ul>@foreach (string problem in _problems) { <li>@problem</li> }</ul>
         </div>
     }
     @if (_saveError is not null)
     {
-        <div class="cp-banner error" role="alert"><p>@_saveError</p></div>
+        <div class="alert alert-danger" role="alert"><p>@_saveError</p></div>
     }
     @if (_success is not null)
     {
-        <div class="cp-banner success" role="status"><p>@_success</p></div>
+        <div class="alert alert-success" role="status"><p>@_success</p></div>
     }
     <form novalidate @onsubmit="CreateAsync" aria-busy="@(_isSaving ? "true" : "false")" aria-label="Add integration">
         <fieldset disabled="@_isSaving">
-            <legend>Connection details</legend>
-            <div class="cp-field">
-                <label for="integration-platform">Platform (required)</label>
-                <input id="integration-platform" maxlength="64" aria-required="true" @bind="_platform" @bind:event="oninput" />
-                <span class="cp-hint">For Shopify, enter Shopify.</span>
+            <legend class="fs-5">Connection details</legend>
+            <div class="mb-3">
+                <label for="integration-platform" class="form-label">Platform (required)</label>
+                <input id="integration-platform" class="form-control" maxlength="64" aria-required="true" aria-describedby="integration-platform-hint" @bind="_platform" @bind:event="oninput" />
+                <div id="integration-platform-hint" class="form-text">For Shopify, enter Shopify.</div>
             </div>
-            <div class="cp-field">
-                <label for="integration-account">Account (required)</label>
-                <input id="integration-account" maxlength="200" aria-required="true" @bind="_account" @bind:event="oninput" />
-                <span class="cp-hint">For Shopify, enter your shop's myshopify.com domain.</span>
+            <div class="mb-3">
+                <label for="integration-account" class="form-label">Account (required)</label>
+                <input id="integration-account" class="form-control" maxlength="200" aria-required="true" aria-describedby="integration-account-hint" @bind="_account" @bind:event="oninput" />
+                <div id="integration-account-hint" class="form-text">For Shopify, enter your shop's myshopify.com domain.</div>
             </div>
-            <div class="cp-field">
-                <label for="integration-version">API version (required)</label>
-                <input id="integration-version" maxlength="32" aria-required="true" @bind="_version" @bind:event="oninput" />
-                <span class="cp-hint">For Shopify GraphQL, use a supported version such as 2026-10.</span>
+            <div class="mb-3">
+                <label for="integration-version" class="form-label">API version (required)</label>
+                <input id="integration-version" class="form-control" maxlength="32" aria-required="true" aria-describedby="integration-version-hint" @bind="_version" @bind:event="oninput" />
+                <div id="integration-version-hint" class="form-text">For Shopify GraphQL, use a supported version such as 2026-10.</div>
             </div>
-            <div class="cp-field">
-                <label for="integration-scopes">Scopes (required)</label>
-                <input id="integration-scopes" maxlength="2000" aria-required="true" @bind="_scopes" @bind:event="oninput" />
-                <span class="cp-hint">For Shopify sync: read_products,read_inventory,read_locations.</span>
+            <div class="mb-3">
+                <label for="integration-scopes" class="form-label">Scopes (required)</label>
+                <input id="integration-scopes" class="form-control" maxlength="2000" aria-required="true" aria-describedby="integration-scopes-hint" @bind="_scopes" @bind:event="oninput" />
+                <div id="integration-scopes-hint" class="form-text">For Shopify sync: read_products,read_inventory,read_locations.</div>
             </div>
-            <div class="cp-field">
-                <label for="integration-capabilities">Capabilities (required)</label>
-                <input id="integration-capabilities" maxlength="1000" aria-required="true" @bind="_capabilities" @bind:event="oninput" />
-                <span class="cp-hint">Describe the intended capabilities, for example catalog,inventory.</span>
+            <div class="mb-3">
+                <label for="integration-capabilities" class="form-label">Capabilities (required)</label>
+                <input id="integration-capabilities" class="form-control" maxlength="1000" aria-required="true" aria-describedby="integration-capabilities-hint" @bind="_capabilities" @bind:event="oninput" />
+                <div id="integration-capabilities-hint" class="form-text">Describe the intended capabilities, for example catalog,inventory.</div>
             </div>
-            <div class="cp-field">
-                <label for="integration-direction">Sync direction</label>
-                <select id="integration-direction" @bind="_direction">
+            <div class="mb-3">
+                <label for="integration-direction" class="form-label">Sync direction</label>
+                <select id="integration-direction" class="form-select" @bind="_direction">
                     <option value="None">None</option>
                     <option value="Inbound">Inbound</option>
                     <option value="Outbound">Outbound</option>
                     <option value="Bidirectional">Bidirectional</option>
                 </select>
             </div>
-            <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Adding..." : "Add integration")</button>
+            <button type="submit" class="btn btn-primary" disabled="@_isSaving">@(_isSaving ? "Adding..." : "Add integration")</button>
         </fieldset>
     </form>
 </section>
