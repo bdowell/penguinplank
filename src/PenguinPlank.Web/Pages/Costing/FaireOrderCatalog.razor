@@ -1,0 +1,210 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using PenguinPlank.Contracts.Catalog
+@using PenguinPlank.Contracts.Common
+@using PenguinPlank.Contracts.Wholesale
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@inject IFaireOrderApiClient FaireApi
+@inject ICatalogApiClient CatalogApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+
+<section aria-labelledby="faire-heading" class="border rounded p-3 my-3">
+    <h3 id="faire-heading">Faire orders</h3>
+    <p>Import a text-based Faire packing slip, review every product match, and select orders to plan together. Planning selected orders replaces the current planning list and does not reserve stock.</p>
+    @if (_message is not null)
+    {
+        <p role="alert" class="alert alert-warning">@_message</p>
+    }
+    <label for="faire-upload" class="form-label">Packing slip PDF (maximum 5 MB)</label>
+    <InputFile @key="_uploadKey" id="faire-upload" OnChange="ImportAsync" accept="application/pdf" disabled="@_busy" />
+    <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync" disabled="@_busy">Refresh orders</button>
+    @foreach (FaireOrderResponse order in _orders)
+    {
+        <fieldset class="mt-3" @key="order.Id">
+            <legend class="fs-5">
+                <input type="checkbox" checked="@_selected.Contains(order.Id)" @onchange="e => SelectOrder(order.Id, e)" disabled="@_busy" />
+                Order @order.OrderNumber — ship @order.ShipDate.ToString("d")
+            </legend>
+            @foreach (FaireOrderLineResponse line in order.Lines)
+            {
+                <div class="border-bottom py-2" @key="line.Id">
+                    <strong>@line.Quantity × @line.Description</strong>
+                    <span>SKU: @(line.Sku ?? "not provided")</span>
+                    <div>Catalog match: @(line.VariantLabel ?? "Not matched")</div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => OpenMatchAsync(line)" disabled="@_busy">Review match</button>
+                    @if (_matchingLine?.Id == line.Id)
+                    {
+                        <div class="my-2">
+                            <label for="faire-search">Search catalog by SKU or name</label>
+                            <input id="faire-search" @bind="_search" />
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="SearchAsync" disabled="@_busy">Search</button>
+                            @foreach (VariantResponse variant in _variants)
+                            {
+                                <div><button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => MapAsync(line, variant)" disabled="@_busy">Select</button> @variant.Sku @variant.Name</div>
+                            }
+                            @if (_hasNext)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="NextPageAsync" disabled="@_busy">Next page</button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </fieldset>
+    }
+    <button type="button" class="btn btn-primary mt-3" @onclick="PlanAsync" disabled="@(_busy || _selected.Count == 0)">Plan selected orders</button>
+</section>
+
+@code {
+    [Parameter] public EventCallback<IReadOnlyList<FaireOrderResponse>> OnPlan { get; set; }
+    private IReadOnlyList<FaireOrderResponse> _orders = [];
+    private IReadOnlyList<VariantResponse> _variants = [];
+    private readonly HashSet<Guid> _selected = [];
+    private FaireOrderLineResponse? _matchingLine;
+    private string? _search;
+    private string? _message;
+    private bool _busy;
+    private bool _hasNext;
+    private int _page;
+    private int _uploadKey;
+    private CommandKeyTracker? _keys;
+
+    protected override Task OnInitializedAsync()
+    {
+        _keys = new CommandKeyTracker(KeyGenerator);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        var result = await FaireApi.ListAsync();
+        _busy = false;
+        if (result.Error is not null)
+        {
+            _message = CatalogMessages.DescribeLoad(result.Error);
+            return;
+        }
+
+        _orders = result.Value!;
+        _selected.IntersectWith(_orders.Select(order => order.Id));
+        _matchingLine = null;
+        _message = null;
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs args)
+    {
+        if (args.File.Size > 5_000_000)
+        {
+            _message = "The PDF must be no larger than 5 MB.";
+            _uploadKey++;
+            return;
+        }
+
+        _busy = true;
+        using var buffer = new MemoryStream();
+        try
+        {
+            await args.File.OpenReadStream(5_000_000).CopyToAsync(buffer);
+        }
+        catch (IOException)
+        {
+            _busy = false;
+            _uploadKey++;
+            _message = "The file could not be read. Select the packing slip again.";
+            return;
+        }
+
+        _uploadKey++;
+        byte[] pdf = buffer.ToArray();
+        string signature = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pdf));
+        var result = await FaireApi.ImportAsync(pdf, _keys!.KeyFor(signature));
+        _keys.Record(result.Error);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            _message = result.Error.IsConnectivityLoss
+                ? "The import could not be confirmed. Refresh orders before trying again."
+                : CatalogMessages.Describe(result.Error);
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private void SelectOrder(Guid id, ChangeEventArgs args)
+    {
+        if (args.Value is true) _selected.Add(id);
+        else _selected.Remove(id);
+    }
+
+    private async Task OpenMatchAsync(FaireOrderLineResponse line)
+    {
+        _matchingLine = line;
+        _search = line.Sku;
+        await SearchAsync();
+    }
+
+    private Task SearchAsync() => LoadVariantsAsync(1);
+    private Task NextPageAsync() => LoadVariantsAsync(_page + 1);
+
+    private async Task LoadVariantsAsync(int page)
+    {
+        _busy = true;
+        var result = await CatalogApi.ListVariantsAsync(new VariantListQuery { Search = _search, Paging = new PagingOptions(Page: page, PageSize: 50) });
+        _busy = false;
+        if (result.Error is not null)
+        {
+            _message = CatalogMessages.DescribeLoad(result.Error);
+            return;
+        }
+
+        var response = result.Value!;
+        _variants = response.Items;
+        _page = response.PageNumber;
+        _hasNext = (long)response.PageNumber * response.PageSize < response.TotalCount;
+        _message = null;
+    }
+
+    private async Task MapAsync(FaireOrderLineResponse line, VariantResponse variant)
+    {
+        _busy = true;
+        var result = await FaireApi.MapAsync(line.Id, variant.VariantId, line.ETag);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            _message = CatalogMessages.Describe(result.Error);
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task PlanAsync()
+    {
+        _busy = true;
+        var result = await FaireApi.ListAsync();
+        _busy = false;
+        if (result.Error is not null)
+        {
+            _message = CatalogMessages.DescribeLoad(result.Error);
+            return;
+        }
+
+        _orders = result.Value!;
+        if (_selected.Any(id => _orders.All(order => order.Id != id)))
+        {
+            _message = "A selected order is no longer available. Refresh and select the orders again.";
+            return;
+        }
+
+        var selected = _orders.Where(order => _selected.Contains(order.Id)).ToList();
+        if (selected.SelectMany(order => order.Lines).Any(line => line.VariantId is null))
+        {
+            _message = "Review and match every line in the selected orders before planning.";
+            return;
+        }
+
+        await OnPlan.InvokeAsync(selected);
+    }
+}
