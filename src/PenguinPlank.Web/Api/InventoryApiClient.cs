@@ -27,6 +27,13 @@ public sealed class InventoryApiClient : IInventoryApiClient
     }
 
     /// <inheritdoc />
+    public Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default)
+    {
+        string query = QueryStringBuilder.Build([new("variantId", QueryStringBuilder.Id(variantId))]);
+        return _sender.GetAsync<AvailableStockResponse>($"{Inventory}/available-stock{query}", cancellationToken);
+    }
+
+    /// <inheritdoc />
     public Task<ApiResult<PagedResponse<InventoryMovementResponse>>> ListMovementsAsync(InventoryMovementQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);

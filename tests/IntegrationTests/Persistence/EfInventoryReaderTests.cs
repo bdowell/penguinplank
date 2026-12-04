@@ -4,8 +4,10 @@ using PenguinPlank.Application.Common;
 using PenguinPlank.Application.Inventory;
 using PenguinPlank.Domain.Common;
 using PenguinPlank.Domain.Inventory;
+using PenguinPlank.Domain.Markets;
 using PenguinPlank.Infrastructure.Inventory;
 using PenguinPlank.Infrastructure.Persistence;
+using PenguinPlank.Infrastructure.Persistence.ReferenceData;
 
 namespace IntegrationTests.Persistence;
 
@@ -63,6 +65,46 @@ public sealed class EfInventoryReaderTests : IClassFixture<SqlServerDatabaseFixt
         Assert.Null(staffView.TotalCost);
         Assert.Equal(5.25m, ownerView.UnitCost);
         Assert.Equal(10.50m, ownerView.TotalCost);
+    }
+
+    [Fact]
+    public async Task GetAvailableQuantityAsync_UsesWorkshopStockLessActiveAllocationsAsync()
+    {
+        Guid variant = await InsertVariantAsync();
+        Guid otherWorkshop = await InsertLocationAsync();
+        Guid eventId = await InsertEventAsync();
+        await InsertBalanceAsync(variant, PhaseBReferenceData.WorkshopLocationId, 10);
+        await InsertBalanceAsync(variant, otherWorkshop, 50);
+        await InsertBalanceAsync(variant, PhaseBReferenceData.QuarantineLocationId, 100);
+        await using (PenguinPlankDbContext context = _fixture.CreateContext())
+        {
+            context.InventoryAllocations.AddRange(
+                new InventoryAllocation
+                {
+                    Id = Guid.NewGuid(),
+                    EventId = eventId,
+                    VariantId = variant,
+                    AllocatedQuantity = 4,
+                    FulfilledQuantity = 1,
+                    State = AllocationState.Reserved,
+                },
+                new InventoryAllocation
+                {
+                    Id = Guid.NewGuid(),
+                    EventId = eventId,
+                    VariantId = variant,
+                    AllocatedQuantity = 20,
+                    State = AllocationState.Released,
+                });
+            await context.SaveChangesAsync();
+        }
+
+        await using PenguinPlankDbContext readContext = _fixture.CreateContext();
+        Result<int> result = await new EfInventoryReader(readContext)
+            .GetAvailableQuantityAsync(variant, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(7, result.Value);
     }
 
     [Fact]
@@ -280,6 +322,22 @@ public sealed class EfInventoryReaderTests : IClassFixture<SqlServerDatabaseFixt
         context.ProductVariants.Add(variant);
         await context.SaveChangesAsync();
         return variant.Id;
+    }
+
+    private async Task<Guid> InsertEventAsync()
+    {
+        await using PenguinPlankDbContext context = _fixture.CreateContext();
+        var marketEvent = new Event
+        {
+            Id = Guid.NewGuid(),
+            Name = "Available stock test",
+            StartDate = s_baseDate,
+            EndDate = s_baseDate.AddDays(1),
+            Status = "Planned",
+        };
+        context.Events.Add(marketEvent);
+        await context.SaveChangesAsync();
+        return marketEvent.Id;
     }
 
     private async Task InsertBalanceAsync(Guid variantId, Guid locationId, int quantity, decimal unitCost = 0m, decimal totalCost = 0m)
