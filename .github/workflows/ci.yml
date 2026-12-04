@@ -171,7 +171,8 @@ jobs:
   # ---------------------------------------------------------------------------
   browser-tests:
     name: Browser tests (Playwright)
-    runs-on: ubuntu-latest
+    # Playwright 1.59 does not support the ubuntu-latest image (Ubuntu 26.04), so browser installs fail there.
+    runs-on: ubuntu-24.04
     needs: build-and-format
     steps:
       - name: Checkout
