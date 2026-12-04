@@ -19,6 +19,7 @@
     referenced privately so it does not flow to the Api composition root.
   -->
   <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
     <!--
       Security pin: Microsoft.Data.SqlClient (via the SqlServer provider) pulls

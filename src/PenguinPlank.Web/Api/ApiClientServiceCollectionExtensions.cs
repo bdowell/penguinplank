@@ -31,6 +31,7 @@ public static class ApiClientServiceCollectionExtensions
         services.AddScoped<IReconciliationApiClient, ReconciliationApiClient>();
         services.AddScoped<IDashboardApiClient, DashboardApiClient>();
         services.AddScoped<ICostingApiClient, CostingApiClient>();
+        services.AddScoped<IFaireOrderApiClient, FaireOrderApiClient>();
         return services;
     }
 }

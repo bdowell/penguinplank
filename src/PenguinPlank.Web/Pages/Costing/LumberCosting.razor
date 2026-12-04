@@ -3,6 +3,7 @@
 @using PenguinPlank.Contracts.Common
 @using PenguinPlank.Contracts.Costing
 @using PenguinPlank.Contracts.Inventory
+@using PenguinPlank.Contracts.Wholesale
 @using PenguinPlank.Web.Api
 @using PenguinPlank.Web.Catalog
 @using PenguinPlank.Web.Costing
@@ -271,6 +272,11 @@
 <div id="costing-pane-order" role="tabpanel" aria-labelledby="costing-tab-order" hidden="@(_tab != CostingTab.Order)">
     <section aria-labelledby="order-heading">
         <h2 id="order-heading">Order planning</h2>
+        <button type="button" class="btn btn-outline-primary" @onclick="() => _showFaire = !_showFaire">@( _showFaire ? "Hide Faire orders" : "Manage Faire orders" )</button>
+        @if (_showFaire)
+        {
+            <FaireOrderCatalog OnPlan="PlanFaireOrders" />
+        }
         @if (_order.Count == 0)
         {
             <p>Add one or more saved recipes to plan an order.</p>
@@ -353,6 +359,7 @@
     private WoodEdit? _woodEdit;
     private CommandKeyTracker? _woodKeys;
     private bool _showArchivedWoods;
+    private bool _showFaire;
     private readonly List<OrderLine> _order = [];
     private CommandKeyTracker? _keys;
     private string? _search;
@@ -667,6 +674,29 @@
         _isError = false;
         _message = $"{VariantLabel(_openedVariant)} is in order planning.";
         ClearReconciliation();
+    }
+
+    private void PlanFaireOrders(IReadOnlyList<FaireOrderResponse> orders)
+    {
+        var groups = orders.SelectMany(order => order.Lines).GroupBy(line => line.VariantId!.Value).ToList();
+        if (groups.Any(group => group.Sum(line => (long)line.Quantity) > int.MaxValue))
+        {
+            ShowError("The combined quantity is too large to plan.");
+            return;
+        }
+
+        _order.Clear();
+        foreach (var group in groups)
+        {
+            _order.Add(new OrderLine(group.Key, group.First().VariantLabel ?? group.First().Description)
+            {
+                Quantity = (int)group.Sum(line => (long)line.Quantity),
+            });
+        }
+
+        ClearReconciliation();
+        _isError = false;
+        _message = "Selected orders combined. Choose Reconcile order to calculate the shortfall.";
     }
 
     private void RemoveOrderLine(OrderLine line)
