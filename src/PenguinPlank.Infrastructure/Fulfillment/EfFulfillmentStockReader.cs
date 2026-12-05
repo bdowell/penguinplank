@@ -6,14 +6,10 @@ using PenguinPlank.Infrastructure.Persistence;
 namespace PenguinPlank.Infrastructure.Fulfillment;
 
 /// <summary>
-/// Reads the quantities the Shopify sync mirrored into local stock. The fulfillment locations are the locations the sync
-/// created for Shopify locations plus any local location an Owner mapped to a Shopify location. There is no separate
-/// fulfillment setting: the Shopify location mapping is the configuration.
+/// Reads stock from the active locations explicitly selected for fulfillment by the Owner.
 /// </summary>
 public sealed class EfFulfillmentStockReader : IFulfillmentStockReader
 {
-    private const string ShopifyPlatform = "Shopify";
-    private const string LocationOwnerType = "Location";
     private readonly PenguinPlankDbContext _dbContext;
 
     /// <summary>Creates the reader.</summary>
@@ -29,15 +25,9 @@ public sealed class EfFulfillmentStockReader : IFulfillmentStockReader
     {
         ArgumentNullException.ThrowIfNull(variantIds);
         Guid[] ids = [.. variantIds.Distinct()];
-        List<Guid> mappedLocationIds = await _dbContext.EntityMappings
-            .AsNoTracking()
-            .Where(mapping => mapping.Platform == ShopifyPlatform && mapping.OwnerType == LocationOwnerType)
-            .Select(mapping => mapping.InternalId)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
         List<FulfillmentLocation> locations = await _dbContext.Locations
             .AsNoTracking()
-            .Where(location => location.ActiveFlag && (location.Type == LocationType.Shopify || mappedLocationIds.Contains(location.Id)))
+            .Where(location => location.ActiveFlag && location.FulfillmentEnabled)
             .OrderBy(location => location.Name)
             .Select(location => new FulfillmentLocation(location.Id, location.Name))
             .ToListAsync(cancellationToken)
@@ -87,7 +77,7 @@ public sealed class EfFulfillmentStockReader : IFulfillmentStockReader
     }
 
     // Event reservations are drawn from the Workshop location, so they reduce what can ship only when that location is
-    // one of the fulfillment locations (an Owner mapped it to Shopify).
+    // one of the locations the Owner selected for fulfillment.
     private async Task<Dictionary<Guid, int>> ReadReservedAsync(Guid[] ids, List<FulfillmentLocation> locations, CancellationToken cancellationToken)
     {
         Guid[] locationIds = [.. locations.Select(location => location.LocationId)];

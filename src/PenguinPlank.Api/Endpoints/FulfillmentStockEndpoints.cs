@@ -2,6 +2,7 @@ using PenguinPlank.Application.Fulfillment;
 using PenguinPlank.Application.IdentityAdministration.Authorization;
 using PenguinPlank.Contracts.Fulfillment;
 using PenguinPlank.Domain.Common;
+using Microsoft.AspNetCore.Antiforgery;
 namespace PenguinPlank.Api.Endpoints;
 
 /// <summary>Owner-only, read-only fulfillment stock for order planning. It does not reserve or deduct stock.</summary>
@@ -16,12 +17,38 @@ public static class FulfillmentStockEndpoints
     public static IEndpointRouteBuilder MapFulfillmentStockEndpoints(this IEndpointRouteBuilder routes)
     {
         ArgumentNullException.ThrowIfNull(routes);
-        routes.MapGroup("/api/v1/fulfillment")
+        RouteGroupBuilder group = routes.MapGroup("/api/v1/fulfillment")
             .RequireAuthorization(AuthorizationPolicyNames.OwnerOnly)
-            .WithTags("Fulfillment")
-            .MapGet("/stock", GetStockAsync)
+            .WithTags("Fulfillment");
+        group.MapGet("/stock", GetStockAsync)
             .WithSummary("Read synced finished-goods quantities")
-            .WithDescription("Returns the quantity the Shopify sync mirrored into fulfillment locations for each variant. A variant whose stock cannot be verified has no quantity. Owner only. Read-only.");
+            .WithDescription("Returns quantities at selected fulfillment locations. A variant whose stock cannot be verified has no quantity. Owner only. Read-only.");
+
+        group.MapGet("/locations", async (HttpContext context, FulfillmentLocationSettingsService service) =>
+        {
+            Result<IReadOnlyList<FulfillmentLocationSetting>> result = await service.ListAsync(
+                ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
+            return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.Ok(result.Value.Select(item =>
+                new FulfillmentLocationSettingResponse(item.Id, item.Name, item.Code, item.Type, item.Enabled, item.ETag)));
+        });
+
+        group.MapPut("/locations/{id:guid}", async (
+            Guid id, SetFulfillmentLocationContract body, HttpContext context, IAntiforgery antiforgery, FulfillmentLocationSettingsService service) =>
+        {
+            IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+            if (csrf is not null)
+            {
+                return csrf;
+            }
+
+            if (body?.Enabled is null || !MutationHeaders.TryGetIfMatch(context, out string? version))
+            {
+                return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "The selection and If-Match header are required."), context);
+            }
+
+            Result result = await service.SetAsync(id, body.Enabled.Value, version, ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
+            return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
+        });
         return routes;
     }
 

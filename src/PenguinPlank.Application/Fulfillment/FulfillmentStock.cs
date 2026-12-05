@@ -1,7 +1,7 @@
 using PenguinPlank.Domain.Catalog;
 namespace PenguinPlank.Application.Fulfillment;
 
-/// <summary>A location whose stock counts toward fulfillment because the Shopify sync mirrors Shopify into it.</summary>
+/// <summary>A location explicitly selected to count toward fulfillment.</summary>
 /// <param name="LocationId">The local location.</param>
 /// <param name="Name">The location name.</param>
 public sealed record FulfillmentLocation(Guid LocationId, string Name);
@@ -24,7 +24,7 @@ public sealed record VariantFulfillmentStock(Guid VariantId, int? AvailableQuant
 /// <param name="Items">One entry per requested variant.</param>
 public sealed record FulfillmentStockSnapshot(IReadOnlyList<FulfillmentLocation> Locations, IReadOnlyList<VariantFulfillmentStock> Items);
 
-/// <summary>Reads synced finished-goods quantities. It never writes to inventory or to Shopify.</summary>
+/// <summary>Reads finished-goods quantities. It never writes to inventory or to Shopify.</summary>
 public interface IFulfillmentStockReader
 {
     /// <summary>Reads the fulfillment stock of the variants.</summary>
