@@ -170,14 +170,14 @@
 
             <div id="stock-source" class="small mb-2">
                 <div>
-                    <strong>Inventory:</strong> Shopify sync.
+                    <strong>Inventory:</strong> selected local locations (Shopify sync updates mapped locations).
                     @if (_locations.Count > 0)
                     {
                         <span id="stock-locations">Locations: @string.Join(", ", _locations.Select(location => location.Name)).</span>
                     }
                     else if (_stockLoaded)
                     {
-                        <span id="stock-locations">No fulfillment locations are set up yet. Run a Shopify sync to create them.</span>
+                        <span id="stock-locations">No active fulfillment locations are selected. Choose locations in Settings before planning stock.</span>
                     }
                 </div>
                 <div>Last successful sync: <span id="last-sync">@PlanText.SyncTime(_lastSync)</span></div>

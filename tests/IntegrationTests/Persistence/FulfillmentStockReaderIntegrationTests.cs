@@ -2,11 +2,13 @@ using PenguinPlank.Application.Fulfillment;
 using PenguinPlank.Domain.Catalog;
 using PenguinPlank.Domain.Integrations;
 using PenguinPlank.Domain.Inventory;
+using PenguinPlank.Domain.Common;
 using PenguinPlank.Infrastructure.Fulfillment;
 using PenguinPlank.Infrastructure.Persistence;
+using PenguinPlank.Infrastructure.Persistence.Concurrency;
 namespace IntegrationTests.Persistence;
 
-/// <summary>Fulfillment stock comes only from synced Shopify locations and distinguishes verified zero from unknown.</summary>
+/// <summary>Fulfillment stock uses explicit active locations and distinguishes verified zero from unknown.</summary>
 public sealed class FulfillmentStockReaderIntegrationTests : IClassFixture<SqlServerDatabaseFixture>
 {
     private readonly SqlServerDatabaseFixture _fixture;
@@ -53,10 +55,25 @@ public sealed class FulfillmentStockReaderIntegrationTests : IClassFixture<SqlSe
             context.InventoryBalances.Add(new InventoryBalance { Id = Guid.NewGuid(), VariantId = unlinked, LocationId = shopifyLocation, Quantity = 9 });
             context.InventoryBalances.Add(new InventoryBalance { Id = Guid.NewGuid(), VariantId = serialized, LocationId = shopifyLocation, Quantity = 3 });
             context.InventoryBalances.Add(new InventoryBalance { Id = Guid.NewGuid(), VariantId = onlyInWorkshop, LocationId = workshopLocation, Quantity = 4 });
+            context.InventoryAllocations.Add(new InventoryAllocation { Id = Guid.NewGuid(), EventId = Guid.NewGuid(), VariantId = onlyInWorkshop, AllocatedQuantity = 2 });
             await context.SaveChangesAsync();
         }
 
         await using PenguinPlankDbContext reading = _fixture.CreateContext();
+        FulfillmentStockSnapshot unconfigured = await new EfFulfillmentStockReader(reading).ReadAsync([stocked], CancellationToken.None);
+        Assert.Empty(unconfigured.Locations);
+        Assert.Null(Assert.Single(unconfigured.Items).AvailableQuantity);
+
+        var settings = new EfFulfillmentLocationSettings(reading, new EfConcurrentUpdateExecutor(reading), TimeProvider.System);
+        IReadOnlyList<FulfillmentLocationSetting> choices = await settings.ListAsync(CancellationToken.None);
+        FulfillmentLocationSetting shopify = Assert.Single(choices, location => location.Id == shopifyLocation);
+        FulfillmentLocationSetting workshop = Assert.Single(choices, location => location.Id == workshopLocation);
+        Assert.False(shopify.Enabled);
+        Assert.False(workshop.Enabled);
+        Assert.True(ETag.TryParse(shopify.ETag, out byte[] shopifyVersion));
+        Assert.True((await settings.SetAsync(shopifyLocation, true, shopifyVersion, CancellationToken.None)).IsSuccess);
+        Result stale = await settings.SetAsync(shopifyLocation, false, shopifyVersion, CancellationToken.None);
+        Assert.Equal(ErrorCode.StaleVersion, stale.Error.Code);
         FulfillmentStockSnapshot snapshot = await new EfFulfillmentStockReader(reading).ReadAsync(
             [stocked, verifiedZero, unlinked, serialized, onlyInWorkshop], CancellationToken.None);
 
@@ -68,6 +85,12 @@ public sealed class FulfillmentStockReaderIntegrationTests : IClassFixture<SqlSe
         Assert.Equal(0, Available(onlyInWorkshop));
         Assert.Contains(snapshot.Locations, location => location.LocationId == shopifyLocation);
         Assert.DoesNotContain(snapshot.Locations, location => location.LocationId == workshopLocation);
+
+        Assert.True(ETag.TryParse(workshop.ETag, out byte[] workshopVersion));
+        Assert.True((await settings.SetAsync(workshopLocation, true, workshopVersion, CancellationToken.None)).IsSuccess);
+        FulfillmentStockSnapshot both = await new EfFulfillmentStockReader(reading).ReadAsync([onlyInWorkshop], CancellationToken.None);
+        Assert.Equal(2, Assert.Single(both.Items).AvailableQuantity);
+        Assert.Contains(both.Locations, location => location.LocationId == workshopLocation);
     }
 
     [Fact]

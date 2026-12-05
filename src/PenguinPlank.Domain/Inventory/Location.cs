@@ -30,4 +30,7 @@ public class Location : VersionedEntity
 
     /// <summary>Whether the location is active.</summary>
     public bool ActiveFlag { get; set; } = true;
+
+    /// <summary>Whether this location's stock is eligible for fulfillment planning.</summary>
+    public bool FulfillmentEnabled { get; set; }
 }

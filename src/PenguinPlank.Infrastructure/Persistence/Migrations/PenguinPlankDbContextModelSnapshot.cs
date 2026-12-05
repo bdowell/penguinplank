@@ -2202,6 +2202,11 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("EventId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("FulfillmentEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("LocationCode")
                         .IsRequired()
                         .HasMaxLength(64)
