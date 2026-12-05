@@ -1,0 +1,192 @@
+@page "/"
+@using PenguinPlank.Contracts.Dashboard
+@using PenguinPlank.Contracts.Markets
+@using PenguinPlank.Web.Operations
+@inject MobileSession Session
+
+<main>
+    <h1>Penguin Plank</h1>
+    @if (Session.Actor is null)
+    {
+        <h2>Sign in</h2>
+        <form @onsubmit="SignInAsync" @onsubmit:preventDefault>
+            <label for="server">Server HTTPS address</label>
+            <input id="server" type="url" autocomplete="url" @bind="_server" required />
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="username" @bind="_email" required />
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="current-password" @bind="_password" required />
+            <button type="submit" disabled="@_busy">Sign in</button>
+        </form>
+    }
+    else
+    {
+        <p>Signed in as @Session.Actor.Email</p>
+        <nav aria-label="Mobile sections">
+            <button disabled="@_busy" @onclick='() => SelectAsync("Dashboard")'>Dashboard</button>
+            <button disabled="@_busy" @onclick='() => SelectAsync("Workshop")'>Workshop</button>
+            <button disabled="@_busy" @onclick='() => SelectAsync("Events")'>Events</button>
+            <button disabled="@_busy" @onclick='() => SelectAsync("Photos and Listings")'>Photos and Listings</button>
+            <button disabled="@_busy" @onclick="SignOutAsync">Sign out</button>
+        </nav>
+        <h2>@_section</h2>
+        @if (_section != "Photos and Listings")
+        {
+            <button disabled="@_busy" @onclick="LoadAsync">Refresh</button>
+        }
+        @if (_busy)
+        {
+            <p role="status">Loading...</p>
+        }
+        else if (_section == "Photos and Listings")
+        {
+            <p>Photos and Listings is coming soon.</p>
+        }
+        else if (_section == "Dashboard" && _dashboard is not null)
+        {
+            <p>Updated @_dashboard.GeneratedAtUtc.ToLocalTime().ToString("g").</p>
+            <section><h3>Next markets</h3>
+                @if (_dashboard.NextEvents.Count == 0) { <p>No upcoming markets.</p> }
+                @foreach (DashboardEventResponse item in _dashboard.NextEvents)
+                {
+                    <article><strong>@item.Name</strong><p>@EventTimeFormatter.Format(item.StartInstant, item.Timezone)</p><p>@item.Venue @item.Status</p></article>
+                }
+            </section>
+            <section><h3>Production deadlines</h3>
+                @if (_dashboard.ProductionDeadlines.Count == 0) { <p>No open production batches.</p> }
+                @foreach (DashboardBatchResponse item in _dashboard.ProductionDeadlines)
+                {
+                    <article><strong>Due @(item.TargetDate?.ToString("d") ?? "no target date")</strong>
+                        <p>Priority @item.Priority. @item.RemainingQuantity of @item.PlannedQuantity remaining. @item.Status</p>
+                        @if (item.IsOverdue) { <p>Overdue</p> }
+                        @if (item.IsDueBeforeNextEvent) { <p>Due before next market</p> }
+                    </article>
+                }
+            </section>
+            <section><h3>Blocked stages</h3>
+                @if (_dashboard.BlockedStages.Count == 0) { <p>No stages are waiting.</p> }
+                @foreach (DashboardBlockedStageResponse item in _dashboard.BlockedStages)
+                {
+                    <article><strong>@(item.StageName ?? "Stage")</strong><p>@item.RemainingQuantity units; wait until @item.WaitUntilUtc.ToLocalTime().ToString("g").</p><p>Next: @item.NextAction</p></article>
+                }
+            </section>
+            <section><h3>Shortages</h3>
+                @if (_dashboard.Shortages.Count == 0) { <p>No packing shortages.</p> }
+                @foreach (DashboardShortageResponse item in _dashboard.Shortages)
+                {
+                    <article><strong>@(item.Label ?? "Item") for @item.EventName</strong><p>Short by @item.ShortageQuantity (planned @item.PlannedQuantity, packed @item.PackedQuantity).</p></article>
+                }
+            </section>
+            <section><h3>Missing equipment</h3>
+                @if (_dashboard.MissingEquipment.Count == 0) { <p>No equipment is missing.</p> }
+                @foreach (DashboardPackingItemResponse item in _dashboard.MissingEquipment)
+                {
+                    <article><strong>@(item.Label ?? "Equipment") for @item.EventName</strong><p>Planned @item.PlannedQuantity.</p></article>
+                }
+            </section>
+            <section><h3>Unpacked consumables</h3>
+                @if (_dashboard.UnpackedConsumables.Count == 0) { <p>All consumables are packed.</p> }
+                @foreach (DashboardPackingItemResponse item in _dashboard.UnpackedConsumables)
+                {
+                    <article><strong>@(item.Label ?? "Consumable") for @item.EventName</strong><p>Planned @item.PlannedQuantity.</p></article>
+                }
+            </section>
+        }
+        else if (_section == "Workshop" && _workshop is not null)
+        {
+            @if (_workshop.Batches.Count == 0) { <p>No open production batches.</p> }
+            @foreach (BoardBatch batch in _workshop.Batches)
+            {
+                <article>
+                    <h3>@batch.WorkflowName batch</h3>
+                    <p>Due @(batch.TargetDate?.ToString("d") ?? "no target date"); priority @batch.Priority; @batch.CompletedQuantity of @batch.PlannedQuantity completed. @batch.Status</p>
+                    @if (batch.IsOverdue) { <p>Overdue</p> }
+                    @if (batch.IsDueBeforeNextEvent) { <p>Due before next market</p> }
+                    @foreach (BoardLine line in batch.OpenLines)
+                    {
+                        <p><strong>@line.VariantLabel</strong>: @line.Quantity units, @line.StageName
+                            @if (line.IsRework) { <span>(rework)</span> }
+                            @if (line.WaitUntilUtc is not null) { <span>; wait until @line.WaitUntilUtc.Value.ToLocalTime().ToString("g")</span> }
+                        </p>
+                    }
+                </article>
+            }
+        }
+        else if (_section == "Events" && _events is not null)
+        {
+            @if (_events.Count == 0) { <p>No upcoming events.</p> }
+            @foreach (EventResponse item in _events)
+            {
+                <article><h3>@item.Name</h3><p>@item.Start.ToString("g") to @item.End.ToString("g") (@item.Timezone)</p><p>@item.Venue @item.Address</p><p>@item.Status</p></article>
+            }
+        }
+    }
+    @if (_error is not null)
+    {
+        <p class="error" role="alert">@_error</p>
+    }
+</main>
+
+@code {
+    private string _server = string.Empty;
+    private string _email = string.Empty;
+    private string _password = string.Empty;
+    private string _section = "Dashboard";
+    private string? _error;
+    private bool _busy;
+    private DashboardResponse? _dashboard;
+    private WorkshopBoardView? _workshop;
+    private IReadOnlyList<EventResponse>? _events;
+
+    private async Task SignInAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Session.SignInAsync(_server, _email, _password);
+            _section = "Dashboard";
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex) { _error = ex.Message; }
+        finally { _password = string.Empty; _busy = false; }
+    }
+
+    private async Task SignOutAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Session.SignOutAsync();
+            _dashboard = null;
+            _workshop = null;
+            _events = null;
+        }
+        catch (InvalidOperationException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task SelectAsync(string section)
+    {
+        _section = section;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            switch (_section)
+            {
+                case "Dashboard": _dashboard = null; _dashboard = await Session.DashboardAsync(); break;
+                case "Workshop": _workshop = null; _workshop = await Session.WorkshopAsync(); break;
+                case "Events": _events = null; _events = await Session.EventsAsync(); break;
+            }
+        }
+        catch (InvalidOperationException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}
