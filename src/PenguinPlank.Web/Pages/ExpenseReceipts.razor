@@ -1,0 +1,133 @@
+@using PenguinPlank.Contracts.Expenses
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@inject IExpenseApiClient ExpensesApi
+
+<section class="border rounded p-3 my-3" aria-labelledby="receipt-heading">
+    <h2 id="receipt-heading">Receipts for @Expense.Vendor (@Expense.Date.ToString("yyyy-MM-dd"))</h2>
+    <p>Attach PDF or image receipts up to 5 MB each. Receipts are available only to the owner.</p>
+    @if (_message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_message</div>
+    }
+    @if (_receipts is not null)
+    {
+        @if (_receipts.Count == 0)
+        {
+            <p>No receipts attached.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (ReceiptResponse receipt in _receipts)
+                {
+                    <li @key="receipt.Id"><a href="@($"/api/v1/expenses/{Expense.Id:D}/receipts/{receipt.Id:D}")">Download @receipt.ContentType receipt (@receipt.Id.ToString("D"))</a></li>
+                }
+            </ul>
+        }
+    }
+    @if (_pending is null)
+    {
+        <label for="expense-receipt" class="form-label">Attach receipt</label>
+        <InputFile id="expense-receipt" @key="_inputKey" OnChange="SelectAsync" accept="application/pdf,image/jpeg,image/png,image/gif,image/webp" disabled="@_busy" />
+    }
+    else
+    {
+        <button type="button" class="btn btn-primary" @onclick="UploadAsync" disabled="@_busy">Retry same receipt</button>
+        <button type="button" class="btn btn-secondary" @onclick="DiscardAsync" disabled="@_busy">Reload receipts and discard retry</button>
+    }
+    <button type="button" class="btn btn-outline-secondary" @onclick="CloseAsync" disabled="@(_busy || _pending is not null)">Close</button>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ExpenseResponse Expense { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    private IReadOnlyList<ReceiptResponse>? _receipts;
+    private byte[]? _pending;
+    private string _contentType = "";
+    private Guid _receiptId;
+    private string? _message;
+    private bool _busy;
+    private int _inputKey;
+    private const int MaxBytes = 5_000_000;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task<bool> LoadAsync()
+    {
+        _busy = true;
+        var result = await ExpensesApi.ListReceiptsAsync(Expense.Id);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            _message = CatalogMessages.DescribeLoad(result.Error);
+            return false;
+        }
+
+        _receipts = result.Value!;
+        _message = null;
+        return true;
+    }
+
+    private async Task SelectAsync(InputFileChangeEventArgs args)
+    {
+        if (args.File.Size is <= 0 or > MaxBytes
+            || args.File.ContentType is not ("application/pdf" or "image/jpeg" or "image/png" or "image/gif" or "image/webp"))
+        {
+            _message = "Select a PDF, JPEG, PNG, GIF or WebP file no larger than 5 MB.";
+            _inputKey++;
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            using var buffer = new MemoryStream();
+            await args.File.OpenReadStream(MaxBytes).CopyToAsync(buffer);
+            _pending = buffer.ToArray();
+            _contentType = args.File.ContentType;
+            _receiptId = Guid.NewGuid();
+        }
+        catch (IOException)
+        {
+            _message = "Could not read the file. Select it again.";
+        }
+        finally
+        {
+            _busy = false;
+            _inputKey++;
+        }
+
+        if (_pending is not null)
+        {
+            await UploadAsync();
+        }
+    }
+
+    private async Task UploadAsync()
+    {
+        if (_pending is null || _busy) return;
+        _busy = true;
+        var result = await ExpensesApi.UploadReceiptAsync(Expense.Id, _receiptId, _pending, _contentType);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            bool unknown = CommandKeyTracker.IsOutcomeUnknown(result.Error.Kind);
+            _message = unknown
+                ? "The upload could not be confirmed. Retry the same receipt or reload the list."
+                : CatalogMessages.Describe(result.Error);
+            if (!unknown) _pending = null;
+            return;
+        }
+
+        _pending = null;
+        await LoadAsync();
+    }
+
+    private async Task DiscardAsync()
+    {
+        if (await LoadAsync()) _pending = null;
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+}

@@ -46,6 +46,7 @@ public static class NavigationCatalog
 
     private static readonly NavigationItem[] s_ownerItems =
     [
+        new("Expenses", "expenses"),
         new("Integrations", "integrations", IsPlaceholder: true),
         new("Settings", "settings", IsPlaceholder: true),
     ];
