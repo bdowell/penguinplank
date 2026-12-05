@@ -1,18 +1,18 @@
-﻿@page "/stock"
+@page "/stock"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject AuthSession Session
 
 <PageTitle>Stock - Penguin Plank</PageTitle>
 
-<section class="stock-page" aria-labelledby="stock-heading">
+<section class="stock-page container-xl px-2" aria-labelledby="stock-heading">
     <h1 id="stock-heading" tabindex="-1">Stock</h1>
     <p class="page-intro">Where your stock is and how it changed. Every change is recorded as a movement, and balances are the running result. Past movements are never edited, so mistakes are fixed with a new entry.</p>
 
-    <div class="sp-tabs" role="group" aria-label="Stock sections">
+    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Stock sections">
         @foreach ((string label, StockSection section) in Sections())
         {
-            <button type="button" class="cp-button @(_section == section ? string.Empty : "secondary")"
+            <button type="button" class="btn @(_section == section ? "btn-primary" : "btn-outline-primary")"
                     aria-pressed="@(_section == section ? "true" : "false")"
                     @onclick="() => Select(section)">@label</button>
         }
@@ -21,7 +21,7 @@
     <p class="page-intro" id="stock-section-help">@SectionHelp()</p>
     <CatalogBanner Message="@_variantsMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="cp-button secondary" @onclick="LoadVariantsAsync">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="LoadVariantsAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 

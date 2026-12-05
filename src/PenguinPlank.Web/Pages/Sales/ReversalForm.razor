@@ -1,4 +1,4 @@
-﻿@implements IDisposable
+@implements IDisposable
 @inject ISalesApiClient SalesApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject AuthSession Session
@@ -15,7 +15,7 @@
 
         @if (_problems.Count > 0)
         {
-            <div class="cp-banner error cp-status" role="alert">
+            <div class="alert alert-danger" role="alert">
                 <p>Fix these before reversing the sale:</p>
                 <ul>
                     @foreach (string problem in _problems)
@@ -30,7 +30,7 @@
             <Actions>
                 @if (_canRetry)
                 {
-                    <button type="button" class="cp-button secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
+                    <button type="button" class="btn btn-secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
                 }
             </Actions>
         </CatalogBanner>
@@ -38,7 +38,7 @@
         <div role="status" aria-live="polite" aria-atomic="true">
             @if (_recorded is { } recorded)
             {
-                <div class="cp-banner success cp-status">
+                <div class="alert alert-success">
                     <p>
                         <strong>Sale reversed.</strong> The server confirmed it. Amount reversed: @SalesMessages.FormatMoney(recorded.Amount).
                         Reversal id: @recorded.ReversalId.
@@ -50,18 +50,18 @@
         <form novalidate @onsubmit="SubmitAsync" aria-busy="@(_isSaving ? "true" : "false")">
             <fieldset disabled="@_isSaving">
                 <legend>Reversal details</legend>
-                <div class="cp-field">
-                    <label for="reversal-sale-id">Sale id (required)</label>
-                    <input id="reversal-sale-id" aria-required="true" @bind="_saleIdText" @bind:event="oninput" autocomplete="off" />
+                <div class="mb-3">
+                    <label class="form-label" for="reversal-sale-id">Sale id (required)</label>
+                    <input class="form-control" id="reversal-sale-id" aria-required="true" @bind="_saleIdText" @bind:event="oninput" autocomplete="off" />
                     <div class="form-text" id="reversal-sale-id-help">The id of the sale that was entered by mistake. This cancels the whole sale, not one line.</div>
                 </div>
-                <div class="cp-field">
-                    <label for="reversal-reason">Reason (optional)</label>
-                    <textarea id="reversal-reason" rows="2" maxlength="@ReturnDraft.MaximumReasonLength"
+                <div class="mb-3">
+                    <label class="form-label" for="reversal-reason">Reason (optional)</label>
+                    <textarea class="form-control" id="reversal-reason" rows="2" maxlength="@ReturnDraft.MaximumReasonLength"
                               @bind="_reason" @bind:event="oninput"></textarea>
                               <div class="form-text" id="reversal-reason-help">Optional but recommended. Say why, for example "entered twice".</div>
                 </div>
-                <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Reversing..." : "Reverse sale")</button>
+                <button type="submit" class="btn btn-primary" disabled="@_isSaving">@(_isSaving ? "Reversing..." : "Reverse sale")</button>
             </fieldset>
         </form>
     </section>

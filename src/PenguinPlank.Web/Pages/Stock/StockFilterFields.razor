@@ -1,7 +1,7 @@
 @* Shared filter fields of the balances and movements lists. *@
-<div class="cp-field">
-    <label for="@IdPrefix-variant">Variant</label>
-    <select id="@IdPrefix-variant" value="@(Filter.VariantId?.ToString() ?? string.Empty)" @onchange="OnVariantChanged">
+<div class="col-12 col-md-auto">
+    <label class="form-label" for="@IdPrefix-variant">Variant</label>
+    <select class="form-select" id="@IdPrefix-variant" value="@(Filter.VariantId?.ToString() ?? string.Empty)" @onchange="OnVariantChanged">
         <option value="">All variants</option>
         @foreach (VariantResponse variant in Variants)
         {
@@ -9,15 +9,15 @@
         }
     </select>
 </div>
-<div class="cp-field">
-    <label for="@IdPrefix-location">Location id</label>
-    <input id="@IdPrefix-location" @bind="Filter.LocationId" @bind:event="oninput" autocomplete="off" />
+<div class="col-12 col-md-auto">
+    <label class="form-label" for="@IdPrefix-location">Location id</label>
+    <input class="form-control" id="@IdPrefix-location" @bind="Filter.LocationId" @bind:event="oninput" autocomplete="off" />
 </div>
 @if (ShowMovementFilters)
 {
-    <div class="cp-field">
-        <label for="@IdPrefix-type">Movement type</label>
-        <select id="@IdPrefix-type" @bind="Filter.MovementType">
+    <div class="col-12 col-md-auto">
+        <label class="form-label" for="@IdPrefix-type">Movement type</label>
+        <select class="form-select" id="@IdPrefix-type" @bind="Filter.MovementType">
             <option value="">All types</option>
             @foreach (string type in StockFilterDraft.MovementTypes)
             {
@@ -25,13 +25,13 @@
             }
         </select>
     </div>
-    <div class="cp-field">
-        <label for="@IdPrefix-from">From date</label>
-        <input id="@IdPrefix-from" type="date" @bind="Filter.FromDate" />
+    <div class="col-12 col-md-auto">
+        <label class="form-label" for="@IdPrefix-from">From date</label>
+        <input class="form-control" id="@IdPrefix-from" type="date" @bind="Filter.FromDate" />
     </div>
-    <div class="cp-field">
-        <label for="@IdPrefix-to">To date</label>
-        <input id="@IdPrefix-to" type="date" @bind="Filter.ToDate" />
+    <div class="col-12 col-md-auto">
+        <label class="form-label" for="@IdPrefix-to">To date</label>
+        <input class="form-control" id="@IdPrefix-to" type="date" @bind="Filter.ToDate" />
     </div>
 }
 

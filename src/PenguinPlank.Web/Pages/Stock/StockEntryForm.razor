@@ -1,4 +1,4 @@
-﻿@implements IDisposable
+@implements IDisposable
 @inject IInventoryApiClient InventoryApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject AuthSession Session
@@ -14,7 +14,7 @@
 
         @if (_problems.Count > 0)
         {
-            <div class="cp-banner error cp-status" role="alert">
+            <div class="alert alert-danger" role="alert">
                 <p>Fix these before saving:</p>
                 <ul>
                     @foreach (string problem in _problems)
@@ -29,7 +29,7 @@
             <Actions>
                 @if (_canRetry)
                 {
-                    <button type="button" class="cp-button secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
+                    <button type="button" class="btn btn-secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
                 }
             </Actions>
         </CatalogBanner>
@@ -38,10 +38,10 @@
         <form novalidate @onsubmit="SubmitAsync" aria-busy="@(_isSaving ? "true" : "false")">
             <fieldset disabled="@_isSaving">
                 <legend>@Title details</legend>
-                <div class="cp-form-grid">
-                    <div class="cp-field">
-                        <label for="entry-variant">Variant (required)</label>
-                        <select id="entry-variant" aria-required="true" aria-describedby="entry-variant-help" value="@(_draft.VariantId?.ToString() ?? string.Empty)" @onchange="OnVariantChanged">
+                <div class="row g-3 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label" for="entry-variant">Variant (required)</label>
+                        <select class="form-select" id="entry-variant" aria-required="true" aria-describedby="entry-variant-help" value="@(_draft.VariantId?.ToString() ?? string.Empty)" @onchange="OnVariantChanged">
                             <option value="">Select a variant</option>
                             @foreach (VariantResponse variant in Variants)
                             {
@@ -53,55 +53,55 @@
 
                     @if (IsSerializedSelected)
                     {
-                        <div class="cp-field">
-                            <label for="entry-piece">Piece id (serialized variant)</label>
-                            <input id="entry-piece" aria-describedby="entry-piece-help" @bind="_draft.PieceId" @bind:event="oninput" autocomplete="off" />
+                        <div class="mb-3">
+                            <label class="form-label" for="entry-piece">Piece id (serialized variant)</label>
+                            <input class="form-control" id="entry-piece" aria-describedby="entry-piece-help" @bind="_draft.PieceId" @bind:event="oninput" autocomplete="off" />
                             <div class="form-text" id="entry-piece-help">This item is tracked piece by piece, so name the exact piece (use the id from its Pieces page).</div>
                         </div>
                     }
 
-                    <div class="cp-field">
-                        <label for="entry-location">@LocationLabel (required)</label>
-                        <input id="entry-location" aria-required="true" aria-describedby="entry-location-help" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
+                    <div class="col-md-6">
+                        <label class="form-label" for="entry-location">@LocationLabel (required)</label>
+                        <input class="form-control" id="entry-location" aria-required="true" aria-describedby="entry-location-help" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
                         <div class="form-text" id="entry-location-help">The location id the stock is in or going to. You can copy it from the Balances list.</div>
                     </div>
 
                     @if (Kind == StockEntryKind.Transfer)
                     {
-                        <div class="cp-field">
-                            <label for="entry-destination">Destination location id (required)</label>
-                            <input id="entry-destination" aria-required="true" aria-describedby="entry-destination-help" @bind="_draft.DestinationLocationId" @bind:event="oninput" autocomplete="off" />
+                        <div class="mb-3">
+                            <label class="form-label" for="entry-destination">Destination location id (required)</label>
+                            <input class="form-control" id="entry-destination" aria-required="true" aria-describedby="entry-destination-help" @bind="_draft.DestinationLocationId" @bind:event="oninput" autocomplete="off" />
                             <div class="form-text" id="entry-destination-help">Where the stock is going. It must be different from the source location.</div>
                         </div>
                     }
 
                     @if (Kind == StockEntryKind.Adjustment)
                     {
-                        <div class="cp-field">
-                            <label for="entry-signed-quantity">Quantity change (required, negative removes)</label>
-                            <input id="entry-signed-quantity" type="number" step="1" inputmode="numeric" aria-required="true" aria-describedby="entry-signed-help" @bind="_draft.SignedQuantity" />
+                        <div class="mb-3">
+                            <label class="form-label" for="entry-signed-quantity">Quantity change (required, negative removes)</label>
+                            <input class="form-control" id="entry-signed-quantity" type="number" step="1" inputmode="numeric" aria-required="true" aria-describedby="entry-signed-help" @bind="_draft.SignedQuantity" />
                             <div class="form-text" id="entry-signed-help">Enter the difference, not the new total. For example, -2 removes two from the balance and 3 adds three.</div>
                         </div>
                     }
                     else
                     {
-                        <div class="cp-field">
-                            <label for="entry-quantity">Quantity (required)</label>
-                            <input id="entry-quantity" type="number" min="1" step="1" inputmode="numeric" aria-required="true" aria-describedby="entry-quantity-help" @bind="_draft.Quantity" />
+                        <div class="mb-3">
+                            <label class="form-label" for="entry-quantity">Quantity (required)</label>
+                            <input class="form-control" id="entry-quantity" type="number" min="1" step="1" inputmode="numeric" aria-required="true" aria-describedby="entry-quantity-help" @bind="_draft.Quantity" />
                             <div class="form-text" id="entry-quantity-help">A whole number of items, at least 1.</div>
                         </div>
                     }
 
-                    <div class="cp-field">
-                        <label for="entry-reason">@(Kind == StockEntryKind.Adjustment ? "Reason (required)" : "Reason")</label>
-                        <textarea id="entry-reason" rows="2" maxlength="@StockEntryDraft.MaximumReasonLength"
+                    <div class="col-md-6">
+                        <label class="form-label" for="entry-reason">@(Kind == StockEntryKind.Adjustment ? "Reason (required)" : "Reason")</label>
+                        <textarea class="form-control" id="entry-reason" rows="2" maxlength="@StockEntryDraft.MaximumReasonLength"
                                   aria-required="@(Kind == StockEntryKind.Adjustment ? "true" : "false")"
                                   aria-describedby="entry-reason-help"
                                   @bind="_draft.Reason" @bind:event="oninput"></textarea>
                         <div class="form-text" id="entry-reason-help">@(Kind == StockEntryKind.Adjustment ? "Required. Say why the count changed, for example a recount or a miscount found." : "Optional. A short note that will make sense when someone reads the history later.")</div>
                     </div>
                 </div>
-                <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Saving..." : SubmitLabel)</button>
+                <button type="submit" class="btn btn-primary" disabled="@_isSaving">@(_isSaving ? "Saving..." : SubmitLabel)</button>
             </fieldset>
         </form>
     </section>

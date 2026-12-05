@@ -9,20 +9,20 @@
     </p>
 
     <form role="search" novalidate @onsubmit="SubmitAsync" aria-busy="@(_isLooking ? "true" : "false")">
-        <div class="cp-field">
-            <label for="lookup-code">SKU, barcode, or piece code</label>
-            <input id="lookup-code" type="text" value="@_text" @oninput="OnInputAsync"
+        <div class="mb-3">
+            <label class="form-label" for="lookup-code">SKU, barcode, or piece code</label>
+            <input class="form-control" id="lookup-code" type="text" value="@_text" @oninput="OnInputAsync"
                    autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
                    aria-describedby="lookup-hint" />
         </div>
-        <button type="submit" class="cp-button" disabled="@_isLooking">@(_isLooking ? "Looking up..." : "Look up")</button>
+        <button type="submit" class="btn btn-primary" disabled="@_isLooking">@(_isLooking ? "Looking up..." : "Look up")</button>
     </form>
 
     <CatalogBanner Message="@_failureMessage" IsError="true" Tone="error">
         <Actions>
             @if (_canRetry)
             {
-                <button type="button" class="cp-button secondary" disabled="@_isLooking" @onclick="RetryAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" disabled="@_isLooking" @onclick="RetryAsync">Try again</button>
             }
         </Actions>
     </CatalogBanner>
@@ -30,14 +30,14 @@
     <div role="status" aria-live="polite" aria-atomic="true">
         @if (_notFoundCode is not null)
         {
-            <div class="cp-banner warning">
+            <div class="alert alert-warning">
                 <p>No item matches "@_notFoundCode". Check the code and try again. Nothing was changed.</p>
             </div>
         }
 
         @if (_addedMessage is not null)
         {
-            <div class="cp-banner success">
+            <div class="alert alert-success">
                 <p>@_addedMessage</p>
             </div>
         }
@@ -45,33 +45,33 @@
 
     @if (_item is { } item)
     {
-        <article class="cp-card" aria-labelledby="lookup-item-heading">
+        <article class="card card-body mb-3" aria-labelledby="lookup-item-heading">
             <h3 id="lookup-item-heading">@ItemTitle(item)</h3>
             @if (item.IsArchived)
             {
-                <p><span class="cp-badge">Archived</span> This item is archived and cannot be sold.</p>
+                <p><span class="badge text-bg-danger">Archived</span> This item is archived and cannot be sold.</p>
             }
 
-            <dl>
+            <dl class="mb-2">
                 @if (!string.IsNullOrWhiteSpace(item.MatchKind))
                 {
-                    <dt>Matched by</dt>
-                    <dd>@item.MatchKind</dd>
+                    <dt class="fw-semibold">Matched by</dt>
+                    <dd class="mb-1">@item.MatchKind</dd>
                 }
                 @if (!string.IsNullOrWhiteSpace(item.Sku))
                 {
-                    <dt>SKU</dt>
-                    <dd>@item.Sku</dd>
+                    <dt class="fw-semibold">SKU</dt>
+                    <dd class="mb-1">@item.Sku</dd>
                 }
                 @if (!string.IsNullOrWhiteSpace(item.Barcode))
                 {
-                    <dt>Barcode</dt>
-                    <dd>@item.Barcode</dd>
+                    <dt class="fw-semibold">Barcode</dt>
+                    <dd class="mb-1">@item.Barcode</dd>
                 }
                 @if (!string.IsNullOrWhiteSpace(item.PieceCode))
                 {
-                    <dt>Piece code</dt>
-                    <dd>@item.PieceCode</dd>
+                    <dt class="fw-semibold">Piece code</dt>
+                    <dd class="mb-1">@item.PieceCode</dd>
                 }
             </dl>
 
@@ -92,7 +92,7 @@
 
             @if (AddToSale is not null && !item.IsArchived)
             {
-                <button type="button" class="cp-button" @onclick="() => Add(item)">Add to sale</button>
+                <button type="button" class="btn btn-primary" @onclick="() => Add(item)">Add to sale</button>
             }
         </article>
     }
