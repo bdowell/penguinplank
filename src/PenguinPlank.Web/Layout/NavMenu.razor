@@ -1,4 +1,6 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
+﻿@implements IDisposable
+@inject NavigationManager Navigation
+<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
         <a class="navbar-brand" href="">Penguin Plank</a>
         <button type="button"
@@ -11,28 +13,37 @@
         </button>
     </div>
 </div>
-
 <div id="primary-navigation" class="@NavMenuCssClass nav-scrollable" @onclick="CollapseNavMenu">
     <nav class="nav flex-column" aria-label="Primary">
-        @foreach (NavigationItem item in Items)
+        @{
+            string? currentHref = NavigationCatalog.FindSection(Sections, Navigation.ToBaseRelativePath(Navigation.Uri))?.Href;
+            string currentRoute = NavigationCatalog.NormalizePath(Navigation.ToBaseRelativePath(Navigation.Uri));
+        }
+        @foreach (NavigationSection section in Sections)
         {
+            bool current = currentHref is not null && string.Equals(section.Href, currentHref, StringComparison.Ordinal);
+            bool onItsOwnPage = current && NavigationCatalog.NormalizePath(section.Href) == currentRoute;
             <div class="nav-item px-3">
-                <NavLink class="nav-link" href="@item.Href" Match="@(item.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">
-                    @item.Label
-                </NavLink>
+                <a class="nav-link @(current ? "active" : null)" href="@section.Href" aria-current="@(onItsOwnPage ? "page" : current ? "true" : null)">@section.Label</a>
             </div>
         }
     </nav>
 </div>
-
 @code {
     private bool collapseNavMenu = true;
 
-    /// <summary>Gets or sets the entries to show, already filtered for the signed-in role.</summary>
+    /// <summary>Gets or sets the sections to show, already filtered for the signed-in role.</summary>
     [Parameter]
-    public IReadOnlyList<NavigationItem> Items { get; set; } = [];
+    public IReadOnlyList<NavigationSection> Sections { get; set; } = [];
 
     private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(StateHasChanged);
 
     private void ToggleNavMenu()
     {

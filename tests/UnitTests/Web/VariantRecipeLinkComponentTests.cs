@@ -32,7 +32,7 @@ public sealed class VariantRecipeLinkComponentTests : IDisposable
     public void Dispose() => _context.Dispose();
 
     [Fact]
-    public async Task RecipeLink_OwnerVariantWithRecipe_OffersEditRecipeToTheCostingPageAsync()
+    public async Task RecipeLink_OwnerVariantWithRecipe_OffersEditRecipeToTheWorkshopEditorAsync()
     {
         await SignInAsync("Owner");
 
@@ -44,7 +44,7 @@ public sealed class VariantRecipeLinkComponentTests : IDisposable
         Assert.Equal("Edit recipe", anchor.TextContent.Trim());
         Assert.Contains("btn-outline-secondary", anchor.ClassList);
         Assert.DoesNotContain("btn-warning", anchor.ClassList);
-        Assert.Equal($"costing?variantId={_withRecipe}", anchor.GetAttribute("href"));
+        Assert.Equal($"workshop/recipes?variantId={_withRecipe}", anchor.GetAttribute("href"));
         Assert.Equal("Edit recipe for variant WITH", anchor.GetAttribute("aria-label"));
     }
 

@@ -12,6 +12,7 @@ public static class ShellServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddScoped<AuthSession>();
+        services.AddScoped<PenguinPlank.Web.Fulfillment.PlanningBasket>();
         services.AddScoped<ITextFileSaver, JsTextFileSaver>();
         return services;
     }

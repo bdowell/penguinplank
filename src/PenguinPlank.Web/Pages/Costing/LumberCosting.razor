@@ -7,30 +7,22 @@
 @using PenguinPlank.Web.Api
 @using PenguinPlank.Web.Catalog
 @using PenguinPlank.Web.Costing
+@using PenguinPlank.Web.Fulfillment
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
 @inject IBusinessSettingsApiClient SettingsApi
 @inject IIdempotencyKeyGenerator KeyGenerator
+@inject PlanningBasket Basket
 
-<PageTitle>Costing</PageTitle>
-<h1>Costing</h1>
+<PageTitle>@(Area == CostingArea.WoodTypes ? "Wood types" : "Recipes") - Penguin Plank</PageTitle>
+<h1>@(Area == CostingArea.WoodTypes ? "Wood types" : "Recipes")</h1>
+
 
 @if (_message is not null)
 {
     <div class="alert @(_isError ? "alert-danger" : "alert-success")" role="@(_isError ? "alert" : "status")">@_message</div>
 }
 
-<ul class="nav nav-tabs mb-3" role="tablist" aria-label="Costing areas">
-    <li class="nav-item" role="presentation">
-        <button id="costing-tab-wood" type="button" role="tab" class="nav-link @TabClass(CostingTab.Wood)" aria-selected="@TabSelected(CostingTab.Wood)" aria-controls="costing-pane-wood" @onclick="() => SelectTab(CostingTab.Wood)">Wood types</button>
-    </li>
-    <li class="nav-item" role="presentation">
-        <button id="costing-tab-recipes" type="button" role="tab" class="nav-link @TabClass(CostingTab.Recipes)" aria-selected="@TabSelected(CostingTab.Recipes)" aria-controls="costing-pane-recipes" @onclick="() => SelectTab(CostingTab.Recipes)">Recipes</button>
-    </li>
-    <li class="nav-item" role="presentation">
-        <button id="costing-tab-order" type="button" role="tab" class="nav-link @TabClass(CostingTab.Order)" aria-selected="@TabSelected(CostingTab.Order)" aria-controls="costing-pane-order" @onclick="() => SelectTab(CostingTab.Order)">Order planning</button>
-    </li>
-</ul>
 <div id="costing-pane-wood" role="tabpanel" aria-labelledby="costing-tab-wood" hidden="@(_tab != CostingTab.Wood)">
     <section aria-labelledby="wood-heading">
         <h2 id="wood-heading">Wood types</h2>
@@ -150,6 +142,10 @@
                         @if (_eTag is not null && !_mustReload)
                         {
                             <button type="button" class="btn btn-outline-primary" disabled="@_busy" @onclick="AddToOrder">Add saved recipe to order</button>
+                            @if (_addedToPlan)
+                            {
+                                <a id="planning-link" class="btn btn-link" href="order-planning">Open Order Planning</a>
+                            }
                         }
                     </div>
                 </div>
@@ -207,23 +203,23 @@
         </section>
     }
 </div>
-<div id="costing-pane-order" role="tabpanel" aria-labelledby="costing-tab-order" hidden="@(_tab != CostingTab.Order)">
-    <OrderPlanning @ref="_planning" />
-</div>
-
 @code {
     private enum CostingTab
     {
         Wood,
         Recipes,
-        Order,
     }
 
     /// <summary>Gets or sets a variant whose recipe is opened as soon as the page loads, for links from the catalog.</summary>
     [Parameter]
     public Guid? InitialVariantId { get; set; }
 
+    /// <summary>Gets or sets which Workshop page this is: the wood types list or the recipe editor.</summary>
+    [Parameter]
+    public CostingArea Area { get; set; } = CostingArea.Recipes;
+
     private CostingTab _tab = CostingTab.Recipes;
+    private bool _addedToPlan;
     private IReadOnlyList<WoodTypeResponse> _woods = [];
     private readonly WoodEdit _newWood = new();
     private WoodEdit? _woodEdit;
@@ -235,11 +231,11 @@
     private bool _isError;
     private bool _busy;
     private bool _mustReload;
-    private OrderPlanning? _planning;
 
     protected override async Task OnInitializedAsync()
     {
         _keys = new CommandKeyTracker(KeyGenerator);
+        _tab = Area == CostingArea.WoodTypes ? CostingTab.Wood : CostingTab.Recipes;
         _woodKeys = new CommandKeyTracker(KeyGenerator);
         await LoadWoodsAsync();
         if (InitialVariantId is Guid initialVariantId)
@@ -248,16 +244,6 @@
         }
     }
 
-
-    private void SelectTab(CostingTab tab)
-    {
-        _tab = tab;
-        _message = null;
-    }
-
-    private string TabClass(CostingTab tab) => _tab == tab ? "active" : string.Empty;
-
-    private string TabSelected(CostingTab tab) => _tab == tab ? "true" : "false";
 
     private IReadOnlyList<WoodTypeResponse> VisibleWoods =>
         _showArchivedWoods ? _woods : [.. _woods.Where(wood => wood.IsActive)];
@@ -357,7 +343,7 @@
 
 
 
-    private async Task AddToOrder()
+    private void AddToOrder()
     {
         if (_openedVariant is null || _eTag is null)
         {
@@ -365,10 +351,8 @@
         }
 
         string label = VariantText.Label(_openedVariant);
-        if (_planning is not null)
-        {
-            await _planning.AddManualAsync(_openedVariant.VariantId, label);
-        }
+        Basket.Add(_openedVariant.VariantId, label);
+        _addedToPlan = true;
 
         _isError = false;
         _message = $"{label} is in order planning.";
@@ -610,10 +594,6 @@
             return;
         }
 
-        if (_planning is not null)
-        {
-            await _planning.RefreshAsync();
-        }
         Guid savedVariantId = _openedVariant.VariantId;
         _busy = true;
         ApiResult<LumberRecipeResponse> loaded = await CostingApi.GetRecipeAsync(savedVariantId);

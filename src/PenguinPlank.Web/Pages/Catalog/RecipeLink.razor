@@ -6,7 +6,7 @@
 @if (Session.IsOwner && Variant.IsActive && Recipes is not null)
 {
     bool hasRecipe = Recipes.Contains(Variant.VariantId);
-    <a class="btn @(hasRecipe ? "btn-outline-secondary" : "btn-warning")" href="costing?variantId=@Variant.VariantId" aria-label="@($"{(hasRecipe ? "Edit" : "Add")} recipe for variant {Variant.Sku}")">@(hasRecipe ? "Edit recipe" : "Add recipe")</a>
+    <a class="btn @(hasRecipe ? "btn-outline-secondary" : "btn-warning")" href="workshop/recipes?variantId=@Variant.VariantId" aria-label="@($"{(hasRecipe ? "Edit" : "Add")} recipe for variant {Variant.Sku}")">@(hasRecipe ? "Edit recipe" : "Add recipe")</a>
 }
 @code {
     /// <summary>Gets or sets the variant the link is for.</summary>

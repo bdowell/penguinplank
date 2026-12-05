@@ -1,12 +1,12 @@
 @page "/costing"
-@using Microsoft.AspNetCore.Components
-@using PenguinPlank.Web.Pages.Costing
-<OwnerOnly>
-    <LumberCosting InitialVariantId="VariantId" />
-</OwnerOnly>
+@inject NavigationManager Navigation
+@* The old Costing address. Wood types and recipes now live under Workshop and order planning has its own page, so
+   bookmarks and links to /costing, including ?variantId=, are sent to the recipe editor with the query string kept. *@
+<p role="status">Opening recipes...</p>
 @code {
-    /// <summary>Gets or sets the variant whose recipe should be opened, from the variantId query string value.</summary>
-    [Parameter]
-    [SupplyParameterFromQuery(Name = "variantId")]
-    public Guid? VariantId { get; set; }
+    /// <summary>The route old Costing links are sent to.</summary>
+    public const string RecipesRoute = "workshop/recipes";
+
+    protected override void OnInitialized() =>
+        Navigation.NavigateTo(RecipesRoute + new Uri(Navigation.Uri).Query, replace: true);
 }

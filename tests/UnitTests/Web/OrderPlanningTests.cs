@@ -1,5 +1,6 @@
 using System.Globalization;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using PenguinPlank.Contracts.CatalogImport;
 using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Costing;
@@ -175,6 +176,7 @@ public sealed partial class LumberCostingComponentTests
 
         Assert.NotEmpty(page.FindAll($"#plan-row-{_first:N}"));
         Assert.Contains("Recipe needed for lumber estimate", page.Find("#lumber-missing").TextContent, StringComparison.Ordinal);
+        Assert.Equal($"workshop/recipes?variantId={_first:D}", page.Find("#lumber-missing a").GetAttribute("href"));
         Assert.NotEmpty(page.FindAll("#lumber-incomplete"));
         Assert.Empty(_costing.Orders);
     }
@@ -302,12 +304,11 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
-    public async Task Manual_ItemAddedByHand_JoinsThePlanAsync()
+    public void Manual_ItemAddedByHand_JoinsThePlan()
     {
         _fulfillment.Stock[_first] = 0;
+        _context.Services.GetRequiredService<PenguinPlank.Web.Fulfillment.PlanningBasket>().Add(_first, "FIRST");
         IRenderedComponent<OrderPlanning> page = RenderPlanning();
-
-        await page.InvokeAsync(() => page.Instance.AddManualAsync(_first, "FIRST"));
         page.Find($"#quantity-{_first:N}").Change("2");
 
         Assert.Equal(["2", "0", "2"], Cells(page, _first));

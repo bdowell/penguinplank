@@ -27,6 +27,7 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         _context.Services.AddSingleton<ICatalogApiClient>(new CatalogClient([Variant(_first, "FIRST"), Variant(_second, "SECOND")]));
         _context.Services.AddSingleton<ICostingApiClient>(_costing);
         _context.Services.AddSingleton<IFulfillmentApiClient>(_fulfillment);
+        _context.Services.AddSingleton<PenguinPlank.Web.Fulfillment.PlanningBasket>();
         _context.Services.AddSingleton<IIntegrationConnectionsApiClient>(_connections);
         _context.Services.AddSingleton<IImportApiClient>(_import);
         _context.Services.AddSingleton<IFaireOrderApiClient>(_faire);
@@ -54,7 +55,7 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         Assert.Contains("Recipe saved.", page.Markup, StringComparison.Ordinal);
         Assert.Equal("Maple", Assert.Single(_costing.Created).Parts[0].Strips[0].Wood);
         Button(page, "Add saved recipe to order").Click();
-        Assert.Contains("FIRST", page.Find("#manual-items").TextContent, StringComparison.Ordinal);
+        Assert.Contains("FIRST", Assert.Single(_context.Services.GetRequiredService<PenguinPlank.Web.Fulfillment.PlanningBasket>().Items).Label, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -258,47 +259,30 @@ public sealed partial class LumberCostingComponentTests : IDisposable
     }
 
     [Fact]
-    public void Render_Initially_ShowsOnlyTheRecipesTab()
+    public void Render_DefaultArea_ShowsTheRecipeEditorAndHidesWoodTypes()
     {
         IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
 
-        Assert.Equal("true", page.Find("#costing-tab-recipes").GetAttribute("aria-selected"));
-        Assert.Equal("false", page.Find("#costing-tab-wood").GetAttribute("aria-selected"));
         Assert.False(page.Find("#costing-pane-recipes").HasAttribute("hidden"));
         Assert.True(page.Find("#costing-pane-wood").HasAttribute("hidden"));
-        Assert.True(page.Find("#costing-pane-order").HasAttribute("hidden"));
+        Assert.Equal("Recipes", page.Find("h1").TextContent.Trim());
+        Assert.Empty(page.FindAll("#costing-tab-order"));
+        Assert.Empty(page.FindAll("#costing-pane-order"));
     }
 
     [Fact]
-    public void SelectTab_WoodTypes_ShowsThatPaneAndHidesTheOthers()
+    public void Render_WoodTypesArea_ShowsThatPaneAndHidesRecipes()
     {
-        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
-
-        page.Find("#costing-tab-wood").Click();
+        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>(
+            parameters => parameters.Add(p => p.Area, PenguinPlank.Web.Costing.CostingArea.WoodTypes));
 
         Assert.False(page.Find("#costing-pane-wood").HasAttribute("hidden"));
         Assert.True(page.Find("#costing-pane-recipes").HasAttribute("hidden"));
-        Assert.Contains("active", page.Find("#costing-tab-wood").ClassList);
-        Assert.Equal("true", page.Find("#costing-tab-wood").GetAttribute("aria-selected"));
+        Assert.Equal("Wood types", page.Find("h1").TextContent.Trim());
     }
 
     [Fact]
-    public void SelectTab_AfterAMessage_ClearsTheMessage()
-    {
-        IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
-        page.Find("#costing-tab-wood").Click();
-        page.Find("#wood-new-name").Change("Walnut");
-        page.Find("#wood-new-price").Change("12");
-        page.Find("#wood-add-form").Submit();
-        Assert.Contains("Wood type added.", page.Markup, StringComparison.Ordinal);
-
-        page.Find("#costing-tab-order").Click();
-
-        Assert.DoesNotContain("Wood type added.", page.Markup, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AddToOrder_AddsAManualPlanningItemAndConfirms()
+    public void AddToOrder_PutsTheVariantInThePlanningBasketAndLinksToOrderPlanning()
     {
         _costing.Reads.Enqueue(Saved(_first));
         IRenderedComponent<LumberCosting> page = _context.Render<LumberCosting>();
@@ -306,8 +290,9 @@ public sealed partial class LumberCostingComponentTests : IDisposable
 
         Button(page, "Add saved recipe to order").Click();
 
-        Assert.NotEmpty(page.FindAll($"#quantity-{_first:N}"));
+        Assert.Equal(_first, Assert.Single(_context.Services.GetRequiredService<PenguinPlank.Web.Fulfillment.PlanningBasket>().Items).VariantId);
         Assert.Contains("is in order planning", page.Markup, StringComparison.Ordinal);
+        Assert.Equal("order-planning", page.Find("#planning-link").GetAttribute("href"));
     }
 
     [Fact]
