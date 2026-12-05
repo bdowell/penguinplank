@@ -2,9 +2,9 @@ using BrowserTests.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using PenguinPlank.Domain.Integrations;
-using PenguinPlank.Domain.Inventory;
 using PenguinPlank.Domain.Wholesale;
 using PenguinPlank.Infrastructure.Persistence;
+using PenguinPlank.Infrastructure.Persistence.ReferenceData;
 namespace BrowserTests;
 
 /// <summary>
@@ -80,13 +80,11 @@ public sealed class OrderPlanningSmokeTests
         DbContextOptions<PenguinPlankDbContext> options = new DbContextOptionsBuilder<PenguinPlankDbContext>().UseSqlServer(_fixture.Api.ConnectionString).Options;
         await using PenguinPlankDbContext context = new(options);
         Guid connectionId = Guid.NewGuid();
-        Guid locationId = Guid.NewGuid();
         Guid orderId = Guid.NewGuid();
         context.IntegrationConnections.Add(new IntegrationConnection { Id = connectionId, Platform = "Shopify", Account = $"{connectionId:N}.example", ApiVersion = "2025-01" });
         string account = $"{Guid.NewGuid():N}.example";
         string shopifyLocationGid = $"gid://shopify/Location/{Guid.NewGuid():N}";
-        context.Locations.Add(new PenguinPlank.Domain.Inventory.Location { Id = locationId, LocationCode = $"SHOPIFY-{Guid.NewGuid():N}", Name = "Shopify warehouse", Type = LocationType.Shopify, FulfillmentEnabled = true });
-        context.EntityMappings.Add(new EntityMapping { Id = Guid.NewGuid(), ConnectionId = connectionId, Platform = "Shopify", Account = account, ExternalId = shopifyLocationGid, OwnerType = "Location", InternalId = locationId });
+        context.EntityMappings.Add(new EntityMapping { Id = Guid.NewGuid(), ConnectionId = connectionId, Platform = "Shopify", Account = account, ExternalId = shopifyLocationGid, OwnerType = "Location", InternalId = PhaseBReferenceData.WorkshopLocationId });
         context.ShopifyVariantLinks.Add(new ShopifyVariantLink
         {
             Id = Guid.NewGuid(),

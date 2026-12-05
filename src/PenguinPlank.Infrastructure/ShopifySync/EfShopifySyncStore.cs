@@ -376,4 +376,22 @@ public sealed class EfShopifySyncStore : IShopifySyncStore
 
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    public async Task<string?> GetWorkshopShopifyLocationIdAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        Guid? workshopId = await PenguinPlank.Infrastructure.Markets.WorkshopLocationResolver.GetAsync(_dbContext, cancellationToken).ConfigureAwait(false);
+        if (workshopId is not Guid workshop)
+        {
+            return null;
+        }
+
+        return await _dbContext.EntityMappings
+            .AsNoTracking()
+            .Where(mapping => mapping.ConnectionId == connectionId && mapping.OwnerType == LocationOwnerType && mapping.InternalId == workshop)
+            .OrderBy(mapping => mapping.CreatedAtUtc)
+            .Select(mapping => mapping.ExternalId)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
 }

@@ -86,6 +86,14 @@ public interface IShopifySyncStore
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     Task ReplaceInventorySnapshotAsync(Guid connectionId, IReadOnlyList<InventorySnapshotRow> rows, DateTimeOffset syncedAtUtc, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Finds the Shopify location the owner chose as the workshop for this connection. When one is chosen, only that
+    /// location's stock is written to local stock; other Shopify locations are ignored for stock.
+    /// </summary>
+    /// <param name="connectionId">The connection.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The Shopify location global id, or <see langword="null"/> when none has been chosen.</returns>
+    Task<string?> GetWorkshopShopifyLocationIdAsync(Guid connectionId, CancellationToken cancellationToken);
     /// <summary>Updates one Shopify-reported quantity without disturbing other inventory snapshots.</summary>
     Task UpsertInventorySnapshotAsync(Guid connectionId, InventorySnapshotRow row, DateTimeOffset syncedAtUtc, CancellationToken cancellationToken);
 }

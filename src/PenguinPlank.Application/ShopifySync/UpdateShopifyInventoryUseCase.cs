@@ -78,6 +78,14 @@ public sealed class UpdateShopifyInventoryUseCase(
                 new InventorySnapshotRow(target.Value.InventoryItemId, latest.LocationId, latest.LocationName, latest.Available),
                 timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
 
+            // Only the workshop's Shopify location is local stock. An update at another Shopify location is kept in the
+            // snapshot above but does not create or change a local location.
+            string? workshop = await store.GetWorkshopShopifyLocationIdAsync(target.Value.Connection.Id, cancellationToken).ConfigureAwait(false);
+            if (workshop is not null && !string.Equals(latest.LocationId, workshop, StringComparison.Ordinal))
+            {
+                return Result.Success(true);
+            }
+
             Guid localLocation = await store.EnsureLocationAsync(target.Value.Connection,
                 new ShopifyLocation(latest.LocationId, latest.LocationName), cancellationToken).ConfigureAwait(false);
             IReadOnlyDictionary<(Guid VariantId, Guid LocationId), int> quantities = await store.GetQuantitiesAsync(

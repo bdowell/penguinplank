@@ -478,6 +478,31 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
+    public void Plan_UnitsAtAnotherShopifyLocation_AreNotCountedAndTheRowSaysSo()
+    {
+        _fulfillment.Stock[_first] = 1;
+        _fulfillment.Elsewhere[_first] = 2;
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+
+        Assert.Equal(["3", "1", "1", "2"], Cells(page, _first, "FA-1"));
+        Assert.Contains("2 more at another Shopify location", page.Find(RowSelector(_first, "FA-1") + " .elsewhere-note").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plan_WorkshopNotLinkedToShopify_SaysSoAndLinksToSettings()
+    {
+        _fulfillment.WorkshopLinked = false;
+        _fulfillment.Reasons[_first] = "WorkshopNotLinkedToShopify";
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+
+        Assert.Contains("not linked to a Shopify location", page.Find("#stock-locations").TextContent, StringComparison.Ordinal);
+        Assert.Equal("settings", page.Find("#stock-locations a").GetAttribute("href"));
+        Assert.Contains("Choose it in Settings", page.Find(RowSelector(_first, "FA-1") + " .stock-reason").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Import_ActionIsBehindAButtonUntilOpened()
     {
         IRenderedComponent<OrderPlanning> page = RenderPlanning();
@@ -496,18 +521,23 @@ public sealed partial class LumberCostingComponentTests
 
         public Dictionary<Guid, string> Reasons { get; } = [];
 
+        // Units Shopify lists at other Shopify locations, which the plan reports but does not count.
+        public Dictionary<Guid, int> Elsewhere { get; } = [];
+
+        public bool WorkshopLinked { get; set; } = true;
+
         public ApiError? Error { get; set; }
 
         public Task<ApiResult<FulfillmentStockResponse>> GetStockAsync(IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken = default) =>
             Task.FromResult(Error is not null
                 ? ApiResult.Failure<FulfillmentStockResponse>(Error)
                 : ApiResult.Success(new FulfillmentStockResponse(
-                    [new FulfillmentLocationResponse(Guid.NewGuid(), "Shopify warehouse")],
+                    [new FulfillmentLocationResponse(Guid.NewGuid(), "Shopify warehouse", WorkshopLinked)],
                     [.. variantIds.Select(Item)])));
 
         private FulfillmentStockItemResponse Item(Guid id) =>
             Stock.TryGetValue(id, out int available)
-                ? new FulfillmentStockItemResponse(id, available, null, s_synced)
+                ? new FulfillmentStockItemResponse(id, available, null, s_synced, Elsewhere.GetValueOrDefault(id))
                 : new FulfillmentStockItemResponse(id, null, Reasons.GetValueOrDefault(id, "NoInventoryRecord"), null);
     }
 

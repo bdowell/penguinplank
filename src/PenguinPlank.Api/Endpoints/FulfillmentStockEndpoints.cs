@@ -22,18 +22,20 @@ public static class FulfillmentStockEndpoints
             .WithTags("Fulfillment");
         group.MapGet("/stock", GetStockAsync)
             .WithSummary("Read synced finished-goods quantities")
-            .WithDescription("Returns the available quantity Shopify reported at the last sync, at the locations selected for fulfillment in Settings. A variant whose stock cannot be verified has no quantity and names the reason. Owner only. Read-only.");
+            .WithDescription("Returns the available quantity Shopify reported at the last sync for the workshop's Shopify location. A variant whose stock cannot be verified has no quantity and names the reason; units at other Shopify locations are reported but not counted. Owner only. Read-only.");
 
-        group.MapGet("/locations", async (HttpContext context, FulfillmentLocationSettingsService service) =>
+        group.MapGet("/workshop-location", async (HttpContext context, WorkshopShopifyLocationService service) =>
         {
-            Result<IReadOnlyList<FulfillmentLocationSetting>> result = await service.ListAsync(
+            Result<IReadOnlyList<ShopifyLocationChoice>> result = await service.ListAsync(
                 ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
             return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.Ok(result.Value.Select(item =>
-                new FulfillmentLocationSettingResponse(item.Id, item.Name, item.Code, item.Type, item.Enabled, item.ETag)));
-        });
+                new ShopifyLocationChoiceResponse(item.ConnectionId, item.ShopifyLocationId, item.Name, item.IsWorkshop, item.UnitsReported)));
+        })
+            .WithSummary("List the Shopify locations that can be the workshop")
+            .WithDescription("Lists the Shopify locations the sync has seen, marks the one that is the workshop, and gives the units Shopify reported at each. Owner only.");
 
-        group.MapPut("/locations/{id:guid}", async (
-            Guid id, SetFulfillmentLocationContract body, HttpContext context, IAntiforgery antiforgery, FulfillmentLocationSettingsService service) =>
+        group.MapPut("/workshop-location", async (
+            SetWorkshopShopifyLocationContract body, HttpContext context, IAntiforgery antiforgery, WorkshopShopifyLocationService service) =>
         {
             IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
             if (csrf is not null)
@@ -41,14 +43,16 @@ public static class FulfillmentStockEndpoints
                 return csrf;
             }
 
-            if (body?.Enabled is null || !MutationHeaders.TryGetIfMatch(context, out string? version))
+            if (body is null)
             {
-                return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "The selection and If-Match header are required."), context);
+                return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "Choose a Shopify location."), context);
             }
 
-            Result result = await service.SetAsync(id, body.Enabled.Value, version, ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
+            Result result = await service.SetAsync(body.ConnectionId, body.ShopifyLocationId, ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
             return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
-        });
+        })
+            .WithSummary("Make a Shopify location the workshop")
+            .WithDescription("Maps the Shopify location to the workshop, so the sync writes its stock there. Every other Shopify location the sync created is emptied through ledger corrections and deactivated, and is ignored for stock from then on. Safe to repeat. Owner only. Send the antiforgery token in the X-CSRF-TOKEN header.");
         return routes;
     }
 
@@ -67,6 +71,7 @@ public static class FulfillmentStockEndpoints
                 item.VariantId,
                 item.AvailableQuantity,
                 item.UnknownReason == StockUnknownReason.None ? null : item.UnknownReason.ToString(),
-                item.SyncedAtUtc))]));
+                item.SyncedAtUtc,
+                item.UnitsAtOtherShopifyLocations))]));
     }
 }
