@@ -1,0 +1,193 @@
+@using System.Text.Json
+@using PenguinPlank.Contracts.Expenses
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@using PenguinPlank.Web.Expenses
+@inject IExpenseApiClient ExpensesApi
+@inject IBusinessSettingsApiClient SettingsApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject ITextFileSaver FileSaver
+
+<PageTitle>Expenses</PageTitle>
+<h1>Expenses</h1>
+<p>Deductible percentages are entered by you. Estimates are for review, not a determination of tax deductibility.</p>
+@if (_message is not null)
+{
+    <div class="alert @(_error ? "alert-danger" : "alert-success")" role="@(_error ? "alert" : "status")">@_message</div>
+}
+<form class="row g-2 align-items-end mb-3" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+    <div class="col-auto"><label class="form-label" for="expense-year">Year</label>
+        <input id="expense-year" class="form-control" type="number" min="1" max="9999" required @bind="_year" /></div>
+    <div class="col-auto"><button type="submit" class="btn btn-secondary" disabled="@_busy">Show year</button></div>
+</form>
+@if (_loadedYear is int loadedYear)
+{
+    <h2>Summary for @loadedYear</h2>
+    @if (Summaries.Count == 0)
+    {
+        <p>No expenses for this year.</p>
+    }
+    else
+    {
+        <div class="table-responsive"><table class="table table-striped">
+            <thead><tr><th>Currency</th><th>Category</th><th>Spending</th><th>Reviewed deduction estimate</th><th>Unreviewed</th></tr></thead>
+            <tbody>@foreach (ExpenseSummary summary in Summaries)
+            {
+                <tr><td>@summary.Currency</td><td>@summary.Category</td><td>@summary.Spending.ToString("N2")</td><td>@summary.ReviewedEstimate.ToString("N2")</td><td>@summary.UnreviewedCount</td></tr>
+            }</tbody>
+        </table></div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ExportAsync">Export summary CSV</button>
+        <div class="table-responsive mt-3"><table class="table table-striped">
+            <thead><tr><th>Date</th><th>Vendor</th><th>Category</th><th>Description</th><th>Amount</th><th>Deductible %</th><th></th></tr></thead>
+            <tbody>@foreach (ExpenseResponse expense in _expenses)
+            {
+                <tr @key="expense.Id"><td>@expense.Date.ToString("yyyy-MM-dd")</td><td>@expense.Vendor</td><td>@expense.Category</td><td>@expense.Description</td>
+                    <td>@expense.Currency @expense.Amount.ToString("N2")</td>
+                    <td>@(expense.DeductiblePercent is decimal percent ? percent.ToString("0.##") + "%" : "Needs review")</td>
+                    <td><button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => Edit(expense)" disabled="@(_busy || _unknown)">Edit</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenReceipts(expense)" disabled="@(_busy || _unknown || _receiptExpense is not null)">Receipts</button></td></tr>
+            }</tbody>
+        </table></div>
+    }
+}
+@if (_receiptExpense is not null)
+{
+    <ExpenseReceipts @key="_receiptExpense.Id" Expense="_receiptExpense" OnClose="CloseReceipts" />
+}
+<h2>@(_editing is null ? "Add expense" : "Edit expense")</h2>
+<form @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <fieldset disabled="@(_busy || _unknown || _mustReload)">
+        <div class="mb-2"><label class="form-label" for="expense-date">Date</label><input id="expense-date" type="date" class="form-control" required @bind="_date" /></div>
+        <div class="mb-2"><label class="form-label" for="expense-category">Category</label><input id="expense-category" class="form-control" maxlength="64" required @bind="_category" /></div>
+        <div class="mb-2"><label class="form-label" for="expense-vendor">Vendor</label><input id="expense-vendor" class="form-control" maxlength="200" required @bind="_vendor" /></div>
+        <div class="mb-2"><label class="form-label" for="expense-description">Description (optional)</label><input id="expense-description" class="form-control" maxlength="500" @bind="_description" /></div>
+        <div class="mb-2"><label class="form-label" for="expense-amount">Amount</label><input id="expense-amount" type="number" class="form-control" min="0.01" step="0.01" required @bind="_amount" /></div>
+        <div class="mb-2"><label class="form-label" for="expense-currency">Currency (three-letter code)</label><input id="expense-currency" class="form-control" minlength="3" maxlength="3" required @bind="_currency" /></div>
+        <div class="mb-2"><label class="form-label" for="expense-percent">Deductible percentage (leave blank for review)</label><input id="expense-percent" type="number" class="form-control" min="0" max="100" step="0.01" @bind="_percent" /></div>
+    </fieldset>
+    <button type="submit" class="btn btn-primary" disabled="@(_busy || _mustReload)">@(_unknown ? "Retry same expense" : "Save expense")</button>
+    @if (_editing is not null && !_unknown)
+    {
+        <button type="button" class="btn btn-outline-secondary" @onclick="ResetForm" disabled="@_busy">Cancel edit</button>
+    }
+</form>
+@if (_mustReload || _unknown)
+{
+    <button type="button" class="btn btn-secondary mt-2" @onclick="ReloadAndResetAsync" disabled="@_busy">Reload expenses and discard form</button>
+}
+
+@code {
+    private IReadOnlyList<ExpenseResponse> _expenses = [];
+    private IReadOnlyList<ExpenseSummary> Summaries => ExpenseReport.Summarize(_expenses);
+    private ExpenseResponse? _editing;
+    private ExpenseResponse? _receiptExpense;
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private int _year = DateTime.Today.Year;
+    private int? _loadedYear;
+    private string _category = "";
+    private string _vendor = "";
+    private string _description = "";
+    private string _currency = "";
+    private decimal? _amount;
+    private decimal? _percent;
+    private bool _busy;
+    private bool _error;
+    private bool _unknown;
+    private bool _mustReload;
+    private string? _message;
+    private CommandKeyTracker? _keys;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _keys = new CommandKeyTracker(KeyGenerator);
+        var settings = await SettingsApi.GetAsync();
+        if (settings.IsSuccess) _currency = settings.Value!.Currency;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        var result = await ExpensesApi.ListAsync(_year);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            _error = true;
+            _message = CatalogMessages.DescribeLoad(result.Error);
+            return;
+        }
+
+        _expenses = result.Value!;
+        _loadedYear = _year;
+        _message = null;
+    }
+
+    private void Edit(ExpenseResponse expense)
+    {
+        _editing = expense;
+        _date = expense.Date;
+        _category = expense.Category;
+        _vendor = expense.Vendor;
+        _description = expense.Description;
+        _amount = expense.Amount;
+        _currency = expense.Currency;
+        _percent = expense.DeductiblePercent;
+        _message = null;
+    }
+
+    private void OpenReceipts(ExpenseResponse expense) => _receiptExpense = expense;
+    private void CloseReceipts() => _receiptExpense = null;
+
+    private async Task SaveAsync()
+    {
+        if (_busy || _mustReload || _amount is null) return;
+        var draft = new ExpenseContract(_date, _category, _vendor, _description, _amount.Value, _currency, _percent);
+        _busy = true;
+        ApiResult result = _editing is null
+            ? await ExpensesApi.CreateAsync(draft, _keys!.KeyFor(JsonSerializer.Serialize(draft)))
+            : await ExpensesApi.UpdateAsync(_editing.Id, draft, _editing.ETag);
+        if (_editing is null) _keys!.Record(result.Error);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            _error = true;
+            bool unknown = CommandKeyTracker.IsOutcomeUnknown(result.Error.Kind);
+            _unknown = _editing is null && unknown;
+            _mustReload = _editing is not null && (unknown || result.Error.IsStaleVersion);
+            _message = unknown
+                ? "The save could not be confirmed. Retry the same expense or reload and check the list before trying again."
+                : CatalogMessages.Describe(result.Error);
+            return;
+        }
+
+        ResetForm();
+        await LoadAsync();
+        if (_message is null)
+        {
+            _error = false;
+            _message = _loadedYear == _date.Year ? "Expense saved." : $"Expense saved. Select {_date.Year} to see it.";
+        }
+    }
+
+    private void ResetForm()
+    {
+        _editing = null;
+        _category = "";
+        _vendor = "";
+        _description = "";
+        _amount = null;
+        _percent = null;
+        _unknown = false;
+        _mustReload = false;
+        _keys?.Discard();
+    }
+
+    private async Task ReloadAndResetAsync()
+    {
+        await LoadAsync();
+        if (_message is null) ResetForm();
+    }
+
+    private async Task ExportAsync() =>
+        await FileSaver.SaveAsync($"expense-summary-{_loadedYear}.csv", ExpenseReport.ToCsv(Summaries), "text/csv");
+}
