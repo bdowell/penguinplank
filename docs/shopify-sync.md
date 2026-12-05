@@ -22,7 +22,7 @@ Repeat syncs update the same records: links are unique per connection on the Sho
 
 - Shopify is the source of truth for stock. Differences are recorded as stock corrections with the reason "Shopify sync".
 - Each Shopify location gets a local location of type `Shopify` unless an Owner has already mapped that Shopify location ID to a local location.
-- For Faire order planning, the Owner must explicitly select active fulfillment locations in **Settings**. Newly synced and other locations are not selected automatically. With no active selection, stock is unknown; only selected locations contribute to the plan. Quantity-tracked variants must still be linked to Shopify to show verified stock.
+- All stock is held at the workshop. In **Settings**, the Owner chooses the Shopify location that holds it ("Workshop's Shopify location"). The sync then writes that location's Shopify count to the Workshop and ignores other Shopify locations for stock (for example a local-delivery location); their counts are kept only so Order Planning can warn about units Shopify lists elsewhere. Choosing the location empties and deactivates the separate locations earlier syncs created, through recorded stock corrections, so run a sync afterwards. Until a location is chosen, Order Planning shows stock as unknown. Quantity-tracked variants must still be linked to Shopify to show verified stock.
 - A balance at a Shopify location that Shopify no longer reports is set to zero.
 - Serialized variants are skipped.
 - Event allocations stay local and are never sent to Shopify.

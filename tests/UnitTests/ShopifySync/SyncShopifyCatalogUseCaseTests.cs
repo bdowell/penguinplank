@@ -125,7 +125,7 @@ public class SyncShopifyCatalogUseCaseTests
         Assert.Single(harness.Store.Snapshot);
     }
     [Fact]
-    public async Task UpdateInventory_Confirmed_ReconcilesOnlyTheAffectedLocalBalance()
+    public async Task UpdateInventory_Confirmed_ReconcilesOnlyTheAffectedLocalBalanceAsync()
     {
         var store = new FakeStore();
         store.Quantities[(s_variantId, s_locationId)] = 2;
@@ -144,7 +144,59 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task UpdateInventory_StaleQuantity_DoesNotWrite()
+    public async Task UpdateInventory_AtANonWorkshopLocation_RefreshesTheSnapshotButNotLocalStockAsync()
+    {
+        var store = new FakeStore { WorkshopLocation = "gid://l/workshop" };
+        store.Quantities[(s_variantId, s_locationId)] = 2;
+        var stock = new FakeStock { Store = store };
+        var writer = new FakeInventoryWriter();
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, TimeProvider.System);
+
+        Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value);
+        Assert.Empty(stock.Corrections);
+        Assert.Empty(store.EnsuredLocations);
+        Assert.Equal(2, store.Quantities[(s_variantId, s_locationId)]);
+        Assert.Equal(8, Assert.Single(store.Snapshot).Available);
+    }
+
+    [Fact]
+    public async Task Execute_WorkshopChosen_IgnoresStockAtOtherShopifyLocationsButKeepsThemInTheSnapshotAsync()
+    {
+        Harness harness = new();
+        harness.Store.WorkshopLocation = "gid://l/1";
+        harness.Client.Snapshot = harness.Client.Snapshot with
+        {
+            Locations = [new ShopifyLocation("gid://l/1", "Workshop"), new ShopifyLocation("gid://l/2", "Local delivery")],
+            Levels = [new ShopifyInventoryLevel("gid://i/1", "gid://l/1", 5), new ShopifyInventoryLevel("gid://i/1", "gid://l/2", 3)],
+        };
+
+        await harness.Run();
+
+        Assert.Equal(["gid://l/1"], harness.Store.EnsuredLocations.Distinct());
+        Assert.Equal(5, harness.Store.Quantities[(s_variantId, s_locationId)]);
+        Assert.Equal(["gid://l/1", "gid://l/2"], harness.Store.Snapshot.Select(row => row.ShopifyLocationId).Order());
+    }
+
+    [Fact]
+    public async Task Execute_NoWorkshopChosen_StocksEveryShopifyLocationAsBeforeAsync()
+    {
+        Harness harness = new();
+        harness.Client.Snapshot = harness.Client.Snapshot with
+        {
+            Locations = [new ShopifyLocation("gid://l/1", "Workshop"), new ShopifyLocation("gid://l/2", "Local delivery")],
+            Levels = [new ShopifyInventoryLevel("gid://i/1", "gid://l/1", 5), new ShopifyInventoryLevel("gid://i/1", "gid://l/2", 3)],
+        };
+
+        await harness.Run();
+
+        Assert.Contains("gid://l/2", harness.Store.EnsuredLocations);
+    }
+
+    [Fact]
+    public async Task UpdateInventory_StaleQuantity_DoesNotWriteAsync()
     {
         var store = new FakeStore();
         var writer = new FakeInventoryWriter();
@@ -157,7 +209,7 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task UpdateInventory_ShopifyRejectsStaleWrite_LeavesLocalStockUnchanged()
+    public async Task UpdateInventory_ShopifyRejectsStaleWrite_LeavesLocalStockUnchangedAsync()
     {
         var store = new FakeStore();
         store.Quantities[(s_variantId, s_locationId)] = 2;
@@ -173,7 +225,7 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task UpdateInventory_LocalCorrectionFails_ReportsConfirmedShopifyButUnrefreshed()
+    public async Task UpdateInventory_LocalCorrectionFails_ReportsConfirmedShopifyButUnrefreshedAsync()
     {
         var writer = new FakeInventoryWriter();
         var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, new FakeStore(), new FakeStock { Fail = true }, TimeProvider.System);
@@ -186,7 +238,7 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task UpdateInventory_ShopifyRecheckFails_LeavesLocalStockUnchanged()
+    public async Task UpdateInventory_ShopifyRecheckFails_LeavesLocalStockUnchangedAsync()
     {
         var store = new FakeStore();
         store.Quantities[(s_variantId, s_locationId)] = 2;
@@ -203,7 +255,7 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
-    public async Task UpdateInventory_Staff_IsForbidden()
+    public async Task UpdateInventory_Staff_IsForbiddenAsync()
     {
         var writer = new FakeInventoryWriter();
         var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, new FakeStore(), new FakeStock(), TimeProvider.System);
@@ -348,8 +400,20 @@ public class SyncShopifyCatalogUseCaseTests
         public Task<int> UpsertLinksAsync(Guid connectionId, IReadOnlyList<ShopifyVariantLinkRequest> links, CancellationToken cancellationToken) =>
             Task.FromResult(links.Count(link => Links.Add(link.ShopifyVariantId)));
 
-        public Task<Guid> EnsureLocationAsync(ShopifySyncConnection connection, ShopifyLocation location, CancellationToken cancellationToken) =>
-            Task.FromResult(s_locationId);
+        // The Shopify location chosen as the workshop, or null when none is chosen.
+        public string? WorkshopLocation { get; set; }
+
+        // Every Shopify location the code asked to turn into a local location.
+        public List<string> EnsuredLocations { get; } = [];
+
+        public Task<string?> GetWorkshopShopifyLocationIdAsync(Guid connectionId, CancellationToken cancellationToken) =>
+            Task.FromResult(WorkshopLocation);
+
+        public Task<Guid> EnsureLocationAsync(ShopifySyncConnection connection, ShopifyLocation location, CancellationToken cancellationToken)
+        {
+            EnsuredLocations.Add(location.Id);
+            return Task.FromResult(s_locationId);
+        }
 
         public Task<IReadOnlyDictionary<(Guid VariantId, Guid LocationId), int>> GetQuantitiesAsync(
             IReadOnlyCollection<Guid> variantIds,

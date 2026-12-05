@@ -103,7 +103,7 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
-    public async Task ReadAvailable_PaginatesItemLocations()
+    public async Task ReadAvailable_PaginatesItemLocationsAsync()
     {
         var handler = new FakeShopify(body => HandlerCursor(body) is null
             ? """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/1","name":"One"},"quantities":[{"name":"available","quantity":3}]}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}}"""
@@ -118,7 +118,7 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
-    public async Task ReadAvailable_MissingQuantity_FailsInsteadOfAssumingZero()
+    public async Task ReadAvailable_MissingQuantity_FailsInsteadOfAssumingZeroAsync()
     {
         var handler = new FakeShopify(_ => """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"x","name":"One"},"quantities":[]}],"pageInfo":{"hasNextPage":false}}}}}""");
 
@@ -128,7 +128,7 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
-    public async Task SetAvailable_SendsCompareAndIdempotencyKey()
+    public async Task SetAvailable_SendsCompareAndIdempotencyKeyAsync()
     {
         var handler = new FakeShopify(_ => """{"data":{"inventorySetQuantities":{"userErrors":[]}}}""");
         var store = s_store with { ApiVersion = "2026-04" };
@@ -146,7 +146,7 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
-    public async Task SetAvailable_StaleQuantity_DoesNotClaimSuccess()
+    public async Task SetAvailable_StaleQuantity_DoesNotClaimSuccessAsync()
     {
         var handler = new FakeShopify(_ => """{"data":{"inventorySetQuantities":{"userErrors":[{"code":"CHANGE_FROM_QUANTITY_STALE","message":"stale"}]}}}""");
         Result result = await CreateClient(handler).SetAvailableAsync(s_store with { ApiVersion = "2026-04" }, "item", "location", 4, 7, "key", CancellationToken.None);
@@ -156,7 +156,7 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
-    public async Task SetAvailable_LegacyApiVersion_UsesSupportedWriteVersion()
+    public async Task SetAvailable_LegacyApiVersion_UsesSupportedWriteVersionAsync()
     {
         var handler = new FakeShopify(_ => """{"data":{"inventorySetQuantities":{"userErrors":[]}}}""");
         Result result = await CreateClient(handler).SetAvailableAsync(s_store, "item", "location", 4, 7, "key", CancellationToken.None);
@@ -166,7 +166,7 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
-    public async Task SetAvailable_UnreadableSuccess_DoesNotClaimUpdateSucceeded()
+    public async Task SetAvailable_UnreadableSuccess_DoesNotClaimUpdateSucceededAsync()
     {
         var handler = new FakeShopify(_ => """{"data":{"inventorySetQuantities":null}}""");
         Result result = await CreateClient(handler).SetAvailableAsync(s_store with { ApiVersion = "2026-04" }, "item", "location", 4, 7, "key", CancellationToken.None);

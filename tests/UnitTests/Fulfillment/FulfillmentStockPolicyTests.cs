@@ -5,25 +5,25 @@ namespace PenguinPlank.UnitTests.Fulfillment;
 
 public sealed class FulfillmentStockPolicyTests
 {
-    private static readonly SelectedLocationFacts s_ready = new(AnyLocationSelected: true, AnySelectedLocationInShopify: true, AnyInventorySynced: true);
+    private static readonly WorkshopLocationFacts s_ready = new(WorkshopLinkedToShopify: true, AnyInventorySynced: true);
 
     private static VariantStockFacts Facts(TrackingMode mode = TrackingMode.Quantity, bool linked = true, params int[] counts) =>
         new(Guid.NewGuid(), mode, linked, counts);
 
     [Fact]
-    public void Resolve_ReportedAtTwoLocations_SumsThem() =>
-        Assert.Equal((5, StockUnknownReason.None), FulfillmentStockPolicy.Resolve(s_ready, Facts(counts: [3, 2])));
+    public void Resolve_ReportedAtTheWorkshop_IsVerified() =>
+        Assert.Equal((5, StockUnknownReason.None), FulfillmentStockPolicy.Resolve(s_ready, Facts(counts: [5])));
 
     [Fact]
     public void Resolve_ReportedZero_IsAVerifiedZero() =>
         Assert.Equal((0, StockUnknownReason.None), FulfillmentStockPolicy.Resolve(s_ready, Facts(counts: [0])));
 
     [Fact]
-    public void Resolve_OversoldLocation_CountsAsZeroAndDoesNotHideOtherStock() =>
-        Assert.Equal((4, StockUnknownReason.None), FulfillmentStockPolicy.Resolve(s_ready, Facts(counts: [-3, 4])));
+    public void Resolve_OversoldInShopify_CountsAsZero() =>
+        Assert.Equal((0, StockUnknownReason.None), FulfillmentStockPolicy.Resolve(s_ready, Facts(counts: [-3])));
 
     [Fact]
-    public void Resolve_LinkedButNoRecordAtSelectedLocations_IsUnknownNotZero() =>
+    public void Resolve_LinkedButNoRecordAtTheWorkshop_IsUnknownNotZero() =>
         Assert.Equal((null, StockUnknownReason.NoInventoryRecord), FulfillmentStockPolicy.Resolve(s_ready, Facts()));
 
     [Fact]
@@ -35,20 +35,14 @@ public sealed class FulfillmentStockPolicyTests
         Assert.Equal((null, StockUnknownReason.SerializedTracking), FulfillmentStockPolicy.Resolve(s_ready, Facts(TrackingMode.Serialized, counts: [9])));
 
     [Fact]
-    public void Resolve_NoLocationSelected_NamesThatReasonBeforeAnyVariantCheck() =>
+    public void Resolve_WorkshopNotLinkedToShopify_NamesThatReasonBeforeAnyVariantCheck() =>
         Assert.Equal(
-            (null, StockUnknownReason.NoLocationsSelected),
-            FulfillmentStockPolicy.Resolve(new SelectedLocationFacts(false, false, false), Facts(linked: false)));
-
-    [Fact]
-    public void Resolve_SelectedLocationsAreNotShopifyLocations_NamesThatReason() =>
-        Assert.Equal(
-            (null, StockUnknownReason.SelectedLocationsNotInShopify),
-            FulfillmentStockPolicy.Resolve(new SelectedLocationFacts(true, false, false), Facts(counts: [9])));
+            (null, StockUnknownReason.WorkshopNotLinkedToShopify),
+            FulfillmentStockPolicy.Resolve(new WorkshopLocationFacts(false, false), Facts(linked: false)));
 
     [Fact]
     public void Resolve_NothingSyncedYet_NamesThatReason() =>
         Assert.Equal(
             (null, StockUnknownReason.NoInventorySynced),
-            FulfillmentStockPolicy.Resolve(new SelectedLocationFacts(true, true, false), Facts()));
+            FulfillmentStockPolicy.Resolve(new WorkshopLocationFacts(true, false), Facts()));
 }

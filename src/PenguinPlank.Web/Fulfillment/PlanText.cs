@@ -56,12 +56,11 @@ public static class PlanText
     /// <returns>A sentence naming the specific reason.</returns>
     public static string UnknownReason(string? reasonCode) => reasonCode switch
     {
-        "NoInventorySynced" => "No Shopify inventory has been synced for the selected locations yet.",
-        "NoLocationsSelected" => "No location is selected for fulfillment in Settings.",
-        "SelectedLocationsNotInShopify" => "The locations selected for fulfillment are not Shopify locations, so Shopify reports no stock for them.",
+        "NoInventorySynced" => "No Shopify inventory has been synced for the workshop yet.",
+        "WorkshopNotLinkedToShopify" => "The workshop is not linked to a Shopify location yet. Choose it in Settings.",
         "VariantNotLinked" => "This variant is not linked to a Shopify variant.",
         "SerializedTracking" => "This variant is tracked by piece, which the Shopify sync does not carry.",
-        "NoInventoryRecord" => "Shopify has no inventory record for this variant at the selected locations.",
+        "NoInventoryRecord" => "Shopify has no inventory record for this variant at the workshop.",
         "ReadFailed" => "The Shopify quantities could not be read.",
         _ => "The Shopify quantity could not be verified.",
     };

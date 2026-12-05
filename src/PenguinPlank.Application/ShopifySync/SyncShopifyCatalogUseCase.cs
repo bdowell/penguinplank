@@ -333,9 +333,18 @@ public sealed class SyncShopifyCatalogUseCase
         var localLocations = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var desired = new Dictionary<(Guid VariantId, Guid LocationId), int>();
 
+        // With a workshop chosen, only its Shopify location holds real stock; other Shopify locations (for example a
+        // local-delivery location) stay in the snapshot for planning warnings but never become local stock.
+        string? workshop = await _store.GetWorkshopShopifyLocationIdAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+
         foreach (ShopifyInventoryLevel level in snapshot.Levels)
         {
             if (!variantByItem.TryGetValue(level.InventoryItemId, out Guid variantId))
+            {
+                continue;
+            }
+
+            if (workshop is not null && !string.Equals(level.LocationId, workshop, StringComparison.Ordinal))
             {
                 continue;
             }
