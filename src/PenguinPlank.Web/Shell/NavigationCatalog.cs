@@ -33,7 +33,6 @@ public static class NavigationCatalog
         new("Products & Stock", ProductsRoute),
         new("Stock", StockRoute, IsPlaceholder: true),
         new("Workshop", "workshop", IsPlaceholder: true),
-        new("Markets", "markets", IsPlaceholder: true),
         new("Events", EventsRoute, IsPlaceholder: true),
         new("Sales", SalesRoute, IsPlaceholder: true),
         new("Lookup", LookupRoute, IsPlaceholder: true),
