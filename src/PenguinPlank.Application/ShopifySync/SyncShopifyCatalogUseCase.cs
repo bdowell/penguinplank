@@ -271,6 +271,20 @@ public sealed class SyncShopifyCatalogUseCase
             SerializedSkipped = resolved.Count(entry => entry.TrackingMode == TrackingMode.Serialized),
         };
 
+        // Keep what Shopify reported, exactly and dated, for order planning. Only items a sync has linked are kept.
+        var linkedItems = inventoryItemByVariant.Where(pair => resolved.Any(entry => entry.ShopifyVariantId == pair.Key)).Select(pair => pair.Value).ToHashSet(StringComparer.Ordinal);
+        var snapshotLocationNames = snapshot.Locations.ToDictionary(location => location.Id, location => location.Name, StringComparer.Ordinal);
+        await _store
+            .ReplaceInventorySnapshotAsync(
+                connection.Id,
+                [
+                    .. snapshot.Levels
+                        .Where(level => linkedItems.Contains(level.InventoryItemId))
+                        .Select(level => new InventorySnapshotRow(level.InventoryItemId, level.LocationId, snapshotLocationNames.GetValueOrDefault(level.LocationId) ?? level.LocationId, level.Available)),
+                ],
+                _timeProvider.GetUtcNow(),
+                cancellationToken)
+            .ConfigureAwait(false);
         Dictionary<(Guid VariantId, Guid LocationId), int> desired =
             await BuildDesiredQuantitiesAsync(connection, snapshot, variantByItem, cancellationToken).ConfigureAwait(false);
         var locationIds = desired.Keys.Select(key => key.LocationId).Distinct().ToList();

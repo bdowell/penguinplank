@@ -13,7 +13,7 @@ namespace UnitTests.Mobile;
 public sealed class MobileSessionTests
 {
     [Fact]
-    public async Task SignIn_NonHttpsOrigin_RejectsAddress()
+    public async Task SignIn_NonHttpsOrigin_RejectsAddressAsync()
     {
         using var session = new MobileSession();
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SignInAsync("http://example.test", "staff@example.test", "password"));
@@ -21,7 +21,7 @@ public sealed class MobileSessionTests
     }
 
     [Fact]
-    public async Task Events_MultiplePages_ReturnsOnlyUpcomingNonCanceledEvents()
+    public async Task Events_MultiplePages_ReturnsOnlyUpcomingNonCanceledEventsAsync()
     {
         var handler = new FakeHandler();
         using var session = new MobileSession(() => handler);
@@ -37,7 +37,7 @@ public sealed class MobileSessionTests
     }
 
     [Fact]
-    public async Task Workshop_OpenBatch_ShowsLinesWithoutFetchingClosedDetails()
+    public async Task Workshop_OpenBatch_ShowsLinesWithoutFetchingClosedDetailsAsync()
     {
         var handler = new FakeHandler();
         using var session = new MobileSession(() => handler);
@@ -93,7 +93,11 @@ public sealed class MobileSessionTests
             {
                 return Page(new WorkflowResponse
                 {
-                    WorkflowId = _workflowId, Name = "Carpentry", ActiveFlag = true, ETag = "1", Stages = [],
+                    WorkflowId = _workflowId,
+                    Name = "Carpentry",
+                    ActiveFlag = true,
+                    ETag = "1",
+                    Stages = [],
                 });
             }
 
@@ -108,7 +112,9 @@ public sealed class MobileSessionTests
             {
                 return Json(new ProductionBatchDetailResponse
                 {
-                    BatchId = _batchId, WorkflowId = _workflowId, Status = "InProgress",
+                    BatchId = _batchId,
+                    WorkflowId = _workflowId,
+                    Status = "InProgress",
                     Stages = [new BatchStageResponse { StageId = _stageId, Name = "Cutting", SequenceOrder = 1 }],
                     Lines = [new ProductionBatchLineResponse { VariantId = _variantId, CurrentStageId = _stageId, PlannedQuantity = 3 }],
                 });
@@ -118,8 +124,15 @@ public sealed class MobileSessionTests
             {
                 return Page(new VariantResponse
                 {
-                    VariantId = _variantId, ProductId = Guid.NewGuid(), Sku = "SKU", Name = "Tray",
-                    TrackingMode = "Quantity", UnitOfMeasure = "Each", Currency = "USD", IsActive = true, ETag = "1",
+                    VariantId = _variantId,
+                    ProductId = Guid.NewGuid(),
+                    Sku = "SKU",
+                    Name = "Tray",
+                    TrackingMode = "Quantity",
+                    UnitOfMeasure = "Each",
+                    Currency = "USD",
+                    IsActive = true,
+                    ETag = "1",
                 });
             }
 
@@ -127,8 +140,13 @@ public sealed class MobileSessionTests
             {
                 return Json(new DashboardResponse
                 {
-                    GeneratedAtUtc = DateTimeOffset.UtcNow, NextEvents = [], ProductionDeadlines = [],
-                    BlockedStages = [], Shortages = [], MissingEquipment = [], UnpackedConsumables = [],
+                    GeneratedAtUtc = DateTimeOffset.UtcNow,
+                    NextEvents = [],
+                    ProductionDeadlines = [],
+                    BlockedStages = [],
+                    Shortages = [],
+                    MissingEquipment = [],
+                    UnpackedConsumables = [],
                 });
             }
 

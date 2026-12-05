@@ -26,6 +26,12 @@ public sealed record ResolvedShopifyVariant(string ShopifyVariantId, Guid Varian
 /// <param name="ShopifyInventoryItemId">The Shopify inventory item global id.</param>
 public sealed record ShopifyVariantLinkRequest(Guid VariantId, string ShopifyVariantId, string ShopifyInventoryItemId);
 
+/// <summary>One quantity Shopify reported, to keep exactly as read.</summary>
+/// <param name="ShopifyInventoryItemId">The Shopify inventory item global id.</param>
+/// <param name="ShopifyLocationId">The Shopify location global id.</param>
+/// <param name="LocationName">The Shopify location name.</param>
+/// <param name="Available">The available quantity Shopify reported.</param>
+public sealed record InventorySnapshotRow(string ShopifyInventoryItemId, string ShopifyLocationId, string LocationName, int Available);
 /// <summary>Reads and writes the local records the Shopify sync owns.</summary>
 public interface IShopifySyncStore
 {
@@ -72,4 +78,11 @@ public interface IShopifySyncStore
         IReadOnlyCollection<Guid> variantIds,
         IReadOnlyCollection<Guid> locationIds,
         CancellationToken cancellationToken);
+
+    /// <summary>Replaces a connection's stored Shopify quantities with the ones just read, so order planning sees Shopify's numbers and when they were read.</summary>
+    /// <param name="connectionId">The connection.</param>
+    /// <param name="rows">Every quantity Shopify reported for the linked inventory items.</param>
+    /// <param name="syncedAtUtc">When the quantities were read.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    Task ReplaceInventorySnapshotAsync(Guid connectionId, IReadOnlyList<InventorySnapshotRow> rows, DateTimeOffset syncedAtUtc, CancellationToken cancellationToken);
 }

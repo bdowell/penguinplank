@@ -19,7 +19,9 @@ public sealed class FulfillmentLocationSettingsApiTests(AcceptanceApiFactory fac
         {
             context.Locations.Add(new Location
             {
-                Id = locationId, LocationCode = $"LOC-{locationId:N}", Name = "Fulfillment API test",
+                Id = locationId,
+                LocationCode = $"LOC-{locationId:N}",
+                Name = "Fulfillment API test",
                 Type = LocationType.Workshop,
             });
             await context.SaveChangesAsync();

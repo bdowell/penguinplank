@@ -50,4 +50,19 @@ public static class PlanText
         lastSuccessfulSyncUtc is DateTimeOffset value
             ? value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
             : "never";
+
+    /// <summary>Explains why a variant's Shopify quantity is unknown.</summary>
+    /// <param name="reasonCode">The reason code the server returned, or <c>ReadFailed</c> when the quantities could not be read.</param>
+    /// <returns>A sentence naming the specific reason.</returns>
+    public static string UnknownReason(string? reasonCode) => reasonCode switch
+    {
+        "NoInventorySynced" => "No Shopify inventory has been synced for the selected locations yet.",
+        "NoLocationsSelected" => "No location is selected for fulfillment in Settings.",
+        "SelectedLocationsNotInShopify" => "The locations selected for fulfillment are not Shopify locations, so Shopify reports no stock for them.",
+        "VariantNotLinked" => "This variant is not linked to a Shopify variant.",
+        "SerializedTracking" => "This variant is tracked by piece, which the Shopify sync does not carry.",
+        "NoInventoryRecord" => "Shopify has no inventory record for this variant at the selected locations.",
+        "ReadFailed" => "The Shopify quantities could not be read.",
+        _ => "The Shopify quantity could not be verified.",
+    };
 }
