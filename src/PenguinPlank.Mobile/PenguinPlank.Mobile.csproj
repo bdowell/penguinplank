@@ -49,7 +49,21 @@
 
     </ItemGroup>
 
-    <ItemGroup>
+    <!--
+        Android network security config. A Debug build on a machine with an exported ASP.NET development certificate
+        (public part only) at $(PenguinPlankDevCertificate) bundles it, so the emulator trusts the local dev server at
+        https://localhost through adb reverse. Every other build trusts the system authorities only. See docs/mobile-app.md.
+    -->
+    <PropertyGroup>
+        <PenguinPlankDevCertificate Condition="'$(PenguinPlankDevCertificate)' == '' And '$(LOCALAPPDATA)' != ''">$(LOCALAPPDATA)\PenguinPlank\dev_https.crt</PenguinPlankDevCertificate>
+        <UseDevCertificate Condition="'$(Configuration)' == 'Debug' And '$(PenguinPlankDevCertificate)' != '' And Exists('$(PenguinPlankDevCertificate)')">true</UseDevCertificate>
+    </PropertyGroup>
+    <ItemGroup Condition="$(TargetFramework.Contains('-android'))">
+        <None Remove="Platforms\Android\NetworkSecurity\**" />
+        <AndroidResource Condition="'$(UseDevCertificate)' == 'true'" Include="Platforms\Android\NetworkSecurity\debug_dev_certificate.xml" Link="Platforms\Android\Resources\xml\network_security_config.xml" />
+        <AndroidResource Condition="'$(UseDevCertificate)' == 'true'" Include="$(PenguinPlankDevCertificate)" Link="Platforms\Android\Resources\raw\dev_https.crt" />
+        <AndroidResource Condition="'$(UseDevCertificate)' != 'true'" Include="Platforms\Android\NetworkSecurity\system_only.xml" Link="Platforms\Android\Resources\xml\network_security_config.xml" />
+    </ItemGroup>    <ItemGroup>
         <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />

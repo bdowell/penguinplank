@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug builds on a machine with an exported ASP.NET development certificate. Android applies debug-overrides only to
+    debuggable builds, so release builds trust the system certificate authorities only. The certificate is bundled from
+    the developer's machine at build time and is never committed. See docs/mobile-app.md.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="@raw/dev_https" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>
