@@ -1,8 +1,8 @@
+using Microsoft.AspNetCore.Antiforgery;
 using PenguinPlank.Application.Fulfillment;
 using PenguinPlank.Application.IdentityAdministration.Authorization;
 using PenguinPlank.Contracts.Fulfillment;
 using PenguinPlank.Domain.Common;
-using Microsoft.AspNetCore.Antiforgery;
 namespace PenguinPlank.Api.Endpoints;
 
 /// <summary>Owner-only, read-only fulfillment stock for order planning. It does not reserve or deduct stock.</summary>
@@ -22,7 +22,7 @@ public static class FulfillmentStockEndpoints
             .WithTags("Fulfillment");
         group.MapGet("/stock", GetStockAsync)
             .WithSummary("Read synced finished-goods quantities")
-            .WithDescription("Returns quantities at selected fulfillment locations. A variant whose stock cannot be verified has no quantity. Owner only. Read-only.");
+            .WithDescription("Returns the available quantity Shopify reported at the last sync, at the locations selected for fulfillment in Settings. A variant whose stock cannot be verified has no quantity and names the reason. Owner only. Read-only.");
 
         group.MapGet("/locations", async (HttpContext context, FulfillmentLocationSettingsService service) =>
         {
@@ -62,7 +62,11 @@ public static class FulfillmentStockEndpoints
 
         FulfillmentStockSnapshot snapshot = await reader.ReadAsync(ids, context.RequestAborted).ConfigureAwait(false);
         return Results.Ok(new FulfillmentStockResponse(
-            [.. snapshot.Locations.Select(location => new FulfillmentLocationResponse(location.LocationId, location.Name))],
-            [.. snapshot.Items.Select(item => new FulfillmentStockItemResponse(item.VariantId, item.AvailableQuantity))]));
+            [.. snapshot.Locations.Select(location => new FulfillmentLocationResponse(location.LocationId, location.Name, location.IsShopifyLocation))],
+            [.. snapshot.Items.Select(item => new FulfillmentStockItemResponse(
+                item.VariantId,
+                item.AvailableQuantity,
+                item.UnknownReason == StockUnknownReason.None ? null : item.UnknownReason.ToString(),
+                item.SyncedAtUtc))]));
     }
 }

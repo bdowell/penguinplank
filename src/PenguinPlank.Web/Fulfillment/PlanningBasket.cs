@@ -28,4 +28,7 @@ public sealed class PlanningBasket
 
     /// <summary>Removes every item whose quantity is not positive.</summary>
     public void RemoveEmpty() => _items.RemoveAll(item => item.Quantity <= 0);
+
+    /// <summary>Gets the orders the user flagged as already entered in Shopify. This is a planning note kept in the browser session; nothing is sent to Shopify.</summary>
+    public HashSet<Guid> OrdersAlreadyInShopify { get; } = [];
 }

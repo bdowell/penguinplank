@@ -2,21 +2,45 @@ namespace PenguinPlank.Web.Fulfillment;
 
 /// <summary>One quantity someone wants shipped: a line from a Faire order or a manually added item.</summary>
 /// <param name="OrderLabel">The order number, or a label such as "Manual" for hand-entered items.</param>
+/// <param name="ShipDate">The order's ship-by date, or <see langword="null"/> for a manual item. Earlier dates are served first.</param>
+/// <param name="Position">The line's position within its order, which settles ties between lines on the same date.</param>
 /// <param name="VariantId">The matched catalog variant, or <see langword="null"/> when the line is not matched.</param>
 /// <param name="VariantLabel">The catalog name of the matched variant, when matched.</param>
 /// <param name="Sku">The SKU printed on the line or the matched variant, when known.</param>
 /// <param name="Description">The line description from the packing slip.</param>
 /// <param name="Quantity">The units ordered.</param>
-public sealed record DemandLine(string OrderLabel, Guid? VariantId, string? VariantLabel, string? Sku, string Description, int Quantity);
+/// <param name="AlreadyInShopify">
+/// Whether the user flagged the order as already entered in Shopify. Shopify's available quantity then already excludes it,
+/// so the line cannot be planned until it is reconciled against the Shopify order.
+/// </param>
+public sealed record DemandLine(
+    string OrderLabel,
+    DateOnly? ShipDate,
+    int Position,
+    Guid? VariantId,
+    string? VariantLabel,
+    string? Sku,
+    string Description,
+    int Quantity,
+    bool AlreadyInShopify = false);
 
-/// <summary>Whether a variant's finished-goods quantity could be verified.</summary>
+/// <summary>What is known about a variant's Shopify quantity.</summary>
+/// <param name="Available">The quantity Shopify reported, or <see langword="null"/> when it cannot be verified.</param>
+/// <param name="UnknownReason">The reason code when the quantity is unknown.</param>
+/// <param name="SyncedAtUtc">When Shopify reported the quantity.</param>
+public sealed record StockLookup(int? Available, string? UnknownReason, DateTimeOffset? SyncedAtUtc);
+
+/// <summary>Whether a line's pull and make split could be decided.</summary>
 public enum StockState
 {
-    /// <summary>The quantity came from the synced inventory, including a verified zero.</summary>
+    /// <summary>The quantity came from Shopify, including a verified zero.</summary>
     Verified,
 
-    /// <summary>The quantity is missing or unavailable, so the pull and make split cannot be decided.</summary>
+    /// <summary>The quantity is missing or unavailable, so the split cannot be decided.</summary>
     Unknown,
+
+    /// <summary>The order is flagged as already in Shopify, so its stock must be reconciled against the Shopify order first.</summary>
+    NeedsReconcile,
 }
 
 /// <summary>The row filters of the fulfillment table.</summary>
@@ -32,16 +56,30 @@ public enum PlanFilter
     ReadyToPull,
 }
 
-/// <summary>One variant's total demand against its stock. Partly covered variants stay on one row.</summary>
+/// <summary>One matched order line against the stock allocated to it.</summary>
 /// <param name="VariantId">The matched variant.</param>
 /// <param name="Label">The catalog name.</param>
 /// <param name="Sku">The SKU, when known.</param>
-/// <param name="Ordered">The units ordered across the selected orders.</param>
-/// <param name="State">Whether the stock is verified.</param>
-/// <param name="Available">The verified available quantity, or <see langword="null"/> when unknown.</param>
-/// <param name="Pull">The units to pull from stock, or <see langword="null"/> when the stock is unknown.</param>
-/// <param name="Make">The units to make, or <see langword="null"/> when the stock is unknown.</param>
-public sealed record PlanRow(Guid VariantId, string Label, string? Sku, int Ordered, StockState State, int? Available, int? Pull, int? Make);
+/// <param name="OrderLabel">The order the line belongs to.</param>
+/// <param name="ShipDate">The order's ship-by date.</param>
+/// <param name="Ordered">The units ordered on this line.</param>
+/// <param name="State">Whether the split could be decided.</param>
+/// <param name="Available">The variant's Shopify quantity, shared by every line of the variant, or <see langword="null"/> when unknown.</param>
+/// <param name="Pull">The units to pull from stock, or <see langword="null"/> when undecided.</param>
+/// <param name="Make">The units to make, or <see langword="null"/> when undecided.</param>
+/// <param name="UnknownReason">The reason code when the quantity is unknown.</param>
+public sealed record PlanRow(
+    Guid VariantId,
+    string Label,
+    string? Sku,
+    string OrderLabel,
+    DateOnly? ShipDate,
+    int Ordered,
+    StockState State,
+    int? Available,
+    int? Pull,
+    int? Make,
+    string? UnknownReason);
 
 /// <summary>An order line that is not matched to a catalog variant, so its demand cannot be reconciled.</summary>
 /// <param name="OrderLabel">The order it belongs to.</param>
@@ -53,7 +91,7 @@ public sealed record UnmatchedLine(string OrderLabel, string Description, string
 /// <summary>The reconciled plan for the selected orders.</summary>
 public sealed record FulfillmentPlan
 {
-    /// <summary>Gets the variant rows, shortages first.</summary>
+    /// <summary>Gets the matched lines, shortages first.</summary>
     public required IReadOnlyList<PlanRow> Rows { get; init; }
 
     /// <summary>Gets the lines that are not matched to a variant.</summary>
@@ -68,10 +106,13 @@ public sealed record FulfillmentPlan
     /// <summary>Gets the units that verified stock cannot cover.</summary>
     public int MakeUnits => Rows.Sum(row => row.Make ?? 0);
 
-    /// <summary>Gets the units whose split is undecided: unmatched lines and variants with unknown stock.</summary>
-    public int UnresolvedUnits => Unmatched.Sum(line => line.Quantity) + Rows.Where(row => row.State == StockState.Unknown).Sum(row => row.Ordered);
+    /// <summary>Gets the units waiting on a stock check or on reconciling against a Shopify order.</summary>
+    public int StockUnresolvedUnits => Rows.Where(row => row.State != StockState.Verified).Sum(row => row.Ordered);
 
-    /// <summary>Gets the number of variants whose stock is unknown.</summary>
+    /// <summary>Gets the units whose split is undecided: unmatched lines, unknown stock and flagged orders.</summary>
+    public int UnresolvedUnits => Unmatched.Sum(line => line.Quantity) + StockUnresolvedUnits;
+
+    /// <summary>Gets the number of lines with unknown stock.</summary>
     public int UnknownStockRows => Rows.Count(row => row.State == StockState.Unknown);
 
     /// <summary>Gets a value indicating whether every unit is reconciled.</summary>
@@ -88,18 +129,20 @@ public sealed record FulfillmentPlan
     };
 }
 
-/// <summary>Builds the fulfillment plan from demand and verified stock. Pure: no I/O, clock or UI state.</summary>
+/// <summary>Builds the fulfillment plan from demand and Shopify stock. Pure: no I/O, clock or UI state.</summary>
 public static class FulfillmentPlanner
 {
     /// <summary>
-    /// Sums demand by variant across all lines, then compares each total with its stock. For a verified quantity,
-    /// Pull = min(ordered, max(0, available)) and Make = ordered - Pull. A variant without a verified quantity gets neither.
+    /// Allocates each variant's Shopify quantity to its lines in ship-by order, so a unit is counted once. For a verified
+    /// quantity, a line's Pull = min(ordered, stock still unallocated) and Make = ordered - Pull. A variant without a verified
+    /// quantity gets neither. A line from an order flagged as already in Shopify gets neither, and takes no stock, because
+    /// Shopify's quantity already excludes it.
     /// </summary>
     /// <param name="demand">Every selected order line and manual item.</param>
-    /// <param name="stock">The verified quantity by variant. A missing key or a <see langword="null"/> value means unknown.</param>
-    /// <returns>The plan, shortages first and then by name.</returns>
+    /// <param name="stock">The Shopify quantity by variant. A missing key means the quantity could not be read.</param>
+    /// <returns>The plan, shortages first and then by ship date.</returns>
     /// <exception cref="OverflowException">Thrown when a total does not fit in an integer.</exception>
-    public static FulfillmentPlan Build(IEnumerable<DemandLine> demand, IReadOnlyDictionary<Guid, int?> stock)
+    public static FulfillmentPlan Build(IEnumerable<DemandLine> demand, IReadOnlyDictionary<Guid, StockLookup> stock)
     {
         ArgumentNullException.ThrowIfNull(demand);
         ArgumentNullException.ThrowIfNull(stock);
@@ -112,19 +155,37 @@ public static class FulfillmentPlanner
         List<PlanRow> rows = [];
         foreach (IGrouping<Guid, DemandLine> group in lines.Where(line => line.VariantId is not null).GroupBy(line => line.VariantId!.Value))
         {
-            int ordered = checked(group.Sum(line => line.Quantity));
-            DemandLine first = group.First();
-            string label = group.Select(line => line.VariantLabel).FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)) ?? first.Description;
+            StockLookup? lookup = stock.GetValueOrDefault(group.Key);
+            int? available = lookup?.Available;
+            string? reason = lookup is null ? "ReadFailed" : lookup.UnknownReason;
+            string label = group.Select(line => line.VariantLabel).FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)) ?? group.First().Description;
             string? sku = group.Select(line => line.Sku).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
-            int? available = stock.GetValueOrDefault(group.Key);
-            if (available is null)
-            {
-                rows.Add(new PlanRow(group.Key, label, sku, ordered, StockState.Unknown, null, null, null));
-                continue;
-            }
+            int remaining = Math.Max(0, available ?? 0);
+            _ = checked(group.Sum(line => line.Quantity));
 
-            int pull = Math.Min(ordered, Math.Max(0, available.Value));
-            rows.Add(new PlanRow(group.Key, label, sku, ordered, StockState.Verified, available.Value, pull, ordered - pull));
+            // Earlier ship dates are served first; lines without a date (manual items) come last.
+            foreach (DemandLine line in group
+                .OrderBy(line => line.ShipDate is null)
+                .ThenBy(line => line.ShipDate)
+                .ThenBy(line => line.OrderLabel, StringComparer.Ordinal)
+                .ThenBy(line => line.Position))
+            {
+                if (line.AlreadyInShopify)
+                {
+                    rows.Add(new PlanRow(group.Key, label, sku, line.OrderLabel, line.ShipDate, line.Quantity, StockState.NeedsReconcile, available, null, null, reason));
+                    continue;
+                }
+
+                if (available is null)
+                {
+                    rows.Add(new PlanRow(group.Key, label, sku, line.OrderLabel, line.ShipDate, line.Quantity, StockState.Unknown, null, null, null, reason));
+                    continue;
+                }
+
+                int pull = Math.Min(line.Quantity, remaining);
+                remaining -= pull;
+                rows.Add(new PlanRow(group.Key, label, sku, line.OrderLabel, line.ShipDate, line.Quantity, StockState.Verified, available, pull, line.Quantity - pull, null));
+            }
         }
 
         return new FulfillmentPlan
@@ -133,8 +194,11 @@ public static class FulfillmentPlanner
             [
                 .. rows
                     .OrderByDescending(row => row.Make ?? 0)
-                    .ThenByDescending(row => row.State == StockState.Unknown)
+                    .ThenByDescending(row => row.State != StockState.Verified)
+                    .ThenBy(row => row.ShipDate is null)
+                    .ThenBy(row => row.ShipDate)
                     .ThenBy(row => row.Label, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(row => row.OrderLabel, StringComparer.Ordinal)
                     .ThenBy(row => row.VariantId),
             ],
             Unmatched = unmatched,

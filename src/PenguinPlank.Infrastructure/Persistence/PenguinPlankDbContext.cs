@@ -166,6 +166,8 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Links between local variants and their Shopify variant and inventory item ids.</summary>
     public DbSet<ShopifyVariantLink> ShopifyVariantLinks => Set<ShopifyVariantLink>();
 
+    public DbSet<ShopifyInventorySnapshot> ShopifyInventorySnapshots => Set<ShopifyInventorySnapshot>();
+
     /// <summary>Incremental sync cursors per connection + resource.</summary>
     public DbSet<SyncCheckpoint> SyncCheckpoints => Set<SyncCheckpoint>();
 

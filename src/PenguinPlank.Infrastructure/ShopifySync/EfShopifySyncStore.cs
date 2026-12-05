@@ -280,4 +280,57 @@ public sealed class EfShopifySyncStore : IShopifySyncStore
 
         return quantities;
     }
+
+    /// <inheritdoc />
+    public async Task ReplaceInventorySnapshotAsync(
+        Guid connectionId,
+        IReadOnlyList<InventorySnapshotRow> rows,
+        DateTimeOffset syncedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        List<ShopifyInventorySnapshot> existing = await _dbContext.ShopifyInventorySnapshots
+            .Where(row => row.ConnectionId == connectionId)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        // Update rows in place, add new ones and drop the rest, so the unique key is never held twice within one save.
+        Dictionary<(string Item, string Location), ShopifyInventorySnapshot> byKey =
+            existing.ToDictionary(row => (row.ShopifyInventoryItemId, row.ShopifyLocationId));
+        HashSet<(string Item, string Location)> kept = [];
+        foreach (InventorySnapshotRow row in rows)
+        {
+            (string Item, string Location) key = (row.ShopifyInventoryItemId, row.ShopifyLocationId);
+            if (!kept.Add(key))
+            {
+                continue;
+            }
+
+            string name = row.LocationName.Length > MaxLocationNameLength ? row.LocationName[..MaxLocationNameLength] : row.LocationName;
+            if (byKey.TryGetValue(key, out ShopifyInventorySnapshot? current))
+            {
+                current.LocationName = name;
+                current.Available = row.Available;
+                current.SyncedAtUtc = syncedAtUtc;
+                current.UpdatedAtUtc = syncedAtUtc;
+                continue;
+            }
+
+            _dbContext.ShopifyInventorySnapshots.Add(new ShopifyInventorySnapshot
+            {
+                Id = _identifierGenerator.NewId(),
+                ConnectionId = connectionId,
+                ShopifyInventoryItemId = row.ShopifyInventoryItemId,
+                ShopifyLocationId = row.ShopifyLocationId,
+                LocationName = name,
+                Available = row.Available,
+                SyncedAtUtc = syncedAtUtc,
+                CreatedAtUtc = syncedAtUtc,
+                UpdatedAtUtc = syncedAtUtc,
+            });
+        }
+
+        _dbContext.ShopifyInventorySnapshots.RemoveRange(existing.Where(row => !kept.Contains((row.ShopifyInventoryItemId, row.ShopifyLocationId))));
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
 }

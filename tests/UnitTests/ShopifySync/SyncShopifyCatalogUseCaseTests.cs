@@ -88,6 +88,42 @@ public class SyncShopifyCatalogUseCaseTests
         Assert.Null(harness.History.LastSuccess);
     }
 
+    [Fact]
+    public async Task Execute_StoresShopifysOwnCountsForLinkedItemsOnlyAsync()
+    {
+        Harness harness = new();
+
+        await harness.Run();
+
+        InventorySnapshotRow row = Assert.Single(harness.Store.Snapshot);
+        Assert.Equal(new InventorySnapshotRow("gid://i/1", "gid://l/1", "Warehouse", 5), row);
+        Assert.NotNull(harness.Store.SnapshotAtUtc);
+    }
+
+    [Fact]
+    public async Task Execute_ShopifyReportsZero_StoresAVerifiedZeroRowAsync()
+    {
+        Harness harness = new();
+        harness.Client.Snapshot = harness.Client.Snapshot with { Levels = [new ShopifyInventoryLevel("gid://i/1", "gid://l/1", 0)] };
+
+        await harness.Run();
+
+        Assert.Equal(0, Assert.Single(harness.Store.Snapshot).Available);
+    }
+
+    [Fact]
+    public async Task Execute_ShopifyFails_LeavesThePreviousCountsAloneAsync()
+    {
+        Harness harness = new();
+        await harness.Run();
+        DateTimeOffset? before = harness.Store.SnapshotAtUtc;
+        harness.Client.Failure = true;
+
+        await harness.Run();
+
+        Assert.Equal(before, harness.Store.SnapshotAtUtc);
+        Assert.Single(harness.Store.Snapshot);
+    }
     private sealed class Harness
     {
         public Harness()
@@ -151,6 +187,18 @@ public class SyncShopifyCatalogUseCaseTests
         public Dictionary<(Guid, Guid), int> Quantities { get; } = [];
 
         public HashSet<string> Links { get; } = [];
+
+        public List<InventorySnapshotRow> Snapshot { get; } = [];
+
+        public DateTimeOffset? SnapshotAtUtc { get; private set; }
+
+        public Task ReplaceInventorySnapshotAsync(Guid connectionId, IReadOnlyList<InventorySnapshotRow> rows, DateTimeOffset syncedAtUtc, CancellationToken cancellationToken)
+        {
+            Snapshot.Clear();
+            Snapshot.AddRange(rows);
+            SnapshotAtUtc = syncedAtUtc;
+            return Task.CompletedTask;
+        }
 
         public Task<ShopifySyncConnection?> GetConnectionAsync(Guid connectionId, CancellationToken cancellationToken) =>
             Task.FromResult<ShopifySyncConnection?>(new ShopifySyncConnection(connectionId, "Shopify", "demo", "2025-01"));
