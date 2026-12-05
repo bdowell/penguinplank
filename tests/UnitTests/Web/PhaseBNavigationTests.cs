@@ -10,7 +10,7 @@ namespace PenguinPlank.UnitTests.Web;
 /// </summary>
 public sealed class PhaseBNavigationTests : IDisposable
 {
-    private static readonly string[] s_phaseBLabels = ["Stock", "Workshop", "Events", "Sales", "Lookup", "Markets"];
+    private static readonly string[] s_phaseBLabels = ["Stock", "Workshop", "Events", "Sales", "Lookup"];
 
     private readonly BunitContext _context = new();
 
@@ -26,6 +26,27 @@ public sealed class PhaseBNavigationTests : IDisposable
         Assert.Contains("Dashboard", labels);
         Assert.Contains("Products & Stock", labels);
         Assert.All(s_phaseBLabels, label => Assert.Contains(label, labels));
+    }
+
+    [Fact]
+    public void GetItems_AnyRole_HasNoSeparateMarketsEntryBecauseEventsCoversMarkets()
+    {
+        string[] labels = [.. NavigationCatalog.GetItems("Owner").Select(i => i.Label)];
+
+        Assert.DoesNotContain("Markets", labels);
+        Assert.Contains("Events", labels);
+    }
+
+    [Fact]
+    public void EventList_StillAnswersTheOldMarketsAddress()
+    {
+        string[] routes = [.. typeof(PenguinPlank.Web.Pages.Markets.EventList)
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false)
+            .Cast<Microsoft.AspNetCore.Components.RouteAttribute>()
+            .Select(route => route.Template)];
+
+        Assert.Contains("/events", routes);
+        Assert.Contains("/markets", routes);
     }
 
     [Fact]
