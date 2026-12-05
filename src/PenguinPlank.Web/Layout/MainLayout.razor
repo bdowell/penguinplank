@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @implements IDisposable
 @inject AuthSession Session
 @inject NavigationManager Navigation
@@ -9,7 +9,7 @@
     <a class="skip-link" href="#" @onclick="FocusMainContentAsync" @onclick:preventDefault>Skip to main content</a>
     <div class="page">
         <div class="sidebar">
-            <NavMenu Items="NavigationCatalog.GetItems(Session.Actor.Role)" />
+            <NavMenu Sections="NavigationCatalog.GetSections(Session.Actor.Role)" />
         </div>
 
         <main>
@@ -24,6 +24,7 @@
             }
 
             <article @ref="mainContent" tabindex="-1" class="content px-4">
+                <SectionTabs Sections="NavigationCatalog.GetSections(Session.Actor.Role)" />
                 @Body
             </article>
         </main>

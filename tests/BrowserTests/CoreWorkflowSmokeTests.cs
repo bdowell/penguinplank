@@ -271,7 +271,7 @@ public sealed class CoreWorkflowSmokeTests
         await AssertNoHorizontalScrollAsync(page);
 
         ILocator toggle = page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Toggle navigation menu" });
-        ILocator productsLink = page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Products & Stock" });
+        ILocator productsLink = page.Locator("#primary-navigation").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Products", Exact = true });
         await Assertions.Expect(toggle).ToBeVisibleAsync();
         await Assertions.Expect(productsLink).ToBeHiddenAsync();
         await toggle.ClickAsync();

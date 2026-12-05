@@ -17,6 +17,7 @@
 @inject IIntegrationConnectionsApiClient ConnectionsApi
 @inject IImportApiClient ImportApi
 @inject IIdempotencyKeyGenerator KeyGenerator
+@inject PlanningBasket Basket
 @* Fulfillment-first order planning: what can be pulled from finished goods, what must be made, and what needs review. *@
 <section aria-labelledby="order-heading" class="order-planning">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -118,11 +119,11 @@
         </fieldset>
     }
 
-    @if (_manual.Count > 0)
+    @if (ManualItems.Count > 0)
     {
         <div id="manual-items" class="mb-3">
             <h3 class="h5">Manual items</h3>
-            @foreach (ManualPlanItem item in _manual)
+            @foreach (ManualPlanItem item in ManualItems)
             {
                 <div @key="item" class="row g-2 align-items-end mb-2">
                     <div class="col-12 col-md"><strong>@item.Label</strong></div>
@@ -138,7 +139,7 @@
         </div>
     }
 
-    @if (SelectedOrders.Count == 0 && _manual.Count == 0)
+    @if (SelectedOrders.Count == 0 && ManualItems.Count == 0)
     {
         <p id="no-selection" class="text-body-secondary">Select a Faire order to see what to pull and what to make.</p>
     }
@@ -297,7 +298,7 @@
                     <ul id="lumber-missing" class="list-unstyled">
                         @foreach (MakeItem item in _scope.MissingRecipe)
                         {
-                            <li>@item.Quantity &times; @item.Label: <strong>Recipe needed for lumber estimate</strong></li>
+                            <li>@item.Quantity &times; @item.Label: <strong>Recipe needed for lumber estimate</strong> <a href="@($"workshop/recipes?variantId={item.VariantId:D}")">Add recipe</a></li>
                         }
                     </ul>
                 }
@@ -341,7 +342,7 @@
     private readonly CancellationTokenSource _disposed = new();
     private readonly HashSet<Guid> _selected = [];
     private readonly HashSet<Guid> _expanded = [];
-    private readonly List<ManualPlanItem> _manual = [];
+    private IReadOnlyList<ManualPlanItem> ManualItems => Basket.Items;
     private Dictionary<UnmatchedLine, FaireOrderLineResponse> _lineByDescription = [];
     private IReadOnlyList<FaireOrderResponse> _orders = [];
     private IReadOnlyList<ConnectionResponse> _shopify = [];
@@ -374,20 +375,6 @@
     private IReadOnlyList<FaireOrderResponse> SelectedOrders => [.. _orders.Where(order => _selected.Contains(order.Id))];
 
     private string PlanHeading => SelectedOrders.Count > 0 ? PlanText.Headline(SelectedOrders) : "Manual items";
-
-    /// <summary>Adds a variant to the plan by hand, or leaves it as is when it is already there.</summary>
-    /// <param name="variantId">The variant.</param>
-    /// <param name="label">The catalog name shown to the user.</param>
-    /// <returns>A task that completes when the plan has been recalculated.</returns>
-    public async Task AddManualAsync(Guid variantId, string label)
-    {
-        if (_manual.All(item => item.VariantId != variantId))
-        {
-            _manual.Add(new ManualPlanItem(variantId, label));
-        }
-
-        await RecalculateAsync();
-    }
 
     /// <summary>Recalculates the plan, for example after a recipe was saved.</summary>
     /// <returns>A task that completes when the plan is current.</returns>
@@ -491,13 +478,13 @@
 
     private async Task ManualChangedAsync()
     {
-        _manual.RemoveAll(item => item.Quantity <= 0);
+        Basket.RemoveEmpty();
         await RecalculateAsync();
     }
 
     private async Task RemoveManualAsync(ManualPlanItem item)
     {
-        _manual.Remove(item);
+        Basket.Remove(item);
         await RecalculateAsync();
     }
 
@@ -737,7 +724,7 @@
             demand.AddRange(order.Lines.Select(line => new DemandLine(order.OrderNumber, line.VariantId, line.VariantLabel, line.Sku, line.Description, line.Quantity)));
         }
 
-        demand.AddRange(_manual.Select(item => new DemandLine("Manual", item.VariantId, item.Label, null, item.Label, item.Quantity)));
+        demand.AddRange(ManualItems.Select(item => new DemandLine("Manual", item.VariantId, item.Label, null, item.Label, item.Quantity)));
         return demand;
     }
 }

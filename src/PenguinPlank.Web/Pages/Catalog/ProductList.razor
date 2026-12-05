@@ -1,9 +1,16 @@
 @page "/catalog/products"
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
+@inject AuthSession Session
 
 <CatalogPage Title="Products" Description="Everything you sell, grouped by product. A product holds the shared details such as its name and description. Each size, wood or style is a variant under it.">
-    <p><a class="btn btn-primary" href="catalog/products/new">Add product</a></p>
+    <p class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="catalog/products/new">Add product</a>
+        @if (Session.IsOwner)
+        {
+            <a id="import-catalog" class="btn btn-outline-primary" href="catalog/import">Import catalog</a>
+        }
+    </p>
 
     <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SearchAsync">
         <div class="col-12 col-md">

@@ -1,0 +1,35 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@* The pages of the current sidebar section, as tabs. The sidebar stays single-level; this strip is the secondary navigation. *@
+@{
+    string path = Navigation.ToBaseRelativePath(Navigation.Uri);
+    NavigationSection? section = NavigationCatalog.FindSection(Sections, path);
+    NavigationTab? current = section is null ? null : NavigationCatalog.FindTab(section, path);
+}
+@if (section is not null && section.Tabs.Count > 1)
+{
+    <nav class="section-tabs mb-3" aria-label="@($"{section.Label} sections")">
+        <ul class="nav nav-tabs">
+            @foreach (NavigationTab tab in section.Tabs)
+            {
+                bool active = ReferenceEquals(tab, current);
+                bool onItsOwnPage = active && NavigationCatalog.NormalizePath(tab.Href) == NavigationCatalog.NormalizePath(path);
+                <li class="nav-item">
+                    <a class="nav-link @(active ? "active" : null)" href="@tab.Href" aria-current="@(onItsOwnPage ? "page" : active ? "true" : null)">@tab.Label</a>
+                </li>
+            }
+        </ul>
+    </nav>
+}
+@code {
+    /// <summary>Gets or sets the sections visible to the signed-in role.</summary>
+    [Parameter]
+    public IReadOnlyList<NavigationSection> Sections { get; set; } = [];
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(StateHasChanged);
+}

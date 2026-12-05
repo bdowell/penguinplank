@@ -37,10 +37,13 @@ public sealed class OrderPlanningSmokeTests
         IPage page = await context.NewPageAsync();
         await _fixture.SignInAsync(page, BrowserApiFactory.OwnerEmail, BrowserApiFactory.OwnerPassword);
 
-        // Act: open the Order planning tab with the keyboard.
-        await page.GotoAsync($"{_fixture.BaseUrl}/costing");
-        await page.Locator("#costing-tab-order").FocusAsync();
+        // Act: open Order Planning from the sidebar with the keyboard.
+        await page.GotoAsync($"{_fixture.BaseUrl}/workshop/recipes");
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Toggle navigation menu" }).FocusAsync();
         await page.Keyboard.PressAsync("Enter");
+        await page.Locator("#primary-navigation").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Order Planning" }).FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex("/order-planning$"));
 
         // Assert
         ILocator order = page.Locator(".order-selector li", new PageLocatorOptions { HasText = orderNumber });

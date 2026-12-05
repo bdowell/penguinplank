@@ -40,47 +40,25 @@ public sealed class ShellTests
         ApiResult.Success(new CurrentActorResponse { UserId = Guid.NewGuid(), Email = "a@example.com", Role = role });
 
     [Fact]
-    public void GetItems_Owner_IncludesIntegrationsAndSettings()
+    public void GetSections_Owner_ListsTheEightSidebarEntriesInOrder()
     {
-        string[] labels = [.. NavigationCatalog.GetItems("Owner").Select(i => i.Label)];
+        string[] labels = [.. NavigationCatalog.GetSections("Owner").Select(section => section.Label)];
 
-        Assert.Equal(
-            ["Dashboard", "Products & Stock", "Import catalog", "Stock", "Workshop", "Events", "Sales", "Lookup", "Costing", "Photos & Listings", "Wholesale", "Expenses", "Integrations", "Settings"],
-            labels);
+        Assert.Equal(["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Expenses", "Settings"], labels);
     }
 
     [Fact]
-    public void GetItems_Owner_PlacesImportCatalogDirectlyAfterProductsAndStock()
+    public void GetSections_Staff_HidesTheOwnerOnlyEntries()
     {
-        NavigationItem[] items = [.. NavigationCatalog.GetItems("Owner")];
-        int productsIndex = Array.FindIndex(items, i => i.Label == "Products & Stock");
+        string[] labels = [.. NavigationCatalog.GetSections("Staff").Select(section => section.Label)];
 
-        Assert.Equal(new NavigationItem("Import catalog", "catalog/import"), items[productsIndex + 1]);
+        Assert.Equal(["Dashboard", "Products", "Workshop", "Events", "Sales"], labels);
     }
 
     [Fact]
-    public void GetItems_Staff_DoesNotIncludeImportCatalog()
+    public void GetSections_NoRole_ReturnsNothing()
     {
-        string[] labels = [.. NavigationCatalog.GetItems("Staff").Select(i => i.Label)];
-
-        Assert.DoesNotContain("Import catalog", labels);
-    }
-
-    [Fact]
-    public void GetItems_Staff_HidesOwnerOnlyEntries()
-    {
-        string[] labels = [.. NavigationCatalog.GetItems("Staff").Select(i => i.Label)];
-
-        Assert.Contains("Products & Stock", labels);
-        Assert.DoesNotContain("Integrations", labels);
-        Assert.DoesNotContain("Settings", labels);
-        Assert.DoesNotContain("Expenses", labels);
-    }
-
-    [Fact]
-    public void GetItems_NoRole_ReturnsNothing()
-    {
-        Assert.Empty(NavigationCatalog.GetItems(null));
+        Assert.Empty(NavigationCatalog.GetSections(null));
     }
 
     [Theory]
