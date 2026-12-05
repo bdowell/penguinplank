@@ -1272,6 +1272,98 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Expenses.BusinessExpense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(17, 2)
+                        .HasColumnType("decimal(17,2)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("DeductiblePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Vendor")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date");
+
+                    b.ToTable("BusinessExpenses", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BusinessExpenses_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_BusinessExpenses_DeductiblePercent", "[DeductiblePercent] IS NULL OR ([DeductiblePercent] >= 0 AND [DeductiblePercent] <= 100)");
+                        });
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Expenses.ExpenseReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ExpenseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpenseId");
+
+                    b.ToTable("ExpenseReceipts", (string)null);
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.IdentityAdministration.BusinessSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3989,6 +4081,15 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasOne("PenguinPlank.Domain.Catalog.WoodSpecies", null)
                         .WithMany()
                         .HasForeignKey("WoodSpeciesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Expenses.ExpenseReceipt", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Expenses.BusinessExpense", null)
+                        .WithMany()
+                        .HasForeignKey("ExpenseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

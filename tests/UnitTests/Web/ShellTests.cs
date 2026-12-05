@@ -45,7 +45,7 @@ public sealed class ShellTests
         string[] labels = [.. NavigationCatalog.GetItems("Owner").Select(i => i.Label)];
 
         Assert.Equal(
-            ["Dashboard", "Products & Stock", "Import catalog", "Stock", "Workshop", "Events", "Sales", "Lookup", "Costing", "Photos & Listings", "Wholesale", "Integrations", "Settings"],
+            ["Dashboard", "Products & Stock", "Import catalog", "Stock", "Workshop", "Events", "Sales", "Lookup", "Costing", "Photos & Listings", "Wholesale", "Expenses", "Integrations", "Settings"],
             labels);
     }
 
@@ -74,6 +74,7 @@ public sealed class ShellTests
         Assert.Contains("Products & Stock", labels);
         Assert.DoesNotContain("Integrations", labels);
         Assert.DoesNotContain("Settings", labels);
+        Assert.DoesNotContain("Expenses", labels);
     }
 
     [Fact]

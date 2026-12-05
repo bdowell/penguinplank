@@ -63,7 +63,7 @@ public sealed class PhaseBNavigationTests : IDisposable
         string[] staff = [.. NavigationCatalog.GetItems("Staff").Select(i => i.Label)];
         string[] owner = [.. NavigationCatalog.GetItems("Owner").Select(i => i.Label)];
 
-        Assert.Equal(["Import catalog", "Integrations", "Settings"], owner.Except(staff));
+        Assert.Equal(["Import catalog", "Expenses", "Integrations", "Settings"], owner.Except(staff));
     }
 
     [Fact]

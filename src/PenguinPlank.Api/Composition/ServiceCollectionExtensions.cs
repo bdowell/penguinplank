@@ -94,6 +94,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PenguinPlank.Application.Costing.WoodTypeService>();
         services.AddScoped<PenguinPlank.Application.Wholesale.IFaireOrderCatalog, PenguinPlank.Infrastructure.Wholesale.EfFaireOrderCatalog>();
         services.AddScoped<PenguinPlank.Application.Wholesale.ImportFaireOrder>();
+        services.AddScoped<PenguinPlank.Application.Expenses.IExpenseStore, PenguinPlank.Infrastructure.Expenses.EfExpenseStore>();
+        services.AddScoped<PenguinPlank.Application.Expenses.ExpenseService>();
+        services.AddScoped<PenguinPlank.Application.Expenses.IReceiptStore, PenguinPlank.Infrastructure.Expenses.EfReceiptStore>();
+        services.AddScoped<PenguinPlank.Application.Expenses.ReceiptService>();
 
         // Catalog CSV import (task 12.2): validated options, stores, transaction runner, and use
         // cases. After catalog persistence, idempotency, auditing, and the entity-mapping store
