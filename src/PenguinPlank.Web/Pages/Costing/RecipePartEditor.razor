@@ -1,0 +1,267 @@
+@using PenguinPlank.Contracts.Costing
+@using PenguinPlank.Web.Costing
+@* One part of a recipe as a collapsible row. The header shows a summary; the editor below holds every field. Collapsing
+   only hides the editor, so edits are kept. *@
+<div class="card mb-3 recipe-part" id="@($"part-{Index}")">
+    <h3 class="h6 mb-0">
+        <button id="@($"part-{Index}-toggle")" type="button" class="btn w-100 text-start d-flex flex-wrap align-items-center gap-2 p-3"
+                aria-expanded="@(Part.IsOpen ? "true" : "false")" aria-controls="@($"part-{Index}-panel")" @onclick="ToggleAsync">
+            <span aria-hidden="true" class="part-chevron">@(Part.IsOpen ? "\u25BE" : "\u25B8")</span>
+            <span class="fw-semibold">@(string.IsNullOrWhiteSpace(Part.Name) ? $"Part {Index + 1} (unnamed)" : Part.Name)</span>
+            @if (ShowProblems)
+            {
+                <span id="@($"part-{Index}-problems")" class="badge text-bg-danger">@ProblemText</span>
+            }
+            <span id="@($"part-{Index}-summary")" class="text-body-secondary small ms-md-auto">
+                @PiecesText &middot; @(Part.Grain) grain &middot; @DimensionsText &middot;
+                <span id="@($"part-{Index}-board-feet")" class="text-body">@BoardFeetText</span>
+            </span>
+        </button>
+    </h3>
+    <div id="@($"part-{Index}-panel")" class="card-body border-top" hidden="@(!Part.IsOpen)">
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-md-5">
+                <label for="@($"part-{Index}-name")" class="form-label">Part name</label>
+                <input id="@($"part-{Index}-name")" class="form-control" maxlength="100" required disabled="@Disabled" @ref="Part.NameRef"
+                       @bind="Part.Name" @bind:after="NotifyAsync" />
+                @Problem(RecipeField.PartName)
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="@($"part-{Index}-quantity")" class="form-label">Pieces</label>
+                <input id="@($"part-{Index}-quantity")" class="form-control" type="number" min="1" max="100" step="1" required disabled="@Disabled" @ref="Part.QuantityRef"
+                       @bind="Part.Quantity" @bind:after="NotifyAsync" />
+                @Problem(RecipeField.Pieces)
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="@($"part-{Index}-grain")" class="form-label">Construction</label>
+                <select id="@($"part-{Index}-grain")" class="form-select" disabled="@Disabled" @ref="Part.GrainRef" @bind="Part.Grain" @bind:after="NotifyAsync">
+                    <option value="Face">Face grain</option>
+                    <option value="Edge">Edge grain</option>
+                    <option value="End">End grain</option>
+                </select>
+                @Problem(RecipeField.Construction)
+            </div>
+            <div class="col-12 col-md-2">
+                <label for="@($"part-{Index}-waste")" class="form-label">Waste (%)</label>
+                <input id="@($"part-{Index}-waste")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.WasteRef"
+                       @bind="Part.WastePercent" @bind:after="NotifyAsync" />
+                @Problem(RecipeField.Waste)
+            </div>
+        </div>
+        <fieldset class="mb-3">
+            <legend class="fs-6">Finished dimensions (in)</legend>
+            <div class="row g-2">
+                <div class="col-4 col-md-3 col-lg-2">
+                    <label for="@($"part-{Index}-length")" class="form-label small mb-1">Length</label>
+                    <input id="@($"part-{Index}-length")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.LengthRef"
+                           @bind="Part.LengthInches" @bind:after="NotifyAsync" />
+                </div>
+                <div class="col-4 col-md-3 col-lg-2">
+                    <label for="@($"part-{Index}-width")" class="form-label small mb-1">Width</label>
+                    <input id="@($"part-{Index}-width")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.WidthRef"
+                           @bind="Part.WidthInches" @bind:after="NotifyAsync" />
+                </div>
+                <div class="col-4 col-md-3 col-lg-2">
+                    <label for="@($"part-{Index}-thickness")" class="form-label small mb-1">Thickness</label>
+                    <input id="@($"part-{Index}-thickness")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.ThicknessRef"
+                           @bind="Part.ThicknessInches" @bind:after="NotifyAsync" />
+                </div>
+            </div>
+            @Problem(RecipeField.Length)
+            @Problem(RecipeField.Width)
+            @Problem(RecipeField.Thickness)
+        </fieldset>
+        <h4 class="fs-6">Wood groups</h4>
+        <div class="d-none d-md-flex row g-2 small fw-semibold text-body-secondary mb-1" aria-hidden="true">
+            <div class="col-md-3">Wood type</div>
+            <div class="col-md-2">Strip count</div>
+            <div class="col-md-2">Finished strip width (in)</div>
+            <div class="col-md-2">Total width (in)</div>
+            <div class="col-md-2">Price ($/bf)</div>
+            <div class="col-md-1"></div>
+        </div>
+        @for (int i = 0; i < Part.Strips.Count; i++)
+        {
+            int index = i;
+            StripEdit strip = Part.Strips[index];
+            string group = $"wood group {index + 1} of {PartLabel}";
+            string prefix = $"part-{Index}-strip-{index}";
+            <div @key="strip" class="row g-2 align-items-start mb-2">
+                <div class="col-12 col-md-3">
+                    <span class="small text-body-secondary d-md-none" aria-hidden="true">Wood type</span>
+                    <select id="@($"{prefix}-wood")" class="form-select" required disabled="@Disabled" aria-label="@($"Wood type, {group}")" @ref="strip.WoodRef"
+                            @bind="strip.Wood" @bind:after="() => WoodChosenAsync(strip)">
+                        <option value="">Choose a wood type</option>
+                        @foreach (WoodTypeResponse wood in WoodOptions.Choosable(Woods, strip.Wood))
+                        {
+                            <option value="@wood.Name">@WoodOptions.Label(wood)</option>
+                        }
+                        @if (WoodOptions.IsUnlisted(Woods, strip.Wood))
+                        {
+                            <option value="@strip.Wood">@strip.Wood (not in list)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-4 col-md-2">
+                    <span class="small text-body-secondary d-md-none" aria-hidden="true">Strip count</span>
+                    <input id="@($"{prefix}-count")" class="form-control" type="number" min="1" step="1" required disabled="@Disabled" aria-label="@($"Strip count, {group}")" @ref="strip.CountRef"
+                           @bind="strip.Count" @bind:after="NotifyAsync" />
+                </div>
+                <div class="col-4 col-md-2">
+                    <span class="small text-body-secondary d-md-none" aria-hidden="true">Strip width (in)</span>
+                    <input id="@($"{prefix}-width")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" aria-label="@($"Finished strip width in inches, {group}")" @ref="strip.WidthRef"
+                           @bind="strip.WidthInches" @bind:after="NotifyAsync" />
+                </div>
+                <div class="col-4 col-md-2">
+                    <span class="small text-body-secondary d-md-none" aria-hidden="true">Total width (in)</span>
+                    <output id="@($"{prefix}-total")" class="form-control-plaintext" aria-label="@($"Total width in inches, {group}")">@TotalWidthText(strip)</output>
+                </div>
+                <div class="col-8 col-md-2">
+                    <span class="small text-body-secondary d-md-none" aria-hidden="true">Price ($/bf)</span>
+                    <input id="@($"{prefix}-price")" class="form-control" type="number" min="0" step="any" disabled="@Disabled" aria-label="@($"Price per board foot in dollars, {group}")" @ref="strip.PriceRef"
+                           aria-describedby="@(strip.PricePerBoardFoot is null ? $"{prefix}-price-help" : null)" @bind="strip.PricePerBoardFoot" @bind:after="NotifyAsync" />
+                    @if (strip.PricePerBoardFoot is null)
+                    {
+                        <div id="@($"{prefix}-price-help")" class="form-text text-warning-emphasis">No price yet</div>
+                    }
+                </div>
+                <div class="col-4 col-md-1 d-flex align-items-start justify-content-md-end">
+                    <button type="button" class="btn btn-outline-danger btn-sm" disabled="@Disabled" aria-label="@($"Remove {group}")" title="@($"Remove {group}")"
+                            @onclick="() => RemoveStripAsync(strip)">&#10005;</button>
+                </div>
+                <div class="col-12">
+                    @Problem(RecipeField.StripWood, index)
+                    @Problem(RecipeField.StripCount, index)
+                    @Problem(RecipeField.StripWidth, index)
+                    @Problem(RecipeField.StripPrice, index)
+                </div>
+            </div>
+        }
+        <p id="@($"part-{Index}-width-check")" class="@WidthCheckClass mb-2" aria-live="polite">@WidthCheck.Message</p>
+        @Problem(RecipeField.WoodGroups)
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(Disabled || Part.Strips.Count >= RecipeChecks.MaximumGroups)" @ref="Part.AddStripRef"
+                    aria-label="@($"Add wood group to {PartLabel}")" @onclick="AddStripAsync">Add wood group</button>
+        </div>
+        @if (CanRemove)
+        {
+            <div class="border-top mt-3 pt-3">
+                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@Disabled" aria-label="@($"Remove {PartLabel}")" @onclick="RemoveAsync">Remove part</button>
+            </div>
+        }
+    </div>
+</div>
+@code {
+    private WidthCheck WidthCheck => RecipeChecks.CheckWidth(Part);
+
+    /// <summary>Gets or sets the part being edited. Fields write straight to it.</summary>
+    [Parameter, EditorRequired]
+    public PartEdit Part { get; set; } = default!;
+
+    /// <summary>Gets or sets the zero-based position of the part in the recipe.</summary>
+    [Parameter, EditorRequired]
+    public int Index { get; set; }
+
+    /// <summary>Gets or sets the wood types offered for wood groups.</summary>
+    [Parameter]
+    public IReadOnlyList<WoodTypeResponse> Woods { get; set; } = [];
+
+    /// <summary>Gets or sets whether this part can be removed (a recipe keeps at least one part).</summary>
+    [Parameter]
+    public bool CanRemove { get; set; }
+
+    /// <summary>Gets or sets whether problems with required fields are shown, which is after a save was attempted.</summary>
+    [Parameter]
+    public bool ShowValidation { get; set; }
+
+    /// <summary>Gets or sets whether the fields are disabled while a command runs.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Gets or sets the problems found in this part by <see cref="RecipeChecks.Validate"/>.</summary>
+    [Parameter]
+    public IReadOnlyList<RecipeIssue> Issues { get; set; } = [];
+
+    /// <summary>Gets or sets the callback raised after any edit, so the page can refresh its totals and status.</summary>
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    /// <summary>Gets or sets the callback raised when the user removes this part.</summary>
+    [Parameter]
+    public EventCallback<PartEdit> OnRemove { get; set; }
+
+    private string PartLabel => string.IsNullOrWhiteSpace(Part.Name) ? $"part {Index + 1}" : Part.Name.Trim();
+
+    private bool HasWidthMismatch => WidthCheck.State is WidthState.Under or WidthState.Over;
+
+    private IEnumerable<RecipeIssue> ShownIssues => ShowValidation ? Issues : Issues.Where(issue => issue.Field == RecipeField.WidthTotal);
+
+    private bool ShowProblems => ShownIssues.Any();
+
+    private string ProblemText => ShownIssues.Count() == 1 ? "1 problem" : $"{ShownIssues.Count()} problems";
+
+    private string PiecesText => Part.Quantity == 1 ? "1 piece" : $"{Part.Quantity} pieces";
+
+    private string DimensionsText => $"{DecimalText.Format(Part.LengthInches)} \u00D7 {DecimalText.Format(Part.WidthInches)} \u00D7 {DecimalText.Format(Part.ThicknessInches)} in";
+
+    private string BoardFeetText => Part.BoardFeet() is decimal boardFeet ? $"{boardFeet:N3} bf" : "bf \u2014";
+
+    private string WidthCheckClass => WidthCheck.State switch
+    {
+        WidthState.Match => "text-success",
+        WidthState.Under or WidthState.Over => "text-danger fw-semibold",
+        _ => "text-body-secondary",
+    };
+
+    private static string TotalWidthText(StripEdit strip) =>
+        strip.Count > 0 && strip.WidthInches is decimal width && width > 0 ? DecimalText.FormatInches(strip.Count * width) : "\u2014";
+
+    private RenderFragment Problem(RecipeField field, int? stripIndex = null) => builder =>
+    {
+        if (!ShowValidation && field != RecipeField.WidthTotal)
+        {
+            return;
+        }
+
+        int sequence = 0;
+        foreach (RecipeIssue issue in Issues.Where(candidate => candidate.Field == field && candidate.StripIndex == stripIndex))
+        {
+            builder.OpenElement(sequence++, "div");
+            builder.AddAttribute(sequence++, "class", "invalid-feedback d-block");
+            builder.AddAttribute(sequence++, "role", "alert");
+            builder.AddContent(sequence++, issue.Message);
+            builder.CloseElement();
+        }
+    };
+
+    private Task NotifyAsync() => OnChanged.InvokeAsync();
+
+    private async Task ToggleAsync()
+    {
+        Part.IsOpen = !Part.IsOpen;
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task WoodChosenAsync(StripEdit strip)
+    {
+        WoodOptions.ApplyDefaultPrice(Woods, strip);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task AddStripAsync()
+    {
+        if (Part.Strips.Count < RecipeChecks.MaximumGroups)
+        {
+            Part.Strips.Add(new StripEdit());
+            await OnChanged.InvokeAsync();
+        }
+    }
+
+    private async Task RemoveStripAsync(StripEdit strip)
+    {
+        Part.Strips.Remove(strip);
+        await OnChanged.InvokeAsync();
+    }
+
+    private Task RemoveAsync() => OnRemove.InvokeAsync(Part);
+}

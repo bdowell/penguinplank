@@ -1,0 +1,274 @@
+@using PenguinPlank.Contracts.Catalog
+@using PenguinPlank.Contracts.Common
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@using PenguinPlank.Web.Costing
+@implements IDisposable
+@inject ICatalogApiClient CatalogApi
+@* A searchable variant picker (the ARIA combobox pattern). Typing searches the catalog on the server by SKU, variant name
+   or product name; results come a page at a time. Arrow keys move through the results, Enter chooses, Escape closes. *@
+<div class="variant-picker position-relative">
+    <label for="@InputId" class="form-label">@Label</label>
+    <input id="@InputId" type="text" class="form-control" role="combobox" autocomplete="off"
+           aria-autocomplete="list" aria-expanded="@(_open ? "true" : "false")" aria-controls="@ListId"
+           aria-activedescendant="@ActiveDescendant" aria-describedby="@HelpId"
+           placeholder="Search by SKU, product name or variant name" disabled="@Disabled"
+           value="@_text" @oninput="OnInputAsync" @onfocus="OnFocusAsync" @onclick="OnClickAsync"
+           @onkeydown="OnKeyDownAsync" @onblur="OnBlur" @ref="_input" />
+    <div id="@HelpId" class="form-text">Type to search. Use the up and down arrow keys to move through the results and Enter to choose one.</div>
+    @if (_open)
+    {
+        <div class="dropdown-menu show w-100 p-0 shadow" id="@PanelId">
+            <ul id="@ListId" role="listbox" class="list-group list-group-flush" aria-label="Matching variants">
+                @for (int index = 0; index < _results.Count; index++)
+                {
+                    int position = index;
+                    VariantResponse variant = _results[position];
+                    <li id="@OptionId(variant)" role="option" aria-selected="@(position == _active ? "true" : "false")"
+                        class="list-group-item list-group-item-action @(position == _active ? "active" : string.Empty)"
+                        @onmousedown:preventDefault @onclick="() => ChooseAsync(variant)">
+                        @VariantText.Label(variant)
+                    </li>
+                }
+            </ul>
+            @if (_loading)
+            {
+                <div class="p-2 small" role="status">
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Searching variants...
+                </div>
+            }
+            else if (_error is not null)
+            {
+                <div class="p-2" role="alert">
+                    <div class="text-danger mb-2">@_error</div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onmousedown:preventDefault @onclick="RetryAsync">Try again</button>
+                </div>
+            }
+            else if (_results.Count == 0)
+            {
+                <div class="p-2 text-body-secondary" role="status">
+                    @(string.IsNullOrWhiteSpace(_query) ? "There are no active variants yet. Add a variant in Products & Stock first." : $"No variants match \"{_query.Trim()}\".")
+                </div>
+            }
+            @if (_hasNext && !_loading)
+            {
+                <button type="button" class="list-group-item list-group-item-action text-center border-top" @onmousedown:preventDefault @onclick="LoadMoreAsync">Show more results</button>
+            }
+        </div>
+    }
+</div>
+@code {
+    private const int PageSize = 20;
+    private ElementReference _input;
+
+    private readonly CancellationTokenSource _disposed = new();
+    private CancellationTokenSource? _searchCts;
+    private List<VariantResponse> _results = [];
+    private string _text = string.Empty;
+    private string _query = string.Empty;
+    private string? _error;
+    private bool _open;
+    private bool _loading;
+    private bool _hasNext;
+    private bool _loadedOnce;
+    private int _page;
+    private int _active = -1;
+    private int _requestId;
+
+    /// <summary>Gets or sets the visible label above the field.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Variant";
+
+    /// <summary>Gets or sets the id of the text field, so a page can link to it.</summary>
+    [Parameter]
+    public string InputId { get; set; } = "costing-variant-picker";
+
+    /// <summary>Gets or sets the variant currently chosen, shown in the field while it is not being edited.</summary>
+    [Parameter]
+    public VariantResponse? Selected { get; set; }
+
+    /// <summary>Gets or sets whether the field is disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Gets or sets how long to wait after typing before searching, in milliseconds.</summary>
+    [Parameter]
+    public int DebounceMilliseconds { get; set; } = 250;
+
+    /// <summary>Gets or sets the callback raised when the user chooses a variant.</summary>
+    [Parameter]
+    public EventCallback<VariantResponse> OnSelected { get; set; }
+
+    /// <summary>Moves keyboard focus to the search field, which also opens the result list.</summary>
+    public ValueTask FocusAsync() => _input.FocusAsync();
+
+    private string ListId => InputId + "-listbox";
+
+    private string PanelId => InputId + "-panel";
+
+    private string HelpId => InputId + "-help";
+
+    private string? ActiveDescendant => _open && _active >= 0 && _active < _results.Count ? OptionId(_results[_active]) : null;
+
+    private string OptionId(VariantResponse variant) => $"{InputId}-option-{variant.VariantId:N}";
+
+    protected override void OnParametersSet()
+    {
+        if (!_open)
+        {
+            _text = Selected is null ? string.Empty : VariantText.Label(Selected);
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+    }
+
+    private async Task OnFocusAsync() => await OpenAsync();
+
+    private async Task OnClickAsync()
+    {
+        if (!_open)
+        {
+            await OpenAsync();
+        }
+    }
+
+    private void OnBlur()
+    {
+        _open = false;
+        _text = Selected is null ? string.Empty : VariantText.Label(Selected);
+        _query = string.Empty;
+        _loadedOnce = false;
+        _active = -1;
+    }
+
+    private async Task OpenAsync()
+    {
+        if (Disabled)
+        {
+            return;
+        }
+
+        _open = true;
+        if (!_loadedOnce)
+        {
+            _query = string.Empty;
+            await LoadAsync(1, append: false, CancellationToken.None);
+        }
+    }
+
+    private async Task OnInputAsync(ChangeEventArgs args)
+    {
+        _text = args.Value?.ToString() ?? string.Empty;
+        _query = _text;
+        _open = true;
+        _active = -1;
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
+        CancellationToken token = _searchCts.Token;
+        if (DebounceMilliseconds > 0)
+        {
+            try
+            {
+                await Task.Delay(DebounceMilliseconds, token);
+            }
+            catch (TaskCanceledException)
+            {
+                return;
+            }
+        }
+
+        await LoadAsync(1, append: false, token);
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        switch (args.Key)
+        {
+            case "ArrowDown":
+                if (!_open)
+                {
+                    await OpenAsync();
+                }
+                else if (_results.Count > 0)
+                {
+                    _active = Math.Min(_active + 1, _results.Count - 1);
+                }
+
+                break;
+            case "ArrowUp":
+                if (_open && _results.Count > 0)
+                {
+                    _active = Math.Max(_active - 1, 0);
+                }
+
+                break;
+            case "Enter":
+                if (_open && _active >= 0 && _active < _results.Count)
+                {
+                    await ChooseAsync(_results[_active]);
+                }
+
+                break;
+            case "Escape":
+                OnBlur();
+                break;
+        }
+    }
+
+    private async Task ChooseAsync(VariantResponse variant)
+    {
+        _open = false;
+        _active = -1;
+        _loadedOnce = false;
+        _text = VariantText.Label(variant);
+        await OnSelected.InvokeAsync(variant);
+    }
+
+    private Task RetryAsync() => LoadAsync(Math.Max(1, _page), append: false, CancellationToken.None);
+
+    private Task LoadMoreAsync() => LoadAsync(_page + 1, append: true, CancellationToken.None);
+
+    private async Task LoadAsync(int page, bool append, CancellationToken cancellationToken)
+    {
+        int request = ++_requestId;
+        _loading = true;
+        _error = null;
+        ApiResult<PagedResponse<VariantResponse>> result = await CatalogApi.ListVariantsAsync(
+            new VariantListQuery { Search = string.IsNullOrWhiteSpace(_query) ? null : _query.Trim(), Paging = new PagingOptions(Page: page, PageSize: PageSize) },
+            cancellationToken);
+        if (request != _requestId || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _loading = false;
+        _loadedOnce = true;
+        if (result.Error is not null)
+        {
+            _error = CatalogMessages.DescribeLoad(result.Error);
+            if (!append)
+            {
+                _results = [];
+                _hasNext = false;
+            }
+
+            return;
+        }
+
+        PagedResponse<VariantResponse> response = result.Value!;
+        _page = response.PageNumber;
+        _hasNext = (long)response.PageNumber * response.PageSize < response.TotalCount;
+        _results = append ? [.. _results, .. response.Items] : [.. response.Items];
+        if (!append)
+        {
+            _active = -1;
+        }
+    }
+}
