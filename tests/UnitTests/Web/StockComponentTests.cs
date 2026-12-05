@@ -97,7 +97,7 @@ public sealed class StockComponentTests : IDisposable
         page.Find("#balance-filter-location").Input("nope");
         page.Find("form[role='search']").Submit();
 
-        Assert.Contains("The location id must be a valid id.", page.Find("div.cp-banner.error[role='alert']").TextContent, StringComparison.Ordinal);
+        Assert.Contains("The location id must be a valid id.", page.Find("div.alert-danger[role='alert']").TextContent, StringComparison.Ordinal);
         Assert.Equal(before, _inventory.BalanceQueries.Count);
     }
 
@@ -159,7 +159,7 @@ public sealed class StockComponentTests : IDisposable
 
         page.Find("form").Submit();
 
-        Assert.Contains("Choose a variant.", page.Find("div.cp-banner.error[role='alert']").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Choose a variant.", page.Find("div.alert-danger[role='alert']").TextContent, StringComparison.Ordinal);
         Assert.Empty(_inventory.Commands);
     }
 

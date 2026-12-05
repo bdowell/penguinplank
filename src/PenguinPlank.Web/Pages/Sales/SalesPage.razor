@@ -1,13 +1,13 @@
-﻿@page "/sales"
+@page "/sales"
 @inject AuthSession Session
 
 <PageTitle>Sales - Penguin Plank</PageTitle>
 
 <SalesShell Title="Sales" HeadingId="sales-page-heading" Description="Record sales as they happen. Each sale takes stock out of the location you choose. Use Return when a customer brings an item back.">
-    <div class="sp-tabs" role="group" aria-label="Sales sections">
+    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Sales sections">
         @foreach ((string label, SalesSection section) in Sections())
         {
-            <button type="button" class="cp-button @(_section == section ? string.Empty : "secondary")"
+            <button type="button" class="btn @(_section == section ? "btn-primary" : "btn-outline-primary")"
                     aria-pressed="@(_section == section ? "true" : "false")"
                     @onclick="() => Select(section)">@label</button>
         }

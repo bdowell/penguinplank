@@ -1,4 +1,4 @@
-﻿@implements IDisposable
+@implements IDisposable
 @inject ISalesApiClient SalesApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject TimeProvider Clock
@@ -10,7 +10,7 @@
 
     @if (_problems.Count > 0)
     {
-        <div class="cp-banner error cp-status" role="alert">
+        <div class="alert alert-danger" role="alert">
             <p>Fix these before recording the sale:</p>
             <ul>
                 @foreach (string problem in _problems)
@@ -25,7 +25,7 @@
         <Actions>
             @if (_canRetry)
             {
-                <button type="button" class="cp-button secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
+                <button type="button" class="btn btn-secondary" disabled="@_isSaving" @onclick="SubmitAsync">Try again</button>
             }
         </Actions>
     </CatalogBanner>
@@ -33,19 +33,19 @@
     <div role="status" aria-live="polite" aria-atomic="true">
         @if (_recorded is { } sale)
         {
-            <div class="cp-banner success cp-status">
+            <div class="alert alert-success">
                 <p><strong>Sale recorded.</strong> The server confirmed it.</p>
-                <dl>
-                    <dt>Sale id</dt>
-                    <dd>@sale.SaleId</dd>
-                    <dt>Subtotal</dt>
-                    <dd>@SalesMessages.FormatMoney(sale.Subtotal)</dd>
-                    <dt>Discount</dt>
-                    <dd>@SalesMessages.FormatMoney(sale.DiscountTotal)</dd>
-                    <dt>Tax</dt>
-                    <dd>@SalesMessages.FormatMoney(sale.TaxTotal)</dd>
-                    <dt>Total</dt>
-                    <dd>@SalesMessages.FormatMoney(sale.GrandTotal)</dd>
+                <dl class="mb-2">
+                    <dt class="fw-semibold">Sale id</dt>
+                    <dd class="mb-1">@sale.SaleId</dd>
+                    <dt class="fw-semibold">Subtotal</dt>
+                    <dd class="mb-1">@SalesMessages.FormatMoney(sale.Subtotal)</dd>
+                    <dt class="fw-semibold">Discount</dt>
+                    <dd class="mb-1">@SalesMessages.FormatMoney(sale.DiscountTotal)</dd>
+                    <dt class="fw-semibold">Tax</dt>
+                    <dd class="mb-1">@SalesMessages.FormatMoney(sale.TaxTotal)</dd>
+                    <dt class="fw-semibold">Total</dt>
+                    <dd class="mb-1">@SalesMessages.FormatMoney(sale.GrandTotal)</dd>
                 </dl>
             </div>
         }
@@ -54,40 +54,40 @@
     <form novalidate @onsubmit="SubmitAsync" aria-busy="@(_isSaving ? "true" : "false")" aria-label="Sale details">
         <fieldset disabled="@_isSaving">
             <legend>Sale details</legend>
-            <div class="cp-form-grid">
-                <div class="cp-field">
-                    <label for="sale-date">Sale date (required)</label>
-                    <input id="sale-date" type="date" aria-required="true" @bind="_draft.SaleDate" />
+            <div class="row g-3 mb-2">
+                <div class="col-md-6">
+                    <label class="form-label" for="sale-date">Sale date (required)</label>
+                    <input class="form-control" id="sale-date" type="date" aria-required="true" @bind="_draft.SaleDate" />
                     <div class="form-text" id="sale-date-help">The day the sale happened. Defaults to today.</div>
                 </div>
-                <div class="cp-field">
-                    <label for="sale-channel">Channel (required)</label>
-                    <input id="sale-channel" aria-required="true" maxlength="@SaleDraft.MaximumChannelLength"
+                <div class="col-md-6">
+                    <label class="form-label" for="sale-channel">Channel (required)</label>
+                    <input class="form-control" id="sale-channel" aria-required="true" maxlength="@SaleDraft.MaximumChannelLength"
                            @bind="_draft.Channel" @bind:event="oninput" autocomplete="off" />
                            <div class="form-text" id="sale-channel-help">Where the sale happened, such as Market, Shop or Online. It is used to group sales in reports.</div>
                 </div>
-                <div class="cp-field">
-                    <label for="sale-event">Event id (optional)</label>
-                    <input id="sale-event" @bind="_draft.EventId" @bind:event="oninput" autocomplete="off" />
+                <div class="col-md-6">
+                    <label class="form-label" for="sale-event">Event id (optional)</label>
+                    <input class="form-control" id="sale-event" @bind="_draft.EventId" @bind:event="oninput" autocomplete="off" />
                     <div class="form-text" id="sale-event-help">Fill this in for a sale made at an event. Leave it blank for a sale that is not tied to an event.</div>
                 </div>
-                <div class="cp-field">
-                    <label for="sale-location">Location id (needed when no event is named)</label>
-                    <input id="sale-location" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
+                <div class="col-md-6">
+                    <label class="form-label" for="sale-location">Location id (needed when no event is named)</label>
+                    <input class="form-control" id="sale-location" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
                     <div class="form-text" id="sale-location-help">Where the stock is taken from. Only needed when no event is named.</div>
                 </div>
-                <div class="cp-field">
-                    <label for="sale-payment">Payment method (optional)</label>
-                    <select id="sale-payment" @bind="_draft.PaymentMethod">
+                <div class="col-md-6">
+                    <label class="form-label" for="sale-payment">Payment method (optional)</label>
+                    <select class="form-select" id="sale-payment" @bind="_draft.PaymentMethod">
                         <option value="">Not recorded</option>
                         <option value="@SaleDraft.Cash">Cash</option>
                         <option value="@SaleDraft.Card">Card</option>
                     </select>
                     <div class="form-text" id="sale-payment-help">Optional. Only the method is recorded. Card numbers are never stored.</div>
                 </div>
-                <div class="cp-field">
-                    <label for="sale-reference">External reference (optional)</label>
-                    <input id="sale-reference" maxlength="@SaleDraft.MaximumExternalReferenceLength"
+                <div class="col-md-6">
+                    <label class="form-label" for="sale-reference">External reference (optional)</label>
+                    <input class="form-control" id="sale-reference" maxlength="@SaleDraft.MaximumExternalReferenceLength"
                            @bind="_draft.ExternalReference" @bind:event="oninput" autocomplete="off" />
                            <div class="form-text" id="sale-reference-help">Optional. A receipt or order number from another system, so you can find this sale later.</div>
                 </div>
@@ -101,38 +101,38 @@
         }
         else
         {
-            <ul class="cp-lines" aria-labelledby="sale-lines-heading">
+            <ul class="list-unstyled" aria-labelledby="sale-lines-heading">
                 @for (int index = 0; index < _draft.Lines.Count; index++)
                 {
                     int number = index + 1;
                     SaleLineDraft line = _draft.Lines[index];
                     <li>
-                        <fieldset class="sale-line-card" disabled="@_isSaving">
+                        <fieldset class="sale-line-card border rounded p-3 mb-3" disabled="@_isSaving">
                             <legend>Line @number: @line.Label</legend>
-                            <div class="cp-form-grid">
-                                <div class="cp-field">
-                                    <label for="line-quantity-@number">Quantity for line @number</label>
-                                    <input id="line-quantity-@number" type="number" min="1" step="1" inputmode="numeric"
+                            <div class="row g-3 mb-2">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="line-quantity-@number">Quantity for line @number</label>
+                                    <input class="form-control" id="line-quantity-@number" type="number" min="1" step="1" inputmode="numeric"
                                            readonly="@line.IsPiece" @bind="line.Quantity" />
                                            <div class="form-text" id="line-quantity-help-@number">How many are being sold. One-of-a-kind pieces are always 1.</div>
                                 </div>
-                                <div class="cp-field">
-                                    <label for="line-price-@number">Unit price in USD for line @number</label>
-                                    <input id="line-price-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.UnitPrice" />
+                                <div class="col-md-6">
+                                    <label class="form-label" for="line-price-@number">Unit price in USD for line @number</label>
+                                    <input class="form-control" id="line-price-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.UnitPrice" />
                                     <div class="form-text" id="line-price-help-@number">The price the customer pays for each one, before discount and tax.</div>
                                 </div>
-                                <div class="cp-field">
-                                    <label for="line-discount-@number">Discount in USD for line @number</label>
-                                    <input id="line-discount-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.LineDiscount" />
+                                <div class="col-md-6">
+                                    <label class="form-label" for="line-discount-@number">Discount in USD for line @number</label>
+                                    <input class="form-control" id="line-discount-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.LineDiscount" />
                                     <div class="form-text" id="line-discount-help-@number">A reduction for this whole line, in dollars (not a percentage).</div>
                                 </div>
-                                <div class="cp-field">
-                                    <label for="line-tax-@number">Tax in USD for line @number</label>
-                                    <input id="line-tax-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.Tax" />
+                                <div class="col-md-6">
+                                    <label class="form-label" for="line-tax-@number">Tax in USD for line @number</label>
+                                    <input class="form-control" id="line-tax-@number" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.Tax" />
                                     <div class="form-text" id="line-tax-help-@number">Sales tax for this whole line, in dollars.</div>
                                 </div>
                             </div>
-                            <button type="button" class="cp-button secondary" aria-label="Remove line @number: @line.Label"
+                            <button type="button" class="btn btn-secondary" aria-label="Remove line @number: @line.Label"
                                     @onclick="() => RemoveLine(line)">Remove</button>
                         </fieldset>
                     </li>
@@ -140,7 +140,7 @@
             </ul>
         }
 
-        <button type="submit" class="cp-button" disabled="@_isSaving">@(_isSaving ? "Recording..." : "Record sale")</button>
+        <button type="submit" class="btn btn-primary" disabled="@_isSaving">@(_isSaving ? "Recording..." : "Record sale")</button>
     </form>
 </section>
 

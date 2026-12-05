@@ -84,7 +84,7 @@ public sealed class SalesComponentTests : IDisposable
 
         page.Find("#lookup-code").Input("nope\r\n");
 
-        Assert.Contains("No item matches \"nope\"", page.Find("div.cp-banner.warning").TextContent, StringComparison.Ordinal);
+        Assert.Contains("No item matches \"nope\"", page.Find("div.alert-warning").TextContent, StringComparison.Ordinal);
         Assert.Equal("nope", page.Find("#lookup-code").GetAttribute("value"));
     }
 
@@ -96,7 +96,7 @@ public sealed class SalesComponentTests : IDisposable
 
         page.Find("#lookup-code").Input("SKU-1\n");
 
-        Assert.Contains("Archived", page.Find("span.cp-badge").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Archived", page.Find("span.badge").TextContent, StringComparison.Ordinal);
         Assert.Contains("cannot be sold", page.Markup, StringComparison.Ordinal);
     }
 
@@ -225,7 +225,7 @@ public sealed class SalesComponentTests : IDisposable
 
         page.Find("form[aria-label='Sale details']").Submit();
 
-        string alert = page.Find("div.cp-banner.error[role='alert']").TextContent;
+        string alert = page.Find("div.alert-danger[role='alert']").TextContent;
         Assert.Contains("Add at least one item to the sale.", alert, StringComparison.Ordinal);
         Assert.Empty(_sales.SaleCalls);
     }
@@ -291,7 +291,7 @@ public sealed class SalesComponentTests : IDisposable
         page.Find("#return-disposition").Change("Scrap");
 
         page.Find("form[aria-label='Return details']").Submit();
-        Assert.Contains("A reason is required to scrap a returned item.", page.Find("div.cp-banner.error[role='alert']").TextContent, StringComparison.Ordinal);
+        Assert.Contains("A reason is required to scrap a returned item.", page.Find("div.alert-danger[role='alert']").TextContent, StringComparison.Ordinal);
         Assert.Empty(_sales.ReturnCalls);
         Assert.Empty(page.FindAll("#return-location"));
 
