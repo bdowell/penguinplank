@@ -503,6 +503,33 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
+    public void Refresh_ConnectionNotEnabledForAutomaticSync_StillRunsTheManualSync()
+    {
+        _connections.Enabled = false;
+        _fulfillment.Stock[_first] = 0;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+
+        _fulfillment.Stock[_first] = 3;
+        page.Find("#refresh-inventory").Click();
+
+        Assert.Equal(1, _import.SyncCalls);
+        Assert.Empty(page.FindAll("#refresh-error"));
+        Assert.Equal(["3", "3", "3", "0"], Cells(page, _first, "FA-1"));
+    }
+
+    [Fact]
+    public void Open_NoSyncYetAndConnectionNotEnabled_StillFetchesInventoryOnce()
+    {
+        _connections.Enabled = false;
+        _import.LastSync = null;
+        _fulfillment.Stock[_first] = 2;
+
+        RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+
+        Assert.Equal(1, _import.SyncCalls);
+    }
+
+    [Fact]
     public void Import_ActionIsBehindAButtonUntilOpened()
     {
         IRenderedComponent<OrderPlanning> page = RenderPlanning();
@@ -545,6 +572,9 @@ public sealed partial class LumberCostingComponentTests
     {
         public Guid ConnectionId { get; } = Guid.NewGuid();
 
+        // Real Shopify connections have Enabled off: the flag is for automatic syncing, which is off by design.
+        public bool Enabled { get; set; } = true;
+
         public Task<ApiResult<IReadOnlyList<ConnectionResponse>>> ListConnectionsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(ApiResult.Success<IReadOnlyList<ConnectionResponse>>(
             [
@@ -558,7 +588,7 @@ public sealed partial class LumberCostingComponentTests
                     EnabledCapabilities = "Catalog",
                     SyncDirection = "Inbound",
                     Health = "Healthy",
-                    Enabled = true,
+                    Enabled = Enabled,
                     HasCredential = true,
                     CredentialState = "Usable",
                 },

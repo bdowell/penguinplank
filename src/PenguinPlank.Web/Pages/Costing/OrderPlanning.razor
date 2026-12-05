@@ -462,7 +462,9 @@
     private async Task LoadConnectionsAsync()
     {
         ApiResult<IReadOnlyList<ConnectionResponse>> result = await ConnectionsApi.ListConnectionsAsync(_disposed.Token);
-        _shopify = result.Error is null ? [.. ImportConnectionChoices.ShopifyOnly(result.Value!).Where(connection => connection.Enabled)] : [];
+        // A manual refresh uses every Shopify connection, as the Import page does. A connection's Enabled flag is for
+        // automatic syncing, which is off by design, so filtering on it would hide every connection.
+        _shopify = result.Error is null ? ImportConnectionChoices.ShopifyOnly(result.Value!) : [];
         await LoadSyncTimeAsync();
     }
 
