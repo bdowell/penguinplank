@@ -20,6 +20,22 @@ namespace PenguinPlank.UnitTests.Web;
 /// </summary>
 public sealed partial class LumberCostingComponentTests
 {
+    private sealed class ShopifyInventoryClient : IShopifyInventoryApiClient
+    {
+        public ShopifyInventoryUpdateContract? Sent { get; private set; }
+        public bool RefreshSucceeded { get; set; } = true;
+
+        public Task<ApiResult<ShopifyInventoryResponse>> GetAsync(Guid connectionId, Guid variantId, CancellationToken cancellationToken) =>
+            Task.FromResult(ApiResult.Success(new ShopifyInventoryResponse([new("gid://shopify/Location/1", "Workshop", 4)])));
+
+        public Task<ApiResult<ShopifyInventoryUpdateResponse>> SetAsync(
+            Guid connectionId, Guid variantId, ShopifyInventoryUpdateContract request, CancellationToken cancellationToken)
+        {
+            Sent = request;
+            return Task.FromResult(ApiResult.Success(new ShopifyInventoryUpdateResponse(RefreshSucceeded)));
+        }
+    }
+
     private static readonly DateOnly s_ship = new(2026, 12, 10);
     private static readonly DateTimeOffset s_synced = new(2026, 12, 4, 15, 0, 0, TimeSpan.Zero);
 
@@ -73,7 +89,41 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
-    public void Plan_TwoOrdersShareASku_StockGoesToTheEarliestShipDateAndIsCountedOnce()
+    public void ShopifyUpdate_SetsReviewedLocationAndRefreshesPlan()
+    {
+        _fulfillment.Stock[_first] = 4;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+        page.Find($"{RowSelector(_first, "FA-1")} button").Click();
+        page.Find($"#shopify-connection-{_first:N}").Change(_connections.ConnectionId.ToString());
+        page.Find($"#shopify-location-{_first:N}").Change("gid://shopify/Location/1");
+        page.Find($"#shopify-quantity-{_first:N}").Change("7");
+        page.FindAll($"{RowSelector(_first, "FA-1")} button").Single(button => button.TextContent.Trim() == "Update Shopify").Click();
+
+        Assert.NotNull(_shopifyInventory.Sent);
+        Assert.Equal("gid://shopify/Location/1", _shopifyInventory.Sent.LocationId);
+        Assert.Equal(4, _shopifyInventory.Sent.ExpectedQuantity);
+        Assert.Equal(7, _shopifyInventory.Sent.Quantity);
+        Assert.Contains("local inventory refreshed", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShopifyUpdate_LocalRefreshFails_WarnsPlanMayBeStale()
+    {
+        _shopifyInventory.RefreshSucceeded = false;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+        page.Find($"{RowSelector(_first, "FA-1")} button").Click();
+        page.Find($"#shopify-connection-{_first:N}").Change(_connections.ConnectionId.ToString());
+        page.Find($"#shopify-location-{_first:N}").Change("gid://shopify/Location/1");
+        page.Find($"#shopify-quantity-{_first:N}").Change("7");
+        page.FindAll($"{RowSelector(_first, "FA-1")} button").Single(button => button.TextContent.Trim() == "Update Shopify").Click();
+
+        Assert.NotNull(_shopifyInventory.Sent);
+        Assert.Contains("could not be confirmed", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Stock unknown", page.Find(RowSelector(_first, "FA-1")).TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plan_TwoOrdersSameVariant_SumDemandBeforeComparingWithStock()
     {
         FaireOrderResponse late = Order("FA-LATE", new DateOnly(2026, 12, 20), (_first, 2));
         FaireOrderResponse early = Order("FA-EARLY", new DateOnly(2026, 12, 9), (_first, 2));

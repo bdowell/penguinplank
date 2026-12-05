@@ -1,0 +1,153 @@
+@using PenguinPlank.Contracts.Integrations
+@using PenguinPlank.Contracts.ShopifySync
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@inject IShopifyInventoryApiClient InventoryApi
+@implements IDisposable
+
+<button type="button" class="btn btn-sm btn-outline-primary mt-1" disabled="@Disabled" @onclick="Open">
+    Update Shopify quantity
+</button>
+@if (_open)
+{
+    <div class="border rounded p-2 mt-2">
+        @if (Connections.Count == 0)
+        {
+            <p>No enabled Shopify connection is available.</p>
+        }
+        <label for="@($"shopify-connection-{VariantId:N}")" class="form-label">Shopify store</label>
+        <select id="@($"shopify-connection-{VariantId:N}")" class="form-select" disabled="@_busy" @bind="_connection" @bind:after="LoadAsync">
+            <option value="">Choose a store</option>
+            @foreach (ConnectionResponse connection in Connections)
+            {
+                <option value="@connection.Id">@connection.Account</option>
+            }
+        </select>
+        @if (Guid.TryParse(_connection, out _) && _locations is null)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary mt-2" disabled="@_busy" @onclick="LoadAsync">Reload Shopify quantities</button>
+        }
+        @if (_locations is not null)
+        {
+            @if (_locations.Count == 0)
+            {
+                <p>No stocked Shopify locations were found for this item.</p>
+            }
+            else
+            {
+                <label for="@($"shopify-location-{VariantId:N}")" class="form-label mt-2">Shopify location</label>
+                <select id="@($"shopify-location-{VariantId:N}")" class="form-select" disabled="@_busy" @bind="_location" @bind:after="LocationChanged">
+                    <option value="">Choose a location</option>
+                    @foreach (ShopifyInventoryLocationResponse location in _locations)
+                    {
+                        <option value="@location.Id">@location.Name (available: @location.Available)</option>
+                    }
+                </select>
+                @if (SelectedLocation is not null)
+                {
+                    <label for="@($"shopify-quantity-{VariantId:N}")" class="form-label mt-2">New available quantity</label>
+                    <input id="@($"shopify-quantity-{VariantId:N}")" type="number" min="0" step="1" class="form-control" disabled="@_busy" @bind="_quantity" />
+                    <p class="form-text">This sets Shopify available stock at this location; it does not reserve the order.</p>
+                    <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _quantity is null || _quantity < 0)" @onclick="SaveAsync">Update Shopify</button>
+                }
+            }
+        }
+        @if (_message is not null)
+        {
+            <p role="alert" class="mt-2 mb-0">@_message</p>
+        }
+        <button type="button" class="btn btn-sm btn-link" disabled="@_busy" @onclick="Close">Close</button>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid VariantId { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<ConnectionResponse> Connections { get; set; } = [];
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<bool> OnUpdated { get; set; }
+
+    private readonly CancellationTokenSource _disposed = new();
+    private IReadOnlyList<ShopifyInventoryLocationResponse>? _locations;
+    private string _connection = string.Empty;
+    private string _location = string.Empty;
+    private int? _quantity;
+    private string? _message;
+    private bool _open;
+    private bool _busy;
+
+    private ShopifyInventoryLocationResponse? SelectedLocation => _locations?.FirstOrDefault(location => location.Id == _location);
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    private void Open() { _open = true; _message = null; }
+    private void Close() { _open = false; _locations = null; _connection = string.Empty; _location = string.Empty; _quantity = null; }
+    private void LocationChanged() => _quantity = SelectedLocation?.Available;
+
+    private async Task LoadAsync()
+    {
+        _locations = null;
+        _location = string.Empty;
+        _quantity = null;
+        _message = null;
+        if (!Guid.TryParse(_connection, out Guid connection))
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            ApiResult<ShopifyInventoryResponse> result = await InventoryApi.GetAsync(connection, VariantId, _disposed.Token);
+            if (result.Error is not null)
+            {
+                _message = CatalogMessages.DescribeLoad(result.Error);
+                return;
+            }
+
+            _locations = result.Value!.Locations;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        ShopifyInventoryLocationResponse? selected = SelectedLocation;
+        if (selected is null || _quantity is null || _quantity < 0 || !Guid.TryParse(_connection, out Guid connection))
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            ApiResult<ShopifyInventoryUpdateResponse> result = await InventoryApi.SetAsync(connection, VariantId,
+                new ShopifyInventoryUpdateContract { LocationId = selected.Id, ExpectedQuantity = selected.Available, Quantity = _quantity.Value },
+                _disposed.Token);
+            _locations = null;
+            _location = string.Empty;
+            _quantity = null;
+            if (result.Error is not null)
+            {
+                _message = result.Error.IsConnectivityLoss
+                    ? "The update could not be confirmed. Check Shopify before trying again."
+                    : result.Error.Detail ?? "Shopify did not confirm the update. Check Shopify before trying again.";
+                if (result.Error.IsConnectivityLoss || result.Error.Kind is ApiErrorKind.Server or ApiErrorKind.Unexpected)
+                {
+                    await OnUpdated.InvokeAsync(false);
+                }
+
+                return;
+            }
+
+            _message = result.Value!.LocalInventoryRefreshed
+                ? "Shopify inventory was updated and local inventory refreshed."
+                : "Shopify inventory was updated, but local inventory refresh failed. Use Refresh inventory before relying on the plan.";
+            await OnUpdated.InvokeAsync(result.Value.LocalInventoryRefreshed);
+        }
+        finally { _busy = false; }
+    }
+}

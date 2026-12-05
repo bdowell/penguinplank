@@ -9,7 +9,7 @@ using PenguinPlank.Domain.Common;
 namespace PenguinPlank.Api.Endpoints;
 
 /// <summary>
-/// The manual, read-only Shopify sync endpoints. Both are Owner only. Credentials stay on the server: the request
+/// Owner-only Shopify sync and explicit inventory update endpoints. Credentials stay on the server: the request
 /// carries only the connection id, and no response holds a token.
 /// </summary>
 public static class ShopifySyncEndpoints
@@ -49,7 +49,56 @@ public static class ShopifySyncEndpoints
             .Produces<ShopifySyncStatusResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapGet("/{connectionId:guid}/variants/{variantId:guid}/inventory", GetInventoryAsync)
+            .WithSummary("Read a linked variant's current Shopify quantities")
+            .Produces<ShopifyInventoryResponse>();
+
+        group.MapPost("/{connectionId:guid}/variants/{variantId:guid}/inventory", SetInventoryAsync)
+            .RequireRateLimiting(RateLimitingOptions.CostlyPolicyName)
+            .WithSummary("Set a Shopify location's available quantity")
+            .Produces<ShopifyInventoryUpdateResponse>();
+
         return routes;
+    }
+
+    private static async Task<IResult> GetInventoryAsync(
+        HttpContext context, IShopifyInventoryTargetStore targets, IShopifyInventoryWriter client, Guid connectionId, Guid variantId)
+    {
+        Result<ShopifyInventoryTarget> target = await targets.ResolveAsync(connectionId, variantId, context.RequestAborted).ConfigureAwait(false);
+        if (target.IsFailure)
+        {
+            return CatalogResults.Problem(target.Error, context);
+        }
+
+        Result<IReadOnlyList<ShopifyInventoryAtLocation>> snapshot = await client.ReadAvailableAsync(
+            target.Value.Store, target.Value.InventoryItemId, context.RequestAborted).ConfigureAwait(false);
+        if (snapshot.IsFailure)
+        {
+            return CatalogResults.Problem(snapshot.Error, context);
+        }
+
+        var locations = snapshot.Value
+            .Select(level => new ShopifyInventoryLocationResponse(level.LocationId, level.LocationName, level.Available))
+            .OrderBy(location => location.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return Microsoft.AspNetCore.Http.Results.Ok(new ShopifyInventoryResponse(locations));
+    }
+
+    private static async Task<IResult> SetInventoryAsync(
+        HttpContext context, IAntiforgery antiforgery, UpdateShopifyInventoryUseCase useCase,
+        Guid connectionId, Guid variantId, ShopifyInventoryUpdateContract body)
+    {
+        IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+        if (csrf is not null)
+        {
+            return csrf;
+        }
+
+        Result<bool> updated = await useCase.ExecuteAsync(connectionId, variantId, body.LocationId, body.ExpectedQuantity,
+            body.Quantity, ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
+        return updated.IsFailure
+            ? CatalogResults.Problem(updated.Error, context)
+            : Microsoft.AspNetCore.Http.Results.Ok(new ShopifyInventoryUpdateResponse(updated.Value));
     }
 
     private static async Task<IResult> SyncAsync(

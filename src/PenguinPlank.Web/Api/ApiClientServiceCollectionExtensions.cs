@@ -23,6 +23,7 @@ public static class ApiClientServiceCollectionExtensions
         services.AddScoped<ICatalogApiClient, CatalogApiClient>();
         services.AddScoped<IPieceEditApiClient, CatalogApiClient>();
         services.AddScoped<IImportApiClient, ImportApiClient>();
+        services.AddScoped<IShopifyInventoryApiClient, ShopifyInventoryApiClient>();
         services.AddScoped<IIntegrationConnectionsApiClient, IntegrationConnectionsApiClient>();
         services.AddScoped<IInventoryApiClient, InventoryApiClient>();
         services.AddScoped<IProductionApiClient, ProductionApiClient>();

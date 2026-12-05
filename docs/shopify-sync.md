@@ -1,6 +1,14 @@
-# Shopify sync (read-only)
+# Shopify sync and inventory updates
 
-An Owner can pull products, variants, and available stock by location straight from Shopify's GraphQL Admin API. The sync only reads from Shopify. It never writes to Shopify, has no webhooks, and does not run on a schedule.
+An Owner can pull products, variants, and available stock by location straight from Shopify's GraphQL Admin API. The sync reads from Shopify; it has no webhooks and does not run on a schedule. Order Planning also offers a separate, explicit Shopify inventory update.
+
+## Updating available inventory
+
+On Order Planning, choose **Update Shopify quantity** for a matched item, select a Shopify store and a stocked location, and enter the new absolute available quantity. The app reads the current Shopify quantity and refuses the update if it has changed since review; reload and review it again. The plan itself does not reserve or deduct stock.
+
+After Shopify confirms the update, the app reads the affected location again and records any local difference as a stock correction. If that refresh fails or the update cannot be confirmed, the current plan treats stock as unknown until **Refresh inventory** succeeds. This warning is not persisted across a page reload, so refresh inventory after reopening the page. Check Shopify before retrying an unconfirmed update. The existing last-successful-sync timestamp tracks full catalog syncs, not these individual updates.
+
+Updates require an enabled, unpaused connection, a quantity-tracked variant previously linked by Shopify sync, and the `write_inventory` Shopify permission. Inventory writes use at least API version `2026-04`; reads retain the connection's configured version. Locations at which the item is not already stocked cannot be updated here.
 
 ## How it works
 
@@ -38,7 +46,7 @@ Credentials stay on the server. The connection's credential reference names a to
 }
 ```
 
-Set tokens through user secrets or environment variables (`Shopify__AccessTokens__<credentialReference>`), never in source. The app needs the `read_products`, `read_inventory`, and `read_locations` scopes. The connection account must be a `*.myshopify.com` store.
+Set tokens through user secrets or environment variables (`Shopify__AccessTokens__<credentialReference>`), never in source. Sync needs the `read_products`, `read_inventory`, and `read_locations` scopes; inventory updates additionally need `write_inventory`. The connection account must be a `*.myshopify.com` store.
 
 An Owner can register a connection on the **Integrations** page. Registration does not attach a credential or establish a connection; an administrator must associate the credential reference with the connection through the server-side credential store. The page does not accept or display tokens.
 
@@ -46,4 +54,4 @@ An Owner can register a connection on the **Integrations** page. Registration do
 
 - A handle or option rename in Shopify is seen as a new variant by the import flow.
 - One sync runs per connection at a time (per app instance).
-- Shopify writes, webhooks, and scheduled sync are out of scope.
+- Apart from the explicit inventory update above, Shopify writes, webhooks, and scheduled sync are out of scope.

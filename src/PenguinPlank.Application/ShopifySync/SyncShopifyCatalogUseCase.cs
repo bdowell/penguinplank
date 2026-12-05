@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.CatalogImport;
@@ -30,8 +29,6 @@ public sealed class SyncShopifyCatalogUseCase
 
     private const string DefaultUnitOfMeasure = "each";
     private const string StockReason = "Shopify sync";
-
-    private static readonly ConcurrentDictionary<Guid, byte> s_running = new();
 
     private readonly IShopifySyncStore _store;
     private readonly IShopifyAdminClient _client;
@@ -126,7 +123,7 @@ public sealed class SyncShopifyCatalogUseCase
         }
 
         // Concurrent syncs would each compute stock deltas from the same balances and double-apply them.
-        if (!s_running.TryAdd(connection.Id, 0))
+        if (!ShopifySyncGate.TryEnter(connection.Id))
         {
             return Result.Failure<ShopifySyncResult>(ErrorCode.Validation, "A Shopify sync is already running for this connection.");
         }
@@ -137,7 +134,7 @@ public sealed class SyncShopifyCatalogUseCase
         }
         finally
         {
-            s_running.TryRemove(connection.Id, out _);
+            ShopifySyncGate.Exit(connection.Id);
         }
     }
 

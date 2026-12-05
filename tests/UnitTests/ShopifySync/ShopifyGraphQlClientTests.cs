@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using PenguinPlank.Application.ShopifySync;
@@ -102,6 +103,79 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
+    public async Task ReadAvailable_PaginatesItemLocations()
+    {
+        var handler = new FakeShopify(body => HandlerCursor(body) is null
+            ? """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/1","name":"One"},"quantities":[{"name":"available","quantity":3}]}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}}"""
+            : """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/2","name":"Two"},"quantities":[{"name":"available","quantity":0}]}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}""");
+
+        Result<IReadOnlyList<ShopifyInventoryAtLocation>> result =
+            await CreateClient(handler).ReadAvailableAsync(s_store, "gid://shopify/InventoryItem/1", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([3, 0], result.Value.Select(level => level.Available));
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task ReadAvailable_MissingQuantity_FailsInsteadOfAssumingZero()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"x","name":"One"},"quantities":[]}],"pageInfo":{"hasNextPage":false}}}}}""");
+
+        var result = await CreateClient(handler).ReadAvailableAsync(s_store, "item", CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+    }
+
+    [Fact]
+    public async Task SetAvailable_SendsCompareAndIdempotencyKey()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"inventorySetQuantities":{"userErrors":[]}}}""");
+        var store = s_store with { ApiVersion = "2026-04" };
+
+        Result result = await CreateClient(handler).SetAvailableAsync(store, "item", "location", 4, 7, "request-key", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        using JsonDocument document = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        JsonElement variables = document.RootElement.GetProperty("variables");
+        Assert.Equal("request-key", variables.GetProperty("key").GetString());
+        JsonElement quantity = variables.GetProperty("input").GetProperty("quantities")[0];
+        Assert.Equal(4, quantity.GetProperty("changeFromQuantity").GetInt32());
+        Assert.Equal(7, quantity.GetProperty("quantity").GetInt32());
+        Assert.Contains("@idempotent", document.RootElement.GetProperty("query").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SetAvailable_StaleQuantity_DoesNotClaimSuccess()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"inventorySetQuantities":{"userErrors":[{"code":"CHANGE_FROM_QUANTITY_STALE","message":"stale"}]}}}""");
+        Result result = await CreateClient(handler).SetAvailableAsync(s_store with { ApiVersion = "2026-04" }, "item", "location", 4, 7, "key", CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorCode.StaleVersion, result.Error.Code);
+    }
+
+    [Fact]
+    public async Task SetAvailable_LegacyApiVersion_UsesSupportedWriteVersion()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"inventorySetQuantities":{"userErrors":[]}}}""");
+        Result result = await CreateClient(handler).SetAvailableAsync(s_store, "item", "location", 4, 7, "key", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("/admin/api/2026-04/", Assert.Single(handler.Requests).Path, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SetAvailable_UnreadableSuccess_DoesNotClaimUpdateSucceeded()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"inventorySetQuantities":null}}""");
+        Result result = await CreateClient(handler).SetAvailableAsync(s_store with { ApiVersion = "2026-04" }, "item", "location", 4, 7, "key", CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Contains("Check Shopify", result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CatalogCsv_UsesTheImportFlowVariantKey()
     {
         var variant = new ShopifyVariant("v1", "SKU-1", null, "10.00", ["M"], "i1");
@@ -131,7 +205,7 @@ public class ShopifyGraphQlClientTests
         public string? GetAccessToken(string credentialReference) => Token;
     }
 
-    private sealed record Seen(string Host, string? Token);
+    private sealed record Seen(string Host, string Path, string? Token, string Body);
 
     private sealed class FakeShopify(Func<string, string> respond, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
@@ -140,7 +214,7 @@ public class ShopifyGraphQlClientTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            Requests.Add(new Seen(request.RequestUri!.Host, request.Headers.TryGetValues("X-Shopify-Access-Token", out IEnumerable<string>? values) ? values.Single() : null));
+            Requests.Add(new Seen(request.RequestUri!.Host, request.RequestUri.AbsolutePath, request.Headers.TryGetValues("X-Shopify-Access-Token", out IEnumerable<string>? values) ? values.Single() : null, body));
             return new HttpResponseMessage(status) { Content = new StringContent(respond(body), Encoding.UTF8, "application/json") };
         }
     }
