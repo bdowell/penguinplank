@@ -221,7 +221,7 @@
             {
                 <div id="stock-error" role="alert" class="alert alert-danger py-2">@_stockError Stock is shown as Stock unknown until it loads.</div>
             }
-            <p id="plan-readonly-note" class="small text-body-secondary">This plan is read-only. It does not reserve or deduct stock here or in Shopify.</p>
+            <p id="plan-readonly-note" class="small text-body-secondary">The plan does not reserve or deduct stock. Shopify quantities change only when you explicitly update them below.</p>
 
             <div class="btn-group mb-2" role="group" aria-label="Filter the fulfillment table">
                 @foreach ((PlanFilter filter, string id, string text) in s_filters)
@@ -254,6 +254,7 @@
                                     <th scope="row" class="fw-normal">
                                         <div>@row.Label</div>
                                         <div class="small text-body-secondary">@(row.Sku ?? "No SKU") &middot; @row.OrderLabel@(row.ShipDate is DateOnly ship ? $", ships {ship:d}" : string.Empty)</div>
+                                        <ShopifyInventoryEditor VariantId="@row.VariantId" Connections="@_shopify" Disabled="@(_busy || _refreshing)" OnUpdated="ShopifyUpdatedAsync" />
                                     </th>
                                     <td class="text-end">@row.Ordered</td>
                                     @switch (row.State)
@@ -408,6 +409,7 @@
     private bool _refreshing;
     private bool _stockLoaded;
     private bool _autoRefreshAttempted;
+    private bool _inventoryUncertain;
     private int _uploadKey;
     private int _version;
 
@@ -657,12 +659,26 @@
         }
 
         _refreshError = failures.Count == 0 ? null : string.Join(" ", failures);
+        if (failures.Count == 0)
+        {
+            _inventoryUncertain = false;
+        }
         await LoadSyncTimeAsync();
         _refreshing = false;
         if (_refreshError is null)
         {
             await RecalculateAsync();
         }
+    }
+
+    private async Task ShopifyUpdatedAsync(bool refreshed)
+    {
+        if (!refreshed)
+        {
+            _inventoryUncertain = true;
+        }
+
+        await RecalculateAsync();
     }
 
     // Reads stock, recipes and the lumber estimate for the current demand, then recomputes the plan. A newer request
@@ -678,7 +694,12 @@
         _stockError = null;
         _lumberError = null;
         Dictionary<Guid, StockLookup> stock = [];
-        if (variantIds.Length > 0)
+        if (_inventoryUncertain)
+        {
+            _stockLoaded = false;
+            _stockError = "A Shopify update or its local refresh could not be confirmed. Refresh inventory before relying on the plan.";
+        }
+        else if (variantIds.Length > 0)
         {
             ApiResult<FulfillmentStockResponse> response = await FulfillmentApi.GetStockAsync(variantIds, _disposed.Token);
             if (version != _version)

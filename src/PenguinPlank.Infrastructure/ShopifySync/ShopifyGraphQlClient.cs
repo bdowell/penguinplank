@@ -11,13 +11,13 @@ using PenguinPlank.Domain.Common;
 namespace PenguinPlank.Infrastructure.ShopifySync;
 
 /// <summary>
-/// A read-only client for the Shopify GraphQL Admin API. It sends only <c>query</c> operations, so it cannot write to Shopify.
+/// A client for Shopify catalog reads and explicitly requested inventory updates.
 /// </summary>
 /// <remarks>
 /// The access token is resolved on the server, sent only in the <c>X-Shopify-Access-Token</c> header to the
 /// connection's <c>*.myshopify.com</c> host, and never appears in a returned error.
 /// </remarks>
-public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient
+public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopifyInventoryWriter
 {
     private const string TokenHeader = "X-Shopify-Access-Token";
     private const int MaxPages = 10_000;
@@ -71,6 +71,17 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient
         }
         """;
 
+    private const string ItemLevelsQuery = """
+        query ItemLevels($id: ID!, $cursor: String) {
+          inventoryItem(id: $id) {
+            inventoryLevels(first: 50, after: $cursor) {
+              pageInfo { hasNextPage endCursor }
+              nodes { location { id name } quantities(names: ["available"]) { name quantity } }
+            }
+          }
+        }
+        """;
+
     private readonly HttpClient _httpClient;
     private readonly IShopifyAccessTokenProvider _tokenProvider;
     private readonly ShopifyAdminOptions _options;
@@ -96,6 +107,47 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient
         _tokenProvider = tokenProvider;
         _options = options.Value;
         _timeProvider = timeProvider;
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<ShopifyInventoryAtLocation>>> ReadAvailableAsync(
+        ShopifyStore store, string inventoryItemId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        Uri? endpoint = BuildEndpoint(store);
+        if (endpoint is null)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.Validation, "The Shopify connection account or API version is not valid.");
+        }
+
+        string? token = _tokenProvider.GetAccessToken(store.CredentialReference);
+        if (token is null)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.Validation, "No Shopify access token is configured for the connection.");
+        }
+
+        try
+        {
+            IReadOnlyList<ShopifyInventoryAtLocation> levels =
+                await new Session(this, endpoint, token, cancellationToken).ReadItemLevelsAsync(inventoryItemId).ConfigureAwait(false);
+            return Result.Success(levels);
+        }
+        catch (ShopifyReadException exception)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.ShopifySyncFailed, exception.Message);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.ShopifySyncFailed, "Shopify could not be reached.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.ShopifySyncFailed, "Shopify did not respond in time.");
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.ShopifySyncFailed, "Shopify returned a response that could not be read.");
+        }
     }
 
     /// <inheritdoc />
@@ -138,6 +190,105 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient
         }
     }
 
+    /// <inheritdoc />
+    public async Task<Result> SetAvailableAsync(
+        ShopifyStore store, string inventoryItemId, string locationId, int expected, int quantity,
+        string idempotencyKey, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        string version = string.IsNullOrWhiteSpace(store.ApiVersion) ? _options.DefaultApiVersion : store.ApiVersion.Trim();
+        if (version == "unstable" || !VersionPattern().IsMatch(version))
+        {
+            return Result.Failure(ErrorCode.Validation, "The Shopify API version is not supported for inventory updates.");
+        }
+
+        string writeVersion = string.CompareOrdinal(version, "2026-04") < 0 ? "2026-04" : version;
+        Uri? endpoint = BuildEndpoint(store with { ApiVersion = writeVersion });
+        if (endpoint is null)
+        {
+            return Result.Failure(ErrorCode.Validation, "The Shopify connection account or API version is not valid.");
+        }
+
+        string? token = _tokenProvider.GetAccessToken(store.CredentialReference);
+        if (token is null)
+        {
+            return Result.Failure(ErrorCode.Validation, "No Shopify access token is configured for the connection.");
+        }
+
+        const string mutation = """
+                mutation SetAvailable($input: InventorySetQuantitiesInput!, $key: String!) {
+                  inventorySetQuantities(input: $input) @idempotent(key: $key) {
+                    userErrors { code message }
+                  }
+                }
+                """;
+        string body = JsonSerializer.Serialize(new
+        {
+            query = mutation,
+            variables = new
+            {
+                key = idempotencyKey,
+                input = new
+                {
+                    name = "available",
+                    reason = "correction",
+                    quantities = new[] { new { inventoryItemId, locationId, quantity, changeFromQuantity = expected } },
+                },
+            },
+        });
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Add(TokenHeader, token);
+            using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure(ErrorCode.ShopifySyncFailed, "Shopify did not confirm the update. Check Shopify before trying again.");
+            }
+
+            using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || root.TryGetProperty("errors", out _) ||
+                !root.TryGetProperty("data", out JsonElement data) ||
+                data.ValueKind != JsonValueKind.Object ||
+                !data.TryGetProperty("inventorySetQuantities", out JsonElement payload) ||
+                payload.ValueKind != JsonValueKind.Object ||
+                !payload.TryGetProperty("userErrors", out JsonElement errors) ||
+                errors.ValueKind != JsonValueKind.Array)
+            {
+                return Result.Failure(ErrorCode.ShopifySyncFailed, "Shopify did not confirm the update. Check Shopify before trying again.");
+            }
+
+            if (errors.GetArrayLength() > 0)
+            {
+                bool stale = errors.EnumerateArray().Any(error =>
+                    error.TryGetProperty("code", out JsonElement code) &&
+                    code.ValueKind == JsonValueKind.String &&
+                    string.Equals(code.GetString(), "CHANGE_FROM_QUANTITY_STALE", StringComparison.Ordinal));
+                return stale
+                    ? Result.Failure(ErrorCode.StaleVersion, "Shopify inventory changed. Reload the current quantity and try again.")
+                    : Result.Failure(ErrorCode.ShopifySyncFailed, "Shopify rejected the update. Check the inventory item, location, and write_inventory permission.");
+            }
+
+            return Result.Success();
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure(ErrorCode.ShopifySyncFailed, "Shopify did not confirm the update. Check Shopify before trying again.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure(ErrorCode.ShopifySyncFailed, "Shopify did not confirm the update. Check Shopify before trying again.");
+        }
+        catch (JsonException)
+        {
+            return Result.Failure(ErrorCode.ShopifySyncFailed, "Shopify did not confirm the update. Check Shopify before trying again.");
+        }
+    }
+
     private static Result<ShopifyCatalogSnapshot> Fail(string message)
     {
         return Result.Failure<ShopifyCatalogSnapshot>(ErrorCode.ShopifySyncFailed, message);
@@ -170,6 +321,58 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient
 
     private sealed class Session(ShopifyGraphQlClient client, Uri endpoint, string token, CancellationToken cancellationToken)
     {
+        public async Task<IReadOnlyList<ShopifyInventoryAtLocation>> ReadItemLevelsAsync(string itemId)
+        {
+            var levels = new List<ShopifyInventoryAtLocation>();
+            string? cursor = null;
+            for (int page = 0; page < MaxPages; page++)
+            {
+                using JsonDocument document = await SendAsync(ItemLevelsQuery, itemId, cursor).ConfigureAwait(false);
+                JsonElement item = Property(Property(document.RootElement, "data"), "inventoryItem");
+                JsonElement connection = Property(item, "inventoryLevels");
+                if (item.ValueKind != JsonValueKind.Object || connection.ValueKind != JsonValueKind.Object ||
+                    Property(connection, "nodes").ValueKind != JsonValueKind.Array ||
+                    Property(connection, "pageInfo").ValueKind != JsonValueKind.Object)
+                {
+                    throw new ShopifyReadException("Shopify did not return the inventory item's locations.");
+                }
+
+                foreach (JsonElement node in Nodes(connection))
+                {
+                    JsonElement location = Property(node, "location");
+                    string id = Text(location, "id") ?? throw new ShopifyReadException("Shopify returned a location without an id.");
+                    string name = Text(location, "name") ?? throw new ShopifyReadException("Shopify returned a location without a name.");
+                    JsonElement available = Items(node, "quantities").FirstOrDefault(q => Text(q, "name") == "available");
+                    JsonElement value = Property(available, "quantity");
+                    if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int quantity))
+                    {
+                        throw new ShopifyReadException("Shopify returned an inventory level without an available quantity.");
+                    }
+
+                    levels.Add(new ShopifyInventoryAtLocation(id, name, quantity));
+                }
+
+                if (!HasNext(connection, out string? next))
+                {
+                    if (Property(Property(connection, "pageInfo"), "hasNextPage").ValueKind != JsonValueKind.False)
+                    {
+                        throw new ShopifyReadException("Shopify returned incomplete inventory pagination.");
+                    }
+
+                    return levels;
+                }
+
+                if (next == cursor)
+                {
+                    throw new ShopifyReadException("Shopify returned an invalid inventory cursor.");
+                }
+
+                cursor = next;
+            }
+
+            throw new ShopifyReadException("Shopify inventory exceeded the pagination limit.");
+        }
+
         public async Task<Result<ShopifyCatalogSnapshot>> FetchAsync()
         {
             List<ShopifyProduct> products = await ReadProductsAsync().ConfigureAwait(false);
@@ -248,7 +451,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient
                         continue;
                     }
 
-                    int available = 0;
+                    int? available = null;
                     foreach (JsonElement quantity in Items(node, "quantities"))
                     {
                         if (Text(quantity, "name") == "available" && quantity.TryGetProperty("quantity", out JsonElement value) && value.TryGetInt32(out int parsed))
@@ -257,7 +460,12 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient
                         }
                     }
 
-                    levels.Add(new ShopifyInventoryLevel(itemId, location.Id, available));
+                    if (available is null)
+                    {
+                        throw new ShopifyReadException("Shopify returned an inventory level without an available quantity.");
+                    }
+
+                    levels.Add(new ShopifyInventoryLevel(itemId, location.Id, available.Value));
                 }
             }
 

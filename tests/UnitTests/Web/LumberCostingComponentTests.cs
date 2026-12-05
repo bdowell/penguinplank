@@ -18,6 +18,7 @@ public sealed partial class LumberCostingComponentTests : IDisposable
     private readonly FulfillmentClient _fulfillment = new();
     private readonly ConnectionsClient _connections = new();
     private readonly ImportClient _import = new();
+    private readonly ShopifyInventoryClient _shopifyInventory = new();
     private readonly SettingsClient _settings = new();
     private readonly Guid _first = Guid.NewGuid();
     private readonly Guid _second = Guid.NewGuid();
@@ -30,6 +31,7 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         _context.Services.AddSingleton<PenguinPlank.Web.Fulfillment.PlanningBasket>();
         _context.Services.AddSingleton<IIntegrationConnectionsApiClient>(_connections);
         _context.Services.AddSingleton<IImportApiClient>(_import);
+        _context.Services.AddSingleton<IShopifyInventoryApiClient>(_shopifyInventory);
         _context.Services.AddSingleton<IFaireOrderApiClient>(_faire);
         _context.Services.AddSingleton<IBusinessSettingsApiClient>(_settings);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new Keys());

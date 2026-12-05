@@ -4,7 +4,7 @@ using PenguinPlank.Infrastructure.ShopifySync;
 
 namespace PenguinPlank.Api.Composition;
 
-/// <summary>Registers the read-only Shopify sync: options, the GraphQL client, the token provider, and the use case.</summary>
+/// <summary>Registers Shopify sync and inventory update services.</summary>
 public static class ShopifySyncServiceCollectionExtensions
 {
     /// <summary>Adds the Shopify sync services.</summary>
@@ -26,11 +26,18 @@ public static class ShopifySyncServiceCollectionExtensions
 
         services
             .AddHttpClient<IShopifyAdminClient, ShopifyGraphQlClient>((provider, client) =>
-                client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<ShopifyAdminOptions>>().Value.RequestTimeoutSeconds));
+                client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<ShopifyAdminOptions>>().Value.RequestTimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
+        services
+            .AddHttpClient<IShopifyInventoryWriter, ShopifyGraphQlClient>((provider, client) =>
+                client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<ShopifyAdminOptions>>().Value.RequestTimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<IShopifySyncStore, EfShopifySyncStore>();
+        services.AddScoped<IShopifyInventoryTargetStore, EfShopifyInventoryTargetStore>();
         services.AddScoped<IImportPreviewCreator, ImportPreviewCreator>();
         services.AddScoped<SyncShopifyCatalogUseCase>();
+        services.AddScoped<UpdateShopifyInventoryUseCase>();
         return services;
     }
 }

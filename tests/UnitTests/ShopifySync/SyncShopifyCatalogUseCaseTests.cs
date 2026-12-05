@@ -124,6 +124,133 @@ public class SyncShopifyCatalogUseCaseTests
         Assert.Equal(before, harness.Store.SnapshotAtUtc);
         Assert.Single(harness.Store.Snapshot);
     }
+    [Fact]
+    public async Task UpdateInventory_Confirmed_ReconcilesOnlyTheAffectedLocalBalance()
+    {
+        var store = new FakeStore();
+        store.Quantities[(s_variantId, s_locationId)] = 2;
+        var stock = new FakeStock { Store = store };
+        var writer = new FakeInventoryWriter();
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, TimeProvider.System);
+
+        Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value);
+        Assert.Equal(8, store.Quantities[(s_variantId, s_locationId)]);
+        Assert.Equal(6, Assert.Single(stock.Corrections).SignedQuantity);
+        Assert.Equal(8, Assert.Single(store.Snapshot).Available);
+        Assert.Equal(1, writer.Writes);
+    }
+
+    [Fact]
+    public async Task UpdateInventory_StaleQuantity_DoesNotWrite()
+    {
+        var store = new FakeStore();
+        var writer = new FakeInventoryWriter();
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, new FakeStock(), TimeProvider.System);
+
+        Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 4, 8, s_owner, CancellationToken.None);
+
+        Assert.Equal(ErrorCode.StaleVersion, result.Error.Code);
+        Assert.Equal(0, writer.Writes);
+    }
+
+    [Fact]
+    public async Task UpdateInventory_ShopifyRejectsStaleWrite_LeavesLocalStockUnchanged()
+    {
+        var store = new FakeStore();
+        store.Quantities[(s_variantId, s_locationId)] = 2;
+        var stock = new FakeStock { Store = store };
+        var writer = new FakeInventoryWriter { RejectWrite = true };
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, TimeProvider.System);
+
+        Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
+
+        Assert.Equal(ErrorCode.StaleVersion, result.Error.Code);
+        Assert.Empty(stock.Corrections);
+        Assert.Equal(2, store.Quantities[(s_variantId, s_locationId)]);
+    }
+
+    [Fact]
+    public async Task UpdateInventory_LocalCorrectionFails_ReportsConfirmedShopifyButUnrefreshed()
+    {
+        var writer = new FakeInventoryWriter();
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, new FakeStore(), new FakeStock { Fail = true }, TimeProvider.System);
+
+        Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value);
+        Assert.Equal(1, writer.Writes);
+    }
+
+    [Fact]
+    public async Task UpdateInventory_ShopifyRecheckFails_LeavesLocalStockUnchanged()
+    {
+        var store = new FakeStore();
+        store.Quantities[(s_variantId, s_locationId)] = 2;
+        var writer = new FakeInventoryWriter { FailReadAfterWrite = true };
+        var stock = new FakeStock { Store = store };
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, TimeProvider.System);
+
+        Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value);
+        Assert.Equal(2, store.Quantities[(s_variantId, s_locationId)]);
+        Assert.Empty(stock.Corrections);
+    }
+
+    [Fact]
+    public async Task UpdateInventory_Staff_IsForbidden()
+    {
+        var writer = new FakeInventoryWriter();
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, new FakeStore(), new FakeStock(), TimeProvider.System);
+
+        Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8,
+            new ActorContext(Guid.NewGuid(), Role.Staff), CancellationToken.None);
+
+        Assert.Equal(ErrorCode.Forbidden, result.Error.Code);
+        Assert.Equal(0, writer.Writes);
+    }
+
+    private sealed class FakeTarget : IShopifyInventoryTargetStore
+    {
+        public Task<Result<ShopifyInventoryTarget>> ResolveAsync(Guid connectionId, Guid variantId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new ShopifyInventoryTarget(
+                new ShopifySyncConnection(connectionId, "Shopify", "demo", "2026-04"),
+                new ShopifyStore("demo", "2026-04", "main"), "item")));
+    }
+
+    private sealed class FakeInventoryWriter : IShopifyInventoryWriter
+    {
+        private int _quantity = 5;
+        public int Writes { get; private set; }
+        public bool FailReadAfterWrite { get; init; }
+        public bool RejectWrite { get; init; }
+
+        public Task<Result<IReadOnlyList<ShopifyInventoryAtLocation>>> ReadAvailableAsync(
+            ShopifyStore store, string inventoryItemId, CancellationToken cancellationToken) =>
+            Task.FromResult(FailReadAfterWrite && Writes > 0
+                ? Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.ShopifySyncFailed, "Unavailable")
+                : Result.Success<IReadOnlyList<ShopifyInventoryAtLocation>>([new("location", "Warehouse", _quantity)]));
+
+        public Task<Result> SetAvailableAsync(
+            ShopifyStore store, string inventoryItemId, string locationId, int expected, int quantity,
+            string idempotencyKey, CancellationToken cancellationToken)
+        {
+            Writes++;
+            if (RejectWrite)
+            {
+                return Task.FromResult(Result.Failure(ErrorCode.StaleVersion, "stale"));
+            }
+
+            _quantity = quantity;
+            return Task.FromResult(Result.Success());
+        }
+    }
+
     private sealed class Harness
     {
         public Harness()
@@ -196,6 +323,14 @@ public class SyncShopifyCatalogUseCaseTests
         {
             Snapshot.Clear();
             Snapshot.AddRange(rows);
+            SnapshotAtUtc = syncedAtUtc;
+            return Task.CompletedTask;
+        }
+
+        public Task UpsertInventorySnapshotAsync(Guid connectionId, InventorySnapshotRow row, DateTimeOffset syncedAtUtc, CancellationToken cancellationToken)
+        {
+            Snapshot.RemoveAll(existing => existing.ShopifyInventoryItemId == row.ShopifyInventoryItemId && existing.ShopifyLocationId == row.ShopifyLocationId);
+            Snapshot.Add(row);
             SnapshotAtUtc = syncedAtUtc;
             return Task.CompletedTask;
         }

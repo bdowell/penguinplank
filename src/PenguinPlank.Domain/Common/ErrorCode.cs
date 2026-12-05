@@ -192,7 +192,7 @@ public enum ErrorCode
     SaleAlreadyReversed = 29,
 
     /// <summary>
-    /// A read from Shopify failed or was refused. Maps to a bad-gateway response.
+    /// A Shopify request failed or was refused. Maps to a bad-gateway response.
     /// </summary>
     ShopifySyncFailed = 30,
 }

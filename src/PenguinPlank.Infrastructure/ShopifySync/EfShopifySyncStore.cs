@@ -333,4 +333,47 @@ public sealed class EfShopifySyncStore : IShopifySyncStore
         _dbContext.ShopifyInventorySnapshots.RemoveRange(existing.Where(row => !kept.Contains((row.ShopifyInventoryItemId, row.ShopifyLocationId))));
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    public async Task UpsertInventorySnapshotAsync(
+        Guid connectionId,
+        InventorySnapshotRow row,
+        DateTimeOffset syncedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ShopifyInventorySnapshot? existing = await _dbContext.ShopifyInventorySnapshots
+            .SingleOrDefaultAsync(snapshot =>
+                snapshot.ConnectionId == connectionId
+                && snapshot.ShopifyInventoryItemId == row.ShopifyInventoryItemId
+                && snapshot.ShopifyLocationId == row.ShopifyLocationId,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        string name = row.LocationName.Length > MaxLocationNameLength ? row.LocationName[..MaxLocationNameLength] : row.LocationName;
+        if (existing is null)
+        {
+            _dbContext.ShopifyInventorySnapshots.Add(new ShopifyInventorySnapshot
+            {
+                Id = _identifierGenerator.NewId(),
+                ConnectionId = connectionId,
+                ShopifyInventoryItemId = row.ShopifyInventoryItemId,
+                ShopifyLocationId = row.ShopifyLocationId,
+                LocationName = name,
+                Available = row.Available,
+                SyncedAtUtc = syncedAtUtc,
+                CreatedAtUtc = syncedAtUtc,
+                UpdatedAtUtc = syncedAtUtc,
+            });
+        }
+        else
+        {
+            existing.LocationName = name;
+            existing.Available = row.Available;
+            existing.SyncedAtUtc = syncedAtUtc;
+            existing.UpdatedAtUtc = syncedAtUtc;
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
