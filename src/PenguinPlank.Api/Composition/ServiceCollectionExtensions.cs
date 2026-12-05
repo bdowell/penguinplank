@@ -93,6 +93,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PenguinPlank.Application.Costing.IWoodTypeStore, PenguinPlank.Infrastructure.Costing.EfWoodTypeStore>();
         services.AddScoped<PenguinPlank.Application.Costing.WoodTypeService>();
         services.AddScoped<PenguinPlank.Application.Wholesale.IFaireOrderCatalog, PenguinPlank.Infrastructure.Wholesale.EfFaireOrderCatalog>();
+        services.AddScoped<PenguinPlank.Application.Fulfillment.IFulfillmentStockReader, PenguinPlank.Infrastructure.Fulfillment.EfFulfillmentStockReader>();
         services.AddScoped<PenguinPlank.Application.Wholesale.ImportFaireOrder>();
         services.AddScoped<PenguinPlank.Application.Expenses.IExpenseStore, PenguinPlank.Infrastructure.Expenses.EfExpenseStore>();
         services.AddScoped<PenguinPlank.Application.Expenses.ExpenseService>();

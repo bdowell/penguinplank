@@ -9,14 +9,11 @@
 @using PenguinPlank.Web.Costing
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
-@inject IInventoryApiClient InventoryApi
 @inject IBusinessSettingsApiClient SettingsApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
 <PageTitle>Costing</PageTitle>
 <h1>Costing</h1>
-<p>Save a lumber recipe for each variant, then reconcile an order against available Workshop stock and estimate the lumber needed for any shortfall. Planning does not reserve stock.</p>
-<p>Estimates use finished volume plus the waste allowance, not a cut plan. They do not account for stock sizes, saw kerf, grain rotation, or labor.</p>
 
 @if (_message is not null)
 {
@@ -31,7 +28,7 @@
         <button id="costing-tab-recipes" type="button" role="tab" class="nav-link @TabClass(CostingTab.Recipes)" aria-selected="@TabSelected(CostingTab.Recipes)" aria-controls="costing-pane-recipes" @onclick="() => SelectTab(CostingTab.Recipes)">Recipes</button>
     </li>
     <li class="nav-item" role="presentation">
-        <button id="costing-tab-order" type="button" role="tab" class="nav-link @TabClass(CostingTab.Order)" aria-selected="@TabSelected(CostingTab.Order)" aria-controls="costing-pane-order" @onclick="() => SelectTab(CostingTab.Order)">Order planning@(_order.Count > 0 ? $" ({_order.Count})" : string.Empty)</button>
+        <button id="costing-tab-order" type="button" role="tab" class="nav-link @TabClass(CostingTab.Order)" aria-selected="@TabSelected(CostingTab.Order)" aria-controls="costing-pane-order" @onclick="() => SelectTab(CostingTab.Order)">Order planning</button>
     </li>
 </ul>
 <div id="costing-pane-wood" role="tabpanel" aria-labelledby="costing-tab-wood" hidden="@(_tab != CostingTab.Wood)">
@@ -120,233 +117,101 @@
     </section>
 </div>
 <div id="costing-pane-recipes" role="tabpanel" aria-labelledby="costing-tab-recipes" hidden="@(_tab != CostingTab.Recipes)">
-    <section aria-labelledby="variant-heading">
-        <h2 id="variant-heading">Choose a variant</h2>
-        <form class="row g-2 align-items-end mb-3" @onsubmit="SearchAsync" @onsubmit:preventDefault>
-            <div class="col-12 col-md">
-                <label for="costing-search" class="form-label">Search SKU or name</label>
-                <input id="costing-search" type="search" class="form-control" @bind="_search" />
-            </div>
-            <div class="col-12 col-md-auto">
-                <button type="submit" class="btn btn-secondary" disabled="@_busy">Search</button>
-            </div>
-        </form>
-        @if (_variants.Count > 0)
+    <section class="recipe-screen" aria-labelledby="variant-heading">
+        <h2 id="variant-heading" class="h4">Recipe</h2>
+        <VariantPicker Selected="_openedVariant" Disabled="_busy" OnSelected="OnVariantPickedAsync" />
+        @if (_pendingVariant is not null && _openedVariant is not null)
         {
-            <div class="mb-3">
-            <label for="costing-variant" class="form-label">Variant</label>
-            <select id="costing-variant" class="form-select" @bind="_selectedId" disabled="@_busy">
-                <option value="">Choose a variant</option>
-                @foreach (VariantResponse variant in _variants)
-                {
-                    <option value="@variant.VariantId">@VariantLabel(variant)</option>
-                }
-            </select>
+            <div id="switch-confirm" class="alert alert-warning mt-3" role="alertdialog" aria-labelledby="switch-confirm-title">
+                <p id="switch-confirm-title" class="mb-2">
+                    <strong>You have unsaved changes</strong> to @VariantText.Label(_openedVariant). Opening @VariantText.Label(_pendingVariant) will discard them.
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-warning" @onclick="DiscardAndSwitchAsync">Discard changes and switch</button>
+                    <button type="button" class="btn btn-outline-secondary" @ref="_keepEditingButton" @onclick="KeepEditing">Keep editing</button>
+                </div>
             </div>
-            <button type="button" class="btn btn-primary" @onclick="OpenRecipeAsync" disabled="@(_busy || _selectedId is null)">Open recipe</button>
         }
-        else if (!_busy)
-        {
-            <p>No matching variants. Add a variant in Products &amp; Stock first.</p>
-        }
-        <div class="d-flex align-items-center gap-2 my-3">
-            <button type="button" class="btn btn-secondary" @onclick="PreviousPageAsync" disabled="@(_busy || _page <= 1)">Previous</button>
-            <span>Page @_page</span>
-            <button type="button" class="btn btn-secondary" @onclick="NextPageAsync" disabled="@(_busy || !_hasNext)">Next</button>
-        </div>
     </section>
-
     @if (_openedVariant is not null && _draft is not null)
     {
-        <section aria-labelledby="recipe-heading">
-            <h2 id="recipe-heading">Recipe: @VariantLabel(_openedVariant)</h2>
-            <p>@(_mustReload ? "Reopen the recipe before saving." : _eTag is null ? "New recipe" : "Saved recipe")</p>
-            <p>A product made of more than one separately milled piece, such as a base and a cutting top, has one part for each piece. Each part has its own grain, size, waste allowance and wood groups.</p>
-            <form id="recipe-form" @onsubmit="SaveRecipeAsync" @onsubmit:preventDefault>
-                <fieldset disabled="@_busy">
-                    @for (int p = 0; p < _draft.Parts.Count; p++)
-                    {
-                        int partIndex = p;
-                        PartEdit part = _draft.Parts[partIndex];
-                        <fieldset @key="part" class="border rounded p-3 mb-3">
-                            <legend class="fs-5 float-none w-auto px-2">Part @(partIndex + 1)@(string.IsNullOrWhiteSpace(part.Name) ? string.Empty : $": {part.Name}")</legend>
-                            <div class="row g-3 mb-3">
-                                <div class="col-12 col-md-6">
-                                    <label for="@($"part-{partIndex}-name")" class="form-label">Part name</label>
-                                    <input id="@($"part-{partIndex}-name")" class="form-control" maxlength="100" required @bind="part.Name" />
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <label for="@($"part-{partIndex}-quantity")" class="form-label">Pieces per product</label>
-                                    <input id="@($"part-{partIndex}-quantity")" class="form-control" type="number" min="1" max="100" step="1" required @bind="part.Quantity" />
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <label for="@($"part-{partIndex}-grain")" class="form-label">Construction</label>
-                                    <select id="@($"part-{partIndex}-grain")" class="form-select" @bind="part.Grain">
-                                        <option value="Face">Face grain</option>
-                                        <option value="Edge">Edge grain</option>
-                                        <option value="End">End grain</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="row g-3 mb-3">
-                                <div class="col-6 col-lg">
-                                    <label for="@($"part-{partIndex}-length")" class="form-label">Finished length (inches)</label>
-                                    <input id="@($"part-{partIndex}-length")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="part.LengthInches" />
-                                </div>
-                                <div class="col-6 col-lg">
-                                    <label for="@($"part-{partIndex}-width")" class="form-label">Finished width (inches)</label>
-                                    <input id="@($"part-{partIndex}-width")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="part.WidthInches" />
-                                </div>
-                                <div class="col-6 col-lg">
-                                    <label for="@($"part-{partIndex}-thickness")" class="form-label">Finished thickness (inches)</label>
-                                    <input id="@($"part-{partIndex}-thickness")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="part.ThicknessInches" />
-                                </div>
-                                <div class="col-6 col-lg">
-                                    <label for="@($"part-{partIndex}-waste")" class="form-label">Extra waste allowance (% of finished volume)</label>
-                                    <input id="@($"part-{partIndex}-waste")" class="form-control" type="number" min="0" step="0.0001" required @bind="part.WastePercent" />
-                                </div>
-                            </div>
-                            <h3 class="fs-6">Wood strips</h3>
-                            <p>Enter the finished widths across the part. The strip widths multiplied by their counts must add up to the part's finished width. Prices are USD per board foot; leave a price blank if unknown.</p>
-                            @for (int i = 0; i < part.Strips.Count; i++)
-                            {
-                                int index = i;
-                                StripEdit strip = part.Strips[index];
-                                <fieldset @key="strip" class="border rounded p-3 mb-3">
-                                    <legend class="fs-6 float-none w-auto px-2">Wood group @(index + 1)</legend>
-                                    <div class="row g-3 align-items-end">
-                                        <div class="col-12 col-md-4">
-                                            <label for="@($"part-{partIndex}-strip-{index}-wood")" class="form-label">Wood type</label>
-                                            <select id="@($"part-{partIndex}-strip-{index}-wood")" class="form-select" required @bind="strip.Wood" @bind:after="() => ApplyWoodPrice(strip)">
-                                                <option value="">Choose a wood type</option>
-                                                @foreach (WoodTypeResponse wood in ChoosableWoods(strip.Wood))
-                                                {
-                                                    <option value="@wood.Name">@WoodOptionLabel(wood)</option>
-                                                }
-                                                @if (IsUnlistedWood(strip.Wood))
-                                                {
-                                                    <option value="@strip.Wood">@strip.Wood (not in list)</option>
-                                                }
-                                            </select>
-                                        </div>
-                                        <div class="col-6 col-md-2">
-                                            <label for="@($"part-{partIndex}-strip-{index}-count")" class="form-label">Strip count</label>
-                                            <input id="@($"part-{partIndex}-strip-{index}-count")" class="form-control" type="number" min="1" step="1" required @bind="strip.Count" />
-                                        </div>
-                                        <div class="col-6 col-md-3">
-                                            <label for="@($"part-{partIndex}-strip-{index}-width")" class="form-label">Finished strip width (inches)</label>
-                                            <input id="@($"part-{partIndex}-strip-{index}-width")" class="form-control" type="number" min="0.0001" step="0.0001" required @bind="strip.WidthInches" />
-                                        </div>
-                                        <div class="col-12 col-md-3">
-                                            <label for="@($"part-{partIndex}-strip-{index}-price")" class="form-label">Price per board foot (USD)</label>
-                                            <input id="@($"part-{partIndex}-strip-{index}-price")" class="form-control" type="number" min="0" step="0.000001" @bind="strip.PricePerBoardFoot" />
-                                        </div>
-                                    </div>
-                                    <button type="button" class="btn btn-outline-danger btn-sm mt-3" @onclick="() => RemoveStrip(part, strip)" aria-label="@($"Remove wood group {index + 1} from part {partIndex + 1}")">Remove</button>
-                                </fieldset>
-                            }
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => AddStrip(part)" disabled="@(part.Strips.Count >= 100)" aria-label="@($"Add wood group to part {partIndex + 1}")">Add wood group</button>
-                                @if (_draft.Parts.Count > 1)
-                                {
-                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => RemovePart(part)" aria-label="@($"Remove part {partIndex + 1}")">Remove part</button>
-                                }
-                                <span id="@($"part-{partIndex}-board-feet")" class="ms-auto">@PartBoardFeetText(part)</span>
-                            </div>
-                        </fieldset>
-                    }
-                    <p id="recipe-board-feet" class="fw-semibold">@RecipeBoardFeetText()</p>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-outline-secondary" @onclick="AddPart" disabled="@(_busy || _draft.Parts.Count >= MaximumParts)">Add part</button>
-                        <button type="submit" class="btn btn-primary" disabled="@_mustReload">Save recipe</button>
+        RecipeStatus status = CurrentStatus();
+        RecipeTotals totals = RecipeChecks.Totals(_draft);
+        IReadOnlyList<RecipeIssue> issues = RecipeChecks.Validate(_draft);
+        <section class="recipe-editor mt-4" aria-labelledby="recipe-heading">
+            <div class="card card-body mb-3">
+                <div class="d-flex flex-wrap align-items-start gap-3">
+                    <div class="me-auto">
+                        <h2 id="recipe-heading" class="h4 mb-1">@VariantText.Label(_openedVariant)</h2>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span id="recipe-status" class="badge @status.Css" role="status">@status.Text</span>
+                        <button id="recipe-save" type="button" class="btn btn-primary" disabled="@(_busy || _mustReload)" @onclick="SaveRecipeAsync">Save recipe</button>
                         @if (_eTag is not null && !_mustReload)
                         {
-                            <button type="button" class="btn btn-outline-primary" @onclick="AddToOrder">Add saved recipe to order</button>
+                            <button type="button" class="btn btn-outline-primary" disabled="@_busy" @onclick="AddToOrder">Add saved recipe to order</button>
                         }
                     </div>
-                </fieldset>
+                </div>
+                @if (_saveError is not null)
+                {
+                    <div id="recipe-save-error" class="alert alert-danger mt-3 mb-0" role="alert">
+                        <p class="mb-0">@_saveError</p>
+                        @if (_mustReload)
+                        {
+                            <button type="button" class="btn btn-outline-danger btn-sm mt-2" disabled="@_busy" @onclick="ReloadRecipeAsync">Reload the recipe</button>
+                        }
+                    </div>
+                }
+                @if (_mustReload && _saveError is null)
+                {
+                    <p class="text-danger mt-3 mb-0" role="alert">Reload the recipe before saving.</p>
+                    <button type="button" class="btn btn-outline-danger btn-sm mt-2 align-self-start" disabled="@_busy" @onclick="ReloadRecipeAsync">Reload the recipe</button>
+                }
+                <dl class="row mt-3 mb-0" id="recipe-totals">
+                    <dt class="col-sm-6 col-md-5 fw-normal text-body-secondary">Board feet per product, including waste</dt>
+                    <dd class="col-sm-6 col-md-7 mb-1"><strong id="recipe-board-feet">@BoardFeetSummary(totals)</strong></dd>
+                    <dt class="col-sm-6 col-md-5 fw-normal text-body-secondary">Estimated lumber cost per product</dt>
+                    <dd class="col-sm-6 col-md-7 mb-1">
+                        <strong id="recipe-cost">@CostSummary(totals)</strong>
+                        @if (totals.BoardFeet is not null && totals.CostIsIncomplete)
+                        {
+                            <span id="recipe-cost-incomplete" class="badge text-bg-warning ms-1">Incomplete: @IncompleteReason(totals)</span>
+                        }
+                    </dd>
+                </dl>
+                <p id="recipe-totals-note" class="form-text mb-0">Estimates use finished volume plus the waste allowance.</p>
+            </div>
+            <form id="recipe-form" novalidate @onsubmit="SaveRecipeAsync" @onsubmit:preventDefault>
+                @if (_validationShown && issues.Count > 0)
+                {
+                    <div id="recipe-problems" class="alert alert-danger" role="alert">
+                        Fix @(issues.Count == 1 ? "1 problem" : $"{issues.Count} problems") before saving. The first one has been opened for you.
+                    </div>
+                }
+                @for (int p = 0; p < _draft.Parts.Count; p++)
+                {
+                    int partIndex = p;
+                    PartEdit part = _draft.Parts[partIndex];
+                    <RecipePartEditor @key="part" Part="part" Index="partIndex" Woods="_woods" Disabled="_busy"
+                                      CanRemove="@(_draft.Parts.Count > 1)" ShowValidation="_validationShown"
+                                      Issues="@(issues.Where(issue => issue.PartIndex == partIndex).ToList())"
+                                      OnChanged="OnRecipeChanged" OnRemove="RemovePart" />
+                }
+                <button type="button" class="btn btn-outline-secondary" disabled="@(_busy || _draft.Parts.Count >= RecipeChecks.MaximumParts)" @onclick="AddPartAsync">Add part</button>
             </form>
-            <p>Adding to the order uses the saved recipe. Save changes first.</p>
+            @if (_eTag is not null && !_mustReload)
+            {
+                <p class="form-text mt-3">Adding to the order uses the saved recipe. Save changes first.</p>
+            }
         </section>
     }
 </div>
 <div id="costing-pane-order" role="tabpanel" aria-labelledby="costing-tab-order" hidden="@(_tab != CostingTab.Order)">
-    <section aria-labelledby="order-heading">
-        <h2 id="order-heading">Order planning</h2>
-        <button type="button" class="btn btn-outline-primary" @onclick="() => _showFaire = !_showFaire">@( _showFaire ? "Hide Faire orders" : "Manage Faire orders" )</button>
-        @if (_showFaire)
-        {
-            <FaireOrderCatalog OnPlan="PlanFaireOrders" />
-        }
-        @if (_order.Count == 0)
-        {
-            <p>Add one or more saved recipes to plan an order.</p>
-        }
-        else
-        {
-            @foreach (OrderLine line in _order)
-            {
-                <div @key="line" class="row g-2 align-items-end mb-3">
-                    <div class="col-12 col-md"><strong>@line.Label</strong></div>
-                    <div class="col-6 col-md-2">
-                        <label for="@($"quantity-{line.VariantId:N}")" class="form-label">Quantity</label>
-                        <input id="@($"quantity-{line.VariantId:N}")" class="form-control" type="number" min="1" step="1" @bind="line.Quantity" @bind:after="ClearReconciliation" disabled="@_busy" />
-                    </div>
-                    <div class="col-6 col-md-auto">
-                        <button type="button" class="btn btn-outline-danger" @onclick="() => RemoveOrderLine(line)" disabled="@_busy">Remove</button>
-                    </div>
-                </div>
-            }
-            <button type="button" class="btn btn-primary" @onclick="EstimateAsync" disabled="@_busy">Reconcile order</button>
-        }
-
-        @if (_reconciliationCompleted)
-        {
-            <div class="table-responsive mt-4">
-                <table class="table table-striped" aria-label="Order stock reconciliation">
-                    <caption>Available stock is unreserved Workshop inventory; quarantined stock and active market allocations are excluded.</caption>
-                    <thead><tr><th>Product</th><th>Ordered</th><th>Available</th><th>To manufacture</th></tr></thead>
-                    <tbody>
-                        @foreach (OrderLine line in _order)
-                        {
-                            <tr>
-                                <th scope="row">@line.Label</th>
-                                <td>@line.Quantity</td>
-                                <td>@line.AvailableQuantity</td>
-                                <td>@line.ManufacturingQuantity</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-            @if (_order.All(line => line.ManufacturingQuantity == 0))
-            {
-                <p role="status">All order quantities are covered by available stock. No manufacturing is needed.</p>
-            }
-        }
-
-        @if (_estimate is not null)
-        {
-            <div class="table-responsive">
-                <table class="table table-striped">
-                    <caption>Estimated lumber required to manufacture the shortfall, including waste</caption>
-                    <thead><tr><th>Wood</th><th>Price / board foot (USD)</th><th>Board feet</th><th>Cost (USD)</th></tr></thead>
-                    <tbody>
-                        @foreach (LumberRequirementContract requirement in _estimate.Requirements)
-                        {
-                            <tr><td>@requirement.Wood</td><td>@requirement.PricePerBoardFoot.ToString("#,##0.######")</td><td>@requirement.BoardFeet.ToString("N3")</td><td>@requirement.Cost.ToString("N2")</td></tr>
-                        }
-                    </tbody>
-                    <tfoot><tr><th>Total</th><td></td><td>@_estimate.Requirements.Sum(item => item.BoardFeet).ToString("N3")</td><td>@_estimate.Requirements.Sum(item => item.Cost).ToString("N2")</td></tr></tfoot>
-                </table>
-            </div>
-            <p>Allow for supplier minimums and actual cut losses. Costs exclude tax, shipping, and labor.</p>
-        }
-    </section>
+    <OrderPlanning @ref="_planning" />
 </div>
 
 @code {
-    private IReadOnlyList<VariantResponse> _variants = [];
     private enum CostingTab
     {
         Wood,
@@ -364,29 +229,18 @@
     private WoodEdit? _woodEdit;
     private CommandKeyTracker? _woodKeys;
     private bool _showArchivedWoods;
-    private bool _showFaire;
-    private readonly List<OrderLine> _order = [];
     private CommandKeyTracker? _keys;
-    private string? _search;
-    private string? _appliedSearch;
-    private Guid? _selectedId;
-    private VariantResponse? _openedVariant;
-    private RecipeEdit? _draft;
     private string? _eTag;
     private string? _message;
     private bool _isError;
     private bool _busy;
     private bool _mustReload;
-    private int _page = 1;
-    private bool _hasNext;
-    private bool _reconciliationCompleted;
-    private LumberEstimateResponse? _estimate;
+    private OrderPlanning? _planning;
 
     protected override async Task OnInitializedAsync()
     {
         _keys = new CommandKeyTracker(KeyGenerator);
         _woodKeys = new CommandKeyTracker(KeyGenerator);
-        await LoadVariantsAsync(1);
         await LoadWoodsAsync();
         if (InitialVariantId is Guid initialVariantId)
         {
@@ -394,32 +248,6 @@
         }
     }
 
-    private async Task OpenInitialVariantAsync(Guid variantId)
-    {
-        _busy = true;
-        ApiResult<VariantResponse> result = await CatalogApi.GetVariantAsync(variantId);
-        _busy = false;
-        if (result.Error is not null)
-        {
-            ShowError(CatalogMessages.DescribeLoad(result.Error));
-            return;
-        }
-
-        VariantResponse variant = result.Value!;
-        if (!variant.IsActive)
-        {
-            ShowError("An archived variant cannot have a recipe.");
-            return;
-        }
-
-        _variants = [variant];
-        _selectedId = variant.VariantId;
-        _search = variant.Sku;
-        _appliedSearch = variant.Sku;
-        _page = 1;
-        _hasNext = false;
-        await OpenRecipeAsync();
-    }
 
     private void SelectTab(CostingTab tab)
     {
@@ -434,29 +262,10 @@
     private IReadOnlyList<WoodTypeResponse> VisibleWoods =>
         _showArchivedWoods ? _woods : [.. _woods.Where(wood => wood.IsActive)];
 
-    private IEnumerable<WoodTypeResponse> ChoosableWoods(string current) =>
-        _woods.Where(wood => wood.IsActive || IsSameWood(wood.Name, current));
 
-    private bool IsUnlistedWood(string wood) =>
-        wood.Length > 0 && !_woods.Any(candidate => IsSameWood(candidate.Name, wood));
 
-    private static bool IsSameWood(string left, string right) =>
-        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
-    private static string WoodOptionLabel(WoodTypeResponse wood)
-    {
-        string name = wood.IsActive ? wood.Name : $"{wood.Name} (archived)";
-        return wood.PricePerBoardFoot is decimal price ? $"{name} - {price:#,##0.00####} USD per board foot" : name;
-    }
 
-    private void ApplyWoodPrice(StripEdit strip)
-    {
-        WoodTypeResponse? wood = _woods.FirstOrDefault(candidate => IsSameWood(candidate.Name, strip.Wood));
-        if (wood?.PricePerBoardFoot is decimal price)
-        {
-            strip.PricePerBoardFoot = price;
-        }
-    }
 
     private async Task<bool> LoadWoodsAsync()
     {
@@ -535,20 +344,171 @@
         }
     }
 
-    private async Task SearchAsync()
+
+
+
+
+
+
+
+
+
+
+
+
+
+    private async Task AddToOrder()
     {
-        _appliedSearch = _search;
-        await LoadVariantsAsync(1);
+        if (_openedVariant is null || _eTag is null)
+        {
+            return;
+        }
+
+        string label = VariantText.Label(_openedVariant);
+        if (_planning is not null)
+        {
+            await _planning.AddManualAsync(_openedVariant.VariantId, label);
+        }
+
+        _isError = false;
+        _message = $"{label} is in order planning.";
     }
 
-    private Task PreviousPageAsync() => LoadVariantsAsync(_page - 1);
-    private Task NextPageAsync() => LoadVariantsAsync(_page + 1);
+    private void ShowError(string message)
+    {
+        _message = message;
+        _isError = true;
+    }
 
-    private async Task LoadVariantsAsync(int page)
+
+
+
+
+    private sealed record RecipeStatus(string Text, string Css);
+
+    private VariantResponse? _openedVariant;
+    private VariantResponse? _pendingVariant;
+    private RecipeEdit? _draft;
+    private string? _baseline;
+    private string? _saveError;
+    private bool _saving;
+    private bool _validationShown;
+    private RecipeIssue? _focusTarget;
+    private bool _focusKeepEditing;
+    private ElementReference _keepEditingButton;
+
+    private bool IsDirty => _draft is not null && _baseline is not null && _draft.Signature() != _baseline;
+
+    private RecipeStatus CurrentStatus()
+    {
+        if (_saving)
+        {
+            return new RecipeStatus("Saving...", "text-bg-info");
+        }
+
+        if (_mustReload)
+        {
+            return new RecipeStatus("Reload needed", "text-bg-danger");
+        }
+
+        if (_saveError is not null)
+        {
+            return new RecipeStatus("Save failed", "text-bg-danger");
+        }
+
+        if (IsDirty)
+        {
+            return new RecipeStatus("Unsaved changes", "text-bg-warning");
+        }
+
+        return _eTag is null
+            ? new RecipeStatus("New recipe, not saved yet", "text-bg-secondary")
+            : new RecipeStatus("Saved", "text-bg-success");
+    }
+
+    private static string BoardFeetSummary(RecipeTotals totals) =>
+        totals.BoardFeet is decimal boardFeet
+            ? $"{boardFeet:N3} bf"
+            : "Enter every part's size and wood groups to see the total board feet.";
+
+    private static string CostSummary(RecipeTotals totals)
+    {
+        if (totals.BoardFeet is null)
+        {
+            return "\u2014";
+        }
+
+        return totals.Cost is decimal cost ? $"${cost:N2}" : "No wood prices yet";
+    }
+
+    private static string IncompleteReason(RecipeTotals totals) =>
+        totals.UnpricedGroups switch
+        {
+            0 => "some wood groups are incomplete",
+            1 => "1 wood group has no price",
+            _ => $"{totals.UnpricedGroups} wood groups have no price",
+        };
+
+    private Task OnRecipeChanged()
+    {
+        _saveError = _mustReload ? _saveError : null;
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusKeepEditing)
+        {
+            _focusKeepEditing = false;
+            await _keepEditingButton.FocusAsync();
+        }
+
+        if (_focusTarget is RecipeIssue target && _draft is not null)
+        {
+            _focusTarget = null;
+            if (_draft.FocusTarget(target) is ElementReference element)
+            {
+                await element.FocusAsync();
+            }
+        }
+    }
+
+    private async Task OnVariantPickedAsync(VariantResponse picked)
+    {
+        if (_openedVariant?.VariantId == picked.VariantId)
+        {
+            _pendingVariant = null;
+            return;
+        }
+
+        if (IsDirty)
+        {
+            _pendingVariant = picked;
+            _focusKeepEditing = true;
+            return;
+        }
+
+        await OpenVariantAsync(picked);
+    }
+
+    private void KeepEditing() => _pendingVariant = null;
+
+    private async Task DiscardAndSwitchAsync()
+    {
+        VariantResponse? target = _pendingVariant;
+        _pendingVariant = null;
+        if (target is not null)
+        {
+            await OpenVariantAsync(target);
+        }
+    }
+
+    private Task ReloadRecipeAsync() => _openedVariant is null ? Task.CompletedTask : OpenVariantAsync(_openedVariant);
+
+    private async Task OpenInitialVariantAsync(Guid variantId)
     {
         _busy = true;
-        ApiResult<PagedResponse<VariantResponse>> result = await CatalogApi.ListVariantsAsync(
-            new VariantListQuery { Search = _appliedSearch, Paging = new PagingOptions(Page: page, PageSize: 50) });
+        ApiResult<VariantResponse> result = await CatalogApi.GetVariantAsync(variantId);
         _busy = false;
         if (result.Error is not null)
         {
@@ -556,22 +516,18 @@
             return;
         }
 
-        PagedResponse<VariantResponse> response = result.Value!;
-        _variants = response.Items;
-        _page = response.PageNumber;
-        _hasNext = (long)response.PageNumber * response.PageSize < response.TotalCount;
-        _selectedId = null;
-        _message = null;
-    }
-
-    private async Task OpenRecipeAsync()
-    {
-        VariantResponse? selected = _variants.FirstOrDefault(item => item.VariantId == _selectedId);
-        if (selected is null)
+        VariantResponse variant = result.Value!;
+        if (!variant.IsActive)
         {
+            ShowError("An archived variant cannot have a recipe.");
             return;
         }
 
+        await OpenVariantAsync(variant);
+    }
+
+    private async Task OpenVariantAsync(VariantResponse selected)
+    {
         _busy = true;
         ApiResult<LumberRecipeResponse> result = await CostingApi.GetRecipeAsync(selected.VariantId);
         if (result.Error is not null && result.Error.Kind != ApiErrorKind.NotFound)
@@ -597,46 +553,67 @@
 
         _busy = false;
         _openedVariant = selected;
+        _pendingVariant = null;
         _mustReload = false;
+        _saveError = null;
+        _validationShown = false;
         _eTag = result.Value?.ETag;
         _draft = result.Value is null ? NewDraft(selected, waste) : RecipeEdit.FromContract(result.Value.Recipe);
+        _baseline = _draft.Signature();
         _keys!.Discard();
         _message = null;
     }
 
     private async Task SaveRecipeAsync()
     {
-        if (_draft is null || _openedVariant is null || _mustReload)
+        if (_draft is null || _openedVariant is null || _mustReload || _busy)
         {
             return;
         }
 
+        IReadOnlyList<RecipeIssue> issues = RecipeChecks.Validate(_draft);
+        if (issues.Count > 0)
+        {
+            _validationShown = true;
+            _saveError = null;
+            RecipeIssue first = issues[0];
+            if (first.PartIndex >= 0 && first.PartIndex < _draft.Parts.Count)
+            {
+                _draft.Parts[first.PartIndex].IsOpen = true;
+            }
+
+            _focusTarget = first;
+            return;
+        }
+
+        _validationShown = false;
         LumberRecipeContract recipe = _draft.ToContract();
         string signature = $"{_openedVariant.VariantId:D}:{JsonSerializer.Serialize(recipe)}";
         string key = _keys!.KeyFor(signature);
         bool creating = _eTag is null;
         _busy = true;
+        _saving = true;
+        _saveError = null;
         ApiResult result = creating
             ? await CostingApi.CreateRecipeAsync(_openedVariant.VariantId, recipe, key)
             : await CostingApi.UpdateRecipeAsync(_openedVariant.VariantId, recipe, _eTag!);
         _keys.Record(result.Error);
         _busy = false;
+        _saving = false;
         if (result.Error is not null)
         {
             bool unknown = CommandKeyTracker.IsOutcomeUnknown(result.Error.Kind);
             _mustReload = unknown || result.Error.Kind == ApiErrorKind.StaleVersion;
-            if (unknown)
-            {
-                ClearReconciliation();
-            }
-            string message = unknown
+            _saveError = unknown
                 ? "The save could not be confirmed. Reload the recipe before editing or retrying."
                 : CatalogMessages.Describe(result.Error);
-            ShowError(message);
             return;
         }
 
-        ClearReconciliation();
+        if (_planning is not null)
+        {
+            await _planning.RefreshAsync();
+        }
         Guid savedVariantId = _openedVariant.VariantId;
         _busy = true;
         ApiResult<LumberRecipeResponse> loaded = await CostingApi.GetRecipeAsync(savedVariantId);
@@ -644,51 +621,57 @@
         if (loaded.Error is not null)
         {
             _mustReload = true;
-            ShowError("Recipe saved, but could not be reloaded. Open it again before editing.");
+            _saveError = "Recipe saved, but could not be reloaded. Open it again before editing.";
             return;
         }
 
+        bool[] open = [.. _draft.Parts.Select(part => part.IsOpen)];
         _eTag = loaded.Value!.ETag;
         _draft = RecipeEdit.FromContract(loaded.Value.Recipe);
+        for (int index = 0; index < _draft.Parts.Count && index < open.Length; index++)
+        {
+            _draft.Parts[index].IsOpen = open[index];
+        }
+
+        _baseline = _draft.Signature();
         _isError = false;
         _message = "Recipe saved.";
     }
 
-    private const int MaximumParts = 20;
-
-    private static void AddStrip(PartEdit part) => part.Strips.Add(new StripEdit());
-
-    private static void RemoveStrip(PartEdit part, StripEdit strip) => part.Strips.Remove(strip);
-
-    private async Task AddPart()
+    private async Task AddPartAsync()
     {
-        if (_draft!.Parts.Count < MaximumParts)
+        if (_draft is null || _draft.Parts.Count >= RecipeChecks.MaximumParts)
         {
-            RecipeEdit draft = _draft;
-            _busy = true;
-            var settings = await SettingsApi.GetAsync();
-            _busy = false;
-            if (settings.Error is not null)
-            {
-                ShowError("Could not load the recipe waste default. " + CatalogMessages.DescribeLoad(settings.Error));
-                return;
-            }
-
-            if (!ReferenceEquals(draft, _draft))
-            {
-                return;
-            }
-
-            _draft.Parts.Add(new PartEdit { Name = NextPartName(), WastePercent = settings.Value!.DefaultRecipeWastePercent });
+            return;
         }
+
+        RecipeEdit draft = _draft;
+        _busy = true;
+        var settings = await SettingsApi.GetAsync();
+        _busy = false;
+        if (settings.Error is not null)
+        {
+            ShowError("Could not load the recipe waste default. " + CatalogMessages.DescribeLoad(settings.Error));
+            return;
+        }
+
+        if (!ReferenceEquals(draft, _draft))
+        {
+            return;
+        }
+
+        _draft.Parts.Add(new PartEdit { IsOpen = true, Name = NextPartName(), WastePercent = DecimalText.Trim(settings.Value!.DefaultRecipeWastePercent) });
+        _focusTarget = new RecipeIssue(_draft.Parts.Count - 1, null, RecipeField.PartName, string.Empty);
     }
 
-    private void RemovePart(PartEdit part)
+    private Task RemovePart(PartEdit part)
     {
-        if (_draft!.Parts.Count > 1)
+        if (_draft is not null && _draft.Parts.Count > 1)
         {
             _draft.Parts.Remove(part);
         }
+
+        return Task.CompletedTask;
     }
 
     private string NextPartName()
@@ -704,145 +687,6 @@
         return name;
     }
 
-    private static string PartBoardFeetText(PartEdit part) =>
-        part.BoardFeet() is decimal boardFeet
-            ? $"Board feet for this part, all pieces, with waste: {boardFeet:N3}"
-            : "Enter the size and wood groups to see this part's board feet.";
-
-    private string RecipeBoardFeetText()
-    {
-        decimal total = 0;
-        foreach (PartEdit part in _draft!.Parts)
-        {
-            if (part.BoardFeet() is not decimal boardFeet)
-            {
-                return "Enter every part's size and wood groups to see the total board feet.";
-            }
-
-            total += boardFeet;
-        }
-
-        return $"Board feet for one finished product, all parts, with waste: {total:N3}";
-    }
-
-    private void AddToOrder()
-    {
-        if (_openedVariant is null || _eTag is null)
-        {
-            return;
-        }
-
-        if (_order.All(line => line.VariantId != _openedVariant.VariantId))
-        {
-            _order.Add(new OrderLine(_openedVariant.VariantId, VariantLabel(_openedVariant)));
-        }
-
-        _isError = false;
-        _message = $"{VariantLabel(_openedVariant)} is in order planning.";
-        ClearReconciliation();
-    }
-
-    private void PlanFaireOrders(IReadOnlyList<FaireOrderResponse> orders)
-    {
-        var groups = orders.SelectMany(order => order.Lines).GroupBy(line => line.VariantId!.Value).ToList();
-        if (groups.Any(group => group.Sum(line => (long)line.Quantity) > int.MaxValue))
-        {
-            ShowError("The combined quantity is too large to plan.");
-            return;
-        }
-
-        _order.Clear();
-        foreach (var group in groups)
-        {
-            _order.Add(new OrderLine(group.Key, group.First().VariantLabel ?? group.First().Description)
-            {
-                Quantity = (int)group.Sum(line => (long)line.Quantity),
-            });
-        }
-
-        ClearReconciliation();
-        _isError = false;
-        _message = "Selected orders combined. Choose Reconcile order to calculate the shortfall.";
-    }
-
-    private void RemoveOrderLine(OrderLine line)
-    {
-        _order.Remove(line);
-        ClearReconciliation();
-    }
-
-    private void ClearReconciliation()
-    {
-        _estimate = null;
-        _reconciliationCompleted = false;
-        foreach (OrderLine line in _order)
-        {
-            line.AvailableQuantity = null;
-            line.ManufacturingQuantity = null;
-        }
-    }
-
-    private async Task EstimateAsync()
-    {
-        if (_order.Any(line => line.Quantity <= 0))
-        {
-            ShowError("Each quantity must be at least one.");
-            return;
-        }
-
-        ClearReconciliation();
-        _busy = true;
-
-        List<LumberOrderLineContract> manufacturingItems = [];
-        foreach (OrderLine line in _order)
-        {
-            ApiResult<AvailableStockResponse> stock = await InventoryApi.GetAvailableStockAsync(line.VariantId);
-            if (stock.Error is not null)
-            {
-                _busy = false;
-                ShowError(CatalogMessages.DescribeLoad(stock.Error));
-                return;
-            }
-
-            int available = stock.Value!.AvailableQuantity;
-            int toManufacture = Math.Max(0, line.Quantity - available);
-            line.AvailableQuantity = available;
-            line.ManufacturingQuantity = toManufacture;
-            if (toManufacture > 0)
-            {
-                manufacturingItems.Add(new LumberOrderLineContract { VariantId = line.VariantId, Quantity = toManufacture });
-            }
-        }
-
-        _reconciliationCompleted = true;
-        if (manufacturingItems.Count == 0)
-        {
-            _busy = false;
-            _message = null;
-            return;
-        }
-
-        ApiResult<LumberEstimateResponse> result = await CostingApi.EstimateAsync(new LumberOrderContract { Items = manufacturingItems });
-        _busy = false;
-        if (result.Error is not null)
-        {
-            ShowError(CatalogMessages.Describe(result.Error));
-            return;
-        }
-
-        _estimate = result.Value;
-        _message = null;
-    }
-
-    private void ShowError(string message)
-    {
-        _message = message;
-        _isError = true;
-    }
-
-    private static string VariantLabel(VariantResponse variant) =>
-        string.IsNullOrWhiteSpace(variant.Name) ? variant.Sku : $"{variant.Sku} — {variant.Name}";
-
     private static RecipeEdit NewDraft(VariantResponse variant, decimal defaultWaste)
     {
         bool inches = string.Equals(variant.Dimensions?.Unit, "in", StringComparison.OrdinalIgnoreCase);
@@ -852,8 +696,9 @@
             [
                 new PartEdit
                 {
+                    IsOpen = true,
                     Name = "Main",
-                    WastePercent = defaultWaste,
+                    WastePercent = DecimalText.Trim(defaultWaste),
                     LengthInches = inches ? variant.Dimensions?.Length : null,
                     WidthInches = inches ? variant.Dimensions?.Width : null,
                     ThicknessInches = inches ? variant.Dimensions?.Thickness : null,
@@ -862,67 +707,6 @@
         };
     }
 
-    private sealed class RecipeEdit
-    {
-        public List<PartEdit> Parts { get; set; } = [new()];
-
-        public static RecipeEdit FromContract(LumberRecipeContract recipe) => new()
-        {
-            Parts = [.. recipe.Parts.Select(part => new PartEdit
-            {
-                Name = part.Name,
-                Quantity = part.Quantity,
-                Grain = part.Grain,
-                LengthInches = part.LengthInches,
-                WidthInches = part.WidthInches,
-                ThicknessInches = part.ThicknessInches,
-                WastePercent = part.WastePercent,
-                Strips = [.. part.Strips.Select(strip => new StripEdit
-                {
-                    Wood = strip.Wood,
-                    Count = strip.Count,
-                    WidthInches = strip.WidthInches,
-                    PricePerBoardFoot = strip.PricePerBoardFoot,
-                })],
-            })],
-        };
-
-        public LumberRecipeContract ToContract() => new()
-        {
-            Parts = [.. Parts.Select(part => new LumberPartContract
-            {
-                Name = part.Name.Trim(),
-                Quantity = part.Quantity,
-                Grain = part.Grain,
-                LengthInches = part.LengthInches ?? 0,
-                WidthInches = part.WidthInches ?? 0,
-                ThicknessInches = part.ThicknessInches ?? 0,
-                WastePercent = part.WastePercent,
-                Strips = [.. part.Strips.Select(strip => new LumberStripContract
-                {
-                    Wood = strip.Wood,
-                    Count = strip.Count,
-                    WidthInches = strip.WidthInches ?? 0,
-                    PricePerBoardFoot = strip.PricePerBoardFoot,
-                })],
-            })],
-        };
-    }
-
-    private sealed class PartEdit
-    {
-        public string Name { get; set; } = string.Empty;
-        public int Quantity { get; set; } = 1;
-        public string Grain { get; set; } = "Edge";
-        public decimal? LengthInches { get; set; }
-        public decimal? WidthInches { get; set; }
-        public decimal? ThicknessInches { get; set; }
-        public decimal WastePercent { get; set; }
-        public List<StripEdit> Strips { get; set; } = [new()];
-
-        public decimal? BoardFeet() => LumberBoardFeet.ForPart(
-            LengthInches, ThicknessInches, Quantity, WastePercent, Strips.Select(strip => (strip.Count, strip.WidthInches)));
-    }
 
     private sealed class WoodEdit
     {
@@ -933,20 +717,5 @@
         public string ETag { get; set; } = string.Empty;
     }
 
-    private sealed class StripEdit
-    {
-        public string Wood { get; set; } = string.Empty;
-        public int Count { get; set; } = 1;
-        public decimal? WidthInches { get; set; }
-        public decimal? PricePerBoardFoot { get; set; }
-    }
 
-    private sealed class OrderLine(Guid variantId, string label)
-    {
-        public Guid VariantId { get; } = variantId;
-        public string Label { get; } = label;
-        public int Quantity { get; set; } = 1;
-        public int? AvailableQuantity { get; set; }
-        public int? ManufacturingQuantity { get; set; }
-    }
 }

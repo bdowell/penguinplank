@@ -133,7 +133,10 @@ public sealed class EfCatalogReader : ICatalogReader
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
             string term = query.SearchTerm.Trim();
-            filtered = filtered.Where(variant => variant.Sku.Contains(term));
+            // A variant matches on its SKU, its own name, or the name of the product it belongs to.
+            filtered = filtered.Where(variant => variant.Sku.Contains(term)
+                || (variant.Name != null && variant.Name.Contains(term))
+                || _dbContext.Products.Any(product => product.Id == variant.ProductId && product.Name.Contains(term)));
         }
 
         long totalCount = await filtered.LongCountAsync(cancellationToken).ConfigureAwait(false);

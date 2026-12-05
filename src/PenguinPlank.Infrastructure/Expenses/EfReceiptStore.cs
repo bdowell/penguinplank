@@ -50,8 +50,12 @@ public sealed class EfReceiptStore(PenguinPlankDbContext context, TimeProvider c
         DateTimeOffset now = clock.GetUtcNow();
         context.Set<ExpenseReceipt>().Add(new ExpenseReceipt
         {
-            Id = receiptId, ExpenseId = expenseId, ContentType = receipt.ContentType,
-            Content = receipt.Content, CreatedAtUtc = now, UpdatedAtUtc = now,
+            Id = receiptId,
+            ExpenseId = expenseId,
+            ContentType = receipt.ContentType,
+            Content = receipt.Content,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
         });
         try
         {

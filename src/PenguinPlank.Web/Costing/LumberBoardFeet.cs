@@ -8,6 +8,18 @@ public static class LumberBoardFeet
 {
     private const decimal CubicInchesPerBoardFoot = 144m;
 
+    /// <summary>Calculates the board feet of one wood group of a part, including waste, for all pieces of the part.</summary>
+    /// <param name="lengthInches">The finished length in inches.</param>
+    /// <param name="thicknessInches">The finished thickness in inches.</param>
+    /// <param name="pieces">The number of identical pieces of the part in one finished product.</param>
+    /// <param name="wastePercent">The waste allowance as a percentage of finished volume.</param>
+    /// <param name="count">The number of strips in the group.</param>
+    /// <param name="widthInches">The finished width of each strip in inches.</param>
+    /// <returns>The board feet, or null when a value needed for the calculation is missing or not positive.</returns>
+    public static decimal? ForStrip(
+        decimal? lengthInches, decimal? thicknessInches, int pieces, decimal wastePercent, int count, decimal? widthInches) =>
+        ForPart(lengthInches, thicknessInches, pieces, wastePercent, [(count, widthInches)]);
+
     /// <summary>Calculates the board feet of one part for one finished product, including its waste allowance.</summary>
     /// <param name="lengthInches">The finished length in inches.</param>
     /// <param name="thicknessInches">The finished thickness in inches.</param>
