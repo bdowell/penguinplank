@@ -68,6 +68,7 @@ public enum PlanFilter
 /// <param name="Pull">The units to pull from stock, or <see langword="null"/> when undecided.</param>
 /// <param name="Make">The units to make, or <see langword="null"/> when undecided.</param>
 /// <param name="UnknownReason">The reason code when the quantity is unknown.</param>
+/// <param name="Position">The line's position in its order, so two lines of one variant in one order stay distinct.</param>
 public sealed record PlanRow(
     Guid VariantId,
     string Label,
@@ -79,7 +80,8 @@ public sealed record PlanRow(
     int? Available,
     int? Pull,
     int? Make,
-    string? UnknownReason);
+    string? UnknownReason,
+    int Position = 0);
 
 /// <summary>An order line that is not matched to a catalog variant, so its demand cannot be reconciled.</summary>
 /// <param name="OrderLabel">The order it belongs to.</param>
@@ -172,19 +174,19 @@ public static class FulfillmentPlanner
             {
                 if (line.AlreadyInShopify)
                 {
-                    rows.Add(new PlanRow(group.Key, label, sku, line.OrderLabel, line.ShipDate, line.Quantity, StockState.NeedsReconcile, available, null, null, reason));
+                    rows.Add(new PlanRow(group.Key, label, LineSku(line, sku), line.OrderLabel, line.ShipDate, line.Quantity, StockState.NeedsReconcile, available, null, null, reason, line.Position));
                     continue;
                 }
 
                 if (available is null)
                 {
-                    rows.Add(new PlanRow(group.Key, label, sku, line.OrderLabel, line.ShipDate, line.Quantity, StockState.Unknown, null, null, null, reason));
+                    rows.Add(new PlanRow(group.Key, label, LineSku(line, sku), line.OrderLabel, line.ShipDate, line.Quantity, StockState.Unknown, null, null, null, reason, line.Position));
                     continue;
                 }
 
                 int pull = Math.Min(line.Quantity, remaining);
                 remaining -= pull;
-                rows.Add(new PlanRow(group.Key, label, sku, line.OrderLabel, line.ShipDate, line.Quantity, StockState.Verified, available, pull, line.Quantity - pull, null));
+                rows.Add(new PlanRow(group.Key, label, LineSku(line, sku), line.OrderLabel, line.ShipDate, line.Quantity, StockState.Verified, available, pull, line.Quantity - pull, null, line.Position));
             }
         }
 
@@ -199,9 +201,14 @@ public static class FulfillmentPlanner
                     .ThenBy(row => row.ShipDate)
                     .ThenBy(row => row.Label, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(row => row.OrderLabel, StringComparer.Ordinal)
-                    .ThenBy(row => row.VariantId),
+                    .ThenBy(row => row.VariantId)
+                    .ThenBy(row => row.Position),
             ],
             Unmatched = unmatched,
         };
     }
+
+    // Each row shows the SKU printed on its own order line, so two lines matched to one variant can be told apart.
+    private static string? LineSku(DemandLine line, string? variantSku) =>
+        string.IsNullOrWhiteSpace(line.Sku) ? variantSku : line.Sku;
 }

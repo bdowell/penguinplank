@@ -19,6 +19,22 @@ public sealed class FulfillmentPlannerTests
     private static Dictionary<Guid, StockLookup> Stock(params (Guid Variant, StockLookup Lookup)[] entries) =>
         entries.ToDictionary(entry => entry.Variant, entry => entry.Lookup);
 
+    [Fact]
+    public void Build_TwoLinesOfOneVariantInOneOrder_KeepsTwoDistinctRowsWithTheirOwnSkus()
+    {
+        DemandLine first = new("FA-1", new DateOnly(2026, 12, 10), 1, s_a, "Item a", "BB-CH-01", "Cherry board", 2);
+        DemandLine second = new("FA-1", new DateOnly(2026, 12, 10), 2, s_a, "Item a", "BB-WAL-01", "Walnut board", 2);
+
+        FulfillmentPlan plan = FulfillmentPlanner.Build([first, second], Stock((s_a, Known(1))));
+
+        Assert.Equal(2, plan.Rows.Count);
+        Assert.Equal([1, 2], plan.Rows.Select(row => row.Position).Order());
+        Assert.Equal(["BB-CH-01", "BB-WAL-01"], plan.Rows.Select(row => row.Sku).Order(StringComparer.Ordinal));
+        Assert.NotEqual(plan.Rows[0], plan.Rows[1]);
+        Assert.Equal(1, plan.Rows.Sum(row => row.Pull));
+        Assert.Equal(3, plan.Rows.Sum(row => row.Make));
+    }
+
     [Theory]
     [InlineData(3, 1, 1, 2)]
     [InlineData(3, 3, 3, 0)]

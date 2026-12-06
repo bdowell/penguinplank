@@ -72,7 +72,24 @@ public sealed partial class LumberCostingComponentTests
 
         Assert.Contains("Order FA-100", page.Find("#plan-heading").TextContent, StringComparison.Ordinal);
         Assert.Contains(Day(s_ship), page.Find("#plan-heading").TextContent, StringComparison.Ordinal);
-        Assert.Equal("Complete", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal("Plan ready", page.Find("#plan-status").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Plan_TwoLinesOfOneVariantInOneOrder_ShowsBothRowsAndSurvivesARerender()
+    {
+        _fulfillment.Stock[_first] = 0;
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2), (_first, 2)));
+
+        // Equal rows used to share a render key, which crashed the page on the next render.
+        page.Find("#filter-make").Click();
+        page.Find("#filter-all").Click();
+
+        IReadOnlyList<AngleSharp.Dom.IElement> rows = page.FindAll($"tr[data-variant='{_first:N}']");
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(2, rows.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal("4", page.Find("#plan-make").TextContent.Trim());
     }
 
     [Fact]
@@ -148,7 +165,7 @@ public sealed partial class LumberCostingComponentTests
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 4)));
 
         Assert.Equal(["4", "0", "0", "4"], Cells(page, _first, "FA-1"));
-        Assert.Equal("Complete", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal("Plan ready", page.Find("#plan-status").TextContent.Trim());
     }
 
     [Theory]
@@ -164,7 +181,7 @@ public sealed partial class LumberCostingComponentTests
         AngleSharp.Dom.IElement row = page.Find(RowSelector(_second, "FA-1"));
         Assert.Contains("Stock unknown", row.TextContent, StringComparison.Ordinal);
         Assert.Contains(expected, row.QuerySelector(".stock-reason")!.TextContent, StringComparison.Ordinal);
-        Assert.Equal("Incomplete", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
         Assert.Equal("2", page.Find("#plan-unresolved").TextContent.Trim());
         Assert.Equal(["1", "2", "1", "0"], Cells(page, _first, "FA-1"));
     }
@@ -178,7 +195,7 @@ public sealed partial class LumberCostingComponentTests
 
         Assert.Contains("could not be read", page.Find(RowSelector(_first, "FA-1")).TextContent, StringComparison.Ordinal);
         Assert.NotEmpty(page.FindAll("#stock-error"));
-        Assert.Equal("Incomplete", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
     }
 
     [Fact]
@@ -188,7 +205,7 @@ public sealed partial class LumberCostingComponentTests
 
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2), (null, 3)));
 
-        Assert.Equal("Incomplete", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
         Assert.Equal(["2", "1", "1", "1"], Cells(page, _first, "FA-1"));
         Assert.Equal("3", page.Find("#plan-unresolved").TextContent.Trim());
         Assert.Contains("Review match", page.Find("#unmatched-lines").TextContent, StringComparison.Ordinal);
@@ -207,7 +224,7 @@ public sealed partial class LumberCostingComponentTests
         string row = page.Find(RowSelector(_first, "FA-1")).TextContent;
         Assert.Contains("Reconcile with Shopify order", row, StringComparison.Ordinal);
         Assert.Equal("0", page.Find("#plan-make").TextContent.Trim());
-        Assert.Equal("Incomplete", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
         Assert.NotEmpty(page.FindAll($"#faire-order-{order.Id:N}-reconcile"));
         Assert.Empty(page.FindAll("#overlap-review"));
     }
@@ -422,7 +439,7 @@ public sealed partial class LumberCostingComponentTests
         FaireOrderResponse order = Order("FA-1", s_ship, (null, 2));
         _fulfillment.Stock[_first] = 2;
         IRenderedComponent<OrderPlanning> page = RenderPlanning(order);
-        Assert.Equal("Incomplete", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
 
         page.Find("#unmatched-lines button").Click();
         page.Find($"#faire-match-{order.Lines[0].Id:N}").Focus();
@@ -430,7 +447,7 @@ public sealed partial class LumberCostingComponentTests
 
         Assert.Equal(_first, _faire.MappedVariant);
         Assert.Equal(["2", "2", "2", "0"], Cells(page, _first, "FA-1"));
-        Assert.Equal("Complete", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal("Plan ready", page.Find("#plan-status").TextContent.Trim());
     }
 
     [Fact]

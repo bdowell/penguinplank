@@ -160,11 +160,11 @@
                 <h3 id="plan-heading" class="h5 mb-0">@PlanHeading</h3>
                 @if (plan.IsComplete)
                 {
-                    <span id="plan-status" class="badge text-bg-success">Complete</span>
+                    <span id="plan-status" class="badge text-bg-success" title="Every unit is either pulled from Shopify stock or made. This does not mean the order is done.">Plan ready</span>
                 }
                 else
                 {
-                    <span id="plan-status" class="badge text-bg-warning">Incomplete</span>
+                    <span id="plan-status" class="badge text-bg-warning" title="Some units need a catalog match, a stock check or a Shopify order reconcile before they can be planned.">Needs review</span>
                 }
                 @if (_loadingPlan)
                 {
@@ -253,7 +253,7 @@
                         <tbody>
                             @foreach (PlanRow row in visible)
                             {
-                                <tr @key="row" id="@RowId(row)" data-variant="@row.VariantId.ToString("N")">
+                                <tr @key="(row.VariantId, row.OrderLabel, row.Position)" id="@RowId(row, plan)" data-variant="@row.VariantId.ToString("N")">
                                     <th scope="row" class="fw-normal">
                                         <div>@row.Label</div>
                                         <div class="small text-body-secondary">@(row.Sku ?? "No SKU") &middot; @row.OrderLabel@(row.ShipDate is DateOnly ship ? $", ships {ship:d}" : string.Empty)</div>
@@ -428,8 +428,13 @@
     // The oldest Shopify reading behind the counts on screen, so a stale count is always dated.
     private DateTimeOffset? CountsAsOf => _stock.Values.Select(lookup => lookup.SyncedAtUtc).Where(time => time is not null).Min() ?? _lastSync;
 
-    private static string RowId(PlanRow row) =>
-        $"plan-row-{row.VariantId:N}-{new string([.. row.OrderLabel.Where(char.IsLetterOrDigit)]).ToLowerInvariant()}";
+    // One row per variant and order keeps the plain id; a second line of the same variant in the same order adds its position.
+    private static string RowId(PlanRow row, FulfillmentPlan plan)
+    {
+        string id = $"plan-row-{row.VariantId:N}-{new string([.. row.OrderLabel.Where(char.IsLetterOrDigit)]).ToLowerInvariant()}";
+        bool shared = plan.Rows.Count(other => other.VariantId == row.VariantId && other.OrderLabel == row.OrderLabel) > 1;
+        return shared ? $"{id}-{row.Position}" : id;
+    }
 
     /// <summary>Recalculates the plan, for example after a recipe was saved.</summary>
     /// <returns>A task that completes when the plan is current.</returns>

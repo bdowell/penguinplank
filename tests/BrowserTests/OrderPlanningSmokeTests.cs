@@ -55,7 +55,7 @@ public sealed class OrderPlanningSmokeTests
         // Ordered, Available in Shopify, Pull from stock, Make.
         await Assertions.Expect(row.Locator("td")).ToHaveTextAsync(["3", "1", "1", "2"]);
         await Assertions.Expect(page.Locator("#counts-as-of")).ToBeVisibleAsync();
-        await Assertions.Expect(page.Locator("#plan-status")).ToHaveTextAsync("Incomplete");
+        await Assertions.Expect(page.Locator("#plan-status")).ToHaveTextAsync("Needs review");
         await Assertions.Expect(page.Locator("#unmatched-lines")).ToContainTextAsync("Review match");
 
         // Keyboard: the To make filter is a native button reached by Tab and pressed with Enter.
