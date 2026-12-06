@@ -23,6 +23,11 @@ public interface IInventoryApiClient
     /// <returns>The available stock.</returns>
     Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default);
 
+    /// <summary>Reads the Workshop Location, the one place stock is held, so forms can send it without asking.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The Workshop Location.</returns>
+    Task<ApiResult<WorkshopLocationResponse>> GetWorkshopLocationAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Lists inventory movements.</summary>
     /// <param name="query">The filters and paging.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

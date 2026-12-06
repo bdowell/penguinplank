@@ -94,6 +94,16 @@ public interface IShopifySyncStore
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The Shopify location global id, or <see langword="null"/> when none has been chosen.</returns>
     Task<string?> GetWorkshopShopifyLocationIdAsync(Guid connectionId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Links a Shopify location to the workshop: an existing mapping of that Shopify location is pointed at the workshop,
+    /// otherwise a new one is added. The sync calls it when the store has exactly one Shopify location and none is linked.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="location">The store's only Shopify location.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The Shopify location global id, or <see langword="null"/> when there is no active Workshop location.</returns>
+    Task<string?> LinkWorkshopShopifyLocationAsync(ShopifySyncConnection connection, ShopifyLocation location, CancellationToken cancellationToken);
     /// <summary>Updates one Shopify-reported quantity without disturbing other inventory snapshots.</summary>
     Task UpsertInventorySnapshotAsync(Guid connectionId, InventorySnapshotRow row, DateTimeOffset syncedAtUtc, CancellationToken cancellationToken);
 }

@@ -46,6 +46,10 @@ public sealed class EfInventoryReader : IInventoryReader
     }
 
     /// <inheritdoc />
+    public Task<Guid?> GetWorkshopLocationIdAsync(CancellationToken cancellationToken) =>
+        WorkshopLocationResolver.GetAsync(_dbContext, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<Result<Page<InventoryBalanceView>>> ListBalancesAsync(
         InventoryBalanceQuery query,
         ActorContext actor,

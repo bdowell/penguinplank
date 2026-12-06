@@ -378,6 +378,50 @@ public sealed class EfShopifySyncStore : IShopifySyncStore
     }
 
     /// <inheritdoc />
+    public async Task<string?> LinkWorkshopShopifyLocationAsync(
+        ShopifySyncConnection connection,
+        ShopifyLocation location,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(location);
+        Guid? workshopId = await PenguinPlank.Infrastructure.Markets.WorkshopLocationResolver.GetAsync(_dbContext, cancellationToken).ConfigureAwait(false);
+        if (workshopId is not Guid workshop)
+        {
+            return null;
+        }
+
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        EntityMapping? existing = await _dbContext.EntityMappings
+            .Where(mapping => mapping.ConnectionId == connection.Id && mapping.OwnerType == LocationOwnerType && mapping.ExternalId == location.Id)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (existing is null)
+        {
+            _dbContext.EntityMappings.Add(new EntityMapping
+            {
+                Id = _identifierGenerator.NewId(),
+                ConnectionId = connection.Id,
+                Platform = connection.Platform,
+                Account = connection.Account,
+                ExternalId = location.Id,
+                OwnerType = LocationOwnerType,
+                InternalId = workshop,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now,
+            });
+        }
+        else
+        {
+            existing.InternalId = workshop;
+            existing.UpdatedAtUtc = now;
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return location.Id;
+    }
+
+    /// <inheritdoc />
     public async Task<string?> GetWorkshopShopifyLocationIdAsync(Guid connectionId, CancellationToken cancellationToken)
     {
         Guid? workshopId = await PenguinPlank.Infrastructure.Markets.WorkshopLocationResolver.GetAsync(_dbContext, cancellationToken).ConfigureAwait(false);

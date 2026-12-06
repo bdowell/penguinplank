@@ -75,7 +75,7 @@ public sealed class EventPackingComponentTests : IDisposable
 
         Assert.Contains(
             page.FindAll("button"),
-            b => b.GetAttribute("aria-label") == "Pack and transfer 8 of Plank to the event location");
+            b => b.GetAttribute("aria-label") == "Pack and transfer 8 of Plank to the event");
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed class EventPackingComponentTests : IDisposable
         await WaitForTextAsync(page, "Pack and transfer 8 to event");
 
         Button(page, "Pack and transfer 8 to event").Click();
-        await WaitForTextAsync(page, "Packed 8 and transferred to the event location.");
+        await WaitForTextAsync(page, "Packed 8 for the event.");
 
         PackCall call = Assert.Single(_markets.PackCalls);
         Assert.Equal(s_productItemId, call.ItemId);

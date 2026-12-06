@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject IIdempotencyKeyGenerator KeyGenerator
+@inject IFulfillmentApiClient FulfillmentApi
 
 <CatalogPage Title="@(_variant?.Sku ?? "Edit variant")" Description="Change this variant. Price changes apply to future sales only. Past sales keep the price they were sold at.">
     <p><a href="catalog/variants">Back to variants</a></p>
@@ -50,8 +51,14 @@
                     <dd class="mb-1">@_variant.Sku</dd>
                     <dt class="fw-semibold">Name</dt>
                     <dd class="mb-1">@(string.IsNullOrWhiteSpace(_variant.Name) ? "None" : _variant.Name)</dd>
-                    <dt class="fw-semibold">Tracking mode</dt>
-                    <dd class="mb-1">@_variant.TrackingMode</dd>
+                    <dt class="fw-semibold">In Shopify</dt>
+                    <dd class="mb-1" id="variant-shopify-stock">
+                        @ShopifyStockText.Count(_stock) @ShopifyStockText.AsOf(_stock)
+                        @if (ShopifyStockText.Explanation(_stock) is { } why)
+                        {
+                            <div class="small text-body-secondary">@why</div>
+                        }
+                    </dd>
                 </dl>
                 <div class="row g-3 mb-2">
                     <div class="col-md-6">
@@ -122,6 +129,7 @@
     private VariantDraft _draft = new();
     private IReadOnlyList<string> _problems = [];
     private ApiError? _loadError;
+    private FulfillmentStockItemResponse? _stock;
 
     [Parameter]
     public Guid VariantId { get; set; }
@@ -171,6 +179,20 @@
             _draft = VariantDraft.From(variant);
             _problems = [];
             Session.Load(variant.ETag);
+            await LoadStockAsync();
+        }
+    }
+
+    private async Task LoadStockAsync()
+    {
+        try
+        {
+            IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>? stock = await ShopifyStockLookup.FindAsync(FulfillmentApi, [VariantId], _cts.Token);
+            _stock = stock?.GetValueOrDefault(VariantId);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
         }
     }
 

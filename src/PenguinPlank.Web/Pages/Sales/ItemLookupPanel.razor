@@ -1,5 +1,8 @@
 @implements IDisposable
 @inject IInventoryApiClient InventoryApi
+@inject IFulfillmentApiClient FulfillmentApi
+@using PenguinPlank.Contracts.Fulfillment
+@using PenguinPlank.Web.Catalog
 
 <section aria-labelledby="lookup-heading">
     <h2 id="lookup-heading">Find an item</h2>
@@ -75,20 +78,13 @@
                 }
             </dl>
 
-            <h4 id="lookup-onhand-heading">On hand by location</h4>
-            @if (item.OnHand.Count == 0)
-            {
-                <p>No stock is held at any location.</p>
-            }
-            else
-            {
-                <ul aria-labelledby="lookup-onhand-heading">
-                    @foreach (LookupLocationQuantityResponse row in item.OnHand)
-                    {
-                        <li>@row.LocationName: @row.Quantity</li>
-                    }
-                </ul>
-            }
+            <p id="lookup-shopify-stock">
+                <span class="fw-semibold">In Shopify:</span> @ShopifyStockText.Count(_stock) @ShopifyStockText.AsOf(_stock)
+                @if (_stockLoaded && ShopifyStockText.Explanation(_stock) is { } why)
+                {
+                    <span class="d-block small text-body-secondary">@why</span>
+                }
+            </p>
 
             @if (AddToSale is not null && !item.IsArchived)
             {
@@ -103,6 +99,8 @@
     private string _text = string.Empty;
     private string? _lastQuery;
     private ItemLookupResponse? _item;
+    private FulfillmentStockItemResponse? _stock;
+    private bool _stockLoaded;
     private string? _notFoundCode;
     private string? _failureMessage;
     private string? _addedMessage;
@@ -161,6 +159,10 @@
             if (result.IsSuccess && result.Value is { } response)
             {
                 ShowResult(query, response);
+                if (response.Found)
+                {
+                    await LoadStockAsync(response);
+                }
             }
             else if (result.Error is { } error)
             {
@@ -178,6 +180,20 @@
         {
             _isLooking = false;
         }
+    }
+
+    private async Task LoadStockAsync(ItemLookupResponse item)
+    {
+        _stock = null;
+        _stockLoaded = false;
+        if (item.VariantId is not Guid variantId)
+        {
+            return;
+        }
+
+        IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>? stock = await ShopifyStockLookup.FindAsync(FulfillmentApi, [variantId], _cts.Token);
+        _stock = stock?.GetValueOrDefault(variantId);
+        _stockLoaded = true;
     }
 
     private void ShowResult(string query, ItemLookupResponse response)

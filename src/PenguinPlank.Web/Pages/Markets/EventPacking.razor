@@ -7,7 +7,7 @@
 @inject AuthSession Session
 @inject IJSRuntime JsRuntime
 
-<MarketPage Title="@(_list is null ? "Packing list" : "Packing list: " + _list.EventName)" ShowNewEvent="@Session.IsOwner" Description="What to bring to this event. Packing moves stock from the workshop to the event location. Ticking a checklist item only records that you checked it.">
+<MarketPage Title="@(_list is null ? "Packing list" : "Packing list: " + _list.EventName)" ShowNewEvent="@Session.IsOwner" Description="What to bring to this event. Packing records the stock you take from the workshop to this event. Ticking a checklist item only records that you checked it.">
     @if (_loadError is not null && _list is null)
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
@@ -60,7 +60,7 @@
             </p>
             <p class="text-body-secondary">
                 A box is checked only after the server confirms it. Checking a box never moves stock.
-                <strong>Pack and transfer</strong> moves stock from the workshop to the event location.
+                <strong>Pack and transfer</strong> records stock you take from the workshop to this event.
             </p>
 
             <section aria-labelledby="packing-products-heading">
@@ -95,7 +95,6 @@
     private Func<Task>? _retry;
     private PackingListResponse? _list;
     private EventResponse? _event;
-    private EventAllocationsResponse? _allocations;
     private ApiError? _loadError;
     private string? _notice;
     private string? _printError;
@@ -206,16 +205,13 @@
     private RenderFragment PackControl(PackingListLineResponse line, EventPackingItemResponse item) => @<text>
         @{
             int remaining = PackingQuantities.RemainingToPack(line.PlannedQuantity, line.PackedQuantity);
-            IReadOnlyList<Guid> pieces = line.ReferenceId is Guid variantId && _allocations is not null
-                ? [.. PackingQuantities.ReservedPieces(_allocations.Allocations, variantId).Take(remaining)]
-                : [];
-            int quantity = pieces.Count > 0 ? pieces.Count : remaining;
+            int quantity = remaining;
         }
         @if (quantity > 0)
         {
             <button type="button" class="btn btn-primary packing-pack" disabled="@Commands.IsBusy"
-                    aria-label="Pack and transfer @quantity of @(line.Label ?? line.Kind) to the event location"
-                    @onclick="() => PackAsync(new PackRequest(item, quantity, pieces))">
+                    aria-label="Pack and transfer @quantity of @(line.Label ?? line.Kind) to the event"
+                    @onclick="() => PackAsync(new PackRequest(item, quantity, []))">
                 Pack and transfer @quantity to event
             </button>
         }
@@ -313,7 +309,6 @@
             _sectionErrors.Clear();
             await LoadEventAsync();
             await LoadItemsAsync();
-            await LoadAllocationsAsync();
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {
@@ -353,20 +348,6 @@
         }
     }
 
-    private async Task LoadAllocationsAsync()
-    {
-        ApiResult<EventAllocationsResponse> result = await MarketsApi.GetAllocationsAsync(EventId, _cts.Token);
-        if (result.Value is { } allocations)
-        {
-            _allocations = allocations;
-        }
-        else if (result.Error is { } error)
-        {
-            _allocations = null;
-            _sectionErrors.Add("Allocations could not be loaded. " + CatalogMessages.DescribeLoad(error));
-        }
-    }
-
     private Task PackAsync(PackRequest request) =>
         ExecuteAsync(
             request.Signature(),
@@ -375,7 +356,7 @@
                 new PackItemContract { Quantity = request.Quantity, PieceIds = request.PieceIds.Count > 0 ? request.PieceIds : null },
                 key,
                 ct),
-            _ => $"Packed {request.Quantity} and transferred to the event location.");
+            _ => $"Packed {request.Quantity} for the event.");
 
     private Task CheckAsync(CheckRequest request) =>
         ExecuteAsync(

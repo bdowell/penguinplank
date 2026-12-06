@@ -17,6 +17,7 @@ namespace PenguinPlank.UnitTests.Web;
 /// </summary>
 public sealed class SalesComponentTests : IDisposable
 {
+    private readonly FakeShopifyStockClient _stock = new();
     private static readonly Guid s_variantId = Guid.Parse("22222222-2222-2222-2222-111111111111");
     private static readonly Guid s_locationId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     private static readonly Guid s_saleId = Guid.Parse("66666666-6666-6666-6666-666666666666");
@@ -28,6 +29,7 @@ public sealed class SalesComponentTests : IDisposable
     public SalesComponentTests()
     {
         _context.Services.AddSingleton<IInventoryApiClient>(_inventory);
+        _context.Services.AddSingleton<IFulfillmentApiClient>(_stock);
         _context.Services.AddSingleton<ISalesApiClient>(_sales);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new SequentialKeys());
         _context.Services.AddSingleton<TimeProvider>(new FixedTimeProvider());
@@ -36,8 +38,9 @@ public sealed class SalesComponentTests : IDisposable
     public void Dispose() => _context.Dispose();
 
     [Fact]
-    public async Task Lookup_TypedCodeAndSubmit_ShowsOnHandByLocationAndSellsNothingAsync()
+    public async Task Lookup_TypedCodeAndSubmit_ShowsShopifyCountAndSellsNothingAsync()
     {
+        _stock.Counts[s_variantId] = 7;
         _inventory.Lookups.Enqueue(ApiResult.Success(FoundItem()));
         IRenderedComponent<LookupPage> page = await RenderAsync<LookupPage>("Staff");
 
@@ -45,8 +48,9 @@ public sealed class SalesComponentTests : IDisposable
         page.Find("form[role='search']").Submit();
 
         Assert.Equal(["sku-1"], _inventory.Codes);
-        Assert.Contains("Workshop: 4", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Table: 2", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("In Shopify:", page.Find("#lookup-shopify-stock").TextContent, StringComparison.Ordinal);
+        Assert.Contains("7", page.Find("#lookup-shopify-stock").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Table", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent == "Add to sale");
         Assert.Empty(_sales.SaleCalls);
     }
@@ -112,7 +116,7 @@ public sealed class SalesComponentTests : IDisposable
         FindButton(page, "Try again").Click();
 
         Assert.Equal(["SKU-1", "SKU-1"], _inventory.Codes);
-        Assert.Contains("Workshop: 4", page.Markup, StringComparison.Ordinal);
+        Assert.NotNull(page.Find("#lookup-shopify-stock"));
     }
 
     [Fact]
@@ -124,7 +128,6 @@ public sealed class SalesComponentTests : IDisposable
         AddLookedUpItem(page);
         Assert.DoesNotContain("Sale recorded", page.Markup, StringComparison.Ordinal);
 
-        page.Find("#sale-location").Input(s_locationId.ToString());
         page.Find("#sale-payment").Change("Card");
         page.Find("#line-quantity-1").Change("2");
         page.Find("#line-price-1").Change("12.50");
@@ -269,7 +272,6 @@ public sealed class SalesComponentTests : IDisposable
         page.Find("#return-line").Change(s_lineId.ToString());
         page.Find("#return-quantity").Change("1");
         page.Find("#return-refund").Change("12.50");
-        page.Find("#return-location").Input(s_locationId.ToString());
         page.Find("form[aria-label='Return details']").Submit();
 
         ReturnCall call = Assert.Single(_sales.ReturnCalls);
@@ -314,7 +316,6 @@ public sealed class SalesComponentTests : IDisposable
         LoadReturnSale(page);
         page.Find("#return-line").Change(s_lineId.ToString());
         page.Find("#return-refund").Change("1");
-        page.Find("#return-location").Input(s_locationId.ToString());
 
         page.Find("form[aria-label='Return details']").Submit();
 
@@ -402,7 +403,6 @@ public sealed class SalesComponentTests : IDisposable
 
     private static void FillSale(IRenderedComponent<SalesPage> page)
     {
-        page.Find("#sale-location").Input(s_locationId.ToString());
         page.Find("#line-price-1").Change("12.50");
     }
 
@@ -565,6 +565,9 @@ public sealed class SalesComponentTests : IDisposable
 
         public Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<ApiResult<WorkshopLocationResponse>> GetWorkshopLocationAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApiResult.Success(new WorkshopLocationResponse { LocationId = s_locationId }));
 
         public Task<ApiResult<PagedResponse<InventoryMovementResponse>>> ListMovementsAsync(InventoryMovementQuery query, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

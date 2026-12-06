@@ -285,7 +285,7 @@ public sealed class PlanTextTests
     [Theory]
     [InlineData("VariantNotLinked", "not linked to a Shopify variant")]
     [InlineData("NoInventoryRecord", "no inventory record")]
-    [InlineData("WorkshopNotLinkedToShopify", "Settings")]
+    [InlineData("WorkshopNotLinkedToShopify", "Refresh from Shopify")]
     [InlineData("NoInventorySynced", "synced")]
     [InlineData("SerializedTracking", "tracked by piece")]
     [InlineData("ReadFailed", "could not be read")]

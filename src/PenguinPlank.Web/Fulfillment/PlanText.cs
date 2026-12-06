@@ -57,7 +57,7 @@ public static class PlanText
     public static string UnknownReason(string? reasonCode) => reasonCode switch
     {
         "NoInventorySynced" => "No Shopify inventory has been synced for the workshop yet.",
-        "WorkshopNotLinkedToShopify" => "The workshop is not linked to a Shopify location yet. Choose it in Settings.",
+        "WorkshopNotLinkedToShopify" => "The workshop is not linked to Shopify yet. Refresh from Shopify to link it; this works when the Shopify store has one location.",
         "VariantNotLinked" => "This variant is not linked to a Shopify variant.",
         "SerializedTracking" => "This variant is tracked by piece, which the Shopify sync does not carry.",
         "NoInventoryRecord" => "Shopify has no inventory record for this variant at the workshop.",

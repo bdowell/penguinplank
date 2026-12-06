@@ -9,6 +9,7 @@ namespace PenguinPlank.UnitTests.Web;
 
 public sealed class VariantRecipeLinkComponentTests : IDisposable
 {
+    private readonly FakeShopifyStockClient _stock = new();
     private readonly BunitContext _context = new();
     private readonly Guid _withRecipe = Guid.NewGuid();
     private readonly Guid _withoutRecipe = Guid.NewGuid();
@@ -27,6 +28,7 @@ public sealed class VariantRecipeLinkComponentTests : IDisposable
         _costing.Recipes.Add(_withRecipe);
         _context.Services.AddSingleton<ICatalogApiClient>(new VariantListCatalogClient(_variants));
         _context.Services.AddSingleton<ICostingApiClient>(_costing);
+        _context.Services.AddSingleton<IFulfillmentApiClient>(_stock);
     }
 
     public void Dispose() => _context.Dispose();

@@ -76,7 +76,7 @@ public sealed class MobilePackingAndSaleFlowSmokeTests
         // Act 2: pack the reserved quantity of the product to the Event Location.
         await page.GetByRole(
                 AriaRole.Button,
-                new PageGetByRoleOptions { Name = $"Pack and transfer {PackedQuantity} of {productLabel} to the event location" })
+                new PageGetByRoleOptions { Name = $"Pack and transfer {PackedQuantity} of {productLabel} to the event" })
             .ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Article, new PageGetByRoleOptions { Name = productLabel }))
             .ToContainTextAsync(new Regex($@"Packed\s*{PackedQuantity}"));

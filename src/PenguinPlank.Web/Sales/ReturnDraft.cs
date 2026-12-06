@@ -72,7 +72,7 @@ public sealed class ReturnDraft
 
         if (NeedsLocation && (!Guid.TryParse(LocationId?.Trim(), out Guid location) || location == Guid.Empty))
         {
-            problems.Add("Enter the location id that receives the restocked item.");
+            problems.Add("The workshop could not be found, so the item cannot be restocked. Reload the page and try again.");
         }
 
         if (NeedsReason && string.IsNullOrWhiteSpace(Reason))

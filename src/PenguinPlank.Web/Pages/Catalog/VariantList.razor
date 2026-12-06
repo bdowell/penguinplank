@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
+@inject IFulfillmentApiClient FulfillmentApi
 @inject AuthSession Session
 
 <CatalogPage Title="Variants" Description="A variant is one sellable version of a product, with its own SKU and price. Stock is counted per variant, the same way Shopify counts it.">
@@ -40,13 +41,16 @@
         }
         else
         {
-            <div class="table-responsive">
+            @if (_stock is null)
+            {
+                <p class="text-body-secondary" role="status">@ShopifyStockText.ReadFailedExplanation</p>
+            }            <div class="table-responsive">
                 <table class="table table-stack table-striped table-hover align-middle" aria-label="Variants">
                     <thead>
                         <tr>
                             <th scope="col">SKU</th>
                             <th scope="col">Name</th>
-                            <th scope="col">Tracking</th>
+                            <th scope="col" class="text-end">In Shopify</th>
                             <th scope="col" class="text-end">Retail price</th>
                             <th scope="col">Status</th>
                             <th scope="col"><span class="visually-hidden">Actions</span></th>
@@ -58,8 +62,13 @@
                             <tr>
                                 <th scope="row" id="variant-@variant.VariantId">@variant.Sku</th>
                                 <td data-label="Name">@(string.IsNullOrWhiteSpace(variant.Name) ? "None" : variant.Name)</td>
-                                <td data-label="Tracking">@variant.TrackingMode (@variant.UnitOfMeasure)</td>
-                                <td data-label="Retail price" class="text-end">@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</td>
+                                <td data-label="In Shopify" class="text-end">
+                                    @ShopifyStockText.Count(_stock?.GetValueOrDefault(variant.VariantId))
+                                    @if (_stock is not null && ShopifyStockText.Explanation(_stock.GetValueOrDefault(variant.VariantId)) is { } why)
+                                    {
+                                        <div class="small text-body-secondary">@why</div>
+                                    }
+                                </td>                                <td data-label="Retail price" class="text-end">@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</td>
                                 <td data-label="Status">@(variant.IsActive ? "Active" : "Archived")</td>
                                 <td data-label="" class="text-end">
                                     <a class="btn btn-primary" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
@@ -85,6 +94,7 @@
     private string? _appliedSearch;
     private bool _includeArchived;
     private IReadOnlySet<Guid>? _recipes;
+    private IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>? _stock;
 
     protected override Task OnInitializedAsync() => LoadPageAsync(1);
 
@@ -115,6 +125,9 @@
             _recipes = Session.IsOwner && _list.Items.Count > 0
                 ? await VariantRecipeLookup.FindAsync(CostingApi, _list.Items.Select(item => item.VariantId), _cts.Token)
                 : null;
+            _stock = _list.Items.Count > 0
+                ? await ShopifyStockLookup.FindAsync(FulfillmentApi, _list.Items.Select(item => item.VariantId), _cts.Token)
+                : new Dictionary<Guid, FulfillmentStockItemResponse>();
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {

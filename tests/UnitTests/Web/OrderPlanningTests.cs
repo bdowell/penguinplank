@@ -95,7 +95,6 @@ public sealed partial class LumberCostingComponentTests
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
         page.Find($"{RowSelector(_first, "FA-1")} button").Click();
         page.Find($"#shopify-connection-{_first:N}").Change(_connections.ConnectionId.ToString());
-        page.Find($"#shopify-location-{_first:N}").Change("gid://shopify/Location/1");
         page.Find($"#shopify-quantity-{_first:N}").Change("7");
         page.FindAll($"{RowSelector(_first, "FA-1")} button").Single(button => button.TextContent.Trim() == "Update Shopify").Click();
 
@@ -113,7 +112,6 @@ public sealed partial class LumberCostingComponentTests
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
         page.Find($"{RowSelector(_first, "FA-1")} button").Click();
         page.Find($"#shopify-connection-{_first:N}").Change(_connections.ConnectionId.ToString());
-        page.Find($"#shopify-location-{_first:N}").Change("gid://shopify/Location/1");
         page.Find($"#shopify-quantity-{_first:N}").Change("7");
         page.FindAll($"{RowSelector(_first, "FA-1")} button").Single(button => button.TextContent.Trim() == "Update Shopify").Click();
 
@@ -330,13 +328,14 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
-    public void Plan_ShowsLocationsLastSyncAndReadOnlyNote()
+    public void Plan_LinkedWorkshop_NamesNoLocationAndShowsReadOnlyNote()
     {
         _fulfillment.Stock[_first] = 1;
 
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
 
-        Assert.Contains("Shopify warehouse", page.Find("#stock-locations").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("#stock-locations"));
+        Assert.DoesNotContain("Shopify warehouse", page.Markup, StringComparison.Ordinal);
         Assert.Contains("does not reserve or deduct stock", page.Find("#plan-readonly-note").TextContent, StringComparison.Ordinal);
     }
 
@@ -486,20 +485,20 @@ public sealed partial class LumberCostingComponentTests
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
 
         Assert.Equal(["3", "1", "1", "2"], Cells(page, _first, "FA-1"));
-        Assert.Contains("2 more at another Shopify location", page.Find(RowSelector(_first, "FA-1") + " .elsewhere-note").TextContent, StringComparison.Ordinal);
+        Assert.Contains("2 more outside the workshop", page.Find(RowSelector(_first, "FA-1") + " .elsewhere-note").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Plan_WorkshopNotLinkedToShopify_SaysSoAndLinksToSettings()
+    public void Plan_WorkshopNotLinkedToShopify_SaysSoAndSaysToRefresh()
     {
         _fulfillment.WorkshopLinked = false;
         _fulfillment.Reasons[_first] = "WorkshopNotLinkedToShopify";
 
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
 
-        Assert.Contains("not linked to a Shopify location", page.Find("#stock-locations").TextContent, StringComparison.Ordinal);
-        Assert.Equal("settings", page.Find("#stock-locations a").GetAttribute("href"));
-        Assert.Contains("Choose it in Settings", page.Find(RowSelector(_first, "FA-1") + " .stock-reason").TextContent, StringComparison.Ordinal);
+        Assert.Contains("not linked to Shopify yet", page.Find("#stock-locations").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("#stock-locations a"));
+        Assert.Contains("Refresh from Shopify to link it", page.Find(RowSelector(_first, "FA-1") + " .stock-reason").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]

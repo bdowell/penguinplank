@@ -31,25 +31,19 @@
         {
             @if (_locations.Count == 0)
             {
-                <p>No stocked Shopify locations were found for this item.</p>
+                <p>Shopify has no stock record for this item.</p>
             }
-            else
+            else if (_locations.Count > 1)
             {
-                <label for="@($"shopify-location-{VariantId:N}")" class="form-label mt-2">Shopify location</label>
-                <select id="@($"shopify-location-{VariantId:N}")" class="form-select" disabled="@_busy" @bind="_location" @bind:after="LocationChanged">
-                    <option value="">Choose a location</option>
-                    @foreach (ShopifyInventoryLocationResponse location in _locations)
-                    {
-                        <option value="@location.Id">@location.Name (available: @location.Available)</option>
-                    }
-                </select>
-                @if (SelectedLocation is not null)
-                {
-                    <label for="@($"shopify-quantity-{VariantId:N}")" class="form-label mt-2">New available quantity</label>
-                    <input id="@($"shopify-quantity-{VariantId:N}")" type="number" min="0" step="1" class="form-control" disabled="@_busy" @bind="_quantity" />
-                    <p class="form-text">This sets Shopify available stock at this location; it does not reserve the order.</p>
-                    <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _quantity is null || _quantity < 0)" @onclick="SaveAsync">Update Shopify</button>
-                }
+                <p>Shopify lists this item in more than one place. Update its quantity in Shopify.</p>
+            }
+            else if (SelectedLocation is { } selected)
+            {
+                <p class="mt-2 mb-1">Shopify available now: @selected.Available</p>
+                <label for="@($"shopify-quantity-{VariantId:N}")" class="form-label">New available quantity</label>
+                <input id="@($"shopify-quantity-{VariantId:N}")" type="number" min="0" step="1" class="form-control" disabled="@_busy" @bind="_quantity" />
+                <p class="form-text">This sets Shopify's available stock; it does not reserve the order.</p>
+                <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _quantity is null || _quantity < 0)" @onclick="SaveAsync">Update Shopify</button>
             }
         }
         @if (_message is not null)
@@ -85,7 +79,6 @@
 
     private void Open() { _open = true; _message = null; }
     private void Close() { _open = false; _locations = null; _connection = string.Empty; _location = string.Empty; _quantity = null; }
-    private void LocationChanged() => _quantity = SelectedLocation?.Available;
 
     private async Task LoadAsync()
     {
@@ -109,6 +102,13 @@
             }
 
             _locations = result.Value!.Locations;
+
+            // The business stocks one place, so the item's only Shopify location is the one to update.
+            if (_locations.Count == 1)
+            {
+                _location = _locations[0].Id;
+                _quantity = _locations[0].Available;
+            }
         }
         finally { _busy = false; }
     }

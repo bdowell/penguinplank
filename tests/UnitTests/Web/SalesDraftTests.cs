@@ -82,7 +82,7 @@ public sealed class SalesDraftTests
         IReadOnlyList<string> problems = draft.Validate();
 
         Assert.Contains("Add at least one item to the sale.", problems);
-        Assert.Contains(problems, problem => problem.Contains("event id or a location id", StringComparison.Ordinal));
+        Assert.Contains(problems, problem => problem.Contains("workshop could not be found", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class SalesDraftTests
     {
         var draft = new ReturnDraft { SaleLineId = Guid.NewGuid(), Quantity = 1, RefundAmount = 5m, Disposition = ReturnDraft.Restock };
 
-        Assert.Contains(draft.Validate(), problem => problem.Contains("location id", StringComparison.Ordinal));
+        Assert.Contains(draft.Validate(), problem => problem.Contains("workshop could not be found", StringComparison.Ordinal));
     }
 
     [Theory]

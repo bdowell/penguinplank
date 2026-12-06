@@ -123,6 +123,15 @@ public static class InventoryEndpoints
                 });
         });
 
+        // The business holds stock only at the workshop, so screens send this Location without asking for one.
+        group.MapGet("/workshop-location", async (HttpContext httpContext, IInventoryReader reader) =>
+        {
+            Guid? workshop = await reader.GetWorkshopLocationIdAsync(httpContext.RequestAborted).ConfigureAwait(false);
+            return workshop is Guid id
+                ? Microsoft.AspNetCore.Http.Results.Ok(new WorkshopLocationResponse { LocationId = id })
+                : CatalogResults.Problem(new BusinessError(ErrorCode.NotFound, "There is no active Workshop location."), httpContext);
+        });
+
         // Read-only item lookup (requirement 11). GET never creates a Sale or stock command, and the
         // response is staff-safe: no cost field exists on the contract. No match is a 200 with found=false.
         group.MapGet("/lookup", async (

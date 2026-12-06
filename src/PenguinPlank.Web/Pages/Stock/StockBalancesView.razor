@@ -44,7 +44,6 @@
                     <thead>
                         <tr>
                             <th scope="col">Variant</th>
-                            <th scope="col">Location</th>
                             <th scope="col" class="text-end">Quantity</th>
                             @if (Session.IsOwner)
                             {
@@ -58,7 +57,6 @@
                         {
                             <tr>
                                 <th scope="row" id="balance-@balance.BalanceId">@StockMessages.VariantLabel(balance.VariantId, Variants)</th>
-                                <td data-label="Location">@balance.LocationId</td>
                                 <td data-label="Quantity" class="text-end">@balance.Quantity</td>
                                 @if (Session.IsOwner)
                                 {
@@ -88,7 +86,21 @@
     [Parameter, EditorRequired]
     public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
 
-    protected override Task OnInitializedAsync() => LoadPageAsync(1);
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Only the workshop's balances are shown: it is the one place stock is held.
+            _filter.LocationId = await WorkshopLocation.LoadAsync(InventoryApi, _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _applied = _filter.Snapshot();
+        await LoadPageAsync(1);
+    }
 
     public void Dispose()
     {

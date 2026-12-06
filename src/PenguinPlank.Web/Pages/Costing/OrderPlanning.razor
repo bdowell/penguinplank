@@ -183,11 +183,14 @@
                     <strong>Inventory:</strong> the available count Shopify reports at the workshop.
                     @if (_locations.Count > 0)
                     {
-                        <span id="stock-locations">@(_locations.Any(location => location.IsShopifyLocation) ? $"Shopify location: {_locations[0].Name}." : "The workshop is not linked to a Shopify location yet.") @if (!_locations.Any(location => location.IsShopifyLocation)) { <a href="settings">Choose it in Settings</a> }</span>
+                        @if (!_locations.Any(location => location.IsShopifyLocation))
+                        {
+                            <span id="stock-locations">The workshop is not linked to Shopify yet. Refresh from Shopify to link it.</span>
+                        }
                     }
                     else if (_stockLoaded)
                     {
-                        <span id="stock-locations">There is no active Workshop location.</span>
+                        <span id="stock-locations">The workshop record is missing, so Shopify counts cannot be shown.</span>
                     }
                 </div>
                 <div>Last successful sync: <span id="last-sync">@PlanText.SyncTime(_lastSync)</span></div>
@@ -256,7 +259,7 @@
                                         <div class="small text-body-secondary">@(row.Sku ?? "No SKU") &middot; @row.OrderLabel@(row.ShipDate is DateOnly ship ? $", ships {ship:d}" : string.Empty)</div>
                                         @if (_elsewhere.GetValueOrDefault(row.VariantId) is int elsewhere and > 0)
                                         {
-                                            <div class="small text-warning-emphasis elsewhere-note">Shopify lists @elsewhere more at another Shopify location. Not counted; move them to the workshop's location in Shopify if they are here.</div>
+                                            <div class="small text-warning-emphasis elsewhere-note">Shopify lists @elsewhere more outside the workshop. They are not counted.</div>
                                         }
                                         <ShopifyInventoryEditor VariantId="@row.VariantId" Connections="@_shopify" Disabled="@(_busy || _refreshing)" OnUpdated="ShopifyUpdatedAsync" />
                                     </th>
