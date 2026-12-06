@@ -530,6 +530,34 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
+    public void Refresh_ShopifySyncFails_ShowsTheSyncsOwnReason()
+    {
+        _fulfillment.Stock[_first] = 1;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+        _import.SyncError = new ApiError(ApiErrorKind.Server, 502, "ShopifySyncFailed", "Shopify sync failed", "No Shopify access token is configured for the connection's credential reference.", "ref-1");
+
+        page.Find("#refresh-inventory").Click();
+
+        string error = page.Find("#refresh-error").TextContent;
+        Assert.Contains("No Shopify access token is configured", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("unexpected problem", error, StringComparison.Ordinal);
+        Assert.Contains("text-break", page.Find("#refresh-error").ClassList);
+    }
+
+    [Fact]
+    public void Refresh_OtherServerError_KeepsTheGenericMessage()
+    {
+        _fulfillment.Stock[_first] = 1;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+        _import.SyncError = new ApiError(ApiErrorKind.Server, 500, null, "Server error", "System.InvalidOperationException at ...", "ref-2");
+
+        page.Find("#refresh-inventory").Click();
+
+        string error = page.Find("#refresh-error").TextContent;
+        Assert.Contains("unexpected problem", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("InvalidOperationException", error, StringComparison.Ordinal);
+    }
+    [Fact]
     public void Import_ActionIsBehindAButtonUntilOpened()
     {
         IRenderedComponent<OrderPlanning> page = RenderPlanning();

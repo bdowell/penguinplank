@@ -205,7 +205,7 @@
             </div>
             @if (_refreshError is not null)
             {
-                <div id="refresh-error" role="alert" class="alert alert-danger py-2">
+                <div id="refresh-error" role="alert" class="alert alert-danger py-2 text-break">
                     Inventory refresh failed: @_refreshError
                     @if (CountsAsOf is DateTimeOffset dated)
                     {
@@ -219,7 +219,7 @@
             }
             @if (_stockError is not null)
             {
-                <div id="stock-error" role="alert" class="alert alert-danger py-2">@_stockError Stock is shown as Stock unknown until it loads.</div>
+                <div id="stock-error" role="alert" class="alert alert-danger py-2 text-break">@_stockError Stock is shown as Stock unknown until it loads.</div>
             }
             <p id="plan-readonly-note" class="small text-body-secondary">The plan does not reserve or deduct stock. Shopify quantities change only when you explicitly update them below.</p>
 
@@ -636,6 +636,13 @@
         await LoadOrdersAsync(selectSingle: false);
     }
 
+    // A failed Shopify sync carries a reason the server marks as safe to show (for example a missing access token), so
+    // show it instead of the generic server message. Any other server error stays generic.
+    private static string DescribeSyncFailure(ApiError error) =>
+        string.Equals(error.ErrorCode, "ShopifySyncFailed", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(error.Detail)
+            ? error.Detail
+            : CatalogMessages.Describe(error);
+
     // Runs the existing Shopify sync for every enabled Shopify connection, then re-reads the cached balances either way.
     private async Task RefreshInventoryAsync()
     {
@@ -657,7 +664,7 @@
             ApiResult<ShopifySyncResponse> sync = await ImportApi.SyncShopifyAsync(connection.Id, new ShopifySyncContract(), idempotencyKey: null, _disposed.Token);
             if (sync.Error is not null)
             {
-                failures.Add($"{connection.Account}: {CatalogMessages.Describe(sync.Error)}");
+                failures.Add($"{connection.Account}: {DescribeSyncFailure(sync.Error)}");
             }
             else if (sync.Value is { FailedCount: > 0 } partial)
             {
