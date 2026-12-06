@@ -5,10 +5,6 @@
 
 <CatalogPage Title="@(_variant?.Sku ?? "Edit variant")" Description="Change this variant. Price changes apply to future sales only. Past sales keep the price they were sold at.">
     <p><a href="catalog/variants">Back to variants</a></p>
-    @if (_variant is { TrackingMode: "Serialized" })
-    {
-        <p><a class="btn btn-secondary" href="catalog/pieces/new?variantId=@_variant.VariantId">Add piece</a></p>
-    }
 
     @if (_loadError is not null)
     {

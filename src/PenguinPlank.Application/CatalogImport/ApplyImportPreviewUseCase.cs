@@ -646,11 +646,7 @@ public sealed class ApplyImportPreviewUseCase
         Guid productId,
         CancellationToken cancellationToken)
     {
-        if (!context.Decisions.TypeTracking.TryGetValue(TypeTrackingSuggestion.TypeKey(row.ShopifyType), out TrackingMode trackingMode))
-        {
-            return Reject(row, "The tracking mode of the Shopify type is not confirmed.");
-        }
-
+        // Shopify counts stock per variant, so every imported variant is quantity-tracked.
         Result<Guid> created = await _catalogWriter
             .CreateVariantAsync(
                 new CreateVariantRequest
@@ -658,7 +654,7 @@ public sealed class ApplyImportPreviewUseCase
                     ProductId = productId,
                     Sku = variant.Sku,
                     Name = variant.VariantName,
-                    TrackingMode = trackingMode,
+                    TrackingMode = TrackingMode.Quantity,
                     UnitOfMeasure = context.Preview.UnitOfMeasure,
                     Barcode = variant.Barcode,
                     RetailPrice = variant.RetailPrice,

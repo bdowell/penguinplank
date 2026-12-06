@@ -4,13 +4,13 @@
 <section aria-labelledby="lookup-heading">
     <h2 id="lookup-heading">Find an item</h2>
     <p id="lookup-hint">
-        Type, paste, or scan a SKU, barcode, or piece code, then press Enter. Looking an item up only identifies it.
+        Type, paste, or scan a SKU or barcode, then press Enter. Looking an item up only identifies it.
         It never sells or moves stock.
     </p>
 
     <form role="search" novalidate @onsubmit="SubmitAsync" aria-busy="@(_isLooking ? "true" : "false")">
         <div class="mb-3">
-            <label class="form-label" for="lookup-code">SKU, barcode, or piece code</label>
+            <label class="form-label" for="lookup-code">SKU or barcode</label>
             <input class="form-control" id="lookup-code" type="text" value="@_text" @oninput="OnInputAsync"
                    autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
                    aria-describedby="lookup-hint" />
@@ -146,7 +146,7 @@
         _addedMessage = null;
         if (query is null)
         {
-            _failureMessage = "Enter a SKU, barcode, or piece code.";
+            _failureMessage = "Enter a SKU or barcode.";
             _canRetry = false;
             return;
         }

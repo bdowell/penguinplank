@@ -122,7 +122,6 @@ public sealed class CoreWorkflowSmokeTests
         await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Add variant" }).ClickAsync();
         await Assertions.Expect(page.Locator("#variant-product")).ToHaveValueAsync(productId.ToString());
         await page.Locator("#variant-sku").FillAsync(sku);
-        await page.Locator("#variant-tracking").SelectOptionAsync("Quantity");
         await page.Locator("#variant-unit").FillAsync("each");
         await page.Locator("#variant-retail").FillAsync("42.50");
         await page.Locator("#variant-retail").PressAsync("Tab");
@@ -159,7 +158,6 @@ public sealed class CoreWorkflowSmokeTests
         await page.GotoAsync($"{_fixture.BaseUrl}/catalog/variants/new?productId={productId}");
         await Assertions.Expect(page.Locator("#variant-product")).ToHaveValueAsync(productId.ToString());
         await page.Locator("#variant-sku").FillAsync(sku);
-        await page.Locator("#variant-tracking").SelectOptionAsync("Quantity");
         await page.Locator("#variant-unit").FillAsync("each");
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Create variant" }).ClickAsync();
 
@@ -215,35 +213,6 @@ public sealed class CoreWorkflowSmokeTests
         ProductResponse persisted = await seed.GetProductAsync(productId);
         Assert.Equal(newName, persisted.Name);
         Assert.Equal("Cutting boards", persisted.Category);
-    }
-
-    [Fact]
-    public async Task PieceEdit_OwnerChangesFinishAndStatus_PersistsAndShowsSavedAsync()
-    {
-        // Arrange: a serialized variant with one piece, all created through the API.
-        SeedApiClient seed = _fixture.Seed;
-        Guid productId = await seed.CreateProductAsync(Unique("Piece board"));
-        Guid variantId = await seed.CreateSerializedVariantAsync(productId, Unique("SKU-PIECE"));
-        Guid pieceId = await seed.CreatePieceAsync(variantId, Unique("PC"));
-
-        await using IBrowserContext context = await _fixture.NewContextAsync();
-        IPage page = await context.NewPageAsync();
-        await _fixture.SignInAsync(page, BrowserApiFactory.OwnerEmail, BrowserApiFactory.OwnerPassword);
-
-        // Act
-        await page.GotoAsync($"{_fixture.BaseUrl}/catalog/pieces/{pieceId}");
-        await Assertions.Expect(page.Locator("#piece-finish")).ToBeVisibleAsync();
-        await page.Locator("#piece-finish").FillAsync("Hand-rubbed oil");
-        await page.Locator("#piece-status").FillAsync("Ready to list");
-        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Save changes" }).ClickAsync();
-
-        // Assert
-        await Assertions.Expect(page.GetByRole(AriaRole.Status).Filter(new LocatorFilterOptions { HasText = "Saved." }))
-            .ToBeVisibleAsync();
-
-        PieceResponse persisted = await seed.GetPieceAsync(pieceId);
-        Assert.Equal("Hand-rubbed oil", persisted.Finish);
-        Assert.Equal("Ready to list", persisted.Status);
     }
 
     [Fact]

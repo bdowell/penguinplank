@@ -4,7 +4,7 @@
 @inject ICostingApiClient CostingApi
 @inject AuthSession Session
 
-<CatalogPage Title="Variants" Description="A variant is one sellable version of a product, with its own SKU and price. Quantity-tracked variants are counted in bulk. Serialized variants are tracked piece by piece.">
+<CatalogPage Title="Variants" Description="A variant is one sellable version of a product, with its own SKU and price. Stock is counted per variant, the same way Shopify counts it.">
     <p><a class="btn btn-primary" href="catalog/variants/new">Add variant</a></p>
 
     <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SearchAsync">

@@ -9,8 +9,8 @@ namespace PenguinPlank.Domain.Catalog.Import;
 public static class ImportApplyPreconditions
 {
     /// <summary>
-    /// Rejects an apply when nothing is selected, when a selected Create row's Shopify type has no confirmed
-    /// tracking mode (naming each such type), or when the expected counts differ from the resolved selection.
+    /// Rejects an apply when nothing is selected or when the expected counts differ from the resolved selection.
+    /// Every created variant is quantity-tracked, so no per-type tracking choice is required.
     /// </summary>
     /// <param name="plan">The plan.</param>
     /// <param name="decisions">The Owner's decisions.</param>
@@ -31,20 +31,6 @@ public static class ImportApplyPreconditions
         List<ImportPlanRow> selectedRows = plan.Rows.Where(row => selected.Contains(row.RecordNumber)).ToList();
         List<ImportPlanRow> selectedCreates = selectedRows.Where(row => row.Outcome == ImportRowOutcome.Create).ToList();
 
-        List<string> unconfirmed = selectedCreates
-            .Select(row => TypeTrackingSuggestion.TypeKey(row.ShopifyType))
-            .Distinct(StringComparer.Ordinal)
-            .Where(key => !decisions.TypeTracking.ContainsKey(key))
-            .Select(key => DisplayName(plan, key))
-            .Order(StringComparer.Ordinal)
-            .ToList();
-        if (unconfirmed.Count > 0)
-        {
-            return Result.Failure(
-                ErrorCode.Validation,
-                "Confirm a tracking mode for each Shopify type before importing: " + string.Join(", ", unconfirmed) + ".");
-        }
-
         int createCount = selectedCreates.Count;
         int updateCount = selectedRows.Count(row => row.Outcome == ImportRowOutcome.Update);
         if (createCount != expected.ExpectedCreateRows || updateCount != expected.ExpectedUpdateRows)
@@ -56,11 +42,5 @@ public static class ImportApplyPreconditions
         }
 
         return Result.Success();
-    }
-
-    private static string DisplayName(ImportPlan plan, string typeKey)
-    {
-        TypeTrackingRow? row = plan.TypeTable.FirstOrDefault(entry => string.Equals(entry.TypeKey, typeKey, StringComparison.Ordinal));
-        return row?.DisplayType ?? typeKey;
     }
 }

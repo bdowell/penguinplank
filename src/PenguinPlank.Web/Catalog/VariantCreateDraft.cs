@@ -8,6 +8,11 @@ public sealed class VariantCreateDraft
     /// <summary>The longest Variant_Name the form accepts before the server is asked.</summary>
     public const int MaximumNameLength = 200;
 
+    /// <summary>
+    /// The tracking mode every new variant gets. Shopify counts stock per variant, so the app does too.
+    /// </summary>
+    public const string QuantityTrackingMode = "Quantity";
+
     /// <summary>Gets or sets the owning product.</summary>
     public Guid? ProductId { get; set; }
 
@@ -16,9 +21,6 @@ public sealed class VariantCreateDraft
 
     /// <summary>Gets or sets the SKU.</summary>
     public string Sku { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets the tracking mode ("Serialized" or "Quantity"); there is no default.</summary>
-    public string? TrackingMode { get; set; }
 
     /// <summary>Gets or sets the unit of measure.</summary>
     public string UnitOfMeasure { get; set; } = string.Empty;
@@ -76,11 +78,6 @@ public sealed class VariantCreateDraft
             problems.Add("SKU is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(TrackingMode))
-        {
-            problems.Add("Tracking mode is required.");
-        }
-
         if (string.IsNullOrWhiteSpace(UnitOfMeasure))
         {
             problems.Add("Unit of measure is required.");
@@ -124,11 +121,6 @@ public sealed class VariantCreateDraft
             return VariantCreateField.Sku;
         }
 
-        if (string.IsNullOrWhiteSpace(TrackingMode))
-        {
-            return VariantCreateField.TrackingMode;
-        }
-
         if (string.IsNullOrWhiteSpace(UnitOfMeasure))
         {
             return VariantCreateField.UnitOfMeasure;
@@ -156,10 +148,10 @@ public sealed class VariantCreateDraft
 
     /// <summary>Builds the create request, trimming text and treating blank optional text as absent.</summary>
     /// <returns>The request.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the product or tracking mode is missing; call <see cref="Validate"/> first.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the product is missing; call <see cref="Validate"/> first.</exception>
     public CreateVariantContract ToContract()
     {
-        if (ProductId is null || TrackingMode is null)
+        if (ProductId is null)
         {
             throw new InvalidOperationException("The draft must be valid before it is converted to a request.");
         }
@@ -168,7 +160,7 @@ public sealed class VariantCreateDraft
         {
             ProductId = ProductId.Value,
             Sku = Sku.Trim(),
-            TrackingMode = TrackingMode.Trim(),
+            TrackingMode = QuantityTrackingMode,
             UnitOfMeasure = UnitOfMeasure.Trim(),
             Name = DraftText.OrNull(Name),
             Barcode = DraftText.OrNull(Barcode),

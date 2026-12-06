@@ -117,47 +117,11 @@ public sealed class SeedApiClient : IDisposable
     }
 
 
-    /// <summary>Creates a serialized variant, the only kind that can hold individual pieces.</summary>
-    /// <param name="productId">The owning product.</param>
-    /// <param name="sku">The unique SKU.</param>
-    /// <returns>The new variant's id.</returns>
-    public async Task<Guid> CreateSerializedVariantAsync(Guid productId, string sku)
-    {
-        CreateVariantContract contract = new()
-        {
-            ProductId = productId,
-            Sku = sku,
-            TrackingMode = "Serialized",
-            UnitOfMeasure = "each",
-            RetailPrice = 249.00m,
-        };
-
-        return await PostCreateAsync("/api/v1/variants", contract, "create serialized variant");
-    }
-
-    /// <summary>Creates a piece under a serialized variant.</summary>
-    /// <param name="variantId">The owning serialized variant.</param>
-    /// <param name="pieceCode">The unique piece code.</param>
-    /// <returns>The new piece's id.</returns>
-    public async Task<Guid> CreatePieceAsync(Guid variantId, string pieceCode)
-    {
-        return await PostCreateAsync(
-            "/api/v1/pieces",
-            new CreatePieceContract { VariantId = variantId, PieceCode = pieceCode },
-            "create piece");
-    }
-
     /// <summary>Reads a product as the signed-in Owner.</summary>
     /// <param name="productId">The product to read.</param>
     /// <returns>The persisted product.</returns>
     public Task<ProductResponse> GetProductAsync(Guid productId) =>
         GetAsync<ProductResponse>($"/api/v1/products/{productId}", "read product");
-
-    /// <summary>Reads a piece as the signed-in Owner.</summary>
-    /// <param name="pieceId">The piece to read.</param>
-    /// <returns>The persisted piece.</returns>
-    public Task<PieceResponse> GetPieceAsync(Guid pieceId) =>
-        GetAsync<PieceResponse>($"/api/v1/pieces/{pieceId}", "read piece");
 
     /// <summary>Reads a variant as the signed-in Owner.</summary>
     /// <param name="variantId">The variant to read.</param>

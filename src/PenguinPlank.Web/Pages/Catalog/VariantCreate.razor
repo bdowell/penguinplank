@@ -5,10 +5,8 @@
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject NavigationManager Navigation
 
-<CatalogPage Title="Add variant" Description="A variant is the sellable version of a product. Choose the tracking mode carefully: quantity-tracked items are counted in bulk, serialized items are tracked piece by piece.">
+<CatalogPage Title="Add variant" Description="A variant is the sellable version of a product, with its own SKU and price. Stock is counted per variant, the same way Shopify counts it.">
     <p><a href="catalog/variants">Back to variants</a></p>
-
-    <p id="variant-create-tracking-note">Tracking mode cannot be changed after stock history exists for the variant.</p>
 
     @if (_productsError is not null)
     {
@@ -77,18 +75,6 @@
                            aria-describedby="@(_fieldError?.Field == VariantCreateField.Sku ? "variant-sku-error" : null)"
                            @bind="_draft.Sku" @bind:event="oninput" />
                     @FieldErrorFor(VariantCreateField.Sku, "variant-sku-error")
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="variant-tracking">Tracking mode (required)</label>
-                    <select class="form-select" id="variant-tracking" @ref="_trackingInput" aria-required="true"
-                            aria-invalid="@(Invalid(VariantCreateField.TrackingMode))"
-                            aria-describedby="variant-create-tracking-note"
-                            value="@(_draft.TrackingMode ?? string.Empty)"
-                            @onchange="OnTrackingModeChanged">
-                        <option value="">Select a tracking mode</option>
-                        <option value="Serialized">Serialized (each piece tracked)</option>
-                        <option value="Quantity">Quantity (counted in bulk)</option>
-                    </select>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="variant-unit">Unit of measure (required)</label>
@@ -185,7 +171,6 @@
     private ElementReference _productInput;
     private ElementReference _nameInput;
     private ElementReference _skuInput;
-    private ElementReference _trackingInput;
     private ElementReference _unitInput;
     private ElementReference _barcodeInput;
     private ElementReference _casePackInput;
@@ -265,7 +250,6 @@
         VariantCreateField.Product => _productInput,
         VariantCreateField.Name => _nameInput,
         VariantCreateField.Sku => _skuInput,
-        VariantCreateField.TrackingMode => _trackingInput,
         VariantCreateField.UnitOfMeasure => _unitInput,
         VariantCreateField.Barcode => _barcodeInput,
         VariantCreateField.CasePack => _casePackInput,
@@ -277,12 +261,6 @@
     private void OnProductChanged(ChangeEventArgs args)
     {
         _draft.ProductId = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null;
-    }
-
-    private void OnTrackingModeChanged(ChangeEventArgs args)
-    {
-        string? value = args.Value?.ToString();
-        _draft.TrackingMode = string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
     private async Task LoadProductsAsync()

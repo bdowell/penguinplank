@@ -7,22 +7,22 @@ using PenguinPlank.Infrastructure.Persistence;
 namespace BrowserTests;
 
 /// <summary>
-/// Regression test of the catalog import review in the real Blazor client: after uploading a Shopify export with
-/// "Include archived products" unticked, choosing a tracking mode for every Shopify type is saved and enables
-/// "Review and apply". Every choice used to be refused as stale while the radio button still looked picked.
+/// Regression test of the catalog import review in the real Blazor client: after uploading a Shopify export, the review
+/// asks for no tracking mode (every imported variant is quantity-tracked, as Shopify counts stock per variant) and
+/// "Review and apply" is enabled for the default selection.
 /// </summary>
 [Collection(BrowserWorkflowTestGroup.Name)]
-public sealed class ImportTypeTrackingSmokeTests
+public sealed class ImportReviewSmokeTests
 {
     private readonly BrowserWorkflowFixture _fixture;
 
-    public ImportTypeTrackingSmokeTests(BrowserWorkflowFixture fixture)
+    public ImportReviewSmokeTests(BrowserWorkflowFixture fixture)
     {
         _fixture = fixture;
     }
 
     [Fact]
-    public async Task Owner_ChoosesTrackingForEveryType_EnablesReviewAndApplyAsync()
+    public async Task Owner_UploadsExport_EnablesReviewAndApplyWithoutTrackingChoiceAsync()
     {
         string account = $"shop-{Guid.NewGuid():N}"[..20] + ".myshopify.com";
         DbContextOptions<PenguinPlankDbContext> options = new DbContextOptionsBuilder<PenguinPlankDbContext>()
@@ -52,21 +52,10 @@ public sealed class ImportTypeTrackingSmokeTests
         await page.Locator("#import-file").SetInputFilesAsync(FindFixture());
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Upload and preview" }).ClickAsync();
 
-        ILocator rows = page.Locator("table.import-type-table tbody tr");
-        await Assertions.Expect(rows.First).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions { Timeout = 30_000 });
         ILocator apply = page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Review and apply" });
-        await Assertions.Expect(apply).ToBeDisabledAsync();
-
-        int count = await rows.CountAsync();
-        for (int index = 0; index < count; index++)
-        {
-            ILocator choice = rows.Nth(index).Locator("input[value='Quantity']");
-            await choice.CheckAsync();
-            await Assertions.Expect(page.Locator(".import-types-status")).ToContainTextAsync(
-                index + 1 == count ? "Every type has a choice." : $"{index + 1} of {count} types have a choice.");
-            await Assertions.Expect(rows.Nth(index).Locator("input[value='Quantity']")).ToBeCheckedAsync();
-        }
-
+        await Assertions.Expect(apply).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("table.import-type-table")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByText("Serialized")).ToHaveCountAsync(0);
         await Assertions.Expect(apply).ToBeEnabledAsync();
     }
 

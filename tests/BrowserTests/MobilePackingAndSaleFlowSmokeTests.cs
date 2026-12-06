@@ -100,7 +100,7 @@ public sealed class MobilePackingAndSaleFlowSmokeTests
         await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Sales", Exact = true }).ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = "Record a sale" }))
             .ToBeVisibleAsync();
-        await page.GetByLabel("SKU, barcode, or piece code").FillAsync(sku);
+        await page.GetByLabel("SKU or barcode").FillAsync(sku);
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Look up", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Add to sale" }).ClickAsync();
         await page.GetByLabel("Channel (required)").FillAsync("Market");

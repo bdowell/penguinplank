@@ -2,6 +2,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using PenguinPlank.Web.Layout;
+using PenguinPlank.Web.Pages.Catalog;
 using PenguinPlank.Web.Pages.Costing;
 using PenguinPlank.Web.Shell;
 using LegacyCosting = PenguinPlank.Web.Pages.Placeholders.Costing;
@@ -114,7 +115,7 @@ public sealed class PhaseBNavigationTests : IDisposable
 
     [Theory]
     [InlineData("catalog/import", "Catalog")]
-    [InlineData("catalog/pieces/new", "Catalog")]
+    [InlineData("catalog/variants/new", "Catalog")]
     [InlineData("stock", "Inventory")]
     [InlineData("lookup", "Lookup")]
     public void FindTab_ProductsRoutes_StayOnTheirTab(string route, string expected) =>
@@ -234,6 +235,20 @@ public sealed class PhaseBNavigationTests : IDisposable
         _context.Render<LegacyCosting>();
 
         Assert.EndsWith("/" + expected, navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/catalog/pieces")]
+    [InlineData("/catalog/pieces/new?variantId=0b6c1f9e-0000-0000-0000-000000000001")]
+    [InlineData("/catalog/pieces/0b6c1f9e-0000-0000-0000-000000000002")]
+    public void OldPieceAddress_RedirectsToVariants(string from)
+    {
+        NavigationManager navigation = _context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(from);
+
+        _context.Render<PiecesRedirect>();
+
+        Assert.EndsWith("/catalog/variants", navigation.Uri, StringComparison.Ordinal);
     }
 
     [Theory]

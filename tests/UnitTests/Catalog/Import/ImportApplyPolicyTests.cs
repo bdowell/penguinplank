@@ -62,29 +62,13 @@ public sealed class ImportApplyPolicyTests
     }
 
     [Fact]
-    public void Check_UnconfirmedTypes_NamesEachTypeOnce()
+    public void Check_CreatesWithoutTrackingDecisions_Succeeds()
     {
         ImportPlan plan = Plan(
-            [Row(1, ImportRowOutcome.Create, "Tray"), Row(2, ImportRowOutcome.Create, " tray "), Row(3, ImportRowOutcome.Create, "Bread Board"), Row(4, ImportRowOutcome.Create, "Mug")],
-            [new TypeTrackingRow("tray", "Tray", 2, TrackingMode.Quantity), new TypeTrackingRow("bread board", "Bread Board", 1, TrackingMode.Serialized), new TypeTrackingRow("mug", "Mug", 1, TrackingMode.Quantity)]);
-        ImportDecisions decisions = Decisions(types: new Dictionary<string, TrackingMode> { ["mug"] = TrackingMode.Quantity });
+            [Row(1, ImportRowOutcome.Create, "Tray"), Row(2, ImportRowOutcome.Create, "Bread Board")],
+            [new TypeTrackingRow("tray", "Tray", 1, TrackingMode.Quantity), new TypeTrackingRow("bread board", "Bread Board", 1, TrackingMode.Serialized)]);
 
-        Result result = ImportApplyPreconditions.Check(plan, decisions, new ApplyExpectation(4, 0));
-
-        Assert.True(result.IsFailure);
-        Assert.Contains("Bread Board, Tray", result.Error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("Mug", result.Error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Check_UnconfirmedTypeOfDeselectedCreate_IsIgnored()
-    {
-        ImportPlan plan = Plan(Row(1, ImportRowOutcome.Create, "Tray"), Row(2, ImportRowOutcome.Create, "Mug"));
-        ImportDecisions decisions = Decisions(
-            types: new Dictionary<string, TrackingMode> { ["tray"] = TrackingMode.Quantity },
-            overrides: new Dictionary<int, bool> { [2] = false });
-
-        Result result = ImportApplyPreconditions.Check(plan, decisions, new ApplyExpectation(1, 0));
+        Result result = ImportApplyPreconditions.Check(plan, Decisions(), new ApplyExpectation(2, 0));
 
         Assert.True(result.IsSuccess);
     }
