@@ -180,14 +180,14 @@
 
             <div id="stock-source" class="small mb-2">
                 <div>
-                    <strong>Inventory:</strong> available quantities Shopify reported for the locations selected for fulfillment.
+                    <strong>Inventory:</strong> the available count Shopify reports at the workshop.
                     @if (_locations.Count > 0)
                     {
-                        <span id="stock-locations">Locations: @string.Join(", ", _locations.Select(location => location.IsShopifyLocation ? location.Name : $"{location.Name} (not a Shopify location)")).</span>
+                        <span id="stock-locations">@(_locations.Any(location => location.IsShopifyLocation) ? $"Shopify location: {_locations[0].Name}." : "The workshop is not linked to a Shopify location yet.") @if (!_locations.Any(location => location.IsShopifyLocation)) { <a href="settings">Choose it in Settings</a> }</span>
                     }
                     else if (_stockLoaded)
                     {
-                        <span id="stock-locations">No location is selected for fulfillment. <a href="settings">Choose locations in Settings</a>.</span>
+                        <span id="stock-locations">There is no active Workshop location.</span>
                     }
                 </div>
                 <div>Last successful sync: <span id="last-sync">@PlanText.SyncTime(_lastSync)</span></div>
@@ -205,7 +205,7 @@
             </div>
             @if (_refreshError is not null)
             {
-                <div id="refresh-error" role="alert" class="alert alert-danger py-2">
+                <div id="refresh-error" role="alert" class="alert alert-danger py-2 text-break">
                     Inventory refresh failed: @_refreshError
                     @if (CountsAsOf is DateTimeOffset dated)
                     {
@@ -219,7 +219,7 @@
             }
             @if (_stockError is not null)
             {
-                <div id="stock-error" role="alert" class="alert alert-danger py-2">@_stockError Stock is shown as Stock unknown until it loads.</div>
+                <div id="stock-error" role="alert" class="alert alert-danger py-2 text-break">@_stockError Stock is shown as Stock unknown until it loads.</div>
             }
             <p id="plan-readonly-note" class="small text-body-secondary">The plan does not reserve or deduct stock. Shopify quantities change only when you explicitly update them below.</p>
 
@@ -254,6 +254,10 @@
                                     <th scope="row" class="fw-normal">
                                         <div>@row.Label</div>
                                         <div class="small text-body-secondary">@(row.Sku ?? "No SKU") &middot; @row.OrderLabel@(row.ShipDate is DateOnly ship ? $", ships {ship:d}" : string.Empty)</div>
+                                        @if (_elsewhere.GetValueOrDefault(row.VariantId) is int elsewhere and > 0)
+                                        {
+                                            <div class="small text-warning-emphasis elsewhere-note">Shopify lists @elsewhere more at another Shopify location. Not counted; move them to the workshop's location in Shopify if they are here.</div>
+                                        }
                                         <ShopifyInventoryEditor VariantId="@row.VariantId" Connections="@_shopify" Disabled="@(_busy || _refreshing)" OnUpdated="ShopifyUpdatedAsync" />
                                     </th>
                                     <td class="text-end">@row.Ordered</td>
@@ -388,6 +392,7 @@
     private IReadOnlyList<ConnectionResponse> _shopify = [];
     private IReadOnlyList<FulfillmentLocationResponse> _locations = [];
     private IReadOnlyDictionary<Guid, StockLookup> _stock = new Dictionary<Guid, StockLookup>();
+    private Dictionary<Guid, int> _elsewhere = [];
     private IReadOnlySet<Guid> _recipeIds = new HashSet<Guid>();
     private FulfillmentPlan? _plan;
     private LumberScope? _scope;
@@ -457,7 +462,9 @@
     private async Task LoadConnectionsAsync()
     {
         ApiResult<IReadOnlyList<ConnectionResponse>> result = await ConnectionsApi.ListConnectionsAsync(_disposed.Token);
-        _shopify = result.Error is null ? [.. ImportConnectionChoices.ShopifyOnly(result.Value!).Where(connection => connection.Enabled)] : [];
+        // A manual refresh uses every Shopify connection, as the Import page does. A connection's Enabled flag is for
+        // automatic syncing, which is off by design, so filtering on it would hide every connection.
+        _shopify = result.Error is null ? ImportConnectionChoices.ShopifyOnly(result.Value!) : [];
         await LoadSyncTimeAsync();
     }
 
@@ -629,6 +636,13 @@
         await LoadOrdersAsync(selectSingle: false);
     }
 
+    // A failed Shopify sync carries a reason the server marks as safe to show (for example a missing access token), so
+    // show it instead of the generic server message. Any other server error stays generic.
+    private static string DescribeSyncFailure(ApiError error) =>
+        string.Equals(error.ErrorCode, "ShopifySyncFailed", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(error.Detail)
+            ? error.Detail
+            : CatalogMessages.Describe(error);
+
     // Runs the existing Shopify sync for every enabled Shopify connection, then re-reads the cached balances either way.
     private async Task RefreshInventoryAsync()
     {
@@ -650,7 +664,7 @@
             ApiResult<ShopifySyncResponse> sync = await ImportApi.SyncShopifyAsync(connection.Id, new ShopifySyncContract(), idempotencyKey: null, _disposed.Token);
             if (sync.Error is not null)
             {
-                failures.Add($"{connection.Account}: {CatalogMessages.Describe(sync.Error)}");
+                failures.Add($"{connection.Account}: {DescribeSyncFailure(sync.Error)}");
             }
             else if (sync.Value is { FailedCount: > 0 } partial)
             {
@@ -694,6 +708,7 @@
         _stockError = null;
         _lumberError = null;
         Dictionary<Guid, StockLookup> stock = [];
+        Dictionary<Guid, int> elsewhere = [];
         if (_inventoryUncertain)
         {
             _stockLoaded = false;
@@ -718,11 +733,13 @@
                 foreach (FulfillmentStockItemResponse item in response.Value.Items)
                 {
                     stock[item.VariantId] = new StockLookup(item.AvailableQuantity, item.UnknownReason, item.SyncedAtUtc);
+                    elsewhere[item.VariantId] = item.UnitsAtOtherShopifyLocations;
                 }
             }
         }
 
         _stock = stock;
+        _elsewhere = elsewhere;
         if (!TryBuildPlan(demand))
         {
             _loadingPlan = false;

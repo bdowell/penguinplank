@@ -35,9 +35,6 @@ internal sealed class LocationConfiguration : IEntityTypeConfiguration<Location>
         builder.Property(location => location.ActiveFlag)
             .HasDefaultValue(true);
 
-        builder.Property(location => location.FulfillmentEnabled)
-            .HasDefaultValue(false);
-
         builder.HasIndex(location => location.LocationCode)
             .IsUnique();
 

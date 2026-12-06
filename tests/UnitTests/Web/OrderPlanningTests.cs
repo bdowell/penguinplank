@@ -478,6 +478,86 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
+    public void Plan_UnitsAtAnotherShopifyLocation_AreNotCountedAndTheRowSaysSo()
+    {
+        _fulfillment.Stock[_first] = 1;
+        _fulfillment.Elsewhere[_first] = 2;
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+
+        Assert.Equal(["3", "1", "1", "2"], Cells(page, _first, "FA-1"));
+        Assert.Contains("2 more at another Shopify location", page.Find(RowSelector(_first, "FA-1") + " .elsewhere-note").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plan_WorkshopNotLinkedToShopify_SaysSoAndLinksToSettings()
+    {
+        _fulfillment.WorkshopLinked = false;
+        _fulfillment.Reasons[_first] = "WorkshopNotLinkedToShopify";
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+
+        Assert.Contains("not linked to a Shopify location", page.Find("#stock-locations").TextContent, StringComparison.Ordinal);
+        Assert.Equal("settings", page.Find("#stock-locations a").GetAttribute("href"));
+        Assert.Contains("Choose it in Settings", page.Find(RowSelector(_first, "FA-1") + " .stock-reason").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Refresh_ConnectionNotEnabledForAutomaticSync_StillRunsTheManualSync()
+    {
+        _connections.Enabled = false;
+        _fulfillment.Stock[_first] = 0;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+
+        _fulfillment.Stock[_first] = 3;
+        page.Find("#refresh-inventory").Click();
+
+        Assert.Equal(1, _import.SyncCalls);
+        Assert.Empty(page.FindAll("#refresh-error"));
+        Assert.Equal(["3", "3", "3", "0"], Cells(page, _first, "FA-1"));
+    }
+
+    [Fact]
+    public void Open_NoSyncYetAndConnectionNotEnabled_StillFetchesInventoryOnce()
+    {
+        _connections.Enabled = false;
+        _import.LastSync = null;
+        _fulfillment.Stock[_first] = 2;
+
+        RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+
+        Assert.Equal(1, _import.SyncCalls);
+    }
+
+    [Fact]
+    public void Refresh_ShopifySyncFails_ShowsTheSyncsOwnReason()
+    {
+        _fulfillment.Stock[_first] = 1;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+        _import.SyncError = new ApiError(ApiErrorKind.Server, 502, "ShopifySyncFailed", "Shopify sync failed", "No Shopify access token is configured for the connection's credential reference.", "ref-1");
+
+        page.Find("#refresh-inventory").Click();
+
+        string error = page.Find("#refresh-error").TextContent;
+        Assert.Contains("No Shopify access token is configured", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("unexpected problem", error, StringComparison.Ordinal);
+        Assert.Contains("text-break", page.Find("#refresh-error").ClassList);
+    }
+
+    [Fact]
+    public void Refresh_OtherServerError_KeepsTheGenericMessage()
+    {
+        _fulfillment.Stock[_first] = 1;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+        _import.SyncError = new ApiError(ApiErrorKind.Server, 500, null, "Server error", "System.InvalidOperationException at ...", "ref-2");
+
+        page.Find("#refresh-inventory").Click();
+
+        string error = page.Find("#refresh-error").TextContent;
+        Assert.Contains("unexpected problem", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("InvalidOperationException", error, StringComparison.Ordinal);
+    }
+    [Fact]
     public void Import_ActionIsBehindAButtonUntilOpened()
     {
         IRenderedComponent<OrderPlanning> page = RenderPlanning();
@@ -496,24 +576,32 @@ public sealed partial class LumberCostingComponentTests
 
         public Dictionary<Guid, string> Reasons { get; } = [];
 
+        // Units Shopify lists at other Shopify locations, which the plan reports but does not count.
+        public Dictionary<Guid, int> Elsewhere { get; } = [];
+
+        public bool WorkshopLinked { get; set; } = true;
+
         public ApiError? Error { get; set; }
 
         public Task<ApiResult<FulfillmentStockResponse>> GetStockAsync(IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken = default) =>
             Task.FromResult(Error is not null
                 ? ApiResult.Failure<FulfillmentStockResponse>(Error)
                 : ApiResult.Success(new FulfillmentStockResponse(
-                    [new FulfillmentLocationResponse(Guid.NewGuid(), "Shopify warehouse")],
+                    [new FulfillmentLocationResponse(Guid.NewGuid(), "Shopify warehouse", WorkshopLinked)],
                     [.. variantIds.Select(Item)])));
 
         private FulfillmentStockItemResponse Item(Guid id) =>
             Stock.TryGetValue(id, out int available)
-                ? new FulfillmentStockItemResponse(id, available, null, s_synced)
+                ? new FulfillmentStockItemResponse(id, available, null, s_synced, Elsewhere.GetValueOrDefault(id))
                 : new FulfillmentStockItemResponse(id, null, Reasons.GetValueOrDefault(id, "NoInventoryRecord"), null);
     }
 
     private sealed class ConnectionsClient : IIntegrationConnectionsApiClient
     {
         public Guid ConnectionId { get; } = Guid.NewGuid();
+
+        // Real Shopify connections have Enabled off: the flag is for automatic syncing, which is off by design.
+        public bool Enabled { get; set; } = true;
 
         public Task<ApiResult<IReadOnlyList<ConnectionResponse>>> ListConnectionsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(ApiResult.Success<IReadOnlyList<ConnectionResponse>>(
@@ -528,7 +616,7 @@ public sealed partial class LumberCostingComponentTests
                     EnabledCapabilities = "Catalog",
                     SyncDirection = "Inbound",
                     Health = "Healthy",
-                    Enabled = true,
+                    Enabled = Enabled,
                     HasCredential = true,
                     CredentialState = "Usable",
                 },

@@ -23,7 +23,6 @@ public sealed class EfShopifyInventoryTargetStore(PenguinPlankDbContext db, ICre
                 connection.Platform,
                 connection.Account,
                 connection.ApiVersion,
-                connection.Enabled,
                 connection.IsPaused,
                 variant.TrackingMode,
                 link.ShopifyInventoryItemId,
@@ -33,10 +32,11 @@ public sealed class EfShopifyInventoryTargetStore(PenguinPlankDbContext db, ICre
             return Result.Failure<ShopifyInventoryTarget>(ErrorCode.NotFound, "This variant is not linked to the Shopify connection. Sync Shopify first.");
         }
 
-        if (!target.Enabled || target.IsPaused || !string.Equals(target.Platform, "Shopify", StringComparison.OrdinalIgnoreCase)
+        // A manual update only needs an unpaused connection. Enabled is for automatic syncing, which is off by design.
+        if (target.IsPaused || !string.Equals(target.Platform, "Shopify", StringComparison.OrdinalIgnoreCase)
             || target.TrackingMode != TrackingMode.Quantity)
         {
-            return Result.Failure<ShopifyInventoryTarget>(ErrorCode.Validation, "The connection must be enabled and unpaused and the variant must be quantity-tracked.");
+            return Result.Failure<ShopifyInventoryTarget>(ErrorCode.Validation, "The Shopify connection is paused, or the variant is not quantity-tracked.");
         }
 
         Result<CredentialResolution> credential = await credentials.ResolveAsync(connectionId, cancellationToken).ConfigureAwait(false);

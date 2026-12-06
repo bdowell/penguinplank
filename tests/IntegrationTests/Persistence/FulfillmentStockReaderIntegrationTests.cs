@@ -6,57 +6,47 @@ using PenguinPlank.Domain.Integrations;
 using PenguinPlank.Domain.Inventory;
 using PenguinPlank.Infrastructure.Fulfillment;
 using PenguinPlank.Infrastructure.Persistence;
-using PenguinPlank.Infrastructure.Persistence.Concurrency;
+using PenguinPlank.Infrastructure.Persistence.ReferenceData;
 using PenguinPlank.Infrastructure.ShopifySync;
 namespace IntegrationTests.Persistence;
 
-/// <summary>Fulfillment stock is Shopify's reported count at the locations selected in Settings; a verified zero differs from unknown.</summary>
+/// <summary>
+/// Fulfillment stock is Shopify's reported count at the workshop's Shopify location; other Shopify locations are reported
+/// but not counted; choosing the workshop's Shopify location retires the sync-created locations.
+/// </summary>
 public sealed class FulfillmentStockReaderIntegrationTests : IClassFixture<SqlServerDatabaseFixture>
 {
+    private static readonly Guid s_workshop = PhaseBReferenceData.WorkshopLocationId;
     private readonly SqlServerDatabaseFixture _fixture;
 
     public FulfillmentStockReaderIntegrationTests(SqlServerDatabaseFixture fixture) => _fixture = fixture;
 
     [Fact]
-    public async Task ReadAsync_SelectedShopifyLocation_ReturnsShopifyCountsWithReasonsForUnknownsAsync()
+    public async Task ReadAsync_WorkshopLinked_ReturnsWorkshopCountsReasonsAndUncountedUnitsElsewhereAsync()
     {
         Guid connectionId = Guid.NewGuid();
         string account = $"{Guid.NewGuid():N}.example";
-        string shopifyLocationGid = $"gid://shopify/Location/{Guid.NewGuid():N}";
+        string workshopGid = $"gid://shopify/Location/{Guid.NewGuid():N}";
+        string deliveryGid = $"gid://shopify/Location/{Guid.NewGuid():N}";
         DateTimeOffset syncedAt = new(2026, 12, 4, 15, 0, 0, TimeSpan.Zero);
-        Guid shopifyLocation = Guid.NewGuid();
-        Guid workshopLocation = Guid.NewGuid();
         Guid stocked = Guid.NewGuid();
         Guid verifiedZero = Guid.NewGuid();
         Guid unlinked = Guid.NewGuid();
         Guid serialized = Guid.NewGuid();
-        Guid noRecord = Guid.NewGuid();
+        Guid onlyElsewhere = Guid.NewGuid();
         await using (PenguinPlankDbContext context = _fixture.CreateContext())
         {
             context.IntegrationConnections.Add(new IntegrationConnection { Id = connectionId, Platform = "Shopify", Account = account, ApiVersion = "2025-01" });
-            context.Locations.Add(new Location { Id = shopifyLocation, LocationCode = $"SHOPIFY-{Guid.NewGuid():N}", Name = "Test Shopify location", Type = LocationType.Shopify });
-            context.Locations.Add(new Location { Id = workshopLocation, LocationCode = $"WS-{Guid.NewGuid():N}", Name = "Other workshop", Type = LocationType.Workshop });
-
-            // The sync's record that the local Shopify location mirrors this Shopify location.
-            context.EntityMappings.Add(new EntityMapping
-            {
-                Id = Guid.NewGuid(),
-                ConnectionId = connectionId,
-                Platform = "Shopify",
-                Account = account,
-                ExternalId = shopifyLocationGid,
-                OwnerType = "Location",
-                InternalId = shopifyLocation,
-            });
+            context.EntityMappings.Add(Mapping(connectionId, account, workshopGid, s_workshop));
             Guid productId = Guid.NewGuid();
             context.Products.Add(new Product { Id = productId, Name = "Reader test" });
             foreach ((Guid id, TrackingMode mode) in new[]
-                { (stocked, TrackingMode.Quantity), (verifiedZero, TrackingMode.Quantity), (unlinked, TrackingMode.Quantity), (serialized, TrackingMode.Serialized), (noRecord, TrackingMode.Quantity) })
+                { (stocked, TrackingMode.Quantity), (verifiedZero, TrackingMode.Quantity), (unlinked, TrackingMode.Quantity), (serialized, TrackingMode.Serialized), (onlyElsewhere, TrackingMode.Quantity) })
             {
                 context.ProductVariants.Add(new ProductVariant { Id = id, ProductId = productId, Sku = $"RD-{id:N}", TrackingMode = mode, UnitOfMeasure = "each" });
             }
 
-            foreach (Guid linked in new[] { stocked, verifiedZero, serialized, noRecord })
+            foreach (Guid linked in new[] { stocked, verifiedZero, serialized, onlyElsewhere })
             {
                 context.ShopifyVariantLinks.Add(new ShopifyVariantLink
                 {
@@ -68,61 +58,94 @@ public sealed class FulfillmentStockReaderIntegrationTests : IClassFixture<SqlSe
                 });
             }
 
-            foreach ((Guid id, int available) in new[] { (stocked, 7), (verifiedZero, 0), (serialized, 3) })
+            foreach ((Guid id, string gid, int available) in new[]
+                { (stocked, workshopGid, 7), (stocked, deliveryGid, 2), (verifiedZero, workshopGid, 0), (serialized, workshopGid, 3), (onlyElsewhere, deliveryGid, 4) })
             {
                 context.ShopifyInventorySnapshots.Add(new ShopifyInventorySnapshot
                 {
                     Id = Guid.NewGuid(),
                     ConnectionId = connectionId,
                     ShopifyInventoryItemId = $"gid://shopify/InventoryItem/{id:N}",
-                    ShopifyLocationId = shopifyLocationGid,
-                    LocationName = "Test Shopify location",
+                    ShopifyLocationId = gid,
+                    LocationName = gid == workshopGid ? "2288 Starflower Drive" : "Local delivery",
                     Available = available,
                     SyncedAtUtc = syncedAt,
                 });
             }
 
-            // Local balances that disagree with Shopify must be ignored.
-            context.InventoryBalances.Add(new InventoryBalance { Id = Guid.NewGuid(), VariantId = stocked, LocationId = shopifyLocation, Quantity = 100 });
-            context.InventoryBalances.Add(new InventoryBalance { Id = Guid.NewGuid(), VariantId = noRecord, LocationId = shopifyLocation, Quantity = 9 });
             await context.SaveChangesAsync();
         }
 
         await using PenguinPlankDbContext reading = _fixture.CreateContext();
-        FulfillmentStockSnapshot unconfigured = await new EfFulfillmentStockReader(reading).ReadAsync([stocked], CancellationToken.None);
-        Assert.Empty(unconfigured.Locations);
-        Assert.Equal((null, StockUnknownReason.NoLocationsSelected), Pair(Assert.Single(unconfigured.Items)));
-
-        var settings = new EfFulfillmentLocationSettings(reading, new EfConcurrentUpdateExecutor(reading), TimeProvider.System);
-        IReadOnlyList<FulfillmentLocationSetting> choices = await settings.ListAsync(CancellationToken.None);
-        FulfillmentLocationSetting shopify = Assert.Single(choices, location => location.Id == shopifyLocation);
-        FulfillmentLocationSetting workshop = Assert.Single(choices, location => location.Id == workshopLocation);
-        Assert.False(shopify.Enabled);
-        Assert.False(workshop.Enabled);
-
-        // Only the workshop selected: it is not a Shopify location, so Shopify reports nothing for it.
-        Assert.True(ETag.TryParse(workshop.ETag, out byte[] workshopVersion));
-        Assert.True((await settings.SetAsync(workshopLocation, true, workshopVersion, CancellationToken.None)).IsSuccess);
-        FulfillmentStockSnapshot workshopOnly = await new EfFulfillmentStockReader(reading).ReadAsync([stocked], CancellationToken.None);
-        Assert.Equal((null, StockUnknownReason.SelectedLocationsNotInShopify), Pair(Assert.Single(workshopOnly.Items)));
-        Assert.False(Assert.Single(workshopOnly.Locations).IsShopifyLocation);
-
-        Assert.True(ETag.TryParse(shopify.ETag, out byte[] shopifyVersion));
-        Assert.True((await settings.SetAsync(shopifyLocation, true, shopifyVersion, CancellationToken.None)).IsSuccess);
-        Result stale = await settings.SetAsync(shopifyLocation, false, shopifyVersion, CancellationToken.None);
-        Assert.Equal(ErrorCode.StaleVersion, stale.Error.Code);
         FulfillmentStockSnapshot snapshot = await new EfFulfillmentStockReader(reading).ReadAsync(
-            [stocked, verifiedZero, unlinked, serialized, noRecord], CancellationToken.None);
+            [stocked, verifiedZero, unlinked, serialized, onlyElsewhere], CancellationToken.None);
 
         VariantFulfillmentStock Item(Guid id) => snapshot.Items.Single(item => item.VariantId == id);
-        Assert.Equal((7, StockUnknownReason.None), Pair(Item(stocked)));
+        Assert.Equal((7, StockUnknownReason.None, 2), (Item(stocked).AvailableQuantity, Item(stocked).UnknownReason, Item(stocked).UnitsAtOtherShopifyLocations));
         Assert.Equal(syncedAt, Item(stocked).SyncedAtUtc);
-        Assert.Equal((0, StockUnknownReason.None), Pair(Item(verifiedZero)));
-        Assert.Equal((null, StockUnknownReason.VariantNotLinked), Pair(Item(unlinked)));
-        Assert.Equal((null, StockUnknownReason.SerializedTracking), Pair(Item(serialized)));
-        Assert.Equal((null, StockUnknownReason.NoInventoryRecord), Pair(Item(noRecord)));
-        Assert.Contains(snapshot.Locations, location => location.LocationId == shopifyLocation && location.IsShopifyLocation);
-        Assert.Contains(snapshot.Locations, location => location.LocationId == workshopLocation && !location.IsShopifyLocation);
+        Assert.Equal((0, StockUnknownReason.None), (Item(verifiedZero).AvailableQuantity, Item(verifiedZero).UnknownReason));
+        Assert.Equal((null, StockUnknownReason.VariantNotLinked), (Item(unlinked).AvailableQuantity, Item(unlinked).UnknownReason));
+        Assert.Equal((null, StockUnknownReason.SerializedTracking), (Item(serialized).AvailableQuantity, Item(serialized).UnknownReason));
+        Assert.Equal((null, StockUnknownReason.NoInventoryRecord, 4), (Item(onlyElsewhere).AvailableQuantity, Item(onlyElsewhere).UnknownReason, Item(onlyElsewhere).UnitsAtOtherShopifyLocations));
+        FulfillmentLocation location = Assert.Single(snapshot.Locations);
+        Assert.Equal(s_workshop, location.LocationId);
+        Assert.True(location.IsShopifyLocation);
+    }
+
+    [Fact]
+    public async Task SetWorkshopLocation_SyncCreatedLocations_AreEmptiedRetiredAndOnlyTheChosenOneMapsToTheWorkshopAsync()
+    {
+        Guid connectionId = Guid.NewGuid();
+        string account = $"{Guid.NewGuid():N}.example";
+        string starflowerGid = $"gid://shopify/Location/{Guid.NewGuid():N}";
+        string deliveryGid = $"gid://shopify/Location/{Guid.NewGuid():N}";
+        Guid starflower = Guid.NewGuid();
+        Guid delivery = Guid.NewGuid();
+        Guid variant = Guid.NewGuid();
+        await using (PenguinPlankDbContext context = _fixture.CreateContext())
+        {
+            context.IntegrationConnections.Add(new IntegrationConnection { Id = connectionId, Platform = "Shopify", Account = account, ApiVersion = "2025-01" });
+            context.Locations.Add(new Location { Id = starflower, LocationCode = $"SHOPIFY-{starflower:N}", Name = "2288 Starflower Drive", Type = LocationType.Shopify });
+            context.Locations.Add(new Location { Id = delivery, LocationCode = $"SHOPIFY-{delivery:N}", Name = "Local delivery", Type = LocationType.Shopify });
+            context.EntityMappings.Add(Mapping(connectionId, account, starflowerGid, starflower));
+            context.EntityMappings.Add(Mapping(connectionId, account, deliveryGid, delivery));
+            Guid productId = Guid.NewGuid();
+            context.Products.Add(new Product { Id = productId, Name = "Merge test" });
+            context.ProductVariants.Add(new ProductVariant { Id = variant, ProductId = productId, Sku = $"MG-{variant:N}", TrackingMode = TrackingMode.Quantity, UnitOfMeasure = "each" });
+            context.InventoryBalances.Add(new InventoryBalance { Id = Guid.NewGuid(), VariantId = variant, LocationId = starflower, Quantity = 5 });
+            context.InventoryBalances.Add(new InventoryBalance { Id = Guid.NewGuid(), VariantId = variant, LocationId = delivery, Quantity = 2 });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext choosing = _fixture.CreateContext())
+        {
+            var store = new EfWorkshopShopifyLocationStore(choosing, new GuidIdentifierGenerator(), TimeProvider.System);
+
+            Result<IReadOnlyList<RetiredBalance>> toRetire = await store.FindBalancesToRetireAsync(connectionId, starflowerGid, CancellationToken.None);
+            Assert.Equal([(starflower, 5), (delivery, 2)], toRetire.Value.Select(item => (item.LocationId, item.Quantity)).OrderBy(item => item.Item2 == 2));
+            Assert.DoesNotContain(toRetire.Value, item => item.LocationId == s_workshop);
+
+            Result unknown = await store.MapToWorkshopAsync(connectionId, "gid://shopify/Location/never-seen", CancellationToken.None);
+            Assert.Equal(ErrorCode.NotFound, unknown.Error.Code);
+
+            Assert.True((await store.MapToWorkshopAsync(connectionId, starflowerGid, CancellationToken.None)).IsSuccess);
+        }
+
+        await using PenguinPlankDbContext reading = _fixture.CreateContext();
+        List<EntityMapping> mappings = [.. reading.EntityMappings.Where(mapping => mapping.ConnectionId == connectionId)];
+        EntityMapping kept = Assert.Single(mappings);
+        Assert.Equal((starflowerGid, s_workshop), (kept.ExternalId, kept.InternalId));
+        Assert.False(reading.Locations.Single(location => location.Id == starflower).ActiveFlag);
+        Assert.False(reading.Locations.Single(location => location.Id == delivery).ActiveFlag);
+        Assert.True(reading.Locations.Single(location => location.Id == s_workshop).ActiveFlag);
+
+        var sync = new EfShopifySyncStore(reading, new GuidIdentifierGenerator(), TimeProvider.System);
+        Assert.Equal(starflowerGid, await sync.GetWorkshopShopifyLocationIdAsync(connectionId, CancellationToken.None));
+        Guid ensured = await sync.EnsureLocationAsync(
+            new PenguinPlank.Application.ShopifySync.ShopifySyncConnection(connectionId, "Shopify", account, "2025-01"),
+            new PenguinPlank.Application.ShopifySync.ShopifyLocation(starflowerGid, "2288 Starflower Drive"),
+            CancellationToken.None);
+        Assert.Equal(s_workshop, ensured);
     }
 
     [Fact]
@@ -157,8 +180,6 @@ public sealed class FulfillmentStockReaderIntegrationTests : IClassFixture<SqlSe
         Assert.Single(reading.ShopifyInventorySnapshots.Where(row => row.ConnectionId == otherConnectionId));
     }
 
-    private static (int? Available, StockUnknownReason Reason) Pair(VariantFulfillmentStock item) => (item.AvailableQuantity, item.UnknownReason);
-
     [Fact]
     public async Task ReadAsync_NoVariants_ReturnsNoItemsAsync()
     {
@@ -168,4 +189,15 @@ public sealed class FulfillmentStockReaderIntegrationTests : IClassFixture<SqlSe
 
         Assert.Empty(snapshot.Items);
     }
+
+    private static EntityMapping Mapping(Guid connectionId, string account, string shopifyLocationId, Guid localLocationId) => new()
+    {
+        Id = Guid.NewGuid(),
+        ConnectionId = connectionId,
+        Platform = "Shopify",
+        Account = account,
+        ExternalId = shopifyLocationId,
+        OwnerType = "Location",
+        InternalId = localLocationId,
+    };
 }

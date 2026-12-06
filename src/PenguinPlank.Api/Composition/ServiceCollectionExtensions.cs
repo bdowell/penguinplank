@@ -94,8 +94,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PenguinPlank.Application.Costing.WoodTypeService>();
         services.AddScoped<PenguinPlank.Application.Wholesale.IFaireOrderCatalog, PenguinPlank.Infrastructure.Wholesale.EfFaireOrderCatalog>();
         services.AddScoped<PenguinPlank.Application.Fulfillment.IFulfillmentStockReader, PenguinPlank.Infrastructure.Fulfillment.EfFulfillmentStockReader>();
-        services.AddScoped<PenguinPlank.Application.Fulfillment.IFulfillmentLocationSettings, PenguinPlank.Infrastructure.Fulfillment.EfFulfillmentLocationSettings>();
-        services.AddScoped<PenguinPlank.Application.Fulfillment.FulfillmentLocationSettingsService>();
+        services.AddScoped<PenguinPlank.Application.Fulfillment.IWorkshopShopifyLocationStore, PenguinPlank.Infrastructure.Fulfillment.EfWorkshopShopifyLocationStore>();
+        services.AddScoped<PenguinPlank.Application.Fulfillment.WorkshopShopifyLocationService>();
         services.AddScoped<PenguinPlank.Application.Wholesale.ImportFaireOrder>();
         services.AddScoped<PenguinPlank.Application.Expenses.IExpenseStore, PenguinPlank.Infrastructure.Expenses.EfExpenseStore>();
         services.AddScoped<PenguinPlank.Application.Expenses.ExpenseService>();
