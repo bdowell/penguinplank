@@ -1,0 +1,181 @@
+@using System.Globalization
+@using PenguinPlank.Contracts.Integrations
+@using PenguinPlank.Web.Fulfillment
+@* The products in the view, one row per variant. A row expands to the order lines behind it. *@
+<section id="fulfillment-plan" aria-labelledby="products-heading" class="mb-3">
+    <h3 id="products-heading" class="h5">Products</h3>
+    @if (Groups.Count == 0)
+    {
+        <p id="no-products" class="text-body-secondary">No matched products in this view.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table id="fulfillment-table" class="table table-sm table-stack align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Product</th>
+                        <th scope="col" class="text-end">Ordered</th>
+                        <th scope="col" class="text-end">Pull from stock</th>
+                        <th scope="col" class="text-end">Need to make</th>
+                        <th scope="col">Ship by</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (PlanVariantGroup group in Groups)
+                    {
+                        string rowId = $"plan-row-{group.VariantId:N}";
+                        bool expanded = _expanded.Contains(group.VariantId);
+                        bool expandable = IsCombined || group.Lines.Count > 1;
+                        <tr @key="group.VariantId" id="@rowId" data-variant="@group.VariantId.ToString("N")">
+                            <th scope="row" class="fw-normal">
+                                <div class="fw-semibold">@group.Title</div>
+                                @if (!string.IsNullOrWhiteSpace(group.VariantName))
+                                {
+                                    <div class="small">@group.VariantName</div>
+                                }
+                                <div class="small text-body-secondary">SKU @(group.Sku ?? "not set")</div>
+                                @foreach (LineAllocation line in group.Lines.Where(line => line.Line.SkuDiffers).DistinctBy(line => line.Line.SourceSku))
+                                {
+                                    <div class="small @(line.Line.MatchNeedsCheck ? "text-warning-emphasis" : "text-body-secondary") sku-difference">
+                                        Source SKU @line.Line.SourceSku matched to @(group.Sku ?? "this variant")@(line.Line.MatchNeedsCheck ? ": check the match" : " (confirmed)")
+                                    </div>
+                                }
+                                <div class="small text-body-secondary">Shopify available: @(group.Available?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unknown")</div>
+                                @if (expandable)
+                                {
+                                    <button type="button" class="btn btn-link btn-sm p-0 no-print" aria-expanded="@(expanded ? "true" : "false")"
+                                            aria-controls="@($"{rowId}-lines")" @onclick="() => Toggle(group.VariantId)">
+                                        @(expanded ? "Hide orders" : $"Show {group.Lines.Count} order {(group.Lines.Count == 1 ? "line" : "lines")}")
+                                    </button>
+                                }
+                            </th>
+                            <td data-label="Ordered" class="text-end">@group.Ordered</td>
+                            <td data-label="Pull from stock" class="text-end">@group.Pull</td>
+                            <td data-label="Need to make" class="text-end">
+                                <span class="@(group.Make > 0 ? "fw-semibold" : string.Empty)">@group.Make</span>
+                                @if (group.Unresolved > 0)
+                                {
+                                    <div class="small text-warning-emphasis stock-reason">+ @group.Unresolved Unknown</div>
+                                }
+                            </td>
+                            <td data-label="Ship by">@(group.ShipBy?.ToString("d", CultureInfo.CurrentCulture) ?? "No date")</td>
+                            <td data-label="" class="text-end">
+                                <details class="row-actions no-print">
+                                    <summary class="btn btn-sm btn-outline-secondary">Actions</summary>
+                                    <div class="row-actions-menu border rounded bg-body p-2 text-start">
+                                        <ShopifyInventoryEditor VariantId="@group.VariantId" Connections="@Connections" Disabled="@Busy" OnUpdated="OnShopifyUpdated" />
+                                        @foreach (LineAllocation line in group.Lines.Where(line => line.Line.MatchNeedsCheck && line.Line.LineId is not null))
+                                        {
+                                            <MatchCheckActions Line="line.Line" OrderNumber="@line.Order.Number" Busy="Busy"
+                                                               OnUseSkuVariant="OnUseSkuVariant" OnKeepMatch="OnKeepMatch" OnChangeMatch="OnChangeMatch" />
+                                        }
+                                    </div>
+                                </details>
+                            </td>
+                        </tr>
+                        @if (expandable && expanded)
+                        {
+                            <tr id="@($"{rowId}-lines")" class="plan-lines">
+                                <td colspan="6" data-label="">
+                                    <ul class="list-unstyled small mb-0 ms-3">
+                                        @foreach (LineAllocation line in group.Lines)
+                                        {
+                                            <li @key="(line.Order.Key, line.Line.Position)" class="plan-line py-1" id="@($"plan-line-{group.VariantId:N}-{Slug(line.Order.Key)}-{line.Line.Position}")">
+                                                <strong>@line.Order.Channel</strong>
+                                                @if (OrderHref(line.Order) is string href)
+                                                {
+                                                    <a href="@href">@line.Order.Number</a>
+                                                }
+                                                else
+                                                {
+                                                    <span>@line.Order.Number</span>
+                                                }
+                                                &middot; ships @(line.Order.ShipBy?.ToString("d", CultureInfo.CurrentCulture) ?? "no date")
+                                                &middot; ordered @line.Line.Quantity:
+                                                @if (line.State == AllocationState.Allocated)
+                                                {
+                                                    <span>pull @line.Pull, make @line.Make</span>
+                                                    @if (line.FromCommitment > 0)
+                                                    {
+                                                        <span class="text-body-secondary">(@line.FromCommitment already committed in Shopify)</span>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-warning-emphasis">Unknown: @StateText(line)</span>
+                                                }
+                                                @if (line.Line.SkuDiffers)
+                                                {
+                                                    <span class="text-body-secondary">&middot; source SKU @line.Line.SourceSku</span>
+                                                }
+                                            </li>
+                                        }
+                                    </ul>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+@code {
+    private readonly HashSet<Guid> _expanded = [];
+
+    /// <summary>Gets or sets the products in the view.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanVariantGroup> Groups { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether this is the combined view, where every row can expand to its orders.</summary>
+    [Parameter]
+    public bool IsCombined { get; set; }
+
+    /// <summary>Gets or sets the Shopify connections for the inventory editor.</summary>
+    [Parameter]
+    public IReadOnlyList<ConnectionResponse> Connections { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether a command is running.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets the callback after a Shopify quantity update; true when the local refresh succeeded.</summary>
+    [Parameter]
+    public EventCallback<bool> OnShopifyUpdated { get; set; }
+
+    /// <summary>Gets or sets the command that re-matches a line to the variant carrying its source SKU.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnUseSkuVariant { get; set; }
+
+    /// <summary>Gets or sets the command that confirms a line's match as it is.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnKeepMatch { get; set; }
+
+    /// <summary>Gets or sets the command that opens the match picker for a line.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnChangeMatch { get; set; }
+
+    /// <summary>Gets or sets the link to an order's own plan, or <see langword="null"/> when it has none.</summary>
+    [Parameter]
+    public Func<PlanOrder, string?> OrderHref { get; set; } = _ => null;
+
+    private static string Slug(string key) => new([.. key.Where(char.IsLetterOrDigit)]);
+
+    private void Toggle(Guid variantId)
+    {
+        if (!_expanded.Remove(variantId))
+        {
+            _expanded.Add(variantId);
+        }
+    }
+
+    private static string StateText(LineAllocation line) => line.State switch
+    {
+        AllocationState.StockUnknown => PlanText.UnknownReason(line.UnknownReason),
+        AllocationState.CommitmentUnknown => $"linked to Shopify order {line.Order.ShopifyOrderReference}; its committed stock cannot be read yet.",
+        AllocationState.NeedsShopifyLink => "marked as entered in Shopify; link the Shopify order.",
+        _ => "not matched to a catalog variant.",
+    };
+}

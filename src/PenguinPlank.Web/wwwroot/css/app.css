@@ -177,3 +177,18 @@ code {
         content: none;
     }
 }
+/* Order planning: the row action menu opens over the table, and printing shows only the lumber shopping list. */
+.row-actions { position: relative; display: inline-block; }
+.row-actions > summary { list-style: none; }
+.row-actions > summary::-webkit-details-marker { display: none; }
+.row-actions-menu { position: absolute; right: 0; z-index: 10; min-width: 18rem; max-width: 90vw; box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .15); }
+.print-only { display: none; }
+.lumber-input { min-width: 6rem; }
+@media print {
+    .no-print { display: none !important; }
+    .print-only { display: inline !important; }
+    body:has(.print-shopping-list) * { visibility: hidden; }
+    body:has(.print-shopping-list) .print-shopping-list,
+    body:has(.print-shopping-list) .print-shopping-list * { visibility: visible; }
+    body:has(.print-shopping-list) .print-shopping-list { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; }
+}

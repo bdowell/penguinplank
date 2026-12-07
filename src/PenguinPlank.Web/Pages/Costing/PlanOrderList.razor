@@ -1,0 +1,230 @@
+@using System.Globalization
+@using PenguinPlank.Contracts.Catalog
+@using PenguinPlank.Web.Fulfillment
+@* The orders in the view with their Shopify link, shipped state and line matches. Changes here are explicit commands. *@
+<section id="plan-orders" aria-labelledby="orders-heading" class="mb-3 no-print">
+    <h3 id="orders-heading" class="h5">@(IsCombined ? "Open orders" : "Order details")</h3>
+    @if (Orders.Count == 0)
+    {
+        <p id="no-orders" class="text-body-secondary">No open orders in this view.</p>
+    }
+    <ul class="list-group order-selector">
+        @foreach (PlanOrder order in Orders)
+        {
+            string key = new([.. order.Key.Where(char.IsLetterOrDigit)]);
+            int unmatched = order.Lines.Count(line => line.VariantId is null);
+            int checks = order.Lines.Count(line => line.MatchNeedsCheck);
+            // Orders that need a match or a match check start open; the toggle flips that.
+            bool showLines = !IsCombined || (_expanded.Contains(order.Key) ^ (unmatched > 0 || checks > 0));
+            <li class="list-group-item" @key="order.Key" id="@($"order-{key}")">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="flex-grow-1">
+                        <span class="badge text-bg-light border me-1">@order.Channel</span>
+                        @if (IsCombined && OrderHref(order) is string href)
+                        {
+                            <a id="@($"open-{key}")" class="fw-semibold" href="@href">Order @order.Number</a>
+                        }
+                        else
+                        {
+                            <strong>@order.Number</strong>
+                        }
+                        <span class="text-body-secondary">&middot; ships @(order.ShipBy?.ToString("d", CultureInfo.CurrentCulture) ?? "no date") &middot; @order.Lines.Sum(line => line.Quantity) units</span>
+                    </div>
+                    @if (unmatched > 0)
+                    {
+                        <span class="badge text-bg-warning">@unmatched to match</span>
+                    }
+                    @if (checks > 0)
+                    {
+                        <span class="badge text-bg-warning">@checks match @(checks == 1 ? "check" : "checks")</span>
+                    }
+                    @if (unmatched == 0 && checks == 0 && order.Channel != OrderChannel.Manual)
+                    {
+                        <span class="badge text-bg-success">All lines matched</span>
+                    }
+                    @if (IsCombined)
+                    {
+                        <button id="@($"order-{key}-lines-toggle")" type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@(showLines ? "true" : "false")"
+                                @onclick="() => Toggle(order.Key)">@(showLines ? "Hide lines" : "Show lines")</button>
+                    }
+                    @if (order.OrderId is not null && order.ETag is not null)
+                    {
+                        <button id="@($"order-{key}-shipped")" type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy"
+                                @onclick="() => OnSetShipped.InvokeAsync((order, true))">Mark shipped</button>
+                    }
+                </div>
+
+                @if (order.OrderId is not null && order.ETag is not null)
+                {
+                    <div class="mt-2 small shopify-link" id="@($"order-{key}-shopify")">
+                        @if (order.IsLinkedToShopify && _editingLink != order.Key)
+                        {
+                            <span>Linked to Shopify order <strong>@order.ShopifyOrderReference</strong>; counted as one customer demand.</span>
+                            <span class="text-warning-emphasis">Its stock committed in Shopify cannot be read yet, so its units stay Unknown.</span>
+                            <button type="button" class="btn btn-link btn-sm p-0 ms-1" disabled="@Busy" @onclick="() => StartLink(order)">Change</button>
+                            <button type="button" class="btn btn-link btn-sm p-0 ms-1" disabled="@Busy" @onclick="() => OnSaveShopifyLink.InvokeAsync((order, null))">Remove link</button>
+                        }
+                        else if (order.NeedsShopifyLink || _editingLink == order.Key)
+                        {
+                            @if (order.NeedsShopifyLink)
+                            {
+                                <p class="text-warning-emphasis mb-1" id="@($"order-{key}-needs-link")">Marked as already entered in Shopify. Link the Shopify order so it counts once and its stock can be checked.</p>
+                            }
+                            <form class="d-flex flex-wrap align-items-end gap-2" @onsubmit="() => SaveLinkAsync(order)">
+                                <div>
+                                    <label class="form-label mb-0" for="@($"order-{key}-shopify-ref")">Shopify order number</label>
+                                    <input id="@($"order-{key}-shopify-ref")" class="form-control form-control-sm" maxlength="64" placeholder="#1042" value="@_linkTexts.GetValueOrDefault(order.Key)" @onchange="e => _linkTexts[order.Key] = e.Value?.ToString()" />
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-primary" disabled="@Busy">Save link</button>
+                                <button type="button" class="btn btn-sm btn-link" @onclick="() => _editingLink = null">Cancel</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <button id="@($"order-{key}-link-shopify")" type="button" class="btn btn-link btn-sm p-0" disabled="@Busy" @onclick="() => StartLink(order)">Link to Shopify order</button>
+                            <span class="text-body-secondary">if this order was also entered in Shopify</span>
+                        }
+                    </div>
+                }
+
+                @if (showLines)
+                {
+                    <ul id="@($"order-{key}-lines")" class="list-unstyled mt-2 mb-0">
+                        @foreach (PlanLine line in order.Lines)
+                        {
+                            string lineKey = line.LineId?.ToString("N") ?? $"{key}-{line.Position}";
+                            <li id="@($"faire-line-{lineKey}")" class="border-top py-2" @key="lineKey">
+                                <div class="d-flex flex-wrap justify-content-between gap-2">
+                                    <div>
+                                        <strong>@line.Quantity &times; @line.Description</strong>
+                                        <div class="small text-body-secondary">Source SKU @(line.SourceSku ?? "not provided")</div>
+                                        @if (line.VariantId is null)
+                                        {
+                                            <div class="small text-warning-emphasis">Not matched to a catalog variant</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="small">Matched to @line.Title@(line.MatchedSku is null ? string.Empty : $" ({line.MatchedSku}{(line.VariantName is null ? string.Empty : " " + line.VariantName)})")</div>
+                                        }
+                                    </div>
+                                    @if (line.LineId is not null)
+                                    {
+                                        <div>
+                                            <button id="@($"faire-line-{lineKey}-review")" type="button" class="btn btn-sm @(line.VariantId is null ? "btn-warning" : "btn-outline-secondary")"
+                                                    disabled="@Busy" @onclick="() => OnOpenMatch.InvokeAsync(line)">@(line.VariantId is null ? "Review match" : "Change match")</button>
+                                        </div>
+                                    }
+                                </div>
+                                @if (line.MatchNeedsCheck)
+                                {
+                                    <MatchCheckActions Line="line" OrderNumber="@order.Number" Busy="Busy"
+                                                       OnUseSkuVariant="OnUseSkuVariant" OnKeepMatch="OnKeepMatch" OnChangeMatch="OnOpenMatch" ShowChangeMatch="false" />
+                                }
+                                @if (MatchingLineId is Guid matching && matching == line.LineId)
+                                {
+                                    <div class="mt-2">
+                                        <VariantPicker InputId="@($"faire-match-{lineKey}")" Label="Catalog match" Disabled="Busy"
+                                                       OnSelected="variant => OnMap.InvokeAsync((line, variant))" />
+                                    </div>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </li>
+        }
+    </ul>
+    @if (Shipped.Count > 0)
+    {
+        <details id="shipped-orders" class="mt-2 small">
+            <summary>Shipped orders (@Shipped.Count)</summary>
+            <ul class="list-unstyled mt-1 mb-0">
+                @foreach ((Guid id, string number, string eTag) in Shipped)
+                {
+                    <li @key="id">
+                        Order @number
+                        <button type="button" class="btn btn-link btn-sm p-0 ms-1" disabled="@Busy" @onclick="() => OnReopen.InvokeAsync((id, eTag))">Reopen</button>
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+</section>
+@code {
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
+    private string? _editingLink;
+    private readonly Dictionary<string, string?> _linkTexts = new(StringComparer.Ordinal);
+
+    /// <summary>Gets or sets the open orders in the view.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanOrder> Orders { get; set; } = [];
+
+    /// <summary>Gets or sets the shipped orders that can be reopened: id, number and version.</summary>
+    [Parameter]
+    public IReadOnlyList<(Guid Id, string Number, string ETag)> Shipped { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether this is the combined view.</summary>
+    [Parameter]
+    public bool IsCombined { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a command is running.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets the line whose match picker is open.</summary>
+    [Parameter]
+    public Guid? MatchingLineId { get; set; }
+
+    /// <summary>Gets or sets the link to an order's own plan.</summary>
+    [Parameter]
+    public Func<PlanOrder, string?> OrderHref { get; set; } = _ => null;
+
+    /// <summary>Gets or sets the command that opens the match picker for a line.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnOpenMatch { get; set; }
+
+    /// <summary>Gets or sets the command that saves a line's match.</summary>
+    [Parameter]
+    public EventCallback<(PlanLine Line, VariantResponse Variant)> OnMap { get; set; }
+
+    /// <summary>Gets or sets the command that re-matches a line to the variant carrying its source SKU.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnUseSkuVariant { get; set; }
+
+    /// <summary>Gets or sets the command that confirms a line's match as it is.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnKeepMatch { get; set; }
+
+    /// <summary>Gets or sets the command that saves or removes (null) an order's Shopify link.</summary>
+    [Parameter]
+    public EventCallback<(PlanOrder Order, string? Reference)> OnSaveShopifyLink { get; set; }
+
+    /// <summary>Gets or sets the command that marks an order shipped.</summary>
+    [Parameter]
+    public EventCallback<(PlanOrder Order, bool Shipped)> OnSetShipped { get; set; }
+
+    /// <summary>Gets or sets the command that reopens a shipped order.</summary>
+    [Parameter]
+    public EventCallback<(Guid Id, string ETag)> OnReopen { get; set; }
+
+    private void Toggle(string orderKey)
+    {
+        if (!_expanded.Remove(orderKey))
+        {
+            _expanded.Add(orderKey);
+        }
+    }
+
+    private void StartLink(PlanOrder order)
+    {
+        _editingLink = order.Key;
+        _linkTexts[order.Key] = order.ShopifyOrderReference;
+    }
+
+    private async Task SaveLinkAsync(PlanOrder order)
+    {
+        string? reference = _linkTexts.GetValueOrDefault(order.Key);
+        _editingLink = null;
+        await OnSaveShopifyLink.InvokeAsync((order, reference));
+    }
+}

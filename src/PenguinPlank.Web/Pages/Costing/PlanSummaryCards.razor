@@ -1,0 +1,83 @@
+@using System.Globalization
+@using PenguinPlank.Web.Fulfillment
+@* The three answers at a glance: what can be pulled, what must be made, and what the lumber will cost. *@
+<section id="plan-summary" aria-label="Plan summary" class="row g-2 mb-3">
+    <div class="col-12 col-md-4">
+        <div class="card h-100">
+            <div class="card-body py-2">
+                <h3 class="h6 text-body-secondary mb-1">Ready to pull</h3>
+                <p id="summary-pull" class="h3 mb-1">@Units(Summary.Pull)</p>
+                <p class="small mb-0">from finished stock in Shopify</p>
+                @if (Summary.StockUnknown > 0)
+                {
+                    <p id="summary-pull-unknown" class="small text-warning-emphasis mb-0">Plus @Units(Summary.StockUnknown) with Unknown stock</p>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card h-100">
+            <div class="card-body py-2">
+                <h3 class="h6 text-body-secondary mb-1">Need to make</h3>
+                <p id="summary-make" class="h3 mb-1">@Units(Summary.Make)</p>
+                <p class="small mb-0">of @Units(Summary.Ordered) ordered</p>
+                @if (Summary.Unresolved > 0)
+                {
+                    <p id="summary-unresolved" class="small text-warning-emphasis mb-0">@Units(Summary.Unresolved) not decided yet: @UnresolvedText</p>
+                }
+                @if (Summary.MatchCheck > 0)
+                {
+                    <p id="summary-match-check" class="small text-warning-emphasis mb-0">@Units(Summary.MatchCheck) need a catalog match check</p>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card h-100">
+            <div class="card-body py-2">
+                <h3 class="h6 text-body-secondary mb-1">Estimated lumber purchase</h3>
+                @if (List is null)
+                {
+                    <p id="summary-lumber" class="h3 mb-1">@(Summary.Make == 0 ? "$0.00" : "Unknown")</p>
+                    <p class="small mb-0">@(Summary.Make == 0 ? "Nothing to make." : LumberStatus ?? "Calculating...")</p>
+                }
+                else
+                {
+                    <p id="summary-lumber" class="h3 mb-1">@List.TotalText(CultureInfo.CurrentCulture)</p>
+                    <p class="small mb-0">@(List.Lines.All(line => line.Buy is not null) ? $"for {BoardFeet(List.Lines.Sum(line => line.Buy ?? 0m))} to buy" : "Buy quantity unknown until on-hand lumber is entered")</p>
+                    @if (List.IsPartial)
+                    {
+                        <p id="summary-lumber-partial" class="small text-warning-emphasis mb-0"><span class="badge text-bg-warning">Partial</span> @ShoppingListText.Describe(List, CultureInfo.CurrentCulture).FirstOrDefault()</p>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</section>
+@code {
+    /// <summary>Gets or sets the counts of the current view.</summary>
+    [Parameter, EditorRequired]
+    public PlanSummary Summary { get; set; } = new(0, 0, 0, 0, 0, 0, 0, 0);
+
+    /// <summary>Gets or sets the shopping list, or <see langword="null"/> while it is loading or unavailable.</summary>
+    [Parameter]
+    public ShoppingList? List { get; set; }
+
+    /// <summary>Gets or sets why there is no shopping list, when it failed.</summary>
+    [Parameter]
+    public string? LumberStatus { get; set; }
+
+    private string UnresolvedText => string.Join(", ", new[]
+    {
+        Part(Summary.StockUnknown, "Unknown stock"),
+        Part(Summary.CommitmentUnknown, "Shopify commitment unverified"),
+        Part(Summary.NeedsShopifyLink, "needs Shopify link"),
+        Part(Summary.Unmatched, "not matched"),
+    }.Where(text => text is not null)) + ".";
+
+    private static string? Part(int units, string reason) => units > 0 ? $"{units.ToString("N0", CultureInfo.CurrentCulture)} {reason}" : null;
+
+    private static string Units(int units) => $"{units.ToString("N0", CultureInfo.CurrentCulture)} {(units == 1 ? "unit" : "units")}";
+
+    private static string BoardFeet(decimal value) => $"{value.ToString("N1", CultureInfo.CurrentCulture)} bd ft";
+}

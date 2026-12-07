@@ -5,11 +5,37 @@ using PenguinPlank.Domain.Common;
 
 namespace PenguinPlank.Application.Wholesale;
 
-/// <summary>One reviewed or unresolved imported order line. <c>ProductDescription</c> is the matched product name and its wood.</summary>
-public sealed record FaireOrderLineView(Guid Id, string? Sku, string Description, int Quantity, decimal UnitPrice, Guid? VariantId, string? VariantLabel, string ETag, string? ProductDescription = null);
+/// <summary>
+/// One reviewed or unresolved imported order line. <c>ProductDescription</c> is the matched product name and its wood.
+/// <c>MatchedSku</c> is the matched variant's SKU; <c>SkuVariantId</c> and <c>SkuVariantLabel</c> name the catalog variant
+/// whose SKU equals the slip SKU, so a match to a different variant can be spotted and corrected. <c>MatchVerified</c> is
+/// true once the owner confirmed a match whose SKU differs from the slip.
+/// </summary>
+public sealed record FaireOrderLineView(
+    Guid Id,
+    string? Sku,
+    string Description,
+    int Quantity,
+    decimal UnitPrice,
+    Guid? VariantId,
+    string? VariantLabel,
+    string ETag,
+    string? ProductDescription = null,
+    string? MatchedSku = null,
+    Guid? SkuVariantId = null,
+    string? SkuVariantLabel = null,
+    bool MatchVerified = false);
 
-/// <summary>An imported order and its lines.</summary>
-public sealed record FaireOrderView(Guid Id, string OrderNumber, DateOnly OrderDate, DateOnly ShipDate, IReadOnlyList<FaireOrderLineView> Lines);
+/// <summary>An imported order and its lines, its Shopify link and whether it has shipped.</summary>
+public sealed record FaireOrderView(
+    Guid Id,
+    string OrderNumber,
+    DateOnly OrderDate,
+    DateOnly ShipDate,
+    IReadOnlyList<FaireOrderLineView> Lines,
+    string ETag = "",
+    string? ShopifyOrderReference = null,
+    DateTimeOffset? ShippedAtUtc = null);
 
 /// <summary>Persistence and parsing boundary for Faire packing slips.</summary>
 public interface IFaireOrderCatalog
@@ -17,6 +43,15 @@ public interface IFaireOrderCatalog
     Task<IReadOnlyList<FaireOrderView>> ListAsync(CancellationToken cancellationToken);
     Task<Result<Guid>> ImportAsync(byte[] pdf, CancellationToken cancellationToken);
     Task<Result> MapLineAsync(Guid lineId, Guid variantId, string eTag, CancellationToken cancellationToken);
+
+    /// <summary>Confirms a line's match whose catalog SKU differs from the slip SKU.</summary>
+    Task<Result> VerifyLineMatchAsync(Guid lineId, string eTag, CancellationToken cancellationToken);
+
+    /// <summary>Links the order to the Shopify order it was entered as, or removes the link when the reference is null.</summary>
+    Task<Result> LinkShopifyOrderAsync(Guid orderId, string? shopifyOrderReference, string eTag, CancellationToken cancellationToken);
+
+    /// <summary>Marks the order shipped (no longer open) or reopens it.</summary>
+    Task<Result> SetShippedAsync(Guid orderId, bool shipped, string eTag, CancellationToken cancellationToken);
 }
 
 /// <summary>Imports a packing slip using the standard mutation replay protocol.</summary>

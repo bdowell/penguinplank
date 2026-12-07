@@ -1,4 +1,3 @@
-using System.Globalization;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using PenguinPlank.Contracts.CatalogImport;
@@ -15,11 +14,20 @@ using PenguinPlank.Web.Pages.Costing;
 namespace PenguinPlank.UnitTests.Web;
 
 /// <summary>
-/// Order Planning against Shopify stock: per-line Ordered, Available in Shopify, Pull and Make; shared stock allocated by ship
-/// date; Stock unknown with its reason; the per-order "already in Shopify" flag; refresh; and pending or partial lumber.
+/// The Order Planning page: the combined plan of every open order and the single-order view of the same allocation, the
+/// summary, the lumber shopping list with on-hand and Buy inputs, copy and print, SKU match checks, Shopify links, shipped
+/// orders, and that opening or filtering a plan never changes anything.
 /// </summary>
 public sealed partial class LumberCostingComponentTests
 {
+    private static readonly DateOnly s_ship = new(2026, 12, 10);
+    private static readonly DateTimeOffset s_synced = new(2026, 12, 4, 15, 0, 0, TimeSpan.Zero);
+
+    private sealed class PlanningClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+    }
+
     private sealed class ShopifyInventoryClient : IShopifyInventoryApiClient
     {
         public ShopifyInventoryUpdateContract? Sent { get; private set; }
@@ -36,569 +44,311 @@ public sealed partial class LumberCostingComponentTests
         }
     }
 
-    private static readonly DateOnly s_ship = new(2026, 12, 10);
-    private static readonly DateTimeOffset s_synced = new(2026, 12, 4, 15, 0, 0, TimeSpan.Zero);
-
     private FaireOrderResponse Order(string number, DateOnly ship, params (Guid? Variant, int Quantity)[] lines) =>
         new(Guid.NewGuid(), number, new DateOnly(2026, 12, 2), ship,
-            [.. lines.Select(line => new FaireOrderLineResponse(
-                Guid.NewGuid(), line.Variant is null ? null : "SKU-" + line.Variant.Value.ToString("N")[..4], "Board", line.Quantity, 10, line.Variant,
-                line.Variant is null ? null : (line.Variant == _first ? "FIRST" : "SECOND"), "\"version\""))]);
+            [.. lines.Select(line => Line(line.Variant, line.Quantity))], "\"order\"");
 
-    private IRenderedComponent<OrderPlanning> RenderPlanning(params FaireOrderResponse[] orders)
+    private FaireOrderLineResponse Line(Guid? variant, int quantity, string? sourceSku = null, string? matchedSku = null, Guid? skuVariant = null) =>
+        new(
+            Guid.NewGuid(),
+            sourceSku ?? (variant is null ? null : "SKU-" + variant.Value.ToString("N")[..4]),
+            "Board",
+            quantity,
+            10,
+            variant,
+            variant is null ? null : (variant == _first ? "FIRST — Cherry / 8\" x 12\"" : "SECOND — Walnut"),
+            "\"version\"",
+            variant is null ? null : (variant == _first ? "Bread Board — Cherry (4/4)" : "Cheese Board — Walnut (4/4 FAS)"),
+            matchedSku ?? (variant is null ? null : "SKU-" + variant.Value.ToString("N")[..4]),
+            skuVariant,
+            skuVariant is null ? null : "SECOND — Walnut");
+
+    private IRenderedComponent<OrderPlanning> RenderPlanning(params FaireOrderResponse[] orders) => RenderPlanning(null, orders);
+
+    private IRenderedComponent<OrderPlanning> RenderPlanning(Guid? single, params FaireOrderResponse[] orders)
     {
         _faire.Orders = orders;
         _context.JSInterop.Mode = JSRuntimeMode.Loose;
-        return _context.Render<OrderPlanning>();
+        return _context.Render<OrderPlanning>(parameters => parameters.Add(page => page.FaireOrderId, single));
     }
 
-    private static string Day(DateOnly date) => date.ToString("d", CultureInfo.CurrentCulture);
+    private static LumberPlanResponse Lumber(params (string Wood, decimal BoardFeet, decimal? Price)[] rows) =>
+        new() { Rows = [.. rows.Select(row => new LumberPlanRowContract { Wood = row.Wood, BoardFeet = row.BoardFeet, PricePerBoardFoot = row.Price, PriceSource = row.Price is null ? "Missing" : "WoodType" })] };
 
-    private static string Time(DateTimeOffset value) => value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+    private static string[] Cells(IRenderedComponent<OrderPlanning> page, Guid variant) =>
+        [.. page.Find($"#plan-row-{variant:N}").QuerySelectorAll("td").Take(4).Select(cell => cell.TextContent.Trim())];
 
-    private static string RowSelector(Guid variant, string order) =>
-        $"#plan-row-{variant:N}-{new string([.. order.Where(char.IsLetterOrDigit)]).ToLowerInvariant()}";
+    private static string Text(IRenderedComponent<OrderPlanning> page, string selector) => page.Find(selector).TextContent.Trim();
 
-    // Ordered, Available in Shopify, Pull from stock, Make. An unresolved row has Ordered and one merged cell.
-    private static string[] Cells(IRenderedComponent<OrderPlanning> page, Guid variant, string order) =>
-        [.. page.Find(RowSelector(variant, order)).QuerySelectorAll("td").Select(cell => cell.TextContent.Trim())];
-
-    [Fact]
-    public void Plan_SingleImportedOrder_IsSelectedByDefaultWithNumberAndShipDate()
-    {
-        _fulfillment.Stock[_first] = 5;
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-100", s_ship, (_first, 1)));
-
-        Assert.Contains("Order FA-100", page.Find("#plan-heading").TextContent, StringComparison.Ordinal);
-        Assert.Contains(Day(s_ship), page.Find("#plan-heading").TextContent, StringComparison.Ordinal);
-        Assert.Equal("Plan ready", page.Find("#plan-status").TextContent.Trim());
-    }
+    private static string Key(string wood) => Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(wood)).ToLowerInvariant();
 
     [Fact]
-    public void Plan_MatchedLine_TitlesTheRowWithProductAndWoodAndKeepsSkuAndShipDateBelow()
-    {
-        _fulfillment.Stock[_first] = 0;
-        var order = new FaireOrderResponse(Guid.NewGuid(), "FA-1", new DateOnly(2026, 12, 2), s_ship,
-            [new FaireOrderLineResponse(Guid.NewGuid(), "BB-CH-01", "Bread board", 2, 10, _first, "BB-CH-01 — Cherry / 8\" x 12\"", "\"version\"", "Crumb-Catching Bread Board — Cherry (4/4)")]);
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(order);
-
-        AngleSharp.Dom.IElement header = page.Find($"{RowSelector(_first, "FA-1")} th");
-        AngleSharp.Dom.IElement[] lines = [.. header.Children.Where(child => child.TagName == "DIV")];
-        Assert.Equal("Crumb-Catching Bread Board — Cherry (4/4)", lines[0].TextContent.Trim());
-        Assert.Contains("BB-CH-01", lines[1].TextContent, StringComparison.Ordinal);
-        Assert.Contains($"ships {s_ship:d}", lines[1].TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Plan_TwoLinesOfOneVariantInOneOrder_ShowsBothRowsAndSurvivesARerender()
-    {
-        _fulfillment.Stock[_first] = 0;
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2), (_first, 2)));
-
-        // Equal rows used to share a render key, which crashed the page on the next render.
-        page.Find("#filter-make").Click();
-        page.Find("#filter-all").Click();
-
-        IReadOnlyList<AngleSharp.Dom.IElement> rows = page.FindAll($"tr[data-variant='{_first:N}']");
-        Assert.Equal(2, rows.Count);
-        Assert.Equal(2, rows.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal("4", page.Find("#plan-make").TextContent.Trim());
-    }
-
-    [Fact]
-    public void Plan_ThreeOrderedOneAvailable_ShowsOrderedAvailablePullAndMake()
-    {
-        _fulfillment.Stock[_first] = 1;
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-
-        Assert.Equal(["3", "1", "1", "2"], Cells(page, _first, "FA-1"));
-        Assert.Equal("Available in Shopify", page.FindAll("#fulfillment-table thead th")[2].TextContent.Trim());
-        Assert.Equal("1", page.Find("#plan-pull").TextContent.Trim());
-        Assert.Equal("2", page.Find("#plan-make").TextContent.Trim());
-    }
-
-    [Fact]
-    public void ShopifyUpdate_SetsReviewedLocationAndRefreshesPlan()
+    public void Combined_ThreeOpenOrders_ShowsOnePullListMakeListAndShoppingList()
     {
         _fulfillment.Stock[_first] = 4;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-        page.Find($"{RowSelector(_first, "FA-1")} button").Click();
-        page.Find($"#shopify-connection-{_first:N}").Change(_connections.ConnectionId.ToString());
-        page.Find($"#shopify-quantity-{_first:N}").Change("7");
-        page.FindAll($"{RowSelector(_first, "FA-1")} button").Single(button => button.TextContent.Trim() == "Update Shopify").Click();
-
-        Assert.NotNull(_shopifyInventory.Sent);
-        Assert.Equal("gid://shopify/Location/1", _shopifyInventory.Sent.LocationId);
-        Assert.Equal(4, _shopifyInventory.Sent.ExpectedQuantity);
-        Assert.Equal(7, _shopifyInventory.Sent.Quantity);
-        Assert.Contains("local inventory refreshed", page.Markup, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ShopifyUpdate_LocalRefreshFails_WarnsPlanMayBeStale()
-    {
-        _shopifyInventory.RefreshSucceeded = false;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-        page.Find($"{RowSelector(_first, "FA-1")} button").Click();
-        page.Find($"#shopify-connection-{_first:N}").Change(_connections.ConnectionId.ToString());
-        page.Find($"#shopify-quantity-{_first:N}").Change("7");
-        page.FindAll($"{RowSelector(_first, "FA-1")} button").Single(button => button.TextContent.Trim() == "Update Shopify").Click();
-
-        Assert.NotNull(_shopifyInventory.Sent);
-        Assert.Contains("could not be confirmed", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Stock unknown", page.Find(RowSelector(_first, "FA-1")).TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Plan_TwoOrdersSameVariant_SumDemandBeforeComparingWithStock()
-    {
-        FaireOrderResponse late = Order("FA-LATE", new DateOnly(2026, 12, 20), (_first, 2));
-        FaireOrderResponse early = Order("FA-EARLY", new DateOnly(2026, 12, 9), (_first, 2));
-        _fulfillment.Stock[_first] = 3;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(late, early);
-
-        page.Find($"#faire-order-{late.Id:N}").Change(true);
-        page.Find($"#faire-order-{early.Id:N}").Change(true);
-
-        Assert.Equal(["2", "3", "2", "0"], Cells(page, _first, "FA-EARLY"));
-        Assert.Equal(["2", "3", "1", "1"], Cells(page, _first, "FA-LATE"));
-        Assert.Equal("3", page.Find("#plan-pull").TextContent.Trim());
-        Assert.Equal("1", page.Find("#plan-make").TextContent.Trim());
-        Assert.NotEmpty(page.FindAll("#allocation-note"));
-        Assert.Contains("2 orders", page.Find("#plan-heading").TextContent, StringComparison.Ordinal);
-        Assert.Contains(Day(new DateOnly(2026, 12, 9)), page.Find("#plan-heading").TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Plan_VerifiedZero_MakesTheFullQuantity()
-    {
-        _fulfillment.Stock[_first] = 0;
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 4)));
-
-        Assert.Equal(["4", "0", "0", "4"], Cells(page, _first, "FA-1"));
-        Assert.Equal("Plan ready", page.Find("#plan-status").TextContent.Trim());
-    }
-
-    [Theory]
-    [InlineData("VariantNotLinked", "not linked to a Shopify variant")]
-    [InlineData("NoInventoryRecord", "no inventory record")]
-    public void Plan_UnknownStock_ShowsStockUnknownWithTheSpecificReason(string reason, string expected)
-    {
-        _fulfillment.Reasons[_second] = reason;
-        _fulfillment.Stock[_first] = 2;
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1), (_second, 2)));
-
-        AngleSharp.Dom.IElement row = page.Find(RowSelector(_second, "FA-1"));
-        Assert.Contains("Stock unknown", row.TextContent, StringComparison.Ordinal);
-        Assert.Contains(expected, row.QuerySelector(".stock-reason")!.TextContent, StringComparison.Ordinal);
-        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
-        Assert.Equal("2", page.Find("#plan-unresolved").TextContent.Trim());
-        Assert.Equal(["1", "2", "1", "0"], Cells(page, _first, "FA-1"));
-    }
-
-    [Fact]
-    public void Plan_StockReadFails_ShowsStockUnknownInsteadOfZero()
-    {
-        _fulfillment.Error = new ApiError(ApiErrorKind.Connectivity, null, null, "error", null, null);
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-
-        Assert.Contains("could not be read", page.Find(RowSelector(_first, "FA-1")).TextContent, StringComparison.Ordinal);
-        Assert.NotEmpty(page.FindAll("#stock-error"));
-        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
-    }
-
-    [Fact]
-    public void Plan_UnmatchedLine_LeavesPlanIncompleteWhileMatchedLinesStayActionable()
-    {
-        _fulfillment.Stock[_first] = 1;
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2), (null, 3)));
-
-        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
-        Assert.Equal(["2", "1", "1", "1"], Cells(page, _first, "FA-1"));
-        Assert.Equal("3", page.Find("#plan-unresolved").TextContent.Trim());
-        Assert.Contains("Review match", page.Find("#unmatched-lines").TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AlreadyInShopify_FlaggedOrder_AsksToReconcileAndSuggestsNoMake()
-    {
-        FaireOrderResponse order = Order("FA-1", s_ship, (_first, 3));
-        _fulfillment.Stock[_first] = 0;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(order);
-        Assert.Equal(["3", "0", "0", "3"], Cells(page, _first, "FA-1"));
-
-        page.Find($"#faire-order-{order.Id:N}-in-shopify").Change(true);
-
-        string row = page.Find(RowSelector(_first, "FA-1")).TextContent;
-        Assert.Contains("Reconcile with Shopify order", row, StringComparison.Ordinal);
-        Assert.Equal("0", page.Find("#plan-make").TextContent.Trim());
-        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
-        Assert.NotEmpty(page.FindAll($"#faire-order-{order.Id:N}-reconcile"));
-        Assert.Empty(page.FindAll("#overlap-review"));
-    }
-
-    [Fact]
-    public void AlreadyInShopify_FlagIsPerOrder_OtherOrdersStillUseTheStock()
-    {
-        FaireOrderResponse flagged = Order("FA-A", new DateOnly(2026, 12, 5), (_first, 2));
-        FaireOrderResponse other = Order("FA-B", new DateOnly(2026, 12, 9), (_first, 2));
-        _fulfillment.Stock[_first] = 2;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(flagged, other);
-        page.Find($"#faire-order-{flagged.Id:N}").Change(true);
-        page.Find($"#faire-order-{other.Id:N}").Change(true);
-
-        page.Find($"#faire-order-{flagged.Id:N}-in-shopify").Change(true);
-
-        Assert.Equal(["2", "2", "2", "0"], Cells(page, _first, "FA-B"));
-        Assert.Contains("Reconcile with Shopify order", page.Find(RowSelector(_first, "FA-A")).TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Filters_PartlyCoveredRow_AppearsUnderBothToMakeAndReadyToPull()
-    {
-        _fulfillment.Stock[_first] = 1;
-        _fulfillment.Stock[_second] = 5;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3), (_second, 1)));
-
-        page.Find("#filter-make").Click();
-        Assert.NotEmpty(page.FindAll(RowSelector(_first, "FA-1")));
-        Assert.Empty(page.FindAll(RowSelector(_second, "FA-1")));
-
-        page.Find("#filter-pull").Click();
-        Assert.NotEmpty(page.FindAll(RowSelector(_first, "FA-1")));
-        Assert.NotEmpty(page.FindAll(RowSelector(_second, "FA-1")));
-        Assert.Equal("true", page.Find("#filter-pull").GetAttribute("aria-pressed"));
-    }
-
-    [Fact]
-    public void Plan_Default_ListsShortagesFirst()
-    {
-        _fulfillment.Stock[_first] = 5;
         _fulfillment.Stock[_second] = 0;
+        _costing.LumberPlan = Lumber(("Cherry (4/4)", 10m, 6.99m), ("Walnut (4/4 FAS)", 2m, 11.16m));
 
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1), (_second, 4)));
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(
+            Order("FA-1", s_ship, (_first, 3)),
+            Order("FA-2", s_ship.AddDays(2), (_first, 3)),
+            Order("FA-3", s_ship.AddDays(4), (_second, 2)));
 
-        Assert.Equal(_second.ToString("N"), page.FindAll("#fulfillment-table tbody tr")[0].GetAttribute("data-variant"));
+        Assert.Contains("All open orders (3)", Text(page, "#plan-heading"), StringComparison.Ordinal);
+        Assert.Equal("4 units", Text(page, "#summary-pull"));
+        Assert.Equal("4 units", Text(page, "#summary-make"));
+        Assert.Equal(["6", "4", "2"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+        LumberOrderContract request = Assert.Single(_costing.PlanRequests);
+        Assert.Equal([(_first, 2), (_second, 2)], request.Items.Select(item => (item.VariantId, item.Quantity)).OrderBy(item => item.VariantId == _second));
+        Assert.Equal(2, page.FindAll("#lumber-table tbody tr").Count);
+        Assert.Equal("Bread Board — Cherry (4/4)", page.Find($"#plan-row-{_first:N} th .fw-semibold").TextContent.Trim());
+        Assert.Contains("SKU SKU-", page.Find($"#plan-row-{_first:N} th").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Open_LatestSyncExists_UsesItWithoutFetchingAndDatesTheCounts()
+    public void Single_LaterOrder_ShowsItsShareOfTheFullPlanAndAScopedShoppingList()
+    {
+        _fulfillment.Stock[_first] = 4;
+        FaireOrderResponse earlier = Order("FA-1", s_ship, (_first, 3));
+        FaireOrderResponse later = Order("FA-2", s_ship.AddDays(2), (_first, 3));
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(later.Id, earlier, later);
+
+        Assert.Equal("Faire order FA-2", Text(page, "#order-heading"));
+        Assert.Equal("1 unit", Text(page, "#summary-pull"));
+        Assert.Equal("2 units", Text(page, "#summary-make"));
+        Assert.Equal((_first, 2), Assert.Single(Assert.Single(_costing.PlanRequests).Items) is var item ? (item.VariantId, item.Quantity) : default);
+        Assert.Contains("Faire order FA-2", Text(page, "#lumber-scope"), StringComparison.Ordinal);
+        Assert.Contains("Scoped to this order", Text(page, "#lumber-scope"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Combined_OpenFilterAndExpand_NeverSyncsOrChangesAnything()
     {
         _fulfillment.Stock[_first] = 1;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)), Order("FA-2", s_ship.AddDays(9), (_first, 1)));
 
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
+        page.Find("#filter-ship-by").Change("2026-12-12");
+        page.FindAll($"#plan-row-{_first:N} button").Single(button => button.TextContent.Contains("Show", StringComparison.Ordinal)).Click();
 
         Assert.Equal(0, _import.SyncCalls);
-        Assert.Contains(Time(_import.LastSync!.Value), page.Find("#last-sync").TextContent, StringComparison.Ordinal);
-        Assert.Contains(Time(s_synced), page.Find("#counts-as-of").TextContent, StringComparison.Ordinal);
+        Assert.Null(_faire.MappedVariant);
+        Assert.Empty(_faire.Links);
+        Assert.Empty(_faire.ShippedChanges);
+        Assert.Null(_shopifyInventory.Sent);
     }
 
     [Fact]
-    public void Open_NoSyncYet_FetchesInventoryOnceThenPlans()
+    public void Filter_ShipBy_HidesLaterOrdersWithoutChangingTheirAllocation()
     {
-        _import.LastSync = null;
-        _import.LastSyncAfterSync = s_synced;
-        _fulfillment.Stock[_first] = 2;
+        _fulfillment.Stock[_first] = 4;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)), Order("FA-2", s_ship.AddDays(5), (_first, 3)));
 
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
+        page.Find("#filter-ship-by").Change("2026-12-11");
 
-        Assert.Equal(1, _import.SyncCalls);
-        Assert.Equal(["3", "2", "2", "1"], Cells(page, _first, "FA-1"));
-        Assert.Contains(Time(s_synced), page.Find("#last-sync").TextContent, StringComparison.Ordinal);
+        Assert.Contains("filtered", Text(page, "#plan-heading"), StringComparison.Ordinal);
+        Assert.Equal("3 units", Text(page, "#summary-pull"));
+        Assert.Equal("0 units", Text(page, "#summary-make"));
+        Assert.Contains("Stock is still shared", Text(page, "#filter-note"), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Refresh_Succeeds_RunsTheSyncAndRecalculates()
+    public void Combined_ExpandedRow_ListsItsOrdersChannelsAndQuantities()
+    {
+        _fulfillment.Stock[_first] = 4;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)), Order("FA-2", s_ship.AddDays(2), (_first, 3)));
+
+        page.FindAll($"#plan-row-{_first:N} button").Single(button => button.TextContent.Contains("Show", StringComparison.Ordinal)).Click();
+
+        string[] lines = [.. page.FindAll($"#plan-row-{_first:N}-lines li").Select(line => line.TextContent.Replace("\n", " ", StringComparison.Ordinal))];
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("Faire", lines[0], StringComparison.Ordinal);
+        Assert.Contains("pull 3, make 0", lines[0], StringComparison.Ordinal);
+        Assert.Contains("pull 1, make 2", lines[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShoppingList_OnHandAndBuyOverride_RecalculateTheEstimate()
     {
         _fulfillment.Stock[_first] = 0;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-        Assert.Equal(["3", "0", "0", "3"], Cells(page, _first, "FA-1"));
+        _costing.LumberPlan = Lumber(("Cherry (4/4)", 10m, 7m));
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2)));
+        string key = Key("Cherry (4/4)");
 
-        _fulfillment.Stock[_first] = 3;
-        page.Find("#refresh-inventory").Click();
+        Assert.Equal("Unknown", page.Find("#lumber-table tbody td[data-label='Estimated purchase cost']").TextContent.Trim());
+        Assert.NotNull(page.Find("#lumber-partial"));
+        Assert.Equal("Unknown", Text(page, "#lumber-total"));
+        Assert.Equal("Unknown", Text(page, "#summary-lumber"));
 
-        Assert.Equal(1, _import.SyncCalls);
-        Assert.Empty(page.FindAll("#refresh-error"));
-        Assert.Equal(["3", "3", "3", "0"], Cells(page, _first, "FA-1"));
-    }
+        page.Find($"#onhand-{key}").Change("4");
+        Assert.Equal("$42.00", Text(page, "#lumber-total"));
+        Assert.Equal("$42.00", Text(page, "#summary-lumber"));
 
-    [Fact]
-    public void Refresh_Fails_ShowsTheErrorAndDatesThePreviousCountsWithoutChangingThem()
-    {
-        _fulfillment.Stock[_first] = 1;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-        _import.SyncError = new ApiError(ApiErrorKind.Connectivity, null, null, "error", null, null);
-        _fulfillment.Stock[_first] = 99;
-
-        page.Find("#refresh-inventory").Click();
-
-        string error = page.Find("#refresh-error").TextContent;
-        Assert.Contains("refresh failed", error, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(Time(s_synced), error, StringComparison.Ordinal);
-        Assert.Contains("not current", error, StringComparison.Ordinal);
-        Assert.Equal(["3", "1", "1", "2"], Cells(page, _first, "FA-1"));
-    }
-
-    [Fact]
-    public void Refresh_FailsWithNoEarlierCounts_SaysStockIsUnknown()
-    {
-        _import.LastSync = null;
-        _import.SyncError = new ApiError(ApiErrorKind.Connectivity, null, null, "error", null, null);
-        _fulfillment.Reasons[_first] = "NoInventorySynced";
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-
-        Assert.Contains("No earlier Shopify counts", page.Find("#refresh-error").TextContent, StringComparison.Ordinal);
-        Assert.Contains("Stock unknown", page.Find(RowSelector(_first, "FA-1")).TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Plan_LinkedWorkshop_NamesNoLocationAndShowsReadOnlyNote()
-    {
-        _fulfillment.Stock[_first] = 1;
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
-
-        Assert.Empty(page.FindAll("#stock-locations"));
-        Assert.DoesNotContain("Shopify warehouse", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("does not reserve or deduct stock", page.Find("#plan-readonly-note").TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Lumber_OnlyConfirmedMakeQuantityIsEstimated()
-    {
-        _fulfillment.Stock[_first] = 1;
-        _costing.RecipeVariants.Add(_first);
-        _costing.Estimate = ApiResult.Success(new LumberEstimateResponse
-        {
-            Requirements = [new() { Wood = "MAPLE", PricePerBoardFoot = 10, BoardFeet = 2, Cost = 20 }],
-        });
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-
-        Assert.Equal(2, Assert.Single(Assert.Single(_costing.Orders).Items).Quantity);
-        Assert.Contains("MAPLE", page.Find("#lumber-table").TextContent, StringComparison.Ordinal);
+        page.Find($"#buy-{key}").Change("8");
+        Assert.Equal("$56.00", Text(page, "#lumber-total"));
         Assert.Empty(page.FindAll("#lumber-partial"));
     }
 
     [Fact]
-    public void Lumber_StockUnresolvedAndNothingKnownToMake_SaysEstimatePendingStockCheck()
+    public void ShoppingList_AssumeZeroOnHand_BuysTheWholeRequirement()
     {
-        _fulfillment.Reasons[_first] = "NoInventoryRecord";
-
+        _fulfillment.Stock[_first] = 0;
+        _costing.LumberPlan = Lumber(("Cherry (4/4)", 10m, 7m));
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2)));
 
-        Assert.Equal("Lumber estimate pending stock check.", page.Find("#lumber-pending").TextContent.Trim());
-        Assert.Empty(page.FindAll("#lumber-none"));
-        Assert.DoesNotContain("Nothing to make yet", page.Markup, StringComparison.Ordinal);
-        Assert.Empty(_costing.Orders);
+        page.Find("#lumber-assume-zero").Click();
+
+        Assert.Equal("$70.00", Text(page, "#lumber-total"));
+        Assert.Equal("0", page.Find($"#onhand-{Key("Cherry (4/4)")}").GetAttribute("value"));
     }
 
     [Fact]
-    public void Lumber_SomeMakeKnownWhileOtherStockIsUnknown_ShowsAPartialEstimate()
+    public void ShoppingList_MissingRecipeAndPrice_AreVisibleAndThePlanIsPartial()
     {
         _fulfillment.Stock[_first] = 0;
-        _fulfillment.Reasons[_second] = "VariantNotLinked";
-        _costing.RecipeVariants.Add(_first);
-        _costing.Estimate = ApiResult.Success(new LumberEstimateResponse
-        {
-            Requirements = [new() { Wood = "MAPLE", PricePerBoardFoot = 10, BoardFeet = 2, Cost = 20 }],
-        });
-
+        _fulfillment.Stock[_second] = 0;
+        _costing.LumberPlan = Lumber(("Maple", 3m, null)) with { MissingRecipeVariantIds = [_second] };
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2), (_second, 1)));
 
-        Assert.Equal(2, Assert.Single(Assert.Single(_costing.Orders).Items).Quantity);
-        Assert.Equal("Partial", page.Find("#lumber-partial").TextContent.Trim());
-        Assert.StartsWith("Partial estimate", page.Find("#lumber-table caption").TextContent.Trim(), StringComparison.Ordinal);
-        Assert.Contains("(partial)", page.Find("#lumber-table tfoot").TextContent, StringComparison.Ordinal);
-        Assert.NotEmpty(page.FindAll("#lumber-partial-note"));
+        Assert.Contains("Missing", page.Find("#lumber-table tbody td[data-label='Price / bd ft']").TextContent, StringComparison.Ordinal);
+        Assert.Contains(page.FindAll("#lumber-missing a"), link => link.GetAttribute("href") == $"workshop/recipes?variantId={_second:D}");
+        Assert.Contains("No recipe yet", Text(page, "#lumber-gaps"), StringComparison.Ordinal);
+        Assert.NotNull(page.Find("#summary-lumber-partial"));
     }
 
     [Fact]
-    public void Lumber_FullyCoveredOrder_NeedsNoLumber()
-    {
-        _fulfillment.Stock[_first] = 2;
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2)));
-
-        Assert.NotEmpty(page.FindAll("#lumber-none"));
-        Assert.Empty(page.FindAll("#lumber-pending"));
-        Assert.Empty(_costing.Orders);
-    }
-
-    [Fact]
-    public void Lumber_ShortageWithoutRecipe_StaysInToMakeAndIsFlaggedIncomplete()
+    public void ShoppingList_CopyAndPrint_UseTheClipboardAndTheBrowserPrint()
     {
         _fulfillment.Stock[_first] = 0;
-
+        _costing.LumberPlan = Lumber(("Cherry (4/4)", 10m, 7m));
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2)));
-        page.Find("#filter-make").Click();
+        page.Find("#lumber-assume-zero").Click();
 
-        Assert.NotEmpty(page.FindAll(RowSelector(_first, "FA-1")));
-        Assert.Contains("Recipe needed for lumber estimate", page.Find("#lumber-missing").TextContent, StringComparison.Ordinal);
-        Assert.Equal($"workshop/recipes?variantId={_first:D}", page.Find("#lumber-missing a").GetAttribute("href"));
-        Assert.NotEmpty(page.FindAll("#lumber-incomplete"));
-        Assert.Empty(_costing.Orders);
+        page.Find("#lumber-copy").Click();
+        page.Find("#lumber-print").Click();
+
+        string text = Assert.IsType<string>(_context.JSInterop.VerifyInvoke("navigator.clipboard.writeText").Arguments[0]);
+        Assert.Contains("All open orders (1)", text, StringComparison.Ordinal);
+        Assert.Contains("Cherry (4/4): buy 10.0 bd ft", text, StringComparison.Ordinal);
+        Assert.Contains("Estimated total: $70.00", text, StringComparison.Ordinal);
+        _context.JSInterop.VerifyInvoke("print");
+        Assert.Equal("Shopping list copied.", Text(page, "#lumber-copy-status"));
+        Assert.Equal(0, _import.SyncCalls);
     }
 
     [Fact]
-    public void Match_ReviewMatchOnAnUnmatchedLine_MapsItAndRecalculatesThePlan()
+    public void SkuMismatch_IsFlaggedLeftOutOfLumberAndCanBeCorrected()
     {
-        FaireOrderResponse order = Order("FA-1", s_ship, (null, 2));
-        _fulfillment.Stock[_first] = 2;
+        _fulfillment.Stock[_first] = 0;
+        FaireOrderResponse order = new(Guid.NewGuid(), "PVS5XPKGAX", new DateOnly(2026, 12, 2), s_ship,
+            [Line(_first, 2, sourceSku: "BB-WAL-01", matchedSku: "BB-CH-01", skuVariant: _second)], "\"order\"");
+
         IRenderedComponent<OrderPlanning> page = RenderPlanning(order);
-        Assert.Equal("Needs review", page.Find("#plan-status").TextContent.Trim());
 
-        page.Find("#unmatched-lines button").Click();
-        page.Find($"#faire-match-{order.Lines[0].Id:N}").Focus();
-        page.Find($"#faire-match-{order.Lines[0].Id:N}-option-{_first:N}").Click();
+        Assert.Contains("Source SKU BB-WAL-01 matched to BB-CH-01: check the match", page.Find($"#plan-row-{_first:N}").TextContent, StringComparison.Ordinal);
+        Assert.Equal("2 units need a catalog match check", Text(page, "#summary-match-check"));
+        Assert.Empty(_costing.PlanRequests);
+        page.FindAll("#plan-orders .match-use-sku")[0].Click();
 
-        Assert.Equal(_first, _faire.MappedVariant);
-        Assert.Equal(["2", "2", "2", "0"], Cells(page, _first, "FA-1"));
-        Assert.Equal("Plan ready", page.Find("#plan-status").TextContent.Trim());
+        Assert.Equal(_second, _faire.MappedVariant);
     }
 
     [Fact]
-    public void Selector_ShowsOrderNumberShipDateUnitsAndMatchStatus()
+    public void SkuMismatch_KeepThisMatch_ConfirmsItAndCountsItsLumber()
     {
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(
-            Order("FA-1", s_ship, (_first, 2), (_second, 3)),
-            Order("FA-2", s_ship, (_first, 1), (null, 4)));
+        _fulfillment.Stock[_first] = 0;
+        FaireOrderLineResponse line = Line(_first, 2, sourceSku: "BB-WAL-01", matchedSku: "BB-CH-01");
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(new FaireOrderResponse(Guid.NewGuid(), "A", new DateOnly(2026, 12, 2), s_ship, [line], "\"order\""));
 
-        string text = page.Find(".order-selector").TextContent;
-        Assert.Contains("Order FA-1", text, StringComparison.Ordinal);
-        Assert.Contains("5 units", text, StringComparison.Ordinal);
-        Assert.Contains("All lines matched", text, StringComparison.Ordinal);
-        Assert.Contains("1 to review", text, StringComparison.Ordinal);
-        Assert.Contains("Already entered in Shopify", text, StringComparison.Ordinal);
-        Assert.Empty(page.FindAll("#fulfillment-plan"));
+        page.FindAll("#plan-orders .match-keep")[0].Click();
+
+        Assert.Equal([line.Id], _faire.VerifiedLines);
+        Assert.Contains(_costing.PlanRequests, request => request.Items.Any(item => item.VariantId == _first && item.Quantity == 2));
+        Assert.Contains("(confirmed)", page.Find($"#plan-row-{_first:N}").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Selector_ShowLines_ExposesMatchesAndIsAKeyboardOperableButton()
+    public void ShopifyLink_OldTickIsFlaggedAndSavingALinkReplacesIt()
     {
+        _fulfillment.Stock[_first] = 5;
         FaireOrderResponse order = Order("FA-1", s_ship, (_first, 2));
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(order, Order("FA-2", s_ship, (_second, 1)));
+        PlanningBasket basket = _context.Services.GetRequiredService<PlanningBasket>();
+        basket.OrdersAlreadyInShopify.Add(order.Id);
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(order);
+        string key = new([.. OrderSources.FaireKey(order.Id).Where(char.IsLetterOrDigit)]);
 
-        AngleSharp.Dom.IElement toggle = page.Find($"#faire-order-{order.Id:N}-details-toggle");
-        Assert.Equal("BUTTON", toggle.TagName);
-        toggle.Click();
+        Assert.NotNull(page.Find($"#order-{key}-needs-link"));
+        Assert.Contains("needs Shopify link", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
+        page.Find($"#order-{key}-shopify-ref").Change("#1042");
+        page.Find($"#order-{key}-shopify form").Submit();
 
-        Assert.Equal("true", page.Find($"#faire-order-{order.Id:N}-details-toggle").GetAttribute("aria-expanded"));
-        Assert.Contains("Matched to FIRST", page.Find($"#faire-order-{order.Id:N}-details").TextContent, StringComparison.Ordinal);
+        Assert.Equal((order.Id, "#1042"), (_faire.Links[0].OrderId, _faire.Links[0].Reference));
+        Assert.DoesNotContain(order.Id, basket.OrdersAlreadyInShopify);
+        Assert.Contains("Linked to Shopify order #1042", Text(page, $"#order-{key}-shopify"), StringComparison.Ordinal);
+        Assert.Contains("Shopify commitment unverified", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Manual_ItemAddedByHand_JoinsThePlan()
+    public void MarkShipped_RemovesTheOrderFromTheOpenPlanAndItCanBeReopened()
     {
         _fulfillment.Stock[_first] = 0;
-        _context.Services.GetRequiredService<PlanningBasket>().Add(_first, "FIRST");
-        IRenderedComponent<OrderPlanning> page = RenderPlanning();
+        FaireOrderResponse shipped = Order("FA-1", s_ship, (_first, 2));
+        FaireOrderResponse open = Order("FA-2", s_ship, (_first, 1));
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(shipped, open);
+        string key = new([.. OrderSources.FaireKey(shipped.Id).Where(char.IsLetterOrDigit)]);
 
-        page.Find($"#quantity-{_first:N}").Change("2");
+        page.Find($"#order-{key}-shipped").Click();
 
-        Assert.Equal(["2", "0", "0", "2"], Cells(page, _first, "Manual"));
-        Assert.Contains("Manual items", page.Find("#manual-items").TextContent, StringComparison.Ordinal);
+        Assert.Equal((shipped.Id, true), Assert.Single(_faire.ShippedChanges));
+        Assert.Equal("1 unit", Text(page, "#summary-make"));
+        Assert.NotNull(page.Find("#shipped-orders"));
     }
 
     [Fact]
-    public void Plan_UnitsAtAnotherShopifyLocation_AreNotCountedAndTheRowSaysSo()
+    public void Inventory_StatusRowShowsLocationAndSyncAndRefreshRunsTheSync()
     {
         _fulfillment.Stock[_first] = 1;
-        _fulfillment.Elsewhere[_first] = 2;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
 
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-
-        Assert.Equal(["3", "1", "1", "2"], Cells(page, _first, "FA-1"));
-        Assert.Contains("2 more outside the workshop", page.Find(RowSelector(_first, "FA-1") + " .elsewhere-note").TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Plan_WorkshopNotLinkedToShopify_SaysSoAndSaysToRefresh()
-    {
-        _fulfillment.WorkshopLinked = false;
-        _fulfillment.Reasons[_first] = "WorkshopNotLinkedToShopify";
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-
-        Assert.Contains("not linked to Shopify yet", page.Find("#stock-locations").TextContent, StringComparison.Ordinal);
-        Assert.Empty(page.FindAll("#stock-locations a"));
-        Assert.Contains("Refresh from Shopify to link it", page.Find(RowSelector(_first, "FA-1") + " .stock-reason").TextContent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Refresh_ConnectionNotEnabledForAutomaticSync_StillRunsTheManualSync()
-    {
-        _connections.Enabled = false;
-        _fulfillment.Stock[_first] = 0;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-
-        _fulfillment.Stock[_first] = 3;
+        Assert.Equal("Shopify warehouse", Text(page, "#stock-location"));
+        Assert.Equal(PlanText.SyncTime(_import.LastSync), Text(page, "#last-sync"));
+        Assert.Empty(page.FindAll("#inventory-stale"));
         page.Find("#refresh-inventory").Click();
 
         Assert.Equal(1, _import.SyncCalls);
-        Assert.Empty(page.FindAll("#refresh-error"));
-        Assert.Equal(["3", "3", "3", "0"], Cells(page, _first, "FA-1"));
     }
 
     [Fact]
-    public void Open_NoSyncYetAndConnectionNotEnabled_StillFetchesInventoryOnce()
+    public void Inventory_NeverSyncedAndUnknownCounts_AreSurfaced()
     {
-        _connections.Enabled = false;
         _import.LastSync = null;
-        _fulfillment.Stock[_first] = 2;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 2)));
 
-        RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-
-        Assert.Equal(1, _import.SyncCalls);
+        Assert.Equal("Never synced", Text(page, "#inventory-stale"));
+        Assert.Contains("Shopify available: Unknown", page.Find($"#plan-row-{_first:N}").TextContent, StringComparison.Ordinal);
+        Assert.Equal("Plus 2 units with Unknown stock", Text(page, "#summary-pull-unknown"));
+        Assert.Equal(0, _import.SyncCalls);
     }
 
     [Fact]
-    public void Refresh_ShopifySyncFails_ShowsTheSyncsOwnReason()
+    public void InventoryAdjustment_LivesInTheRowActionMenu()
     {
         _fulfillment.Stock[_first] = 1;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-        _import.SyncError = new ApiError(ApiErrorKind.Server, 502, "ShopifySyncFailed", "Shopify sync failed", "No Shopify access token is configured for the connection's credential reference.", "ref-1");
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
 
-        page.Find("#refresh-inventory").Click();
-
-        string error = page.Find("#refresh-error").TextContent;
-        Assert.Contains("No Shopify access token is configured", error, StringComparison.Ordinal);
-        Assert.DoesNotContain("unexpected problem", error, StringComparison.Ordinal);
-        Assert.Contains("text-break", page.Find("#refresh-error").ClassList);
+        Assert.Contains(page.FindAll($"#plan-row-{_first:N} details.row-actions button"), button => button.TextContent.Contains("Update Shopify quantity", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Refresh_OtherServerError_KeepsTheGenericMessage()
+    public void Sources_ReportFaireSupportedAndShopifyAndEtsyNotConnected()
     {
-        _fulfillment.Stock[_first] = 1;
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 3)));
-        _import.SyncError = new ApiError(ApiErrorKind.Server, 500, null, "Server error", "System.InvalidOperationException at ...", "ref-2");
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
 
-        page.Find("#refresh-inventory").Click();
-
-        string error = page.Find("#refresh-error").TextContent;
-        Assert.Contains("unexpected problem", error, StringComparison.Ordinal);
-        Assert.DoesNotContain("InvalidOperationException", error, StringComparison.Ordinal);
-    }
-    [Fact]
-    public void Import_ActionIsBehindAButtonUntilOpened()
-    {
-        IRenderedComponent<OrderPlanning> page = RenderPlanning();
-        Assert.Empty(page.FindAll("#faire-upload"));
-
-        page.Find("#import-faire-toggle").Click();
-
-        Assert.NotEmpty(page.FindAll("#faire-upload"));
-        Assert.Equal("true", page.Find("#import-faire-toggle").GetAttribute("aria-expanded"));
+        string sources = Text(page, "#order-sources");
+        Assert.Contains("Faire: supported", sources, StringComparison.Ordinal);
+        Assert.Contains("Shopify: not connected", sources, StringComparison.Ordinal);
+        Assert.Contains("Etsy: not connected", sources, StringComparison.Ordinal);
+        Assert.True(page.Find("#filter-channel-etsy").HasAttribute("disabled"));
     }
 
     private sealed class FulfillmentClient : IFulfillmentApiClient

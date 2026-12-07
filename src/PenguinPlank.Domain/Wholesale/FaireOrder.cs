@@ -1,15 +1,21 @@
 using PenguinPlank.Domain.Common;
-
 namespace PenguinPlank.Domain.Wholesale;
-
 /// <summary>An order cataloged from a Faire packing slip, without reserving inventory.</summary>
-public sealed class FaireOrder : Entity
+public sealed class FaireOrder : VersionedEntity
 {
     public string OrderNumber { get; set; } = string.Empty;
     public DateOnly OrderDate { get; set; }
     public DateOnly ShipDate { get; set; }
-}
 
+    /// <summary>
+    /// Gets or sets the Shopify order this Faire order was entered as, for example "#1042", or <see langword="null"/> when
+    /// it is not linked. A linked pair is one customer demand.
+    /// </summary>
+    public string? ShopifyOrderReference { get; set; }
+
+    /// <summary>Gets or sets when the order was marked shipped; an order is open until then.</summary>
+    public DateTimeOffset? ShippedAtUtc { get; set; }
+}
 /// <summary>A slip line with an explicitly reviewed optional catalog mapping.</summary>
 public sealed class FaireOrderLine : VersionedEntity
 {
@@ -20,4 +26,9 @@ public sealed class FaireOrderLine : VersionedEntity
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public Guid? VariantId { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the owner confirmed a match whose catalog SKU differs from the slip SKU. Changing the match clears it.
+    /// </summary>
+    public DateTimeOffset? MatchVerifiedAtUtc { get; set; }
 }

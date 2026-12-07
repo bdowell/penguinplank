@@ -120,6 +120,56 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
             order.Lines.Select(line => line.ProductDescription));
     }
 
+    [Fact]
+    public async Task OrderCommands_LinkShipAndVerify_PersistAndRejectStaleVersionsAsync()
+    {
+        string token = Guid.NewGuid().ToString("N")[..8];
+        Guid productId = Guid.NewGuid();
+        Guid cherry = Guid.NewGuid();
+        Guid walnut = Guid.NewGuid();
+        Guid orderId = Guid.NewGuid();
+        Guid lineId = Guid.NewGuid();
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.Products.Add(new Product { Id = productId, Name = "Bread Board", PublicationState = PublicationState.Draft, ActiveFlag = true });
+            context.ProductVariants.Add(new ProductVariant { Id = cherry, ProductId = productId, Sku = $"BB-CH-{token}", Name = "Cherry", TrackingMode = TrackingMode.Quantity, UnitOfMeasure = "each", ActiveFlag = true });
+            context.ProductVariants.Add(new ProductVariant { Id = walnut, ProductId = productId, Sku = $"BB-WAL-{token}", Name = "Walnut", TrackingMode = TrackingMode.Quantity, UnitOfMeasure = "each", ActiveFlag = true });
+            context.FaireOrders.Add(new FaireOrder { Id = orderId, OrderNumber = Guid.NewGuid().ToString("N"), OrderDate = new DateOnly(2026, 12, 2), ShipDate = new DateOnly(2026, 12, 10) });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = lineId, FaireOrderId = orderId, Sku = $"BB-WAL-{token}", Description = "Walnut board", Quantity = 2, VariantId = cherry });
+            await context.SaveChangesAsync();
+        }
+
+        await using PenguinPlankDbContext writeContext = fixture.CreateContext();
+        var catalog = new EfFaireOrderCatalog(writeContext, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(writeContext));
+        FaireOrderView order = (await catalog.ListAsync(CancellationToken.None)).Single(item => item.Id == orderId);
+        FaireOrderLineView line = Assert.Single(order.Lines);
+
+        // The slip SKU names the walnut variant while the saved match is cherry, so the mismatch can be corrected.
+        Assert.Equal(($"BB-CH-{token}", walnut, false), (line.MatchedSku, line.SkuVariantId, line.MatchVerified));
+        Assert.True((await catalog.LinkShopifyOrderAsync(orderId, " #1042 ", order.ETag, CancellationToken.None)).IsSuccess);
+        Assert.Equal(ErrorCode.StaleVersion, (await catalog.SetShippedAsync(orderId, true, order.ETag, CancellationToken.None)).Error.Code);
+        Assert.Equal(ErrorCode.Validation, (await catalog.LinkShopifyOrderAsync(orderId, new string('9', 65), order.ETag, CancellationToken.None)).Error.Code);
+        Assert.True((await catalog.VerifyLineMatchAsync(lineId, line.ETag, CancellationToken.None)).IsSuccess);
+
+        await using (PenguinPlankDbContext readContext = fixture.CreateContext())
+        {
+            var reader = new EfFaireOrderCatalog(readContext, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(readContext));
+            FaireOrderView linked = (await reader.ListAsync(CancellationToken.None)).Single(item => item.Id == orderId);
+            Assert.Equal("#1042", linked.ShopifyOrderReference);
+            Assert.Null(linked.ShippedAtUtc);
+            Assert.True(Assert.Single(linked.Lines).MatchVerified);
+            Assert.True((await reader.SetShippedAsync(orderId, true, linked.ETag, CancellationToken.None)).IsSuccess);
+            Assert.True((await reader.MapLineAsync(lineId, walnut, linked.Lines[0].ETag, CancellationToken.None)).IsSuccess);
+        }
+
+        await using PenguinPlankDbContext finalContext = fixture.CreateContext();
+        FaireOrder saved = await finalContext.FaireOrders.SingleAsync(item => item.Id == orderId);
+        FaireOrderLine savedLine = await finalContext.FaireOrderLines.SingleAsync(item => item.Id == lineId);
+        Assert.NotNull(saved.ShippedAtUtc);
+        Assert.Equal(walnut, savedLine.VariantId);
+        Assert.Null(savedLine.MatchVerifiedAtUtc);
+    }
+
     private static FaireOrder Order(string number) => new()
     {
         Id = Guid.NewGuid(),

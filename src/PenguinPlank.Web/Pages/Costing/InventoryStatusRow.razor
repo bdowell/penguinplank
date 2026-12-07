@@ -1,0 +1,52 @@
+@using PenguinPlank.Web.Fulfillment
+@* Where finished stock comes from and how fresh it is. Refreshing runs the Shopify sync; opening the page never does. *@
+<div id="inventory-status" class="d-flex flex-wrap align-items-center gap-2 small border rounded px-2 py-1 mb-3 no-print" role="group" aria-label="Inventory status">
+    <span><strong>Inventory:</strong> Shopify available at <span id="stock-location">@(LocationName ?? "Unknown location")</span></span>
+    <span aria-hidden="true">&middot;</span>
+    <span>Last successful sync: <span id="last-sync" class="@(IsStale ? "text-warning-emphasis fw-semibold" : string.Empty)">@PlanText.SyncTime(LastSync)</span></span>
+    <button id="refresh-inventory" type="button" class="btn btn-sm btn-outline-primary" disabled="@(Busy || Refreshing)" @onclick="OnRefresh">
+        @(Refreshing ? "Refreshing..." : "Refresh inventory")
+    </button>
+    @if (IsStale)
+    {
+        <span id="inventory-stale" class="badge text-bg-warning">@(LastSync is null ? "Never synced" : "Stale")</span>
+    }
+</div>
+@if (Warning is not null)
+{
+    <div id="inventory-warning" role="alert" class="alert alert-warning py-2 small no-print">@Warning</div>
+}
+@code {
+    /// <summary>The age after which Shopify counts are shown as stale.</summary>
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(24);
+
+    /// <summary>Gets or sets the Shopify location that is the workshop, or <see langword="null"/> when none is linked.</summary>
+    [Parameter]
+    public string? LocationName { get; set; }
+
+    /// <summary>Gets or sets the last successful sync, or <see langword="null"/> when there has been none.</summary>
+    [Parameter]
+    public DateTimeOffset? LastSync { get; set; }
+
+    /// <summary>Gets or sets the current time, for the stale check.</summary>
+    [Parameter, EditorRequired]
+    public DateTimeOffset Now { get; set; }
+
+    /// <summary>Gets or sets why the stock is unavailable or uncertain.</summary>
+    [Parameter]
+    public string? Warning { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether another command is running.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a refresh is running.</summary>
+    [Parameter]
+    public bool Refreshing { get; set; }
+
+    /// <summary>Gets or sets the refresh command.</summary>
+    [Parameter]
+    public EventCallback OnRefresh { get; set; }
+
+    private bool IsStale => LastSync is not DateTimeOffset last || Now - last > StaleAfter;
+}

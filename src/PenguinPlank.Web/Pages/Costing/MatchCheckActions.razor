@@ -1,0 +1,50 @@
+@using PenguinPlank.Web.Fulfillment
+@* Fixes for a line whose source SKU differs from the matched variant: use the variant with that SKU, keep, or change. *@
+<div class="match-check border-top pt-2 mt-2 small">
+    <p class="mb-1">
+        Order @OrderNumber: source SKU <strong>@Line.SourceSku</strong> is matched to <strong>@(Line.MatchedSku ?? "another variant")</strong>.
+        Its lumber is left out until the match is checked.
+    </p>
+    <div class="d-flex flex-wrap gap-1">
+        @if (Line.SkuVariantId is not null && Line.SkuVariantId != Line.VariantId)
+        {
+            <button type="button" class="btn btn-sm btn-warning match-use-sku" disabled="@Busy" @onclick="() => OnUseSkuVariant.InvokeAsync(Line)">
+                Use @(Line.SkuVariantLabel ?? Line.SourceSku)
+            </button>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary match-keep" disabled="@Busy" @onclick="() => OnKeepMatch.InvokeAsync(Line)">Keep this match</button>
+        @if (ShowChangeMatch)
+        {
+        <button type="button" class="btn btn-sm btn-outline-secondary match-change" disabled="@Busy" @onclick="() => OnChangeMatch.InvokeAsync(Line)">Change match</button>
+        }
+    </div>
+</div>
+@code {
+    /// <summary>Gets or sets the line to check.</summary>
+    [Parameter, EditorRequired]
+    public PlanLine Line { get; set; } = null!;
+
+    /// <summary>Gets or sets the order number shown.</summary>
+    [Parameter]
+    public string OrderNumber { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether a command is running.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets the command that re-matches to the variant carrying the source SKU.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnUseSkuVariant { get; set; }
+
+    /// <summary>Gets or sets the command that confirms the current match.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnKeepMatch { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to offer Change match; off where the line already has that button.</summary>
+    [Parameter]
+    public bool ShowChangeMatch { get; set; } = true;
+
+    /// <summary>Gets or sets the command that opens the match picker.</summary>
+    [Parameter]
+    public EventCallback<PlanLine> OnChangeMatch { get; set; }
+}

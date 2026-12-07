@@ -1,13 +1,48 @@
 namespace PenguinPlank.Contracts.Wholesale;
 
-/// <summary>One imported order line and its reviewed catalog mapping. <c>ProductDescription</c> is the matched product name and its wood, such as "Bread Board — Cherry".</summary>
-public sealed record FaireOrderLineResponse(Guid Id, string? Sku, string Description, int Quantity, decimal UnitPrice, Guid? VariantId, string? VariantLabel, string ETag, string? ProductDescription = null);
+/// <summary>
+/// One imported order line and its reviewed catalog mapping. <c>ProductDescription</c> is the matched product name and its
+/// wood, such as "Bread Board — Cherry". <c>MatchedSku</c> is the matched variant's SKU. <c>SkuVariantId</c> and
+/// <c>SkuVariantLabel</c> name the catalog variant whose SKU equals the slip SKU, when one exists. <c>MatchVerified</c> is
+/// true once the owner confirmed a match whose SKU differs from the slip.
+/// </summary>
+public sealed record FaireOrderLineResponse(
+    Guid Id,
+    string? Sku,
+    string Description,
+    int Quantity,
+    decimal UnitPrice,
+    Guid? VariantId,
+    string? VariantLabel,
+    string ETag,
+    string? ProductDescription = null,
+    string? MatchedSku = null,
+    Guid? SkuVariantId = null,
+    string? SkuVariantLabel = null,
+    bool MatchVerified = false);
 
-/// <summary>An imported Faire order.</summary>
-public sealed record FaireOrderResponse(Guid Id, string OrderNumber, DateOnly OrderDate, DateOnly ShipDate, IReadOnlyList<FaireOrderLineResponse> Lines);
+/// <summary>
+/// An imported Faire order. <c>ETag</c> versions the order's own fields; <c>ShopifyOrderReference</c> is the Shopify order it
+/// was entered as; <c>ShippedAtUtc</c> is set once it has shipped, so an order without it is open.
+/// </summary>
+public sealed record FaireOrderResponse(
+    Guid Id,
+    string OrderNumber,
+    DateOnly OrderDate,
+    DateOnly ShipDate,
+    IReadOnlyList<FaireOrderLineResponse> Lines,
+    string ETag = "",
+    string? ShopifyOrderReference = null,
+    DateTimeOffset? ShippedAtUtc = null);
 
 /// <summary>A reviewed product variant selection.</summary>
 public sealed record FaireLineMappingContract(Guid VariantId);
 
 /// <summary>An imported order identity.</summary>
 public sealed record FaireImportResponse(Guid Id);
+
+/// <summary>The Shopify order a Faire order was entered as, for example "#1042"; blank removes the link.</summary>
+public sealed record FaireShopifyLinkContract(string? ShopifyOrderReference);
+
+/// <summary>Whether the order has shipped; false reopens it.</summary>
+public sealed record FaireOrderStatusContract(bool Shipped);

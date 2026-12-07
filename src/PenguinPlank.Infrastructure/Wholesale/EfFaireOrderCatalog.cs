@@ -31,14 +31,110 @@ public sealed class EfFaireOrderCatalog(
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         Guid[] variantIds = [.. lines.Where(row => row.Variant is not null).Select(row => row.Variant!.Id).Distinct()];
         (ILookup<Guid, string> variantWoods, ILookup<Guid, string> recipeWoods) = await LoadWoodsAsync(variantIds, cancellationToken).ConfigureAwait(false);
+        Dictionary<string, (Guid Id, string Label)> bySku = await LoadVariantsBySkuAsync(
+            [.. lines.Select(row => row.Line.Sku).Where(sku => !string.IsNullOrWhiteSpace(sku)).Select(sku => sku!.Trim())], cancellationToken).ConfigureAwait(false);
         return [.. orders.Select(order => new FaireOrderView(order.Id, order.OrderNumber, order.OrderDate, order.ShipDate,
-            [.. lines.Where(row => row.Line.FaireOrderId == order.Id).Select(row => new FaireOrderLineView(
-                row.Line.Id, row.Line.Sku, row.Line.Description, row.Line.Quantity, row.Line.UnitPrice, row.Line.VariantId,
-                row.Variant is null ? null : row.Variant.Sku + (row.Variant.Name == null ? "" : " — " + row.Variant.Name),
-                ETag.Encode(row.Line.RowVersion),
-                row.Variant is null
-                    ? null
-                    : FaireLineDescription.Build(row.ProductName, [.. variantWoods[row.Variant.Id]], [.. recipeWoods[row.Variant.Id]])))]))];
+            [.. lines.Where(row => row.Line.FaireOrderId == order.Id).Select(row =>
+            {
+                (Guid Id, string Label)? skuVariant = row.Line.Sku is { } sku && bySku.TryGetValue(sku.Trim(), out var found) ? found : null;
+                return new FaireOrderLineView(
+                    row.Line.Id, row.Line.Sku, row.Line.Description, row.Line.Quantity, row.Line.UnitPrice, row.Line.VariantId,
+                    row.Variant is null ? null : VariantLabel(row.Variant.Sku, row.Variant.Name),
+                    ETag.Encode(row.Line.RowVersion),
+                    row.Variant is null
+                        ? null
+                        : FaireLineDescription.Build(row.ProductName, [.. variantWoods[row.Variant.Id]], [.. recipeWoods[row.Variant.Id]]),
+                    row.Variant?.Sku,
+                    skuVariant?.Id,
+                    skuVariant?.Label,
+                    row.Line.MatchVerifiedAtUtc is not null);
+            })],
+            ETag.Encode(order.RowVersion),
+            order.ShopifyOrderReference,
+            order.ShippedAtUtc))];
+    }
+
+    /// <inheritdoc />
+    public async Task<Result> VerifyLineMatchAsync(Guid lineId, string eTag, CancellationToken cancellationToken)
+    {
+        if (!ETag.TryParse(eTag, out byte[] version) || version.Length != 8)
+        {
+            return Result.Failure(ErrorCode.StaleVersion, "Reload the order before confirming the match.");
+        }
+
+        FaireOrderLine? line = await context.FaireOrderLines.SingleOrDefaultAsync(item => item.Id == lineId, cancellationToken).ConfigureAwait(false);
+        if (line is null)
+        {
+            return Result.Failure(ErrorCode.NotFound, "The order line no longer exists.");
+        }
+
+        if (line.VariantId is null)
+        {
+            return Result.Failure(ErrorCode.Validation, "Match the line to a catalog variant before confirming it.");
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        line.MatchVerifiedAtUtc = now;
+        line.UpdatedAtUtc = now;
+        return await concurrency.ExecuteAsync(line, version, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result> LinkShopifyOrderAsync(Guid orderId, string? shopifyOrderReference, string eTag, CancellationToken cancellationToken)
+    {
+        Result<string?> reference = ShopifyOrderReferencePolicy.Normalize(shopifyOrderReference);
+        if (reference.IsFailure)
+        {
+            return Result.Failure(reference.Error);
+        }
+
+        return await UpdateOrderAsync(orderId, eTag, order => order.ShopifyOrderReference = reference.Value, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<Result> SetShippedAsync(Guid orderId, bool shipped, string eTag, CancellationToken cancellationToken) =>
+        UpdateOrderAsync(orderId, eTag, order => order.ShippedAtUtc = shipped ? order.ShippedAtUtc ?? clock.GetUtcNow() : null, cancellationToken);
+
+    private static string VariantLabel(string sku, string? name) => sku + (name == null ? "" : " — " + name);
+
+    private async Task<Result> UpdateOrderAsync(Guid orderId, string eTag, Action<FaireOrder> change, CancellationToken cancellationToken)
+    {
+        if (!ETag.TryParse(eTag, out byte[] version) || version.Length != 8)
+        {
+            return Result.Failure(ErrorCode.StaleVersion, "Reload the orders before changing this one.");
+        }
+
+        FaireOrder? order = await context.FaireOrders.SingleOrDefaultAsync(item => item.Id == orderId, cancellationToken).ConfigureAwait(false);
+        if (order is null)
+        {
+            return Result.Failure(ErrorCode.NotFound, "The order no longer exists.");
+        }
+
+        change(order);
+        order.UpdatedAtUtc = clock.GetUtcNow();
+        return await concurrency.ExecuteAsync(order, version, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The active catalog variant that carries each slip SKU exactly, so a line matched elsewhere can be flagged.
+    private async Task<Dictionary<string, (Guid Id, string Label)>> LoadVariantsBySkuAsync(string[] skus, CancellationToken cancellationToken)
+    {
+        string[] distinct = [.. skus.Distinct(StringComparer.OrdinalIgnoreCase)];
+        if (distinct.Length == 0)
+        {
+            return new Dictionary<string, (Guid, string)>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var rows = await context.ProductVariants.AsNoTracking()
+            .Where(variant => variant.ActiveFlag && distinct.Contains(variant.Sku))
+            .Select(variant => new { variant.Id, variant.Sku, variant.Name })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var bySku = new Dictionary<string, (Guid Id, string Label)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            bySku.TryAdd(row.Sku, (row.Id, VariantLabel(row.Sku, row.Name)));
+        }
+
+        return bySku;
     }
 
     // The woods set on each variant (largest share first) and, as a fallback, the woods its lumber recipe names.
@@ -158,6 +254,9 @@ public sealed class EfFaireOrderCatalog(
         }
 
         line.VariantId = variantId;
+
+        // A new match has not been confirmed yet, so a SKU difference shows again until the owner checks it.
+        line.MatchVerifiedAtUtc = null;
         line.UpdatedAtUtc = clock.GetUtcNow();
         context.Entry(line).Property(item => item.UpdatedAtUtc).IsModified = true;
         return await concurrency.ExecuteAsync(line, version, cancellationToken).ConfigureAwait(false);

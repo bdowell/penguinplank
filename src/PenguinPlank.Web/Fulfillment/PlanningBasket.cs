@@ -29,6 +29,26 @@ public sealed class PlanningBasket
     /// <summary>Removes every item whose quantity is not positive.</summary>
     public void RemoveEmpty() => _items.RemoveAll(item => item.Quantity <= 0);
 
-    /// <summary>Gets the orders the user flagged as already entered in Shopify. This is a planning note kept in the browser session; nothing is sent to Shopify.</summary>
+    /// <summary>
+    /// Gets the orders ticked as "already entered in Shopify" before orders could be linked to their Shopify order. The tick is
+    /// kept so those orders are flagged until a link is saved; it is no longer set.
+    /// </summary>
     public HashSet<Guid> OrdersAlreadyInShopify { get; } = [];
+
+    private readonly Dictionary<string, LumberInputs> _lumber = new(StringComparer.Ordinal);
+
+    /// <summary>Gets the on-hand and Buy amounts entered for a plan scope; each scope keeps its own.</summary>
+    /// <param name="scopeKey">The scope: "all" for the combined view, or the order key.</param>
+    /// <returns>The inputs, created empty on first use.</returns>
+    public LumberInputs LumberFor(string scopeKey)
+    {
+        ArgumentNullException.ThrowIfNull(scopeKey);
+        if (!_lumber.TryGetValue(scopeKey, out LumberInputs? inputs))
+        {
+            inputs = new LumberInputs();
+            _lumber[scopeKey] = inputs;
+        }
+
+        return inputs;
+    }
 }
