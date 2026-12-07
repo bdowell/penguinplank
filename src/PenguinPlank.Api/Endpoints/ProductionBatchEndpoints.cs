@@ -197,7 +197,8 @@ public static class ProductionBatchEndpoints
             int? pageSize = null,
             string? sort = null,
             bool desc = false,
-            Guid? sourceOrderId = null) =>
+            Guid? sourceOrderId = null,
+            bool inProgressForOrders = false) =>
         {
             ProductionBatchQuery query;
             try
@@ -212,7 +213,8 @@ public static class ProductionBatchEndpoints
                     pageSize,
                     sort,
                     desc,
-                    sourceOrderId);
+                    sourceOrderId,
+                    inProgressForOrders);
             }
             catch (CatalogContractFormatException exception)
             {

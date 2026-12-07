@@ -270,6 +270,12 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
             batches = batches.Where(batch => batch.SourceOrderId == sourceOrderId);
         }
 
+        if (query.InProgressForOrders)
+        {
+            string[] closed = [.. BatchSourceOrderPolicy.ClosedStatuses];
+            batches = batches.Where(batch => batch.SourceOrderId != null && !closed.Contains(batch.Status));
+        }
+
         if (variantId is not null)
         {
             batches = batches.Where(batch => _dbContext.ProductionBatchLines

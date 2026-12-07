@@ -89,6 +89,35 @@ public sealed class ProductionBatchApiTests
     }
 
     [Fact]
+    public async Task PostBatch_SameOrderItemTwice_ReturnsConflictAndListsItInProgressAsync()
+    {
+        using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(_factory);
+        (Guid workflowId, _, Guid variantId) = await SeedAsync(variantActive: true);
+        Guid orderId = Guid.NewGuid();
+        object body = new
+        {
+            workflowId,
+            targetDate = TargetDate(7),
+            priority = 0,
+            lines = new[] { new { variantId, quantity = 1 } },
+            sourceOrder = new { channel = "Faire", orderId, orderNumber = "FA-2002" },
+        };
+
+        using HttpResponseMessage first = await PostAsync(owner, body, Guid.NewGuid().ToString());
+        using HttpResponseMessage second = await PostAsync(owner, body, Guid.NewGuid().ToString());
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Contains("OrderItemInProduction", await second.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Guid batchId = (await ReadJsonAsync(first)).GetProperty("id").GetGuid();
+        using HttpResponseMessage list = await owner.GetAsync($"{Route}?inProgressForOrders=true&pageSize=200");
+        JsonElement page = await ReadJsonAsync(list);
+        Assert.Contains(page.GetProperty("items").EnumerateArray(), item => item.GetProperty("batchId").GetGuid() == batchId);
+        Assert.All(page.GetProperty("items").EnumerateArray(), item =>
+            Assert.True(item.TryGetProperty("sourceOrder", out JsonElement linked) && linked.ValueKind == JsonValueKind.Object));
+    }
+
+    [Fact]
     public async Task PostBatch_RetryWithSameKey_ReturnsSameIdAndCreatesOneAsync()
     {
         using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(_factory);

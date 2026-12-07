@@ -1,5 +1,6 @@
 using System.Globalization;
 using PenguinPlank.Contracts.Production;
+using PenguinPlank.Web.Operations;
 
 namespace PenguinPlank.Web.Fulfillment;
 
@@ -50,8 +51,14 @@ public sealed class OrderBatchItem
     /// <summary>Gets or sets whether the variant has a saved lumber recipe.</summary>
     public bool HasRecipe { get; set; }
 
-    /// <summary>Gets or sets the batches already made for this item from this order.</summary>
-    public int ExistingBatches { get; set; }
+    /// <summary>Gets or sets the batch in progress for this item and order, which blocks a new one until it is finished or canceled.</summary>
+    public ProductionBatchResponse? InProgressBatch { get; set; }
+
+    /// <summary>Gets or sets the completed batches made for this item from this order.</summary>
+    public int CompletedBatches { get; set; }
+
+    /// <summary>Gets whether this item already has a batch in progress for the order, so no new batch can start.</summary>
+    public bool IsInProduction => InProgressBatch is not null || CreatedBatchId is not null;
 
     /// <summary>Gets or sets the batch created for this item in this session, once the server confirmed it.</summary>
     public Guid? CreatedBatchId { get; set; }
@@ -103,7 +110,7 @@ public sealed class OrderBatchDraft
     public string? Priority { get; set; } = DefaultPriority.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Gets the selected items that still need a recipe.</summary>
-    public IReadOnlyList<OrderBatchItem> MissingRecipes => [.. Items.Where(item => item.Selected && item.CreatedBatchId is null && !item.HasRecipe)];
+    public IReadOnlyList<OrderBatchItem> MissingRecipes => [.. Items.Where(item => item.Selected && !item.IsInProduction && !item.HasRecipe)];
 
     /// <summary>Creates the draft for an order.</summary>
     /// <param name="order">The order.</param>
@@ -126,7 +133,7 @@ public sealed class OrderBatchDraft
 
     /// <summary>Applies what the server knows: recipes and the batches already made for this order.</summary>
     /// <param name="recipes">The variants with a saved recipe.</param>
-    /// <param name="existing">The batches already made for this order (canceled ones excluded by the caller).</param>
+    /// <param name="existing">The batches made for this order, of any status.</param>
     public void Apply(IReadOnlySet<Guid> recipes, IReadOnlyList<ProductionBatchResponse> existing)
     {
         ArgumentNullException.ThrowIfNull(recipes);
@@ -134,12 +141,18 @@ public sealed class OrderBatchDraft
         foreach (OrderBatchItem item in Items)
         {
             item.HasRecipe = recipes.Contains(item.VariantId);
-            int before = item.ExistingBatches;
-            item.ExistingBatches = existing.Count(batch => batch.VariantId == item.VariantId);
-
-            // An item that already has a batch for this order starts unselected, so a second one is a deliberate choice.
-            if (item.ExistingBatches > 0 && before == 0 && item.CreatedBatchId is null)
+            ProductionBatchResponse[] mine = [.. existing.Where(batch => batch.VariantId == item.VariantId)];
+            bool hadCompleted = item.CompletedBatches > 0;
+            item.InProgressBatch = mine.FirstOrDefault(batch => OrderBatchLinks.IsInProgress(batch.Status));
+            item.CompletedBatches = mine.Count(batch => string.Equals(batch.Status, OrderBatchLinks.CompletedStatus, StringComparison.Ordinal));
+            if (item.InProgressBatch is not null)
             {
+                // A batch in progress for this order blocks a second one.
+                item.Selected = false;
+            }
+            else if (item.CompletedBatches > 0 && !hadCompleted && item.CreatedBatchId is null)
+            {
+                // An item already made for this order starts unselected, so making more is a deliberate choice.
                 item.Selected = false;
             }
         }
@@ -152,7 +165,7 @@ public sealed class OrderBatchDraft
     {
         List<string> problems = [];
         requests = [];
-        OrderBatchItem[] selected = [.. Items.Where(item => item.Selected && item.CreatedBatchId is null)];
+        OrderBatchItem[] selected = [.. Items.Where(item => item.Selected && !item.IsInProduction)];
         if (selected.Length == 0)
         {
             problems.Add("Select at least one product to make.");
@@ -210,6 +223,32 @@ public sealed class OrderBatchDraft
         }
 
         return problems;
+    }
+}
+
+/// <summary>Reads the batches linked to orders: which are still in progress and how many each order has.</summary>
+public static class OrderBatchLinks
+{
+    /// <summary>The status of a finished batch.</summary>
+    public const string CompletedStatus = WorkshopBoardBuilder.CompletedBatchStatus;
+
+    /// <summary>Checks whether a batch still holds work for its order.</summary>
+    /// <param name="status">The batch status.</param>
+    /// <returns><see langword="true"/> unless the batch is completed or canceled.</returns>
+    public static bool IsInProgress(string? status) =>
+        !string.Equals(status, CompletedStatus, StringComparison.Ordinal)
+        && !string.Equals(status, WorkshopBoardBuilder.CanceledStatus, StringComparison.Ordinal);
+
+    /// <summary>Counts the in-progress batches of each order.</summary>
+    /// <param name="batches">Batches with their source order.</param>
+    /// <returns>The count per stored order; orders with none are absent.</returns>
+    public static IReadOnlyDictionary<Guid, int> CountInProgressByOrder(IEnumerable<ProductionBatchResponse> batches)
+    {
+        ArgumentNullException.ThrowIfNull(batches);
+        return batches
+            .Where(batch => batch.SourceOrder?.OrderId is not null && IsInProgress(batch.Status))
+            .GroupBy(batch => batch.SourceOrder!.OrderId!.Value)
+            .ToDictionary(group => group.Key, group => group.Count());
     }
 }
 

@@ -155,6 +155,7 @@ public sealed class WorkInProgressStockPropertyTests : IClassFixture<SqlServerDa
         var useCase = new CreateBatchUseCase(
             new EfProductionBatchStore(context),
             new IdempotencyPipeline(new EfIdempotencyStore(context, TimeProvider.System)),
+            new EfTransactionRunner(context),
             new GuidIdentifierGenerator(),
             TimeProvider.System,
             s_zone);

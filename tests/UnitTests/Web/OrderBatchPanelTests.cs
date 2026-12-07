@@ -5,6 +5,7 @@ using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Production;
 using PenguinPlank.Contracts.Wholesale;
 using PenguinPlank.Web.Api;
+using PenguinPlank.Web.Fulfillment;
 using PenguinPlank.Web.Pages.Costing;
 
 namespace PenguinPlank.UnitTests.Web;
@@ -89,19 +90,83 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
-    public void Batches_ItemWithAnExistingBatchForTheOrder_IsFlaggedAndUnselected()
+    public void Batches_ItemWithABatchInProgressForTheOrder_CannotStartAnother()
     {
         _fulfillment.Stock[_first] = 0;
         _costing.RecipeVariants.Add(_first);
         FaireOrderResponse order = Order("FA-1", s_ship, (_first, 2));
-        _production.Existing.Add(new ProductionBatchResponse { BatchId = Guid.NewGuid(), VariantId = _first, Status = "Planned", ETag = "e" });
+        Guid batchId = Guid.NewGuid();
+        _production.Existing.Add(Linked(batchId, _first, order, "Planned"));
 
         IRenderedComponent<OrderPlanning> page = RenderBatches(order);
 
-        Assert.Contains("Already has 1 batch for this order", page.Find($"#batch-item-{_first:N}").TextContent, StringComparison.Ordinal);
-        Assert.Null(page.Find($"#batch-item-{_first:N}-selected").GetAttribute("checked"));
-        Assert.Equal(order.Id, _production.LastQuery!.SourceOrderId);
+        Assert.Empty(page.FindAll($"#batch-item-{_first:N}-selected"));
+        Assert.Equal($"workshop?batch={batchId:D}", page.Find($"#batch-item-{_first:N}-in-production").GetAttribute("href"));
+        Assert.Contains("in progress for this order", page.Find($"#batch-item-{_first:N}").TextContent, StringComparison.Ordinal);
+        Assert.True(page.Find($"#batch-item-{_first:N}-quantity").HasAttribute("disabled"));
+        page.Find("#order-batches-create").Click();
+        Assert.Empty(_production.Attempts);
+        Assert.Contains(_production.Queries, query => query.SourceOrderId == order.Id);
     }
+
+    [Fact]
+    public void Batches_CompletedBatchForTheOrder_AllowsANewOneButStartsUnselected()
+    {
+        _fulfillment.Stock[_first] = 0;
+        _costing.RecipeVariants.Add(_first);
+        FaireOrderResponse order = Order("FA-1", s_ship, (_first, 2));
+        _production.Existing.Add(Linked(Guid.NewGuid(), _first, order, "Completed"));
+
+        IRenderedComponent<OrderPlanning> page = RenderBatches(order);
+
+        Assert.Null(page.Find($"#batch-item-{_first:N}-selected").GetAttribute("checked"));
+        Assert.Contains("Already made for this order in 1 completed batch", page.Find($"#batch-item-{_first:N}").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SingleOrder_ListsTheBatchesLinkedToTheOrderAndRefreshesAfterCreating()
+    {
+        _fulfillment.Stock[_first] = 0;
+        _fulfillment.Stock[_second] = 0;
+        _costing.RecipeVariants.AddRange([_first, _second]);
+        _production.Workflows = [Workflow(s_glueUp, "Glue-up")];
+        FaireOrderResponse order = Order("FA-1", s_ship, (_first, 2), (_second, 1));
+        Guid completed = Guid.NewGuid();
+        _production.Existing.Add(Linked(completed, _second, order, "Completed"));
+        IRenderedComponent<OrderPlanning> page = RenderBatches(order);
+        Assert.Single(page.FindAll("#order-linked-batches-table tbody tr"));
+
+        page.Find("#order-batches-create").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("#order-linked-batches-table tbody tr").Count));
+        Assert.Contains("In production", page.Find("#order-linked-batches-table tbody tr").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Completed", page.Find($"#order-batch-{completed:N}").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OrderList_ShowsHowManyBatchesAreInProductionForEachOrder()
+    {
+        _fulfillment.Stock[_first] = 0;
+        FaireOrderResponse order = Order("FA-1", s_ship, (_first, 1));
+        _production.Existing.Add(Linked(Guid.NewGuid(), _first, order, "Planned"));
+        _production.Existing.Add(Linked(Guid.NewGuid(), _first, order, "Canceled"));
+        string key = new([.. PenguinPlank.Web.Fulfillment.OrderSources.FaireKey(order.Id).Where(char.IsLetterOrDigit)]);
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(order);
+
+        Assert.Equal("1 batch in production", page.Find($"#order-{key}-in-production").TextContent);
+        Assert.Contains(_production.Queries, query => query.InProgressForOrders);
+    }
+
+    private static ProductionBatchResponse Linked(Guid batchId, Guid variantId, FaireOrderResponse order, string status) => new()
+    {
+        BatchId = batchId,
+        VariantId = variantId,
+        Status = status,
+        PlannedQuantity = 1,
+        ETag = "e",
+        SourceOrder = new BatchSourceOrderContract { Channel = "Faire", OrderId = order.Id, OrderNumber = order.OrderNumber },
+    };
 
     [Fact]
     public void Batches_FromTheCombinedView_OpensTheOrdersOwnPlanWithThePanel()
@@ -125,7 +190,7 @@ public sealed partial class LumberCostingComponentTests
         public List<ProductionBatchResponse> Existing { get; } = [];
         public List<(CreateBatchContract Request, string? Key)> Attempts { get; } = [];
         public List<(CreateBatchContract Request, string? Key)> Created { get; } = [];
-        public ProductionBatchListQuery? LastQuery { get; private set; }
+        public List<ProductionBatchListQuery> Queries { get; } = [];
         public int FailNext { get; set; }
 
         public Task<ApiResult<PagedResponse<WorkflowResponse>>> ListWorkflowsAsync(bool includeInactive = false, PagingOptions? paging = null, CancellationToken cancellationToken = default) =>
@@ -133,8 +198,14 @@ public sealed partial class LumberCostingComponentTests
 
         public Task<ApiResult<PagedResponse<ProductionBatchResponse>>> ListBatchesAsync(ProductionBatchListQuery query, CancellationToken cancellationToken = default)
         {
-            LastQuery = query;
-            return Task.FromResult(ApiResult.Success(new PagedResponse<ProductionBatchResponse> { Items = [.. Existing], PageNumber = 1, PageSize = 100, TotalCount = Existing.Count }));
+            Queries.Add(query);
+            ProductionBatchResponse[] items =
+            [
+                .. Existing.Where(batch =>
+                    (query.SourceOrderId is not Guid orderId || batch.SourceOrder?.OrderId == orderId)
+                    && (!query.InProgressForOrders || (batch.SourceOrder is not null && OrderBatchLinks.IsInProgress(batch.Status)))),
+            ];
+            return Task.FromResult(ApiResult.Success(new PagedResponse<ProductionBatchResponse> { Items = items, PageNumber = 1, PageSize = 100, TotalCount = items.Length }));
         }
 
         public Task<ApiResult<CreatedResource>> CreateBatchAsync(CreateBatchContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default)
@@ -147,7 +218,17 @@ public sealed partial class LumberCostingComponentTests
             }
 
             Created.Add((request, idempotencyKey));
-            return Task.FromResult(ApiResult.Success(new CreatedResource { Id = Guid.NewGuid() }));
+            Guid id = Guid.NewGuid();
+            Existing.Add(new ProductionBatchResponse
+            {
+                BatchId = id,
+                VariantId = request.Lines![0]!.VariantId!.Value,
+                Status = "Planned",
+                PlannedQuantity = request.Lines[0]!.Quantity ?? 0,
+                ETag = "e",
+                SourceOrder = request.SourceOrder,
+            });
+            return Task.FromResult(ApiResult.Success(new CreatedResource { Id = id }));
         }
 
         public Task<ApiResult<WorkflowResponse>> GetWorkflowAsync(Guid workflowId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

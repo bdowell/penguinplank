@@ -120,16 +120,55 @@ public sealed class OrderBatchDraftTests
     }
 
     [Fact]
-    public void Apply_ItemWithAnExistingBatchForTheOrder_StartsUnselectedAndShowsTheCount()
+    public void Apply_ItemWithABatchInProgressForTheOrder_IsInProductionAndNotSent()
+    {
+        (PlanOrder order, PlanViewModel view) = Plan(boardAvailable: 0);
+        OrderBatchDraft draft = OrderBatchDraft.Create(order, view, [s_flow]);
+        var batch = new ProductionBatchResponse { BatchId = Guid.NewGuid(), VariantId = s_tray, Status = "Planned", ETag = "e" };
+
+        draft.Apply(new HashSet<Guid> { s_board, s_tray }, [batch]);
+        OrderBatchItem tray = draft.Items.Single(item => item.VariantId == s_tray);
+        tray.Selected = true;
+        draft.Validate(out IReadOnlyList<OrderBatchRequest> requests);
+
+        Assert.True(tray.IsInProduction);
+        Assert.Equal(batch.BatchId, tray.InProgressBatch!.BatchId);
+        Assert.Equal(s_board, Assert.Single(requests).Item.VariantId);
+    }
+
+    [Theory]
+    [InlineData("Completed")]
+    [InlineData("Canceled")]
+    public void Apply_ClosedBatchForTheOrder_DoesNotBlockANewBatch(string status)
     {
         (PlanOrder order, PlanViewModel view) = Plan(boardAvailable: 0);
         OrderBatchDraft draft = OrderBatchDraft.Create(order, view, [s_flow]);
 
-        draft.Apply(new HashSet<Guid> { s_board, s_tray }, [new ProductionBatchResponse { BatchId = Guid.NewGuid(), VariantId = s_tray, ETag = "e" }]);
-
+        draft.Apply(new HashSet<Guid> { s_board, s_tray }, [new ProductionBatchResponse { BatchId = Guid.NewGuid(), VariantId = s_tray, Status = status, ETag = "e" }]);
         OrderBatchItem tray = draft.Items.Single(item => item.VariantId == s_tray);
-        Assert.Equal((1, false), (tray.ExistingBatches, tray.Selected));
-        Assert.True(draft.Items.Single(item => item.VariantId == s_board).Selected);
+
+        Assert.False(tray.IsInProduction);
+        Assert.Equal(status == "Completed" ? 1 : 0, tray.CompletedBatches);
+        Assert.Equal(status != "Completed", tray.Selected);
+    }
+
+    [Fact]
+    public void CountInProgressByOrder_CountsOnlyOpenBatchesLinkedToAnOrder()
+    {
+        Guid first = Guid.NewGuid();
+        Guid second = Guid.NewGuid();
+        ProductionBatchResponse Linked(Guid? orderId, string status) => new()
+        {
+            BatchId = Guid.NewGuid(),
+            Status = status,
+            ETag = "e",
+            SourceOrder = orderId is null ? null : new BatchSourceOrderContract { Channel = "Faire", OrderId = orderId, OrderNumber = "N" },
+        };
+
+        IReadOnlyDictionary<Guid, int> counts = OrderBatchLinks.CountInProgressByOrder(
+            [Linked(first, "Planned"), Linked(first, "Planned"), Linked(first, "Completed"), Linked(second, "Canceled"), Linked(null, "Planned")]);
+
+        Assert.Equal(new Dictionary<Guid, int> { [first] = 2 }, counts);
     }
 
     [Fact]

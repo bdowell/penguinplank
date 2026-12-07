@@ -4,6 +4,7 @@
 @using PenguinPlank.Web.Api
 @using PenguinPlank.Web.Catalog
 @using PenguinPlank.Web.Fulfillment
+@using PenguinPlank.Web.Operations
 @implements IDisposable
 @inject IProductionApiClient ProductionApi
 @inject ICostingApiClient CostingApi
@@ -50,7 +51,11 @@
                             <td data-label="Make">
                                 @if (item.CreatedBatchId is Guid created)
                                 {
-                                    <a class="small" href="@($"workshop#batch-{created:N}")">Batch created</a>
+                                    <a id="@($"batch-item-{key}-created")" class="small" href="@OperationsRoutes.Batch(created)">Batch created</a>
+                                }
+                                else if (item.InProgressBatch is { } inProgress)
+                                {
+                                    <a id="@($"batch-item-{key}-in-production")" class="badge text-bg-info text-decoration-none" href="@OperationsRoutes.Batch(inProgress.BatchId)">In production</a>
                                 }
                                 else
                                 {
@@ -61,9 +66,13 @@
                             <th scope="row" class="fw-normal">
                                 <div class="fw-semibold">@item.Title</div>
                                 <div class="small text-body-secondary">SKU @(item.Sku ?? "not set") &middot; ordered @item.Ordered, need to make @item.Make</div>
-                                @if (item.ExistingBatches > 0)
+                                @if (item.InProgressBatch is { } current && item.CreatedBatchId is null)
                                 {
-                                    <div class="small text-warning-emphasis">Already has @item.ExistingBatches @(item.ExistingBatches == 1 ? "batch" : "batches") for this order.</div>
+                                    <div class="small text-info-emphasis">A batch of @current.PlannedQuantity is in progress for this order (@current.Status). Finish or cancel it before starting another.</div>
+                                }
+                                @if (item.CompletedBatches > 0)
+                                {
+                                    <div class="small text-body-secondary">Already made for this order in @item.CompletedBatches completed @(item.CompletedBatches == 1 ? "batch" : "batches").</div>
                                 }
                                 @if (item.Error is not null)
                                 {
@@ -73,11 +82,11 @@
                             <td data-label="Quantity" class="text-end">
                                 <label class="visually-hidden" for="@($"batch-item-{key}-quantity")">Quantity of @item.Title</label>
                                 <input id="@($"batch-item-{key}-quantity")" class="form-control form-control-sm text-end" type="number" min="1" step="1" inputmode="numeric"
-                                       value="@item.Quantity" disabled="@(_busy || item.CreatedBatchId is not null)" @onchange="e => Change(() => item.Quantity = e.Value?.ToString())" />
+                                       value="@item.Quantity" disabled="@(_busy || item.IsInProduction)" @onchange="e => Change(() => item.Quantity = e.Value?.ToString())" />
                             </td>
                             <td data-label="Workflow">
                                 <label class="visually-hidden" for="@($"batch-item-{key}-workflow")">Workflow for @item.Title</label>
-                                <select id="@($"batch-item-{key}-workflow")" class="form-select form-select-sm" disabled="@(_busy || item.CreatedBatchId is not null)"
+                                <select id="@($"batch-item-{key}-workflow")" class="form-select form-select-sm" disabled="@(_busy || item.IsInProduction)"
                                         value="@(item.WorkflowId?.ToString() ?? string.Empty)" @onchange="e => Change(() => item.WorkflowId = Guid.TryParse(e.Value?.ToString(), out Guid id) ? id : null)">
                                     <option value="">Choose a workflow</option>
                                     @foreach (WorkflowResponse workflow in _workflows)
@@ -135,6 +144,10 @@
                 }
             </ul>
         }
+        @if (_factsWarning is not null)
+        {
+            <p id="order-batches-facts-warning" class="small text-warning-emphasis mb-1">@_factsWarning</p>
+        }
         @if (_status is not null)
         {
             <p id="order-batches-status" role="status" class="small mb-0">@_status</p>
@@ -148,6 +161,7 @@
     private IReadOnlyList<string> _problems = [];
     private string? _loadError;
     private string? _status;
+    private string? _factsWarning;
     private bool _busy;
 
     /// <summary>Gets or sets the order.</summary>
@@ -165,6 +179,10 @@
     /// <summary>Gets or sets the close command.</summary>
     [Parameter]
     public EventCallback OnClose { get; set; }
+
+    /// <summary>Gets or sets the callback run after batches are created, so the order's batch list can refresh.</summary>
+    [Parameter]
+    public EventCallback OnBatchesCreated { get; set; }
 
     public void Dispose()
     {
@@ -219,13 +237,19 @@
         }
 
         List<ProductionBatchResponse> existing = [];
+        _factsWarning = null;
         if (Order.OrderId is Guid orderId)
         {
             ApiResult<PagedResponse<ProductionBatchResponse>> batches = await ProductionApi.ListBatchesAsync(
                 new ProductionBatchListQuery { SourceOrderId = orderId, Paging = new PagingOptions(PageSize: 100) }, _cts.Token);
             if (batches.Value is { } page)
             {
-                existing = [.. page.Items.Where(batch => !string.Equals(batch.Status, "Canceled", StringComparison.Ordinal))];
+                existing = [.. page.Items];
+            }
+            else
+            {
+                // The server still refuses a second batch for an item in progress; this only affects what is shown.
+                _factsWarning = "The batches already made for this order could not be read, so items in production are not marked.";
             }
         }
 
@@ -269,7 +293,6 @@
             {
                 request.Item.CreatedBatchId = resource.Id;
                 request.Item.Selected = false;
-                request.Item.ExistingBatches++;
                 created++;
             }
             else
@@ -284,7 +307,18 @@
             }
         }
 
+        if (failed > 0)
+        {
+            // A refusal may mean another batch for the item started meanwhile; reading again marks it in production.
+            await RefreshFactsAsync(_draft);
+        }
+
         _busy = false;
+        if (created > 0)
+        {
+            await OnBatchesCreated.InvokeAsync();
+        }
+
         _status = failed == 0
             ? $"Created {created} {(created == 1 ? "batch" : "batches")}. They are on the workshop board."
             : $"Created {created}; {failed} could not be created. Fix them and choose Create batches again.";

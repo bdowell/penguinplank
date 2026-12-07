@@ -20,6 +20,9 @@ public sealed record ProductionBatchQuery
     /// <summary>Only batches made for this stored order, or <see langword="null"/> for any.</summary>
     public Guid? SourceOrderId { get; init; }
 
+    /// <summary>Only batches made for an order that are still in progress (not completed or canceled).</summary>
+    public bool InProgressForOrders { get; init; }
+
     /// <summary>The field to sort by. The batch identifier always breaks ties.</summary>
     public ProductionBatchSortField SortField { get; init; } = ProductionBatchSorting.DefaultField;
 

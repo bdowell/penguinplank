@@ -195,4 +195,9 @@ public enum ErrorCode
     /// A Shopify request failed or was refused. Maps to a bad-gateway response.
     /// </summary>
     ShopifySyncFailed = 30,
+
+    /// <summary>
+    /// A product in an order already has a batch in progress for that order. Maps to a conflict response.
+    /// </summary>
+    OrderItemInProduction = 31,
 }

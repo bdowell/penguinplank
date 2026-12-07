@@ -1,4 +1,5 @@
 using PenguinPlank.Application.Abstractions;
+using PenguinPlank.Application.Common;
 using PenguinPlank.Application.Idempotency;
 using PenguinPlank.Application.Production;
 using PenguinPlank.Domain.Common;
@@ -181,6 +182,47 @@ public sealed class CreateBatchUseCaseTests
 
         Assert.Equal(ErrorCode.Validation, result.Error.Code);
         Assert.Empty(harness.Store.Created);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ItemAlreadyInProgressForOrder_RejectsAndWritesNothingAsync()
+    {
+        var harness = new Harness();
+        Guid orderId = Guid.NewGuid();
+        harness.Store.InProgressByOrder[orderId] = [harness.ActiveVariantId];
+        CreateBatchRequest request = harness.ValidRequest() with { SourceOrder = new BatchSourceOrder("Faire", orderId, "FA-1") };
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(request, Key, s_owner, CancellationToken.None);
+
+        Assert.Equal(ErrorCode.OrderItemInProduction, result.Error.Code);
+        Assert.Contains("Faire order FA-1", result.Error.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Store.Created);
+        Assert.Equal([orderId], harness.Store.LockedOrders);
+    }
+
+    [Fact]
+    public async Task CreateAsync_OtherItemInProgressForOrder_CreatesTheBatchAsync()
+    {
+        var harness = new Harness();
+        Guid orderId = Guid.NewGuid();
+        harness.Store.InProgressByOrder[orderId] = [Guid.NewGuid()];
+        CreateBatchRequest request = harness.ValidRequest() with { SourceOrder = new BatchSourceOrder("Faire", orderId, "FA-1") };
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(request, Key, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(harness.Store.Created);
+    }
+
+    [Fact]
+    public async Task CreateAsync_NoSourceOrder_TakesNoOrderLockAsync()
+    {
+        var harness = new Harness();
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(harness.ValidRequest(), Key, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(harness.Store.LockedOrders);
     }
 
     [Fact]
@@ -369,6 +411,7 @@ public sealed class CreateBatchUseCaseTests
             UseCase = new CreateBatchUseCase(
                 Store,
                 new IdempotencyPipeline(IdempotencyStore),
+                new PassThroughRunner(),
                 new SequentialIdentifierGenerator(),
                 new FixedTimeProvider(s_now),
                 TimeZoneInfo.FindSystemTimeZoneById(LocalDateConverter.BusinessTimeZoneId));
@@ -431,6 +474,22 @@ public sealed class CreateBatchUseCaseTests
             Created.Add(record);
             return Task.CompletedTask;
         }
+
+        public Dictionary<Guid, HashSet<Guid>> InProgressByOrder { get; } = [];
+
+        public List<Guid> LockedOrders { get; } = [];
+
+        public Task<IReadOnlySet<Guid>> LockAndReadInProgressOrderVariantsAsync(Guid orderId, CancellationToken cancellationToken)
+        {
+            LockedOrders.Add(orderId);
+            return Task.FromResult<IReadOnlySet<Guid>>(InProgressByOrder.TryGetValue(orderId, out HashSet<Guid>? variants) ? variants : []);
+        }
+    }
+
+    internal sealed class PassThroughRunner : ITransactionRunner
+    {
+        public Task<Result<T>> RunAsync<T>(Func<CancellationToken, Task<Result<T>>> work, CancellationToken cancellationToken) =>
+            work(cancellationToken);
     }
 
     internal sealed class SequentialIdentifierGenerator : IIdentifierGenerator

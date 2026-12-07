@@ -101,4 +101,33 @@ public sealed class EfProductionBatchStore : IProductionBatchStore
 
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlySet<Guid>> LockAndReadInProgressOrderVariantsAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        if (_dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("The order batch lock must be taken inside a transaction.");
+        }
+
+        // An application lock owned by the transaction: it is released at commit or rollback, so a second request for
+        // the same order waits here and then sees the first request's batch.
+        string resource = "production-batch-order:" + orderId.ToString("N");
+        await _dbContext.Database
+            .ExecuteSqlInterpolatedAsync(
+                $"DECLARE @result int; EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000; IF @result < 0 THROW 51000, 'The order batch lock was not granted.', 1;",
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        string[] closed = [.. BatchSourceOrderPolicy.ClosedStatuses];
+        List<Guid> variants = await _dbContext.ProductionBatchLines
+            .AsNoTracking()
+            .Where(line => _dbContext.ProductionBatches.Any(batch =>
+                batch.Id == line.ProductionBatchId && batch.SourceOrderId == orderId && !closed.Contains(batch.Status)))
+            .Select(line => line.VariantId)
+            .Distinct()
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return variants.ToHashSet();
+    }
 }

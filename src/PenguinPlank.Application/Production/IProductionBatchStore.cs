@@ -27,6 +27,16 @@ public interface IProductionBatchStore
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>A task that completes when the batch is saved.</returns>
     Task CreateBatchAsync(NewBatchRecord record, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes the order's batch lock for the rest of the current transaction, then reads which products already have a
+    /// batch in progress for that order. Holding the lock until the new batch is saved stops two requests for the same
+    /// order from both passing the check. Must run inside a transaction.
+    /// </summary>
+    /// <param name="orderId">The stored order.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The variants on batches for the order whose status is not completed or canceled.</returns>
+    Task<IReadOnlySet<Guid>> LockAndReadInProgressOrderVariantsAsync(Guid orderId, CancellationToken cancellationToken);
 }
 
 /// <summary>A workflow template with all of its stages, retired ones included.</summary>

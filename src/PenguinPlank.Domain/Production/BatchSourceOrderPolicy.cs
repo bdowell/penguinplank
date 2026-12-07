@@ -53,4 +53,36 @@ public static class BatchSourceOrderPolicy
 
         return Result.Success<BatchSourceOrder?>(new BatchSourceOrder(channel, source.OrderId, number));
     }
+
+    /// <summary>Gets the batch statuses that no longer hold work for an order: completed and canceled.</summary>
+    public static IReadOnlyList<string> ClosedStatuses { get; } = [BatchCompletionPolicy.CompletedBatchStatus, BatchRemovalPolicy.CanceledBatchStatus];
+
+    /// <summary>Checks whether a batch with this status is still in progress for its order.</summary>
+    /// <param name="status">The batch status.</param>
+    /// <returns><see langword="true"/> unless the batch is completed or canceled.</returns>
+    public static bool IsInProgress(string? status) => !ClosedStatuses.Contains(status, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Refuses a new batch for an order when any of its products already has a batch in progress for that order, so the
+    /// same order item is not made twice. A completed or canceled batch does not block a new one.
+    /// </summary>
+    /// <param name="source">The order the new batch is for.</param>
+    /// <param name="variantIds">The products of the new batch.</param>
+    /// <param name="inProgressVariantIds">The products that already have a batch in progress for the order.</param>
+    /// <returns>Success, or an <see cref="ErrorCode.OrderItemInProduction"/> failure.</returns>
+    public static Result CheckNotInProduction(
+        BatchSourceOrder source,
+        IEnumerable<Guid> variantIds,
+        IReadOnlySet<Guid> inProgressVariantIds)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(variantIds);
+        ArgumentNullException.ThrowIfNull(inProgressVariantIds);
+        int blocked = variantIds.Distinct().Count(inProgressVariantIds.Contains);
+        return blocked == 0
+            ? Result.Success()
+            : Result.Failure(
+                ErrorCode.OrderItemInProduction,
+                $"{(blocked == 1 ? "A product" : "Some products")} in this batch already {(blocked == 1 ? "has a batch" : "have batches")} in progress for {source.Channel} order {source.OrderNumber}. Finish or cancel that batch first.");
+    }
 }

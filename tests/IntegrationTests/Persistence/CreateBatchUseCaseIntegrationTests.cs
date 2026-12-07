@@ -67,6 +67,54 @@ public sealed class CreateBatchUseCaseIntegrationTests : IClassFixture<SqlServer
     }
 
     [Fact]
+    public async Task CreateAsync_ItemInProgressForTheOrder_RejectsUntilThatBatchIsCompletedAsync()
+    {
+        (Guid workflowId, _) = await SeedWorkflowAsync();
+        Guid variant = await InsertVariantAsync(isActive: true);
+        Guid other = await InsertVariantAsync(isActive: true);
+        var order = new BatchSourceOrder("Faire", Guid.NewGuid(), "FA-42");
+        CreateBatchRequest ForOrder(Guid variantId) => NewRequest(workflowId, null, new BatchLineDraft(variantId, 2)) with { SourceOrder = order };
+
+        Result<Guid> first = await CreateAsync($"key-{Guid.NewGuid():N}", ForOrder(variant));
+        Result<Guid> repeat = await CreateAsync($"key-{Guid.NewGuid():N}", ForOrder(variant));
+        Result<Guid> otherItem = await CreateAsync($"key-{Guid.NewGuid():N}", ForOrder(other));
+        Result<Guid> noOrder = await CreateAsync($"key-{Guid.NewGuid():N}", NewRequest(workflowId, null, new BatchLineDraft(variant, 2)));
+        await using (PenguinPlankDbContext context = _fixture.CreateContext())
+        {
+            ProductionBatch done = await context.ProductionBatches.SingleAsync(batch => batch.Id == first.Value);
+            done.Status = BatchCompletionPolicy.CompletedBatchStatus;
+            await context.SaveChangesAsync();
+        }
+
+        Result<Guid> afterCompletion = await CreateAsync($"key-{Guid.NewGuid():N}", ForOrder(variant));
+
+        Assert.True(first.IsSuccess);
+        Assert.Equal(ErrorCode.OrderItemInProduction, repeat.Error.Code);
+        Assert.True(otherItem.IsSuccess);
+        Assert.True(noOrder.IsSuccess);
+        Assert.True(afterCompletion.IsSuccess);
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        Assert.Equal(3, await verify.ProductionBatches.CountAsync(batch => batch.SourceOrderId == order.OrderId));
+    }
+
+    [Fact]
+    public async Task CreateAsync_SimultaneousRequestsForTheSameOrderItem_CreateOneBatchAsync()
+    {
+        (Guid workflowId, _) = await SeedWorkflowAsync();
+        Guid variant = await InsertVariantAsync(isActive: true);
+        var order = new BatchSourceOrder("Faire", Guid.NewGuid(), "FA-43");
+        CreateBatchRequest request = NewRequest(workflowId, null, new BatchLineDraft(variant, 1)) with { SourceOrder = order };
+
+        Result<Guid>[] results = await Task.WhenAll(
+            Enumerable.Range(0, 4).Select(_ => CreateAsync($"key-{Guid.NewGuid():N}", request)));
+
+        Assert.Single(results, result => result.IsSuccess);
+        Assert.All(results.Where(result => result.IsFailure), result => Assert.Equal(ErrorCode.OrderItemInProduction, result.Error.Code));
+        await using PenguinPlankDbContext verify = _fixture.CreateContext();
+        Assert.Equal(1, await verify.ProductionBatches.CountAsync(batch => batch.SourceOrderId == order.OrderId));
+    }
+
+    [Fact]
     public async Task CreateAsync_ValidRequest_LeavesInventoryBalancesAndMovementsUntouchedAsync()
     {
         (Guid workflowId, _) = await SeedWorkflowAsync();
@@ -204,6 +252,7 @@ public sealed class CreateBatchUseCaseIntegrationTests : IClassFixture<SqlServer
         var useCase = new CreateBatchUseCase(
             new EfProductionBatchStore(context),
             new IdempotencyPipeline(new EfIdempotencyStore(context, TimeProvider.System)),
+            new EfTransactionRunner(context),
             new GuidIdentifierGenerator(),
             TimeProvider.System,
             s_zone);

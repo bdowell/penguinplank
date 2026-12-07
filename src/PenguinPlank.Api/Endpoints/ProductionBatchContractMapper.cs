@@ -47,6 +47,7 @@ public static class ProductionBatchContractMapper
     /// <param name="sort">The optional sort field name.</param>
     /// <param name="desc">Whether to sort descending.</param>
     /// <param name="sourceOrderId">An optional filter: only batches made for this stored order.</param>
+    /// <param name="inProgressForOrders">Whether to list only in-progress batches made for an order.</param>
     /// <returns>The typed query. Paging is clamped later by the reader.</returns>
     /// <exception cref="CatalogContractFormatException">
     /// Thrown when the sort field is not recognized or <paramref name="targetFrom"/> is after <paramref name="targetTo"/>.
@@ -61,7 +62,8 @@ public static class ProductionBatchContractMapper
         int? pageSize,
         string? sort,
         bool desc,
-        Guid? sourceOrderId = null)
+        Guid? sourceOrderId = null,
+        bool inProgressForOrders = false)
     {
         if (!ProductionBatchSorting.TryParse(sort, out ProductionBatchSortField sortField))
         {
@@ -82,6 +84,7 @@ public static class ProductionBatchContractMapper
             TargetDates = targetDates,
             VariantId = variantId,
             SourceOrderId = sourceOrderId,
+            InProgressForOrders = inProgressForOrders,
             SortField = sortField,
             Descending = desc,
             Page = CatalogQueryBinder.BuildPageRequest(page, pageSize, sort: null, desc: false),

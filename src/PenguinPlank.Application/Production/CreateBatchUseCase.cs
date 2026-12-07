@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using PenguinPlank.Application.Abstractions;
+using PenguinPlank.Application.Common;
 using PenguinPlank.Application.Idempotency;
 using PenguinPlank.Domain.Catalog;
 using PenguinPlank.Domain.Common;
@@ -31,6 +32,11 @@ namespace PenguinPlank.Application.Production;
 /// received at completion (requirement 3.8).
 /// </para>
 /// <para>
+/// <b>Order link.</b> A batch made for a stored order is refused with <see cref="ErrorCode.OrderItemInProduction"/>
+/// when one of its products already has a batch in progress for that order. The check and the insert run in one
+/// transaction under the order's lock, so two simultaneous requests cannot both create a batch for the same item.
+/// </para>
+/// <para>
 /// <b>Actor and time.</b> The creation instant comes from <see cref="TimeProvider"/>. The audit interceptor
 /// records the current actor against the inserted batch and lines in the same transaction (requirement 15.4).
 /// </para>
@@ -44,6 +50,7 @@ public sealed class CreateBatchUseCase
 
     private readonly IProductionBatchStore _batchStore;
     private readonly IdempotencyPipeline _idempotencyPipeline;
+    private readonly ITransactionRunner _transactionRunner;
     private readonly IIdentifierGenerator _identifierGenerator;
     private readonly TimeProvider _timeProvider;
     private readonly TimeZoneInfo _businessTimeZone;
@@ -51,6 +58,7 @@ public sealed class CreateBatchUseCase
     /// <summary>Creates the use case with its injected boundaries.</summary>
     /// <param name="batchStore">The persistence boundary.</param>
     /// <param name="idempotencyPipeline">Runs the command under its idempotency key.</param>
+    /// <param name="transactionRunner">Runs the order check and the insert in one transaction.</param>
     /// <param name="identifierGenerator">Assigns identifiers to the new batch and lines.</param>
     /// <param name="timeProvider">The injected clock.</param>
     /// <param name="businessTimeZone">The zone in which target and start dates are local calendar dates.</param>
@@ -58,18 +66,21 @@ public sealed class CreateBatchUseCase
     public CreateBatchUseCase(
         IProductionBatchStore batchStore,
         IdempotencyPipeline idempotencyPipeline,
+        ITransactionRunner transactionRunner,
         IIdentifierGenerator identifierGenerator,
         TimeProvider timeProvider,
         TimeZoneInfo businessTimeZone)
     {
         ArgumentNullException.ThrowIfNull(batchStore);
         ArgumentNullException.ThrowIfNull(idempotencyPipeline);
+        ArgumentNullException.ThrowIfNull(transactionRunner);
         ArgumentNullException.ThrowIfNull(identifierGenerator);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(businessTimeZone);
 
         _batchStore = batchStore;
         _idempotencyPipeline = idempotencyPipeline;
+        _transactionRunner = transactionRunner;
         _identifierGenerator = identifierGenerator;
         _timeProvider = timeProvider;
         _businessTimeZone = businessTimeZone;
@@ -132,7 +143,9 @@ public sealed class CreateBatchUseCase
                 PayloadHasher.Compute(BuildPayload(request)),
                 async token =>
                 {
-                    Result<Guid> result = await InsertAsync(request, token).ConfigureAwait(false);
+                    Result<Guid> result = await _transactionRunner
+                        .RunAsync(workToken => InsertAsync(request, workToken), token)
+                        .ConfigureAwait(false);
                     ResultRef reference = result.IsSuccess
                         ? new ResultRef(result.Value.ToString("D", CultureInfo.InvariantCulture))
                         : new ResultRef(RejectedPrefix + result.Error.Code);
@@ -199,6 +212,21 @@ public sealed class CreateBatchUseCase
         if (variantCheck.IsFailure)
         {
             return Result.Failure<Guid>(variantCheck.Error);
+        }
+
+        if (request.SourceOrder is { OrderId: Guid orderId } source)
+        {
+            IReadOnlySet<Guid> inProgress = await _batchStore
+                .LockAndReadInProgressOrderVariantsAsync(orderId, cancellationToken)
+                .ConfigureAwait(false);
+            Result orderCheck = BatchSourceOrderPolicy.CheckNotInProduction(
+                source,
+                request.Lines!.Select(line => line!.VariantId!.Value),
+                inProgress);
+            if (orderCheck.IsFailure)
+            {
+                return Result.Failure<Guid>(orderCheck.Error);
+            }
         }
 
         DateTimeOffset createdAtUtc = _timeProvider.GetUtcNow();

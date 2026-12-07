@@ -1,9 +1,11 @@
 @using System.Globalization
 @using Microsoft.AspNetCore.Components.Forms
 @using PenguinPlank.Contracts.Catalog
+@using PenguinPlank.Contracts.Common
 @using PenguinPlank.Contracts.Costing
 @using PenguinPlank.Contracts.Fulfillment
 @using PenguinPlank.Contracts.Integrations
+@using PenguinPlank.Contracts.Production
 @using PenguinPlank.Contracts.ShopifySync
 @using PenguinPlank.Contracts.Wholesale
 @using PenguinPlank.Web.Api
@@ -20,6 +22,7 @@
 @inject PlanningBasket Basket
 @inject TimeProvider Clock
 @inject NavigationManager Navigation
+@inject IProductionApiClient ProductionApi
 @* Order planning answers three questions: what to pull from finished stock, what to make, and what lumber to buy. Finished
    stock is allocated once across every open order; the combined and single-order views read that one allocation. Opening,
    filtering and printing never change anything. *@
@@ -112,7 +115,12 @@
 
         @if (IsSingleOrder && _batchesOpen && ShownPlanOrder is { } batchOrder)
         {
-            <OrderBatchPanel Order="batchOrder" View="view" ReturnUrl="@BatchReturnUrl" OnClose="() => _batchesOpen = false" />
+            <OrderBatchPanel Order="batchOrder" View="view" ReturnUrl="@BatchReturnUrl" OnClose="() => _batchesOpen = false" OnBatchesCreated="BatchesCreatedAsync" />
+        }
+
+        @if (IsSingleOrder && ShownPlanOrder is { OrderId: Guid linkedOrderId })
+        {
+            <OrderBatchesSection OrderId="linkedOrderId" Titles="ProductTitles(view)" Version="_batchVersion" />
         }
 
         <LumberShoppingListSection List="_list" ScopeLabel="@ScopeLabel" IsSingleOrder="IsSingleOrder" HasMake="@(view.Summary.Make > 0)"
@@ -144,7 +152,8 @@
 
         <PlanOrderList Orders="view.Orders" Shipped="ShippedOrders" IsCombined="!IsSingleOrder" Busy="_busy" MatchingLineId="_matchingLineId"
                        OrderHref="OrderHref" OnOpenMatch="OpenMatch" OnMap="MapAsync" OnUseSkuVariant="UseSkuVariantAsync" OnKeepMatch="KeepMatchAsync"
-                       OnSaveShopifyLink="SaveShopifyLinkAsync" OnSetShipped="SetShippedAsync" OnReopen="ReopenAsync" OnCreateBatches="OpenBatches" />
+                       OnSaveShopifyLink="SaveShopifyLinkAsync" OnSetShipped="SetShippedAsync" OnReopen="ReopenAsync" OnCreateBatches="OpenBatches"
+                       InProgressBatches="_inProgressByOrder" />
     }
 
     @if (!IsSingleOrder && Basket.Items.Count > 0)
@@ -219,6 +228,25 @@
     public bool ShowBatches { get; set; }
 
     private bool _batchesOpen;
+    private int _batchVersion;
+    private IReadOnlyDictionary<Guid, int> _inProgressByOrder = new Dictionary<Guid, int>();
+
+    private static IReadOnlyDictionary<Guid, string> ProductTitles(PlanViewModel view) =>
+        view.Groups.GroupBy(group => group.VariantId).ToDictionary(group => group.Key, group => group.First().Title);
+
+    private async Task BatchesCreatedAsync()
+    {
+        _batchVersion++;
+        await LoadInProgressBatchesAsync();
+    }
+
+    // Counts each order's batches in production for the order list. A failed read only hides the badges.
+    private async Task LoadInProgressBatchesAsync()
+    {
+        ApiResult<PagedResponse<ProductionBatchResponse>> result = await ProductionApi.ListBatchesAsync(
+            new ProductionBatchListQuery { InProgressForOrders = true, Paging = new PagingOptions(PageSize: 200) }, _disposed.Token);
+        _inProgressByOrder = result.Value is { } page ? OrderBatchLinks.CountInProgressByOrder(page.Items) : new Dictionary<Guid, int>();
+    }
 
     private PlanOrder? ShownPlanOrder => _view?.Orders.FirstOrDefault(order => string.Equals(order.Key, OrderKey, StringComparison.Ordinal));
 
@@ -362,6 +390,7 @@
         }
 
         _orders = result.Value!;
+        await LoadInProgressBatchesAsync();
         await RecalculateAsync();
     }
 
