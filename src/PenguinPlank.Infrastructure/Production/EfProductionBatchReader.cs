@@ -65,6 +65,10 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
                 batch.CompletedQuantity,
                 batch.CreatedAtUtc,
                 batch.RowVersion,
+                batch.VariantId,
+                batch.SourceOrderChannel,
+                batch.SourceOrderId,
+                batch.SourceOrderNumber,
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -82,6 +86,8 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
                 CompletedQuantity = row.CompletedQuantity,
                 CreatedAtUtc = row.CreatedAtUtc,
                 ETagToken = ETag.Encode(row.RowVersion),
+                VariantId = row.VariantId,
+                SourceOrder = Source(row.SourceOrderChannel, row.SourceOrderId, row.SourceOrderNumber),
             }),
         ];
 
@@ -108,6 +114,10 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
                 candidate.WorkflowSnapshot,
                 candidate.CancelReason,
                 candidate.CanceledAtUtc,
+                candidate.VariantId,
+                candidate.SourceOrderChannel,
+                candidate.SourceOrderId,
+                candidate.SourceOrderNumber,
             })
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -157,6 +167,8 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
             CanDelete = facts is not null && BatchRemovalPolicy.CanDelete(facts),
             CancelReason = batch.CancelReason,
             CanceledAtUtc = batch.CanceledAtUtc,
+            VariantId = batch.VariantId,
+            SourceOrder = Source(batch.SourceOrderChannel, batch.SourceOrderId, batch.SourceOrderNumber),
             Lines =
             [
                 .. lines.Select(line => new ProductionBatchLineView
@@ -221,6 +233,9 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
         return entries;
     }
 
+    private static PenguinPlank.Domain.Production.BatchSourceOrder? Source(string? channel, Guid? orderId, string? number) =>
+        channel is null || number is null ? null : new PenguinPlank.Domain.Production.BatchSourceOrder(channel, orderId, number);
+
     private IQueryable<ProductionBatch> ApplyFilters(IQueryable<ProductionBatch> batches, ProductionBatchQuery query)
     {
         string? status = query.Status;
@@ -248,6 +263,11 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
         if (end is not null)
         {
             batches = batches.Where(batch => batch.TargetDate < end);
+        }
+
+        if (query.SourceOrderId is Guid sourceOrderId)
+        {
+            batches = batches.Where(batch => batch.SourceOrderId == sourceOrderId);
         }
 
         if (variantId is not null)

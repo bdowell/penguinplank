@@ -116,6 +116,14 @@ public sealed class CreateBatchUseCase
             return Result.Failure<Guid>(validation.Error);
         }
 
+        Result<BatchSourceOrder?> source = BatchSourceOrderPolicy.Normalize(request.SourceOrder);
+        if (source.IsFailure)
+        {
+            return Result.Failure<Guid>(source.Error);
+        }
+
+        request = request with { SourceOrder = source.Value };
+
         IdempotencyPipelineResult<Result<Guid>> outcome = await _idempotencyPipeline
             .ExecuteAsync(
                 new IdempotencyKey(idempotencyKey),
@@ -150,6 +158,7 @@ public sealed class CreateBatchUseCase
             priority = request.Priority,
             lines = request.Lines!.Select(line => new { variantId = line!.VariantId, quantity = line.Quantity }),
             skippedStageIds = (request.SkippedStageIds ?? []).Distinct().Order(),
+            sourceOrder = request.SourceOrder is { } order ? new { order.Channel, order.OrderId, order.OrderNumber } : null,
         });
 
     private async Task<Result<Guid>> InsertAsync(CreateBatchRequest request, CancellationToken cancellationToken)
@@ -215,6 +224,7 @@ public sealed class CreateBatchUseCase
             WorkflowSnapshot = snapshotJson,
             CreatedAtUtc = createdAtUtc,
             Lines = lines,
+            SourceOrder = request.SourceOrder,
         };
 
         await _batchStore.CreateBatchAsync(record, cancellationToken).ConfigureAwait(false);

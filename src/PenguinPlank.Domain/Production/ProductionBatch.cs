@@ -64,4 +64,13 @@ public class ProductionBatch : VersionedEntity
 
     /// <summary>Why the batch was canceled, or <see langword="null"/> when it was not canceled.</summary>
     public string? CancelReason { get; set; }
+
+    /// <summary>The sales channel of the order the batch was made for ("Faire", "Shopify" or "Etsy"), if any.</summary>
+    public string? SourceOrderChannel { get; set; }
+
+    /// <summary>The stored order the batch was made for, when the channel's orders are stored in the app.</summary>
+    public Guid? SourceOrderId { get; set; }
+
+    /// <summary>The order number the batch was made for, for example a Faire order number.</summary>
+    public string? SourceOrderNumber { get; set; }
 }

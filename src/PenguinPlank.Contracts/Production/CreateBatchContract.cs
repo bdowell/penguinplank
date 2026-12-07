@@ -29,4 +29,20 @@ public sealed record CreateBatchContract
     /// A required stage cannot be skipped.
     /// </summary>
     public IReadOnlyList<Guid>? SkippedStageIds { get; init; }
+
+    /// <summary>The customer order the batch is made for, or omitted for stock work.</summary>
+    public BatchSourceOrderContract? SourceOrder { get; init; }
+}
+
+/// <summary>The customer order a batch is made for.</summary>
+public sealed record BatchSourceOrderContract
+{
+    /// <summary>The sales channel: "Faire", "Shopify" or "Etsy".</summary>
+    public string Channel { get; init; } = string.Empty;
+
+    /// <summary>The stored order, when the channel's orders are stored in the app.</summary>
+    public Guid? OrderId { get; init; }
+
+    /// <summary>The order number.</summary>
+    public string OrderNumber { get; init; } = string.Empty;
 }

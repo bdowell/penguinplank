@@ -71,6 +71,10 @@
                             <li @key="batch.BatchId" id="batch-@batch.BatchId.ToString("N")" class="mb-3">
                                 <div class="card card-body@(batch.BatchId == Batch ? " border-primary border-3" : string.Empty)">
                                     <h3 class="h5">@batch.WorkflowName batch, due @DescribeTarget(batch.TargetDate)</h3>
+                                    @if (batch.SourceOrderLabel is not null)
+                                    {
+                                        <p class="small mb-1 batch-source-order">For @batch.SourceOrderLabel</p>
+                                    }
                                     <p>
                                         @if (batch.IsOverdue)
                                         {

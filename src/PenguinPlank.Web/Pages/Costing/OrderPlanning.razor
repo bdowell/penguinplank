@@ -19,6 +19,7 @@
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject PlanningBasket Basket
 @inject TimeProvider Clock
+@inject NavigationManager Navigation
 @* Order planning answers three questions: what to pull from finished stock, what to make, and what lumber to buy. Finished
    stock is allocated once across every open order; the combined and single-order views read that one allocation. Opening,
    filtering and printing never change anything. *@
@@ -32,8 +33,14 @@
             <h2 id="order-heading" class="mb-0">@Heading</h2>
             <p id="plan-heading" class="text-body-secondary mb-0">@SubHeading</p>
         </div>
+        <div class="d-flex flex-wrap gap-2 no-print">
+        @if (IsSingleOrder && ShownPlanOrder is { OrderId: not null } shown)
+        {
+            <button id="create-batches" type="button" class="btn btn-primary" @onclick="() => OpenBatches(shown)">Create batches</button>
+        }
         <button id="import-faire-toggle" type="button" class="btn btn-outline-primary no-print" aria-expanded="@(_showImport ? "true" : "false")"
                 aria-controls="faire-import-panel" @onclick="() => _showImport = !_showImport">Import Faire packing slip</button>
+        </div>
     </div>
     @if (_showImport)
     {
@@ -103,6 +110,11 @@
 
         <PlanSummaryCards Summary="view.Summary" List="_list" LumberStatus="@_lumberError" />
 
+        @if (IsSingleOrder && _batchesOpen && ShownPlanOrder is { } batchOrder)
+        {
+            <OrderBatchPanel Order="batchOrder" View="view" ReturnUrl="@BatchReturnUrl" OnClose="() => _batchesOpen = false" />
+        }
+
         <LumberShoppingListSection List="_list" ScopeLabel="@ScopeLabel" IsSingleOrder="IsSingleOrder" HasMake="@(view.Summary.Make > 0)"
                                    IsLoading="_loadingLumber" Error="@_lumberError" MissingRecipeLinks="MissingRecipeLinks"
                                    Inputs="Basket.LumberFor(ScopeKey)" OnInputsChanged="RebuildListAsync" />
@@ -132,7 +144,7 @@
 
         <PlanOrderList Orders="view.Orders" Shipped="ShippedOrders" IsCombined="!IsSingleOrder" Busy="_busy" MatchingLineId="_matchingLineId"
                        OrderHref="OrderHref" OnOpenMatch="OpenMatch" OnMap="MapAsync" OnUseSkuVariant="UseSkuVariantAsync" OnKeepMatch="KeepMatchAsync"
-                       OnSaveShopifyLink="SaveShopifyLinkAsync" OnSetShipped="SetShippedAsync" OnReopen="ReopenAsync" />
+                       OnSaveShopifyLink="SaveShopifyLinkAsync" OnSetShipped="SetShippedAsync" OnReopen="ReopenAsync" OnCreateBatches="OpenBatches" />
     }
 
     @if (!IsSingleOrder && Basket.Items.Count > 0)
@@ -201,6 +213,27 @@
     /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for the combined view.</summary>
     [Parameter]
     public Guid? FaireOrderId { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the single order's batch panel starts open.</summary>
+    [Parameter]
+    public bool ShowBatches { get; set; }
+
+    private bool _batchesOpen;
+
+    private PlanOrder? ShownPlanOrder => _view?.Orders.FirstOrDefault(order => string.Equals(order.Key, OrderKey, StringComparison.Ordinal));
+
+    private string BatchReturnUrl => FaireOrderId is Guid id ? $"order-planning/faire/{id:D}?batches=open" : "order-planning";
+
+    private void OpenBatches(PlanOrder order)
+    {
+        if (order.OrderId is Guid id && FaireOrderId != id)
+        {
+            Navigation.NavigateTo($"order-planning/faire/{id:D}?batches=open");
+            return;
+        }
+
+        _batchesOpen = true;
+    }
 
     private bool IsSingleOrder => FaireOrderId is not null;
 
@@ -272,6 +305,7 @@
     {
         _keys = new CommandKeyTracker(KeyGenerator);
         _shownOrderId = FaireOrderId;
+        _batchesOpen = ShowBatches;
 
         // Opening the page only reads: it never runs a Shopify sync. Refresh inventory does that on request.
         await LoadConnectionsAsync();
@@ -283,6 +317,7 @@
         if (_shownOrderId != FaireOrderId && _plan is not null)
         {
             _shownOrderId = FaireOrderId;
+            _batchesOpen = ShowBatches;
             await RebuildViewAsync();
         }
     }

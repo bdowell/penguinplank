@@ -70,6 +70,9 @@ public sealed record NewBatchRecord
 
     /// <summary>The lines of the batch.</summary>
     public required IReadOnlyList<NewBatchLineRecord> Lines { get; init; }
+
+    /// <summary>The customer order the batch is made for, if any.</summary>
+    public PenguinPlank.Domain.Production.BatchSourceOrder? SourceOrder { get; init; }
 }
 
 /// <summary>One decided line of a new batch.</summary>

@@ -19,6 +19,9 @@ public sealed record ProductionBatchListQuery
     public Guid? VariantId { get; init; }
 
     /// <summary>Gets the paging options.</summary>
+    /// <summary>Gets only batches made for this stored order, or <see langword="null" /> for any.</summary>
+    public Guid? SourceOrderId { get; init; }
+
     public PagingOptions Paging { get; init; } = new();
 
     /// <summary>Builds the query string, including the leading <c>?</c> when non-empty.</summary>
@@ -30,6 +33,7 @@ public sealed record ProductionBatchListQuery
         new("targetFrom", QueryStringBuilder.Date(TargetFrom)),
         new("targetTo", QueryStringBuilder.Date(TargetTo)),
         new("variantId", QueryStringBuilder.Id(VariantId)),
+        new("sourceOrderId", QueryStringBuilder.Id(SourceOrderId)),
         .. Paging.ToParameters(),
     ]);
 }

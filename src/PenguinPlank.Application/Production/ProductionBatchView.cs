@@ -32,6 +32,12 @@ public record ProductionBatchView
 
     /// <summary>The batch's row version as a quoted strong ETag.</summary>
     public required string ETagToken { get; init; }
+
+    /// <summary>The customer order the batch was made for, if any.</summary>
+    public PenguinPlank.Domain.Production.BatchSourceOrder? SourceOrder { get; init; }
+
+    /// <summary>The variant the batch makes (its first line's variant).</summary>
+    public Guid VariantId { get; init; }
 }
 
 /// <summary>A production batch with its lines and sublots, including the quantities of a completed batch.</summary>

@@ -2,10 +2,14 @@
 @page "/order-planning/faire/{FaireOrderId:guid}"
 <PageTitle>Order Planning - Penguin Plank</PageTitle>
 <OwnerOnly>
-    <OrderPlanning FaireOrderId="FaireOrderId" />
+    <OrderPlanning FaireOrderId="FaireOrderId" ShowBatches="@string.Equals(Batches, "open", StringComparison.Ordinal)" />
 </OwnerOnly>
 @code {
     /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for every open order.</summary>
     [Parameter]
     public Guid? FaireOrderId { get; set; }
+
+    /// <summary>Gets or sets "open" to open the order's batch panel, for example when coming back from the recipe editor.</summary>
+    [SupplyParameterFromQuery(Name = "batches")]
+    public string? Batches { get; set; }
 }

@@ -81,6 +81,9 @@ public sealed class EfProductionBatchStore : IProductionBatchStore
             WorkflowSnapshot = record.WorkflowSnapshot,
             CreatedAtUtc = record.CreatedAtUtc,
             UpdatedAtUtc = record.CreatedAtUtc,
+            SourceOrderChannel = record.SourceOrder?.Channel,
+            SourceOrderId = record.SourceOrder?.OrderId,
+            SourceOrderNumber = record.SourceOrder?.OrderNumber,
         });
 
         _dbContext.ProductionBatchLines.AddRange(record.Lines.Select(line => new ProductionBatchLine

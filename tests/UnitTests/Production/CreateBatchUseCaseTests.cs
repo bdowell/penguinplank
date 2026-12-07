@@ -159,6 +159,31 @@ public sealed class CreateBatchUseCaseTests
     }
 
     [Fact]
+    public async Task CreateAsync_SourceOrder_IsNormalizedAndStoredOnTheBatchAsync()
+    {
+        var harness = new Harness();
+        Guid orderId = Guid.NewGuid();
+        CreateBatchRequest request = harness.ValidRequest() with { SourceOrder = new BatchSourceOrder(" faire ", orderId, " PVS5XPKGAX ") };
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(request, Key, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(new BatchSourceOrder("Faire", orderId, "PVS5XPKGAX"), Assert.Single(harness.Store.Created).SourceOrder);
+    }
+
+    [Fact]
+    public async Task CreateAsync_UnknownSourceChannel_ReturnsValidationAndWritesNothingAsync()
+    {
+        var harness = new Harness();
+        CreateBatchRequest request = harness.ValidRequest() with { SourceOrder = new BatchSourceOrder("Amazon", null, "123") };
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(request, Key, s_owner, CancellationToken.None);
+
+        Assert.Equal(ErrorCode.Validation, result.Error.Code);
+        Assert.Empty(harness.Store.Created);
+    }
+
+    [Fact]
     public async Task CreateAsync_ValidRequest_CapturesSnapshotAndStartsEveryLineAtFirstStageAsync()
     {
         var harness = new Harness();

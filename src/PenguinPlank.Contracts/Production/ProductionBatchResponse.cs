@@ -32,4 +32,10 @@ public record ProductionBatchResponse
 
     /// <summary>The batch's concurrency token.</summary>
     public string ETag { get; init; } = string.Empty;
+
+    /// <summary>The variant the batch makes (its first line's variant).</summary>
+    public Guid VariantId { get; init; }
+
+    /// <summary>The customer order the batch was made for, or <see langword="null"/> for stock work.</summary>
+    public BatchSourceOrderContract? SourceOrder { get; init; }
 }

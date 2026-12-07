@@ -37,6 +37,11 @@ public sealed class PlanningBasket
 
     private readonly Dictionary<string, LumberInputs> _lumber = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Gets the batch drafts by order key, so the choices survive a trip to the recipe editor and back within the session.
+    /// </summary>
+    public Dictionary<string, OrderBatchDraft> BatchDrafts { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Gets the on-hand and Buy amounts entered for a plan scope; each scope keeps its own.</summary>
     /// <param name="scopeKey">The scope: "all" for the combined view, or the order key.</param>
     /// <returns>The inputs, created empty on first use.</returns>

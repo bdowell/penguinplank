@@ -20,6 +20,7 @@ public sealed partial class LumberCostingComponentTests : IDisposable
     private readonly ImportClient _import = new();
     private readonly ShopifyInventoryClient _shopifyInventory = new();
     private readonly SettingsClient _settings = new();
+    private readonly ProductionClient _production = new();
     private readonly Guid _first = Guid.NewGuid();
     private readonly Guid _second = Guid.NewGuid();
 
@@ -36,6 +37,7 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         _context.Services.AddSingleton<IBusinessSettingsApiClient>(_settings);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new Keys());
         _context.Services.AddSingleton<TimeProvider>(new PlanningClock());
+        _context.Services.AddSingleton<IProductionApiClient>(_production);
     }
 
     public void Dispose() => _context.Dispose();
