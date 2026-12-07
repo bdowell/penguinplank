@@ -45,8 +45,6 @@
                         <tr>
                             <th scope="col">Type</th>
                             <th scope="col">Date</th>
-                            <th scope="col">From</th>
-                            <th scope="col">To</th>
                             <th scope="col">Reason</th>
                             <th scope="col">Lines</th>
                         </tr>
@@ -57,8 +55,6 @@
                             <tr>
                                 <th scope="row" id="movement-@movement.MovementId">@movement.MovementType</th>
                                 <td data-label="Date">@movement.MovementDate.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</td>
-                                <td data-label="From">@(movement.SourceLocationId?.ToString() ?? "-")</td>
-                                <td data-label="To">@(movement.DestinationLocationId?.ToString() ?? "-")</td>
                                 <td data-label="Reason">@(string.IsNullOrWhiteSpace(movement.Reason) ? "-" : movement.Reason)</td>
                                 <td data-label="Lines">
                                     <ul class="list-unstyled mb-0">

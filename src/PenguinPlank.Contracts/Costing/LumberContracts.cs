@@ -64,6 +64,27 @@ public sealed record LumberEstimateResponse
     public IReadOnlyList<LumberRequirementContract> Requirements { get; init; } = [];
 }
 
+/// <summary>
+/// The board feet one wood type needs for the products to make. <c>Wood</c> is the wood type name, which carries its species,
+/// thickness and grade. <c>PricePerBoardFoot</c> is null when no price is known; <c>PriceSource</c> is "WoodType",
+/// "Recipe" or "Missing".
+/// </summary>
+public sealed record LumberPlanRowContract
+{
+    public required string Wood { get; init; }
+    public decimal BoardFeet { get; init; }
+    public decimal? PricePerBoardFoot { get; init; }
+    public string PriceSource { get; init; } = "Missing";
+}
+
+/// <summary>The lumber a plan needs, and the products left out because their recipe is missing or no longer valid.</summary>
+public sealed record LumberPlanResponse
+{
+    public IReadOnlyList<LumberPlanRowContract> Rows { get; init; } = [];
+    public IReadOnlyList<Guid> MissingRecipeVariantIds { get; init; } = [];
+    public IReadOnlyList<Guid> InvalidRecipeVariantIds { get; init; } = [];
+}
+
 /// <summary>The requested variants that already have a saved lumber recipe.</summary>
 public sealed record LumberRecipeVariantsResponse
 {

@@ -1,5 +1,11 @@
 @page "/order-planning"
+@page "/order-planning/faire/{FaireOrderId:guid}"
 <PageTitle>Order Planning - Penguin Plank</PageTitle>
 <OwnerOnly>
-    <OrderPlanning />
+    <OrderPlanning FaireOrderId="FaireOrderId" />
 </OwnerOnly>
+@code {
+    /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for every open order.</summary>
+    [Parameter]
+    public Guid? FaireOrderId { get; set; }
+}

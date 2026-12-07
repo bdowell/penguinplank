@@ -1,6 +1,6 @@
+@using System.Globalization
 @using Microsoft.AspNetCore.Components.Forms
 @using PenguinPlank.Contracts.Catalog
-@using PenguinPlank.Contracts.Common
 @using PenguinPlank.Contracts.Costing
 @using PenguinPlank.Contracts.Fulfillment
 @using PenguinPlank.Contracts.Integrations
@@ -18,121 +18,129 @@
 @inject IImportApiClient ImportApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject PlanningBasket Basket
-@* Fulfillment-first order planning: what can be pulled from finished goods, what must be made, and what needs review. *@
+@inject TimeProvider Clock
+@* Order planning answers three questions: what to pull from finished stock, what to make, and what lumber to buy. Finished
+   stock is allocated once across every open order; the combined and single-order views read that one allocation. Opening,
+   filtering and printing never change anything. *@
 <section aria-labelledby="order-heading" class="order-planning">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h2 id="order-heading" class="mb-0">Order planning</h2>
-        <button id="import-faire-toggle" type="button" class="btn btn-outline-primary" aria-expanded="@(_showImport ? "true" : "false")"
+        <div>
+            @if (IsSingleOrder)
+            {
+                <p class="mb-1 no-print"><a id="back-to-all" href="order-planning">&larr; All open orders</a></p>
+            }
+            <h2 id="order-heading" class="mb-0">@Heading</h2>
+            <p id="plan-heading" class="text-body-secondary mb-0">@SubHeading</p>
+        </div>
+        <button id="import-faire-toggle" type="button" class="btn btn-outline-primary no-print" aria-expanded="@(_showImport ? "true" : "false")"
                 aria-controls="faire-import-panel" @onclick="() => _showImport = !_showImport">Import Faire packing slip</button>
     </div>
     @if (_showImport)
     {
-        <div id="faire-import-panel" class="border rounded p-3 mb-3">
+        <div id="faire-import-panel" class="border rounded p-3 mb-3 no-print">
             <label for="faire-upload" class="form-label">Packing slip PDF (text-based, maximum 5 MB)</label>
             <InputFile @key="_uploadKey" id="faire-upload" class="form-control" OnChange="ImportAsync" accept="application/pdf" disabled="@_busy" />
         </div>
     }
     @if (_message is not null)
     {
-        <div role="alert" class="alert alert-warning">@_message</div>
+        <div id="plan-message" role="alert" class="alert alert-warning no-print">@_message</div>
     }
 
-    <h3 class="h5">Faire orders</h3>
+    <InventoryStatusRow LocationName="@LocationName" LastSync="_lastSync" Now="Clock.GetUtcNow()" Warning="@InventoryWarning"
+                        Busy="_busy" Refreshing="_refreshing" OnRefresh="RefreshInventoryAsync" />
+
     @if (_ordersLoading)
     {
         <p role="status"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading orders...</p>
     }
-    else if (_orders.Count == 0)
+    else if (IsSingleOrder && _view is { Orders.Count: 0 })
     {
-        <p id="no-faire-orders" class="text-body-secondary">No Faire orders yet. Use Import Faire packing slip to add one.</p>
+        <p id="order-not-open" class="text-body-secondary">This order is not open. It may have shipped. <a href="order-planning">See all open orders</a>.</p>
+    }
+    else if (_view is null || (_view.Orders.Count == 0 && !_filter.IsActive))
+    {
+        <p id="no-faire-orders" class="text-body-secondary">No open orders yet. Use Import Faire packing slip to add one.</p>
     }
     else
     {
-        <fieldset class="mb-3">
-            <legend class="visually-hidden">Select orders to plan together</legend>
-            <ul class="list-group order-selector">
-                @foreach (FaireOrderResponse order in _orders)
+        PlanViewModel view = _view;
+        @if (!IsSingleOrder)
+        {
+            <form id="plan-filters" class="d-flex flex-wrap align-items-end gap-3 mb-3 no-print" aria-label="Filter the combined plan" @onsubmit:preventDefault>
+                <fieldset class="mb-0">
+                    <legend class="form-label small mb-1">Channel</legend>
+                    @foreach (OrderSourceStatus source in OrderSources.Describe())
+                    {
+                        string id = $"filter-channel-{source.Channel.ToString().ToLowerInvariant()}";
+                        <div class="form-check form-check-inline">
+                            <input id="@id" class="form-check-input" type="checkbox" checked="@_channels.Contains(source.Channel)" disabled="@(!source.IsAvailable)"
+                                   @onchange="e => ToggleChannelAsync(source.Channel, e)" />
+                            <label class="form-check-label small" for="@id">@source.Channel@(source.IsAvailable ? string.Empty : " (not connected)")</label>
+                        </div>
+                    }
+                    @if (Basket.Items.Count > 0)
+                    {
+                        <div class="form-check form-check-inline">
+                            <input id="filter-channel-manual" class="form-check-input" type="checkbox" checked="@_channels.Contains(OrderChannel.Manual)"
+                                   @onchange="e => ToggleChannelAsync(OrderChannel.Manual, e)" />
+                            <label class="form-check-label small" for="filter-channel-manual">Manual</label>
+                        </div>
+                    }
+                </fieldset>
+                <div>
+                    <label for="filter-ship-by" class="form-label small mb-1">Ships by (on or before)</label>
+                    <input id="filter-ship-by" class="form-control form-control-sm" type="date" value="@_shipBy?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
+                           @onchange="ChangeShipByAsync" />
+                </div>
+                @if (_filter.IsActive)
                 {
-                    string key = order.Id.ToString("N");
-                    int unmatched = PlanText.UnmatchedLines(order);
-                    bool expanded = _expanded.Contains(order.Id);
-                    <li class="list-group-item" @key="order.Id">
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <div class="form-check mb-0 flex-grow-1">
-                                <input id="@($"faire-order-{key}")" class="form-check-input" type="checkbox" checked="@_selected.Contains(order.Id)"
-                                       disabled="@_busy" @onchange="e => ToggleOrderAsync(order.Id, e)" />
-                                <label class="form-check-label" for="@($"faire-order-{key}")">
-                                    <strong>Order @order.OrderNumber</strong>
-                                    <span class="text-body-secondary">&middot; ships @order.ShipDate.ToString("d") &middot; @PlanText.Units(order) units</span>
-                                </label>
-                            </div>
-                            @if (unmatched == 0)
-                            {
-                                <span class="badge text-bg-success">All lines matched</span>
-                            }
-                            else
-                            {
-                                <span class="badge text-bg-warning">@unmatched to review</span>
-                            }
-                            <button id="@($"faire-order-{key}-details-toggle")" type="button" class="btn btn-sm btn-outline-secondary"
-                                    aria-expanded="@(expanded ? "true" : "false")" aria-controls="@($"faire-order-{key}-details")"
-                                    @onclick="() => ToggleDetails(order.Id)">@(expanded ? "Hide lines" : "Show lines")</button>
-                        </div>
-                        <div class="form-check mt-2 mb-0">
-                            <input id="@($"faire-order-{key}-in-shopify")" class="form-check-input" type="checkbox" checked="@Basket.OrdersAlreadyInShopify.Contains(order.Id)"
-                                   disabled="@_busy" @onchange="e => ToggleInShopifyAsync(order.Id, e)" />
-                            <label class="form-check-label small" for="@($"faire-order-{key}-in-shopify")">Already entered in Shopify</label>
-                        </div>
-                        @if (Basket.OrdersAlreadyInShopify.Contains(order.Id))
-                        {
-                            <p id="@($"faire-order-{key}-reconcile")" class="small text-warning-emphasis mb-0">Shopify's available quantity already excludes this order. Reconcile its stock against the Shopify order before a make quantity is suggested.</p>
-                        }
-                        @if (expanded)
-                        {
-                            <ul id="@($"faire-order-{key}-details")" class="list-unstyled mt-3 mb-0">
-                                @foreach (FaireOrderLineResponse line in order.Lines)
-                                {
-                                    string lineKey = line.Id.ToString("N");
-                                    <li id="@($"faire-line-{lineKey}")" class="border-top py-2" @key="line.Id">
-                                        <div class="d-flex flex-wrap justify-content-between gap-2">
-                                            <div>
-                                                <strong>@line.Quantity &times; @line.Description</strong>
-                                                <div class="small text-body-secondary">SKU @(line.Sku ?? "not provided")</div>
-                                                @if (line.VariantId is null)
-                                                {
-                                                    <div class="small text-warning-emphasis">Not matched to a catalog variant</div>
-                                                }
-                                                else
-                                                {
-                                                    <div class="small">Matched to @line.VariantLabel</div>
-                                                }
-                                            </div>
-                                            <div>
-                                                <button id="@($"faire-line-{lineKey}-review")" type="button" class="btn btn-sm @(line.VariantId is null ? "btn-warning" : "btn-outline-secondary")"
-                                                        disabled="@_busy" @onclick="() => OpenMatchAsync(line)">@(line.VariantId is null ? "Review match" : "Change match")</button>
-                                            </div>
-                                        </div>
-                                        @if (_matchingLineId == line.Id)
-                                        {
-                                            <div class="mt-2">
-                                                <VariantPicker @ref="_matchPicker" InputId="@($"faire-match-{lineKey}")" Label="Catalog match" Disabled="_busy" OnSelected="variant => MapAsync(line, variant)" />
-                                            </div>
-                                        }
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    </li>
+                    <button id="filter-clear" type="button" class="btn btn-sm btn-link" @onclick="ClearFiltersAsync">Show all</button>
+                    <p id="filter-note" class="small text-body-secondary mb-0 w-100">Filters only change what is shown. Stock is still shared across every open order by ship date.</p>
                 }
-            </ul>
-        </fieldset>
+            </form>
+        }
+
+        <PlanSummaryCards Summary="view.Summary" List="_list" LumberStatus="@_lumberError" />
+
+        <LumberShoppingListSection List="_list" ScopeLabel="@ScopeLabel" IsSingleOrder="IsSingleOrder" HasMake="@(view.Summary.Make > 0)"
+                                   IsLoading="_loadingLumber" Error="@_lumberError" MissingRecipeLinks="MissingRecipeLinks"
+                                   Inputs="Basket.LumberFor(ScopeKey)" OnInputsChanged="RebuildListAsync" />
+
+        <PlanProductTable Groups="view.Groups" IsCombined="!IsSingleOrder" Connections="_shopify" Busy="@(_busy || _refreshing)"
+                          OnShopifyUpdated="ShopifyUpdatedAsync" OnUseSkuVariant="UseSkuVariantAsync" OnKeepMatch="KeepMatchAsync"
+                          OnChangeMatch="OpenMatch" OrderHref="OrderHref" />
+
+        @if (view.Unmatched.Count > 0)
+        {
+            <div id="unmatched-lines" class="mb-3 no-print">
+                <h3 class="h6">Needs a catalog match (@view.Unmatched.Sum(line => line.Line.Quantity) units not in the plan)</h3>
+                <ul class="list-unstyled mb-0 small">
+                    @foreach (LineAllocation line in view.Unmatched)
+                    {
+                        <li class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span>@line.Line.Quantity &times; @line.Line.Description <span class="text-body-secondary">(@line.Order.Number@(line.Line.SourceSku is null ? string.Empty : $", SKU {line.Line.SourceSku}"))</span></span>
+                            @if (line.Line.LineId is not null)
+                            {
+                                <button type="button" class="btn btn-sm btn-warning" disabled="@_busy" @onclick="() => OpenMatch(line.Line)">Review match</button>
+                            }
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <PlanOrderList Orders="view.Orders" Shipped="ShippedOrders" IsCombined="!IsSingleOrder" Busy="_busy" MatchingLineId="_matchingLineId"
+                       OrderHref="OrderHref" OnOpenMatch="OpenMatch" OnMap="MapAsync" OnUseSkuVariant="UseSkuVariantAsync" OnKeepMatch="KeepMatchAsync"
+                       OnSaveShopifyLink="SaveShopifyLinkAsync" OnSetShipped="SetShippedAsync" OnReopen="ReopenAsync" />
     }
 
-    @if (ManualItems.Count > 0)
+    @if (!IsSingleOrder && Basket.Items.Count > 0)
     {
-        <div id="manual-items" class="mb-3">
+        <div id="manual-items" class="mb-3 no-print">
             <h3 class="h5">Manual items</h3>
-            @foreach (ManualPlanItem item in ManualItems)
+            <p class="small text-body-secondary">Added from the Recipes page. They plan after every dated order.</p>
+            @foreach (ManualPlanItem item in Basket.Items)
             {
                 <div @key="item" class="row g-2 align-items-end mb-2">
                     <div class="col-12 col-md"><strong>@item.Label</strong></div>
@@ -148,261 +156,35 @@
         </div>
     }
 
-    @if (SelectedOrders.Count == 0 && ManualItems.Count == 0)
-    {
-        <p id="no-selection" class="text-body-secondary">Select a Faire order to see what to pull and what to make.</p>
-    }
-    else if (_plan is not null)
-    {
-        FulfillmentPlan plan = _plan;
-        <section id="fulfillment-plan" aria-labelledby="plan-heading" class="border rounded p-3 mb-3">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <h3 id="plan-heading" class="h5 mb-0">@PlanHeading</h3>
-                @if (plan.IsComplete)
-                {
-                    <span id="plan-status" class="badge text-bg-success">Complete</span>
-                }
-                else
-                {
-                    <span id="plan-status" class="badge text-bg-warning">Incomplete</span>
-                }
-                @if (_loadingPlan)
-                {
-                    <span class="spinner-border spinner-border-sm" role="status" aria-label="Updating plan"></span>
-                }
-            </div>
-            <dl class="row row-cols-2 row-cols-md-4 g-2 mb-3 plan-counts">
-                <div class="col"><dt class="fw-normal text-body-secondary">Units ordered</dt><dd id="plan-ordered" class="fs-4 mb-0">@plan.OrderedUnits</dd></div>
-                <div class="col"><dt class="fw-normal text-body-secondary">Ready to pull</dt><dd id="plan-pull" class="fs-4 mb-0">@plan.PullUnits</dd></div>
-                <div class="col"><dt class="fw-normal text-body-secondary">To make</dt><dd id="plan-make" class="fs-4 mb-0">@plan.MakeUnits</dd></div>
-                <div class="col"><dt class="fw-normal text-body-secondary">Unresolved</dt><dd id="plan-unresolved" class="fs-4 mb-0">@plan.UnresolvedUnits</dd></div>
-            </dl>
-
-            <div id="stock-source" class="small mb-2">
-                <div>
-                    <strong>Inventory:</strong> the available count Shopify reports at the workshop.
-                    @if (_locations.Count > 0)
-                    {
-                        <span id="stock-locations">@(_locations.Any(location => location.IsShopifyLocation) ? $"Shopify location: {_locations[0].Name}." : "The workshop is not linked to a Shopify location yet.") @if (!_locations.Any(location => location.IsShopifyLocation)) { <a href="settings">Choose it in Settings</a> }</span>
-                    }
-                    else if (_stockLoaded)
-                    {
-                        <span id="stock-locations">There is no active Workshop location.</span>
-                    }
-                </div>
-                <div>Last successful sync: <span id="last-sync">@PlanText.SyncTime(_lastSync)</span></div>
-                @if (CountsAsOf is DateTimeOffset countsAsOf)
-                {
-                    <div>Shopify counts as of <span id="counts-as-of">@PlanText.SyncTime(countsAsOf)</span></div>
-                }
-                <button id="refresh-inventory" type="button" class="btn btn-sm btn-outline-primary mt-1" disabled="@(_busy || _refreshing)" @onclick="RefreshInventoryAsync">
-                    @if (_refreshing)
-                    {
-                        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                    }
-                    Refresh inventory
-                </button>
-            </div>
-            @if (_refreshError is not null)
+    <p id="plan-readonly-note" class="small text-body-secondary no-print">Opening, filtering or printing a plan does not reserve or change stock. Shopify quantities change only when you update them from a product's Actions menu.</p>
+    <div id="order-sources" class="small text-body-secondary no-print">
+        <strong>Order sources:</strong>
+        <ul class="mb-0">
+            @foreach (OrderSourceStatus source in OrderSources.Describe())
             {
-                <div id="refresh-error" role="alert" class="alert alert-danger py-2 text-break">
-                    Inventory refresh failed: @_refreshError
-                    @if (CountsAsOf is DateTimeOffset dated)
-                    {
-                        <span>The counts shown are from the Shopify sync of @PlanText.SyncTime(dated), not current.</span>
-                    }
-                    else
-                    {
-                        <span>No earlier Shopify counts are available, so stock is unknown.</span>
-                    }
-                </div>
+                <li><span class="@(source.IsAvailable ? "text-success" : string.Empty)">@source.Channel: @(source.IsAvailable ? "supported" : "not connected")</span>. @source.Detail</li>
             }
-            @if (_stockError is not null)
-            {
-                <div id="stock-error" role="alert" class="alert alert-danger py-2 text-break">@_stockError Stock is shown as Stock unknown until it loads.</div>
-            }
-            <p id="plan-readonly-note" class="small text-body-secondary">The plan does not reserve or deduct stock. Shopify quantities change only when you explicitly update them below.</p>
-
-            <div class="btn-group mb-2" role="group" aria-label="Filter the fulfillment table">
-                @foreach ((PlanFilter filter, string id, string text) in s_filters)
-                {
-                    <button id="@id" type="button" class="btn btn-sm @(_filter == filter ? "btn-primary" : "btn-outline-primary")" aria-pressed="@(_filter == filter ? "true" : "false")"
-                            @onclick="() => _filter = filter">@text (@plan.Filter(filter).Count)</button>
-                }
-            </div>
-            @{
-                IReadOnlyList<PlanRow> visible = plan.Filter(_filter);
-            }
-            @if (plan.Rows.Count == 0)
-            {
-                <p class="text-body-secondary">No matched items yet.</p>
-            }
-            else if (visible.Count == 0)
-            {
-                <p id="filter-empty" class="text-body-secondary">Nothing in this view.</p>
-            }
-            else
-            {
-                <div class="table-responsive">
-                    <table id="fulfillment-table" class="table table-sm align-middle">
-                        <caption class="visually-hidden">Fulfillment plan: for each order line, the units ordered, available in Shopify, to pull from stock and to make</caption>
-                        <thead><tr><th scope="col">Product / SKU</th><th scope="col" class="text-end">Ordered</th><th scope="col" class="text-end">Available in Shopify</th><th scope="col" class="text-end">Pull from stock</th><th scope="col" class="text-end">Make</th></tr></thead>
-                        <tbody>
-                            @foreach (PlanRow row in visible)
-                            {
-                                <tr @key="row" id="@RowId(row)" data-variant="@row.VariantId.ToString("N")">
-                                    <th scope="row" class="fw-normal">
-                                        <div>@row.Label</div>
-                                        <div class="small text-body-secondary">@(row.Sku ?? "No SKU") &middot; @row.OrderLabel@(row.ShipDate is DateOnly ship ? $", ships {ship:d}" : string.Empty)</div>
-                                        @if (_elsewhere.GetValueOrDefault(row.VariantId) is int elsewhere and > 0)
-                                        {
-                                            <div class="small text-warning-emphasis elsewhere-note">Shopify lists @elsewhere more at another Shopify location. Not counted; move them to the workshop's location in Shopify if they are here.</div>
-                                        }
-                                        <ShopifyInventoryEditor VariantId="@row.VariantId" Connections="@_shopify" Disabled="@(_busy || _refreshing)" OnUpdated="ShopifyUpdatedAsync" />
-                                    </th>
-                                    <td class="text-end">@row.Ordered</td>
-                                    @switch (row.State)
-                                    {
-                                        case StockState.Verified:
-                                            <td class="text-end">@row.Available</td>
-                                            <td class="text-end">@row.Pull</td>
-                                            <td class="text-end @(row.Make > 0 ? "fw-semibold" : string.Empty)">@row.Make</td>
-                                            break;
-                                        case StockState.NeedsReconcile:
-                                            <td class="text-end" colspan="3">
-                                                <span class="badge text-bg-warning">Reconcile with Shopify order</span>
-                                                <div class="small">This order is already in Shopify. Reconcile its stock against the Shopify order before planning a make quantity.</div>
-                                            </td>
-                                            break;
-                                        default:
-                                            <td class="text-end" colspan="3">
-                                                <span class="badge text-bg-warning">Stock unknown</span>
-                                                <div class="small stock-reason">@PlanText.UnknownReason(row.UnknownReason)</div>
-                                            </td>
-                                            break;
-                                    }
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-                @if (plan.Rows.GroupBy(row => row.VariantId).Any(group => group.Count() > 1))
-                {
-                    <p id="allocation-note" class="small text-body-secondary">When orders share a SKU, its Shopify stock is given to the earliest ship date first, so each unit is counted once.</p>
-                }
-            }
-            @if (plan.Unmatched.Count > 0)
-            {
-                <div id="unmatched-lines" class="mt-2">
-                    <h4 class="h6">Needs a catalog match (@plan.Unmatched.Sum(line => line.Quantity) units not in the plan)</h4>
-                    <ul class="list-unstyled mb-0">
-                        @foreach (UnmatchedLine line in plan.Unmatched)
-                        {
-                            <li class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                <span>@line.Quantity &times; @line.Description <span class="text-body-secondary">(@line.OrderLabel@(line.Sku is null ? string.Empty : $", SKU {line.Sku}"))</span></span>
-                                @if (_lineByDescription.TryGetValue(line, out FaireOrderLineResponse? source))
-                                {
-                                    <button type="button" class="btn btn-sm btn-warning" disabled="@_busy" @onclick="() => OpenMatchAsync(source)">Review match</button>
-                                }
-                            </li>
-                        }
-                    </ul>
-                </div>
-            }
-        </section>
-
-        <section id="lumber-section" aria-labelledby="lumber-heading" class="mb-3">
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <h3 id="lumber-heading" class="h5 mb-0">Lumber for items to make</h3>
-                @if (_scope is { IsPartial: true })
-                {
-                    <span id="lumber-partial" class="badge text-bg-warning">Partial</span>
-                }
-                @if (_scope is { IsIncomplete: true })
-                {
-                    <span id="lumber-incomplete" class="badge text-bg-warning">Incomplete</span>
-                }
-            </div>
-            <p class="form-text">Estimates use finished volume plus the waste allowance for the Make quantities only, not a cut plan. They do not account for stock sizes, saw kerf, grain rotation, or labor.</p>
-            @if (_scope is null || !_scope.HasMake)
-            {
-                @if (plan.StockUnresolvedUnits > 0)
-                {
-                    <p id="lumber-pending" class="text-body-secondary">Lumber estimate pending stock check.</p>
-                }
-                else
-                {
-                    <p id="lumber-none" class="text-body-secondary">Nothing to make, so no lumber is needed.</p>
-                }
-            }
-            else
-            {
-                @if (_scope.MissingRecipe.Count > 0)
-                {
-                    <ul id="lumber-missing" class="list-unstyled">
-                        @foreach (MakeItem item in _scope.MissingRecipe)
-                        {
-                            <li>@item.Quantity &times; @item.Label: <strong>Recipe needed for lumber estimate</strong> <a href="@($"workshop/recipes?variantId={item.VariantId:D}")">Add recipe</a></li>
-                        }
-                    </ul>
-                }
-                @if (_lumberError is not null)
-                {
-                    <div id="lumber-error" role="alert" class="alert alert-danger py-2">@_lumberError</div>
-                }
-                @if (_estimate is not null)
-                {
-                    <div class="table-responsive">
-                        <table id="lumber-table" class="table table-sm">
-                            <caption>@(_scope.IsPartial ? "Partial estimate" : "Estimated") lumber to make @_scope.Estimable.Sum(item => item.Quantity) units, including waste@(_scope.IsIncomplete ? " (excludes items that need a recipe)" : string.Empty)</caption>
-                            <thead><tr><th scope="col">Wood</th><th scope="col" class="text-end">Price / board foot (USD)</th><th scope="col" class="text-end">Board feet</th><th scope="col" class="text-end">Cost (USD)</th></tr></thead>
-                            <tbody>
-                                @foreach (LumberRequirementContract requirement in _estimate.Requirements)
-                                {
-                                    <tr><th scope="row" class="fw-normal">@requirement.Wood</th><td class="text-end">@requirement.PricePerBoardFoot.ToString("#,##0.######")</td><td class="text-end">@requirement.BoardFeet.ToString("N3")</td><td class="text-end">@requirement.Cost.ToString("N2")</td></tr>
-                                }
-                            </tbody>
-                            <tfoot><tr><th scope="row">Total@(_scope.IsPartial ? " (partial)" : _scope.IsIncomplete ? " (incomplete)" : string.Empty)</th><td></td><td class="text-end">@_estimate.Requirements.Sum(item => item.BoardFeet).ToString("N3")</td><td class="text-end">@_estimate.Requirements.Sum(item => item.Cost).ToString("N2")</td></tr></tfoot>
-                        </table>
-                    </div>
-                    <p class="form-text">Allow for supplier minimums and actual cut losses. Costs exclude tax, shipping, and labor.</p>
-                }
-            }
-            @if (_scope is { IsPartial: true })
-            {
-                <p id="lumber-partial-note" class="form-text">This is a partial estimate. It covers confirmed Make quantities only. Units that need a catalog match, a stock check or a Shopify order reconcile are not included.</p>
-            }
-        </section>
-    }
+        </ul>
+    </div>
 </section>
 @code {
-    private static readonly (PlanFilter Filter, string Id, string Text)[] s_filters =
-    [
-        (PlanFilter.All, "filter-all", "All items"),
-        (PlanFilter.ToMake, "filter-make", "To make"),
-        (PlanFilter.ReadyToPull, "filter-pull", "Ready to pull"),
-    ];
-
+    private const string AllScopeKey = "all";
     private readonly CancellationTokenSource _disposed = new();
-    private readonly HashSet<Guid> _selected = [];
-    private readonly HashSet<Guid> _expanded = [];
-    private IReadOnlyList<ManualPlanItem> ManualItems => Basket.Items;
-    private Dictionary<UnmatchedLine, FaireOrderLineResponse> _lineByDescription = [];
+    private readonly HashSet<OrderChannel> _channels = [];
     private IReadOnlyList<FaireOrderResponse> _orders = [];
     private IReadOnlyList<ConnectionResponse> _shopify = [];
     private IReadOnlyList<FulfillmentLocationResponse> _locations = [];
-    private IReadOnlyDictionary<Guid, StockLookup> _stock = new Dictionary<Guid, StockLookup>();
-    private Dictionary<Guid, int> _elsewhere = [];
-    private IReadOnlySet<Guid> _recipeIds = new HashSet<Guid>();
-    private FulfillmentPlan? _plan;
-    private LumberScope? _scope;
-    private LumberEstimateResponse? _estimate;
+    private Dictionary<Guid, StockLookup> _stock = [];
+    private AllocatedPlan? _plan;
+    private PlanViewModel? _view;
+    private LumberPlanResponse? _lumber;
+    private ShoppingList? _list;
+    private PlanFilter _filter = PlanFilter.None;
+    private DateOnly? _shipBy;
     private DateTimeOffset? _lastSync;
-    private VariantPicker? _matchPicker;
     private CommandKeyTracker? _keys;
-    private PlanFilter _filter = PlanFilter.All;
     private Guid? _matchingLineId;
-    private Guid? _focusLineId;
+    private Guid? _shownOrderId;
     private string? _message;
     private string? _refreshError;
     private string? _stockError;
@@ -410,27 +192,75 @@
     private bool _showImport;
     private bool _busy;
     private bool _ordersLoading = true;
-    private bool _loadingPlan;
+    private bool _loadingLumber;
     private bool _refreshing;
-    private bool _stockLoaded;
-    private bool _autoRefreshAttempted;
     private bool _inventoryUncertain;
     private int _uploadKey;
     private int _version;
 
-    private IReadOnlyList<FaireOrderResponse> SelectedOrders => [.. _orders.Where(order => _selected.Contains(order.Id))];
+    /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for the combined view.</summary>
+    [Parameter]
+    public Guid? FaireOrderId { get; set; }
 
-    private string PlanHeading => SelectedOrders.Count > 0 ? PlanText.Headline(SelectedOrders) : "Manual items";
+    private bool IsSingleOrder => FaireOrderId is not null;
 
-    // The oldest Shopify reading behind the counts on screen, so a stale count is always dated.
-    private DateTimeOffset? CountsAsOf => _stock.Values.Select(lookup => lookup.SyncedAtUtc).Where(time => time is not null).Min() ?? _lastSync;
+    private string? OrderKey => FaireOrderId is Guid id ? OrderSources.FaireKey(id) : null;
 
-    private static string RowId(PlanRow row) =>
-        $"plan-row-{row.VariantId:N}-{new string([.. row.OrderLabel.Where(char.IsLetterOrDigit)]).ToLowerInvariant()}";
+    private string ScopeKey => OrderKey ?? AllScopeKey;
 
-    /// <summary>Recalculates the plan, for example after a recipe was saved.</summary>
-    /// <returns>A task that completes when the plan is current.</returns>
-    public Task RefreshAsync() => RecalculateAsync();
+    private IReadOnlyList<FaireOrderResponse> OpenOrders => [.. _orders.Where(order => order.ShippedAtUtc is null)];
+
+    private IReadOnlyList<(Guid Id, string Number, string ETag)> ShippedOrders =>
+        IsSingleOrder ? [] : [.. _orders.Where(order => order.ShippedAtUtc is not null).Select(order => (order.Id, order.OrderNumber, order.ETag))];
+
+    private FaireOrderResponse? ShownOrder => FaireOrderId is Guid id ? _orders.FirstOrDefault(order => order.Id == id) : null;
+
+    private string Heading => ShownOrder is { } order ? $"Faire order {order.OrderNumber}" : "Order planning";
+
+    private string SubHeading => ShownOrder is { } order
+        ? $"Ships by {order.ShipDate.ToString("d", CultureInfo.CurrentCulture)}. Its share of stock comes from the plan of every open order."
+        : $"All open orders ({_view?.Orders.Count ?? 0}){(_filter.IsActive ? ", filtered" : string.Empty)}";
+
+    private string ScopeLabel => ShownOrder is { } order
+        ? $"Faire order {order.OrderNumber} (ships {order.ShipDate.ToString("d", CultureInfo.CurrentCulture)})"
+        : $"All open orders ({_view?.Orders.Count ?? 0}){FilterLabel}";
+
+    private string FilterLabel
+    {
+        get
+        {
+            if (!_filter.IsActive)
+            {
+                return string.Empty;
+            }
+
+            List<string> parts = [];
+            if (_filter.Channels.Count > 0)
+            {
+                parts.Add(string.Join(", ", _filter.Channels.Order()));
+            }
+
+            if (_filter.ShipByOnOrBefore is DateOnly limit)
+            {
+                parts.Add("shipping by " + limit.ToString("d", CultureInfo.CurrentCulture));
+            }
+
+            return ", " + string.Join(", ", parts);
+        }
+    }
+
+    private string? LocationName => _locations.FirstOrDefault(location => location.IsShopifyLocation)?.Name;
+
+    private string? InventoryWarning => _refreshError ?? _stockError
+        ?? (_locations.Count > 0 && !_locations.Any(location => location.IsShopifyLocation) ? PlanText.UnknownReason("WorkshopNotLinkedToShopify") : null);
+
+    private IReadOnlyList<(Guid VariantId, string Title)> MissingRecipeLinks =>
+        _lumber is null || _view is null
+            ? []
+            : [.. _view.LumberItems.Where(item => _lumber.MissingRecipeVariantIds.Contains(item.VariantId) || _lumber.InvalidRecipeVariantIds.Contains(item.VariantId))
+                .Select(item => (item.VariantId, item.Title))];
+
+    private string? OrderHref(PlanOrder order) => order.OrderId is Guid id ? $"order-planning/faire/{id:D}" : null;
 
     public void Dispose()
     {
@@ -441,21 +271,19 @@
     protected override async Task OnInitializedAsync()
     {
         _keys = new CommandKeyTracker(KeyGenerator);
+        _shownOrderId = FaireOrderId;
+
+        // Opening the page only reads: it never runs a Shopify sync. Refresh inventory does that on request.
         await LoadConnectionsAsync();
-        await LoadOrdersAsync(selectSingle: true);
-        if (!_autoRefreshAttempted && _lastSync is null && _shopify.Count > 0)
-        {
-            _autoRefreshAttempted = true;
-            await RefreshInventoryAsync();
-        }
+        await LoadOrdersAsync();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnParametersSetAsync()
     {
-        if (_focusLineId is not null && _matchPicker is not null)
+        if (_shownOrderId != FaireOrderId && _plan is not null)
         {
-            _focusLineId = null;
-            await _matchPicker.FocusAsync();
+            _shownOrderId = FaireOrderId;
+            await RebuildViewAsync();
         }
     }
 
@@ -472,25 +300,22 @@
     private async Task LoadSyncTimeAsync()
     {
         DateTimeOffset? oldest = null;
-        bool any = false;
         foreach (ConnectionResponse connection in _shopify)
         {
             ApiResult<ShopifySyncStatusResponse> status = await ImportApi.GetShopifySyncStatusAsync(connection.Id, _disposed.Token);
-            DateTimeOffset? last = status.Value?.LastSuccessfulSyncUtc;
-            if (last is null)
+            if (status.Value?.LastSuccessfulSyncUtc is not DateTimeOffset last)
             {
                 _lastSync = null;
                 return;
             }
 
             oldest = oldest is null || last < oldest ? last : oldest;
-            any = true;
         }
 
-        _lastSync = any ? oldest : null;
+        _lastSync = oldest;
     }
 
-    private async Task LoadOrdersAsync(bool selectSingle)
+    private async Task LoadOrdersAsync()
     {
         _ordersLoading = true;
         ApiResult<IReadOnlyList<FaireOrderResponse>> result = await FaireApi.ListAsync();
@@ -502,50 +327,183 @@
         }
 
         _orders = result.Value!;
-        _selected.IntersectWith(_orders.Select(order => order.Id));
-        _expanded.IntersectWith(_orders.Select(order => order.Id));
-        if (selectSingle && _orders.Count == 1 && _selected.Count == 0)
-        {
-            _selected.Add(_orders[0].Id);
-        }
-
         await RecalculateAsync();
     }
 
-    private async Task ToggleOrderAsync(Guid id, ChangeEventArgs args)
+    private List<PlanOrder> BuildOrders()
+    {
+        List<PlanOrder> orders = [.. OpenOrders.Select(order => OrderSources.FromFaire(order, Basket.OrdersAlreadyInShopify.Contains(order.Id)))];
+        if (OrderSources.FromManual(Basket.Items) is { } manual)
+        {
+            orders.Add(manual);
+        }
+
+        return orders;
+    }
+
+    // Reads Shopify's counts for every open order and allocates them once; then builds the view and its lumber list.
+    private async Task RecalculateAsync()
+    {
+        int version = ++_version;
+        List<PlanOrder> orders = BuildOrders();
+        Guid[] variantIds = [.. orders.SelectMany(order => order.Lines).Where(line => line.VariantId is not null).Select(line => line.VariantId!.Value).Distinct()];
+        _stockError = null;
+        Dictionary<Guid, StockLookup> stock = [];
+        if (_inventoryUncertain)
+        {
+            _stockError = "A Shopify update or its local refresh could not be confirmed. Refresh inventory before relying on the plan.";
+        }
+        else if (variantIds.Length > 0)
+        {
+            IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>? read = await ReadStockAsync(variantIds);
+            if (version != _version)
+            {
+                return;
+            }
+
+            if (read is null)
+            {
+                _stockError = "Could not read inventory, so stock counts show as Unknown.";
+            }
+            else
+            {
+                foreach ((Guid id, FulfillmentStockItemResponse item) in read)
+                {
+                    stock[id] = new StockLookup(item.AvailableQuantity, item.UnknownReason, item.SyncedAtUtc);
+                }
+            }
+        }
+
+        _stock = stock;
+        try
+        {
+            _plan = OrderAllocator.Allocate(orders, _stock, ShopifyCommitments.None);
+        }
+        catch (OverflowException)
+        {
+            _plan = null;
+            _view = null;
+            _message = "The combined quantity is too large to plan.";
+            return;
+        }
+
+        await RebuildViewAsync();
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>?> ReadStockAsync(Guid[] variantIds)
+    {
+        var found = new Dictionary<Guid, FulfillmentStockItemResponse>();
+        foreach (Guid[] batch in variantIds.Chunk(ShopifyStockLookup.BatchSize))
+        {
+            ApiResult<FulfillmentStockResponse> response = await FulfillmentApi.GetStockAsync(batch, _disposed.Token);
+            if (response.Error is not null || response.Value is null)
+            {
+                return null;
+            }
+
+            _locations = response.Value.Locations;
+            foreach (FulfillmentStockItemResponse item in response.Value.Items)
+            {
+                found[item.VariantId] = item;
+            }
+        }
+
+        return found;
+    }
+
+    // Applies the scope and filters to the one allocation, then asks for the lumber the confirmed make quantities need.
+    private async Task RebuildViewAsync()
+    {
+        if (_plan is null)
+        {
+            return;
+        }
+
+        int version = ++_version;
+        _view = PlanViewBuilder.Build(_plan, OrderKey, _filter);
+        _lumber = null;
+        _list = null;
+        _lumberError = null;
+        if (_view.LumberItems.Count == 0)
+        {
+            _lumber = new LumberPlanResponse();
+            BuildList();
+            return;
+        }
+
+        _loadingLumber = true;
+        await InvokeAsync(StateHasChanged);
+        ApiResult<LumberPlanResponse> result = await CostingApi.PlanLumberAsync(new LumberOrderContract
+        {
+            Items = [.. _view.LumberItems.Select(item => new LumberOrderLineContract { VariantId = item.VariantId, Quantity = item.Quantity })],
+        }, _disposed.Token);
+        if (version != _version)
+        {
+            return;
+        }
+
+        _loadingLumber = false;
+        if (result.Error is not null)
+        {
+            _lumberError = "The lumber estimate could not be calculated. " + CatalogMessages.Describe(result.Error);
+            return;
+        }
+
+        _lumber = result.Value!;
+        BuildList();
+    }
+
+    private void BuildList()
+    {
+        if (_lumber is null || _view is null)
+        {
+            _list = null;
+            return;
+        }
+
+        string Title(Guid id) => _view.LumberItems.FirstOrDefault(item => item.VariantId == id)?.Title ?? id.ToString("N")[..8];
+        var gaps = new ShoppingListGaps(
+            [.. _lumber.MissingRecipeVariantIds.Select(Title)],
+            [.. _lumber.InvalidRecipeVariantIds.Select(Title)],
+            _view.Summary.MatchCheck,
+            _view.Summary.Unresolved);
+        _list = LumberShoppingListBuilder.Build(_lumber.Rows, Basket.LumberFor(ScopeKey), gaps);
+    }
+
+    private Task RebuildListAsync()
+    {
+        BuildList();
+        return Task.CompletedTask;
+    }
+
+    private async Task ToggleChannelAsync(OrderChannel channel, ChangeEventArgs args)
     {
         if (args.Value is true)
         {
-            _selected.Add(id);
+            _channels.Add(channel);
         }
         else
         {
-            _selected.Remove(id);
+            _channels.Remove(channel);
         }
 
-        await RecalculateAsync();
+        _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy);
+        await RebuildViewAsync();
     }
 
-    private async Task ToggleInShopifyAsync(Guid id, ChangeEventArgs args)
+    private async Task ChangeShipByAsync(ChangeEventArgs args)
     {
-        if (args.Value is true)
-        {
-            Basket.OrdersAlreadyInShopify.Add(id);
-        }
-        else
-        {
-            Basket.OrdersAlreadyInShopify.Remove(id);
-        }
-
-        await RecalculateAsync();
+        _shipBy = DateOnly.TryParseExact(args.Value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) ? date : null;
+        _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy);
+        await RebuildViewAsync();
     }
 
-    private void ToggleDetails(Guid id)
+    private async Task ClearFiltersAsync()
     {
-        if (!_expanded.Remove(id))
-        {
-            _expanded.Add(id);
-        }
+        _channels.Clear();
+        _shipBy = null;
+        _filter = PlanFilter.None;
+        await RebuildViewAsync();
     }
 
     private async Task ManualChangedAsync()
@@ -560,33 +518,74 @@
         await RecalculateAsync();
     }
 
-    private Task OpenMatchAsync(FaireOrderLineResponse line)
+    private void OpenMatch(PlanLine line) => _matchingLineId = line.LineId;
+
+    private Task MapAsync((PlanLine Line, VariantResponse Variant) choice) => MapToAsync(choice.Line, choice.Variant.VariantId);
+
+    private Task UseSkuVariantAsync(PlanLine line) =>
+        line.SkuVariantId is Guid variantId ? MapToAsync(line, variantId) : Task.CompletedTask;
+
+    private async Task MapToAsync(PlanLine line, Guid variantId)
     {
-        FaireOrderResponse? owner = _orders.FirstOrDefault(order => order.Lines.Any(candidate => candidate.Id == line.Id));
-        if (owner is not null)
+        if (line.LineId is not Guid lineId || line.ETag is null)
         {
-            _expanded.Add(owner.Id);
+            return;
         }
 
-        _matchingLineId = line.Id;
-        _focusLineId = line.Id;
-        return Task.CompletedTask;
+        if (await RunAsync(() => FaireApi.MapAsync(lineId, variantId, line.ETag)))
+        {
+            _matchingLineId = null;
+        }
     }
 
-    private async Task MapAsync(FaireOrderLineResponse line, VariantResponse variant)
+    private async Task KeepMatchAsync(PlanLine line)
+    {
+        if (line.LineId is Guid lineId && line.ETag is not null)
+        {
+            await RunAsync(() => FaireApi.VerifyMatchAsync(lineId, line.ETag));
+        }
+    }
+
+    private async Task SaveShopifyLinkAsync((PlanOrder Order, string? Reference) link)
+    {
+        if (link.Order.OrderId is Guid id && link.Order.ETag is not null
+            && await RunAsync(() => FaireApi.LinkShopifyOrderAsync(id, link.Reference, link.Order.ETag)))
+        {
+            // The saved link replaces the session's old "already entered in Shopify" tick.
+            Basket.OrdersAlreadyInShopify.Remove(id);
+        }
+    }
+
+    private async Task SetShippedAsync((PlanOrder Order, bool Shipped) change)
+    {
+        if (change.Order.OrderId is Guid id && change.Order.ETag is not null)
+        {
+            await RunAsync(() => FaireApi.SetShippedAsync(id, change.Shipped, change.Order.ETag));
+        }
+    }
+
+    private Task ReopenAsync((Guid Id, string ETag) order) => RunAsync(() => FaireApi.SetShippedAsync(order.Id, false, order.ETag));
+
+    // Runs one explicit command, then reloads the orders so the plan reflects it. Returns whether it succeeded.
+    private async Task<bool> RunAsync(Func<Task<ApiResult>> command)
     {
         _busy = true;
-        ApiResult result = await FaireApi.MapAsync(line.Id, variant.VariantId, line.ETag);
+        ApiResult result = await command();
         _busy = false;
         if (result.Error is not null)
         {
             _message = CatalogMessages.Describe(result.Error);
-            return;
+            if (result.Error.IsStaleVersion || result.Error.Kind == ApiErrorKind.Conflict)
+            {
+                await LoadOrdersAsync();
+            }
+
+            return false;
         }
 
         _message = null;
-        _matchingLineId = null;
-        await LoadOrdersAsync(selectSingle: false);
+        await LoadOrdersAsync();
+        return true;
     }
 
     private async Task ImportAsync(InputFileChangeEventArgs args)
@@ -628,12 +627,7 @@
 
         _message = null;
         _showImport = false;
-        if (result.Value is { } imported)
-        {
-            _selected.Add(imported.Id);
-        }
-
-        await LoadOrdersAsync(selectSingle: false);
+        await LoadOrdersAsync();
     }
 
     // A failed Shopify sync carries a reason the server marks as safe to show (for example a missing access token), so
@@ -643,7 +637,7 @@
             ? error.Detail
             : CatalogMessages.Describe(error);
 
-    // Runs the existing Shopify sync for every enabled Shopify connection, then re-reads the cached balances either way.
+    // Runs the existing Shopify sync for every Shopify connection, then re-reads the counts either way.
     private async Task RefreshInventoryAsync()
     {
         _refreshing = true;
@@ -677,12 +671,10 @@
         {
             _inventoryUncertain = false;
         }
+
         await LoadSyncTimeAsync();
         _refreshing = false;
-        if (_refreshError is null)
-        {
-            await RecalculateAsync();
-        }
+        await RecalculateAsync();
     }
 
     private async Task ShopifyUpdatedAsync(bool refreshed)
@@ -693,143 +685,5 @@
         }
 
         await RecalculateAsync();
-    }
-
-    // Reads stock, recipes and the lumber estimate for the current demand, then recomputes the plan. A newer request
-    // supersedes an older one, so a slow response never overwrites fresher data.
-    private async Task RecalculateAsync()
-    {
-        int version = ++_version;
-        _loadingPlan = true;
-        await InvokeAsync(StateHasChanged);
-        List<DemandLine> demand = BuildDemand();
-        Guid[] variantIds = [.. demand.Where(line => line.VariantId is not null).Select(line => line.VariantId!.Value).Distinct()];
-        _loadingPlan = true;
-        _stockError = null;
-        _lumberError = null;
-        Dictionary<Guid, StockLookup> stock = [];
-        Dictionary<Guid, int> elsewhere = [];
-        if (_inventoryUncertain)
-        {
-            _stockLoaded = false;
-            _stockError = "A Shopify update or its local refresh could not be confirmed. Refresh inventory before relying on the plan.";
-        }
-        else if (variantIds.Length > 0)
-        {
-            ApiResult<FulfillmentStockResponse> response = await FulfillmentApi.GetStockAsync(variantIds, _disposed.Token);
-            if (version != _version)
-            {
-                return;
-            }
-
-            _stockLoaded = response.Error is null;
-            if (response.Error is not null)
-            {
-                _stockError = "Could not read inventory. " + CatalogMessages.DescribeLoad(response.Error);
-            }
-            else
-            {
-                _locations = response.Value!.Locations;
-                foreach (FulfillmentStockItemResponse item in response.Value.Items)
-                {
-                    stock[item.VariantId] = new StockLookup(item.AvailableQuantity, item.UnknownReason, item.SyncedAtUtc);
-                    elsewhere[item.VariantId] = item.UnitsAtOtherShopifyLocations;
-                }
-            }
-        }
-
-        _stock = stock;
-        _elsewhere = elsewhere;
-        if (!TryBuildPlan(demand))
-        {
-            _loadingPlan = false;
-            return;
-        }
-
-        HashSet<Guid> recipes = [];
-        if (_plan!.Rows.Any(row => row.Make > 0))
-        {
-            ApiResult<LumberRecipeVariantsResponse> lookup = await CostingApi.ListVariantsWithRecipesAsync(variantIds, _disposed.Token);
-            if (version != _version)
-            {
-                return;
-            }
-
-            if (lookup.Error is not null)
-            {
-                _lumberError = "Could not check which products have recipes. " + CatalogMessages.DescribeLoad(lookup.Error);
-            }
-            else
-            {
-                recipes = [.. lookup.Value!.VariantIds];
-            }
-        }
-
-        _recipeIds = recipes;
-        _scope = LumberScope.From(_plan, _recipeIds);
-        _estimate = null;
-        if (_scope.Estimable.Count > 0)
-        {
-            ApiResult<LumberEstimateResponse> estimate = await CostingApi.EstimateAsync(new LumberOrderContract
-            {
-                Items = [.. _scope.Estimable.Select(item => new LumberOrderLineContract { VariantId = item.VariantId, Quantity = item.Quantity })],
-            }, _disposed.Token);
-            if (version != _version)
-            {
-                return;
-            }
-
-            if (estimate.Error is not null)
-            {
-                _lumberError = CatalogMessages.Describe(estimate.Error);
-            }
-            else
-            {
-                _estimate = estimate.Value;
-            }
-        }
-
-        _loadingPlan = false;
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private bool TryBuildPlan(List<DemandLine> demand)
-    {
-        try
-        {
-            _plan = FulfillmentPlanner.Build(demand, _stock);
-        }
-        catch (OverflowException)
-        {
-            _plan = null;
-            _message = "The combined quantity is too large to plan.";
-            return false;
-        }
-
-        _scope = LumberScope.From(_plan, _recipeIds);
-        _lineByDescription = [];
-        foreach (FaireOrderResponse order in SelectedOrders)
-        {
-            foreach (FaireOrderLineResponse line in order.Lines.Where(line => line.VariantId is null && line.Quantity > 0))
-            {
-                _lineByDescription.TryAdd(new UnmatchedLine(order.OrderNumber, line.Description, line.Sku, line.Quantity), line);
-            }
-        }
-
-        return true;
-    }
-
-    private List<DemandLine> BuildDemand()
-    {
-        List<DemandLine> demand = [];
-        foreach (FaireOrderResponse order in SelectedOrders)
-        {
-            bool inShopify = Basket.OrdersAlreadyInShopify.Contains(order.Id);
-            demand.AddRange(order.Lines.Select((line, position) => new DemandLine(
-                order.OrderNumber, order.ShipDate, position, line.VariantId, line.VariantLabel, line.Sku, line.Description, line.Quantity, inShopify)));
-        }
-
-        demand.AddRange(ManualItems.Select((item, position) => new DemandLine("Manual", null, position, item.VariantId, item.Label, null, item.Label, item.Quantity)));
-        return demand;
     }
 }

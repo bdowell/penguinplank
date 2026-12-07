@@ -35,6 +35,7 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         _context.Services.AddSingleton<IFaireOrderApiClient>(_faire);
         _context.Services.AddSingleton<IBusinessSettingsApiClient>(_settings);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new Keys());
+        _context.Services.AddSingleton<TimeProvider>(new PlanningClock());
     }
 
     public void Dispose() => _context.Dispose();
@@ -506,6 +507,27 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         public string? SubmittedETag { get; private set; }
         public Task<ApiResult<IReadOnlyList<FaireOrderResponse>>> ListAsync() => Task.FromResult(ApiResult.Success(Orders));
         public Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key) => throw new NotSupportedException();
+        public List<Guid> VerifiedLines { get; } = [];
+        public List<(Guid OrderId, string? Reference, string ETag)> Links { get; } = [];
+        public List<(Guid OrderId, bool Shipped)> ShippedChanges { get; } = [];
+        public Task<ApiResult> VerifyMatchAsync(Guid lineId, string eTag)
+        {
+            VerifiedLines.Add(lineId);
+            Orders = [.. Orders.Select(order => order with { Lines = [.. order.Lines.Select(line => line.Id == lineId ? line with { MatchVerified = true } : line)] })];
+            return Task.FromResult(ApiResult.Success());
+        }
+        public Task<ApiResult> LinkShopifyOrderAsync(Guid orderId, string? shopifyOrderReference, string eTag)
+        {
+            Links.Add((orderId, shopifyOrderReference, eTag));
+            Orders = [.. Orders.Select(order => order.Id == orderId ? order with { ShopifyOrderReference = string.IsNullOrWhiteSpace(shopifyOrderReference) ? null : shopifyOrderReference.Trim() } : order)];
+            return Task.FromResult(ApiResult.Success());
+        }
+        public Task<ApiResult> SetShippedAsync(Guid orderId, bool shipped, string eTag)
+        {
+            ShippedChanges.Add((orderId, shipped));
+            Orders = [.. Orders.Select(order => order.Id == orderId ? order with { ShippedAtUtc = shipped ? DateTimeOffset.UnixEpoch : null } : order)];
+            return Task.FromResult(ApiResult.Success());
+        }
         public Task<ApiResult> MapAsync(Guid lineId, Guid variantId, string eTag)
         {
             MappedVariant = variantId;
@@ -554,6 +576,15 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         {
             Orders.Add(order);
             return Task.FromResult(Estimate!);
+        }
+
+        public List<LumberOrderContract> PlanRequests { get; } = [];
+        public LumberPlanResponse LumberPlan { get; set; } = new();
+        public ApiError? LumberPlanError { get; set; }
+        public Task<ApiResult<LumberPlanResponse>> PlanLumberAsync(LumberOrderContract order, CancellationToken cancellationToken = default)
+        {
+            PlanRequests.Add(order);
+            return Task.FromResult(LumberPlanError is null ? ApiResult.Success(LumberPlan) : ApiResult.Failure<LumberPlanResponse>(LumberPlanError));
         }
 
         public Task<ApiResult<WoodTypeListResponse>> ListWoodTypesAsync(bool includeArchived, CancellationToken cancellationToken = default) =>

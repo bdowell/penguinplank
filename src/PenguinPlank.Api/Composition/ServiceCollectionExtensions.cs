@@ -90,6 +90,8 @@ public static class ServiceCollectionExtensions
         services.AddPenguinPlankCatalogPersistence();
         services.AddScoped<PenguinPlank.Application.Costing.ILumberRecipeStore, PenguinPlank.Infrastructure.Costing.EfLumberRecipeStore>();
         services.AddScoped<PenguinPlank.Application.Costing.LumberRecipeService>();
+        services.AddScoped<PenguinPlank.Application.Costing.IWoodPriceReader, PenguinPlank.Infrastructure.Costing.EfWoodPriceReader>();
+        services.AddScoped<PenguinPlank.Application.Costing.LumberPlanService>();
         services.AddScoped<PenguinPlank.Application.Costing.IWoodTypeStore, PenguinPlank.Infrastructure.Costing.EfWoodTypeStore>();
         services.AddScoped<PenguinPlank.Application.Costing.WoodTypeService>();
         services.AddScoped<PenguinPlank.Application.Wholesale.IFaireOrderCatalog, PenguinPlank.Infrastructure.Wholesale.EfFaireOrderCatalog>();

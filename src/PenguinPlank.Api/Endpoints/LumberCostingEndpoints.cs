@@ -121,6 +121,44 @@ public static class LumberCostingEndpoints
             });
         });
 
+        group.MapPost("/lumber-plan", async (
+            LumberOrderContract body, HttpContext context, IAntiforgery antiforgery, LumberPlanService service) =>
+        {
+            IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+            if (csrf is not null)
+            {
+                return csrf;
+            }
+
+            if (body?.Items is null || body.Items.Any(item => item is null))
+            {
+                return Invalid(context, "Enter the products to plan.");
+            }
+
+            Result<LumberPlanResult> result = await service.PlanAsync(
+                [.. body.Items.Select(item => new OrderItemRequest(item.VariantId, item.Quantity))],
+                context.RequestAborted).ConfigureAwait(false);
+            if (result.IsFailure)
+            {
+                return CatalogResults.Problem(result.Error, context);
+            }
+
+            return Results.Ok(new LumberPlanResponse
+            {
+                Rows = [.. result.Value.Rows.Select(row => new LumberPlanRowContract
+                {
+                    Wood = row.Wood,
+                    BoardFeet = row.BoardFeet,
+                    PricePerBoardFoot = row.PricePerBoardFoot,
+                    PriceSource = row.PriceSource.ToString(),
+                })],
+                MissingRecipeVariantIds = result.Value.MissingRecipeVariantIds,
+                InvalidRecipeVariantIds = result.Value.InvalidRecipeVariantIds,
+            });
+        })
+            .WithSummary("Calculate the lumber a plan needs")
+            .WithDescription("Returns board feet per wood type for the products to make, with the wood type's price (or the recipe's when the wood type has none). Products without a valid recipe and woods without a price are reported instead of failing. Read-only; nothing is saved. Owner only.");
+
         return routes;
     }
 

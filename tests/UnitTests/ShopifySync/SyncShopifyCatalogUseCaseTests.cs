@@ -193,6 +193,29 @@ public class SyncShopifyCatalogUseCaseTests
         await harness.Run();
 
         Assert.Contains("gid://l/2", harness.Store.EnsuredLocations);
+        Assert.Empty(harness.Store.LinkedWorkshopLocations);
+    }
+
+    [Fact]
+    public async Task Execute_SingleShopifyLocationAndNoneLinked_LinksItToTheWorkshopAsync()
+    {
+        Harness harness = new();
+
+        await harness.Run();
+
+        Assert.Equal(["gid://l/1"], harness.Store.LinkedWorkshopLocations);
+        Assert.Equal(5, harness.Store.Quantities[(s_variantId, s_locationId)]);
+    }
+
+    [Fact]
+    public async Task Execute_WorkshopAlreadyLinked_DoesNotLinkAgainAsync()
+    {
+        Harness harness = new();
+        harness.Store.WorkshopLocation = "gid://l/1";
+
+        await harness.Run();
+
+        Assert.Empty(harness.Store.LinkedWorkshopLocations);
     }
 
     [Fact]
@@ -408,6 +431,15 @@ public class SyncShopifyCatalogUseCaseTests
 
         public Task<string?> GetWorkshopShopifyLocationIdAsync(Guid connectionId, CancellationToken cancellationToken) =>
             Task.FromResult(WorkshopLocation);
+
+        public List<string> LinkedWorkshopLocations { get; } = [];
+
+        public Task<string?> LinkWorkshopShopifyLocationAsync(ShopifySyncConnection connection, ShopifyLocation location, CancellationToken cancellationToken)
+        {
+            LinkedWorkshopLocations.Add(location.Id);
+            WorkshopLocation = location.Id;
+            return Task.FromResult<string?>(location.Id);
+        }
 
         public Task<Guid> EnsureLocationAsync(ShopifySyncConnection connection, ShopifyLocation location, CancellationToken cancellationToken)
         {

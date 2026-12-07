@@ -14,7 +14,7 @@ public sealed class CatalogCreateDraftPropertyTests
     private const int Iterations = 1000;
 
     /// <summary>The number of independent variant rules the defect bitmask can break.</summary>
-    private const int VariantRuleCount = 9;
+    private const int VariantRuleCount = 8;
 
     /// <summary>The number of independent piece rules the defect bitmask can break.</summary>
     private const int PieceRuleCount = 3;
@@ -91,27 +91,25 @@ public sealed class CatalogCreateDraftPropertyTests
                 {
                     ProductId = Has(0) ? null : productId,
                     Sku = Has(1) ? blank : text,
-                    TrackingMode = Has(2) ? blank : "Serialized",
-                    UnitOfMeasure = Has(3) ? blank : "each",
-                    Name = Has(4) ? overlongName : null,
-                    RetailPrice = Has(5) ? -amount : amount,
-                    WholesalePrice = Has(6) ? -amount : null,
+                    UnitOfMeasure = Has(2) ? blank : "each",
+                    Name = Has(3) ? overlongName : null,
+                    RetailPrice = Has(4) ? -amount : amount,
+                    WholesalePrice = Has(5) ? -amount : null,
                 };
-                if (Has(7) || Has(8))
+                if (Has(6) || Has(7))
                 {
-                    draft.Length = Has(7) ? -amount : amount;
-                    draft.DimensionUnit = Has(8) ? blank : "in";
+                    draft.Length = Has(6) ? -amount : amount;
+                    draft.DimensionUnit = Has(7) ? blank : "in";
                 }
 
                 AddIf(Has(0), "Product is required.", expected);
-                AddIf(Has(4), $"Variant name must be {VariantCreateDraft.MaximumNameLength} characters or fewer.", expected);
+                AddIf(Has(3), $"Variant name must be {VariantCreateDraft.MaximumNameLength} characters or fewer.", expected);
                 AddIf(Has(1), "SKU is required.", expected);
-                AddIf(Has(2), "Tracking mode is required.", expected);
-                AddIf(Has(3), "Unit of measure is required.", expected);
-                AddIf(Has(5), "Retail price cannot be negative.", expected);
-                AddIf(Has(6), "Wholesale price cannot be negative.", expected);
-                AddIf(Has(8), "Choose a unit for the dimensions.", expected);
-                AddIf(Has(7), "Dimensions must be greater than zero.", expected);
+                AddIf(Has(2), "Unit of measure is required.", expected);
+                AddIf(Has(4), "Retail price cannot be negative.", expected);
+                AddIf(Has(5), "Wholesale price cannot be negative.", expected);
+                AddIf(Has(7), "Choose a unit for the dimensions.", expected);
+                AddIf(Has(6), "Dimensions must be greater than zero.", expected);
 
                 var problems = draft.Validate();
 
@@ -130,7 +128,6 @@ public sealed class CatalogCreateDraftPropertyTests
                 {
                     ProductId = productId,
                     Sku = padding + sku + padding,
-                    TrackingMode = padding + "Quantity" + padding,
                     UnitOfMeasure = padding + unit + padding,
                     Name = blank,
                     Barcode = blank,

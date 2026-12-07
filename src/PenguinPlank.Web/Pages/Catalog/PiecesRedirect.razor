@@ -1,0 +1,17 @@
+@page "/catalog/pieces"
+@page "/catalog/pieces/new"
+@page "/catalog/pieces/{PieceId:guid}"
+@inject NavigationManager Navigation
+@* Stock is counted per variant, the same way Shopify counts it, so individual pieces are no longer shown. The piece
+   pages (PieceList, PieceCreate, PieceDetail) stay in the code without routes; old links land on the variant list. *@
+<p role="status">Opening variants...</p>
+@code {
+    /// <summary>The route old piece links are sent to.</summary>
+    public const string VariantsRoute = "catalog/variants";
+
+    /// <summary>Gets or sets the piece in an old link; it is ignored.</summary>
+    [Parameter]
+    public Guid PieceId { get; set; }
+
+    protected override void OnInitialized() => Navigation.NavigateTo(VariantsRoute, replace: true);
+}

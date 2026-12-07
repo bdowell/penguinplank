@@ -35,8 +35,8 @@ public sealed class InMemoryImportCatalogTests
             Assert.False(product.IsArchived);
         });
         Assert.Equal(3, catalog.Variants.Count);
-        Assert.Equal(TrackingMode.Serialized, catalog.Variants.Single(variant => variant.Sku == "SKU-2").TrackingMode);
-        Assert.Equal(TrackingMode.Quantity, catalog.Variants.Single(variant => variant.Sku == "SKU-3").TrackingMode);
+        // A Serialized type decision no longer matters: every created variant is tracked by quantity.
+        Assert.All(catalog.Variants, variant => Assert.Equal(TrackingMode.Quantity, variant.TrackingMode));
         Assert.All(catalog.Variants, variant => Assert.Equal("each", variant.UnitOfMeasure));
         AssertEveryRecordHasOneMatchingMappingAndReference(catalog);
     }
@@ -61,17 +61,17 @@ public sealed class InMemoryImportCatalogTests
     }
 
     [Fact]
-    public void Apply_CreateRowWithoutConfirmedType_ThrowsAndLeavesModelUnchanged()
+    public void Apply_CreateRowWithoutTypeDecision_CreatesQuantityVariant()
     {
         ImportCandidates candidates = Candidates(Product("tray", "Tray", "Bread Board", Variant("tray", 1, "SKU-1", 10m)));
         ImportDecisions decisions = Decisions(new Dictionary<string, TrackingMode>());
         InMemoryImportCatalog catalog = InMemoryImportCatalog.FromFacts(Platform, EmptyFacts());
         ImportPlan plan = ImportPlanner.Plan(candidates, catalog.ToFacts(), s_options, decisions);
 
-        Assert.Throws<ImportApplyException>(() => catalog.Apply(plan, candidates, decisions, ImportSelection.Resolve(plan, decisions), "each"));
+        catalog.Apply(plan, candidates, decisions, ImportSelection.Resolve(plan, decisions), "each");
 
-        Assert.Empty(catalog.Products);
-        Assert.Empty(catalog.Variants);
+        Assert.Single(catalog.Products);
+        Assert.Equal(TrackingMode.Quantity, Assert.Single(catalog.Variants).TrackingMode);
     }
 
     [Fact]

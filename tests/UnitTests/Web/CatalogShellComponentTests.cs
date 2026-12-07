@@ -15,7 +15,6 @@ public sealed class CatalogShellComponentTests : IDisposable
     [InlineData("catalog/products", "Products")]
     [InlineData("catalog/products/new", "Products")]
     [InlineData("catalog/variants", "Variants")]
-    [InlineData("catalog/pieces", "Pieces")]
     public void CatalogPage_OnACatalogRoute_MarksOnlyThatSectionTabActive(string route, string expectedActive)
     {
         _context.Services.GetRequiredService<NavigationManager>().NavigateTo(route);
@@ -24,7 +23,7 @@ public sealed class CatalogShellComponentTests : IDisposable
 
         string[] active = [.. page.FindAll("nav a.nav-link.active").Select(link => link.TextContent.Trim())];
         Assert.Equal([expectedActive], active);
-        Assert.Equal(3, page.FindAll("ul.nav-tabs a.nav-link").Count);
+        Assert.Equal(["Products", "Variants"], page.FindAll("ul.nav-tabs a.nav-link").Select(link => link.TextContent.Trim()));
     }
 
     [Theory]

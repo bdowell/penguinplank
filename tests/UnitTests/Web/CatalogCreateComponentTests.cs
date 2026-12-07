@@ -124,14 +124,12 @@ public sealed class CatalogCreateComponentTests : IDisposable
     // ---- VariantCreate ----
 
     [Fact]
-    public void VariantCreate_Render_StatesTrackingModeRuleAndOffersBothModesWithoutDefault()
+    public void VariantCreate_Render_OffersNoTrackingModeChoice()
     {
         IRenderedComponent<VariantCreate> page = RenderVariantCreate();
 
-        Assert.Equal("Tracking mode cannot be changed after stock history exists for the variant.", page.Find("#variant-create-tracking-note").TextContent);
-        IElement tracking = page.Find("#variant-tracking");
-        Assert.Equal(["", "Serialized", "Quantity"], tracking.QuerySelectorAll("option").Select(option => option.GetAttribute("value")!));
-        Assert.Equal(string.Empty, tracking.GetAttribute("value") ?? string.Empty);
+        Assert.Empty(page.FindAll("#variant-tracking"));
+        Assert.DoesNotContain("Serialized", page.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -155,7 +153,6 @@ public sealed class CatalogCreateComponentTests : IDisposable
 
         string alert = page.Find("div[role='alert']").TextContent;
         Assert.Contains("SKU is required.", alert, StringComparison.Ordinal);
-        Assert.Contains("Tracking mode is required.", alert, StringComparison.Ordinal);
         Assert.Contains("Unit of measure is required.", alert, StringComparison.Ordinal);
         Assert.Equal(skuReference, FocusedReferenceId());
         Assert.Empty(_api.VariantCreates);
@@ -200,6 +197,7 @@ public sealed class CatalogCreateComponentTests : IDisposable
             TimeSpan.FromSeconds(5));
 
         Assert.Equal(["key-1", "key-1"], _api.VariantCreates.Select(call => call.Key));
+        Assert.All(_api.VariantCreates, call => Assert.Equal("Quantity", call.Request.TrackingMode));
     }
 
     [Fact]
@@ -358,7 +356,6 @@ public sealed class CatalogCreateComponentTests : IDisposable
     [Theory]
     [InlineData(typeof(ProductCreate))]
     [InlineData(typeof(VariantCreate))]
-    [InlineData(typeof(PieceCreate))]
     public void CreateForms_Pages_DoNotRestrictAccessBeyondSignedInStaffAndOwner(Type page)
     {
         // Role enforcement belongs to the API; a page-level role or policy would hide a form from one role.
@@ -412,7 +409,6 @@ public sealed class CatalogCreateComponentTests : IDisposable
     {
         page.Find("#variant-product").Change(s_productId.ToString());
         page.Find("#variant-sku").Input("SKU-1");
-        page.Find("#variant-tracking").Change("Quantity");
         page.Find("#variant-unit").Input("each");
     }
 

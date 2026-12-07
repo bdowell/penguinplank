@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject ISalesApiClient SalesApi
+@inject IInventoryApiClient InventoryApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 
 <section aria-labelledby="return-heading">
@@ -89,14 +90,6 @@
                         </select>
                         <div class="form-text" id="return-disposition-help">Restock, Quarantine or Scrap. See the explanation under the form.</div>
                     </div>
-                    @if (_draft.NeedsLocation)
-                    {
-                        <div class="mb-3">
-                            <label class="form-label" for="return-location">Location id that receives the item (required)</label>
-                            <input class="form-control" id="return-location" aria-required="true" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
-                            <div class="form-text" id="return-location-help">The location id where the returned item will be held.</div>
-                        </div>
-                    }
                     <div class="col-md-6">
                         <label class="form-label" for="return-reason">@(_draft.NeedsReason ? "Reason for scrap (required)" : "Reason (optional)")</label>
                         <textarea class="form-control" id="return-reason" rows="2" maxlength="@ReturnDraft.MaximumReasonLength"
@@ -116,6 +109,7 @@
     private readonly CancellationTokenSource _cts = new();
     private CommandKeyTracker _keys = null!;
     private ReturnDraft _draft = new();
+    private string? _workshopLocationId;
     private IReadOnlyList<string> _problems = [];
     private SaleResponse? _sale;
     private SaleReturnResponse? _recorded;
@@ -131,7 +125,21 @@
     [Parameter]
     public Guid? SuggestedSaleId { get; set; }
 
-    protected override void OnInitialized() => _keys = new CommandKeyTracker(KeyGenerator);
+    protected override async Task OnInitializedAsync()
+    {
+        _keys = new CommandKeyTracker(KeyGenerator);
+        try
+        {
+            // Stock is held only at the workshop, so a restocked item goes back there without asking.
+            _workshopLocationId = await WorkshopLocation.LoadAsync(InventoryApi, _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _draft.LocationId = _workshopLocationId;
+    }
 
     protected override void OnParametersSet()
     {
@@ -178,7 +186,7 @@
             if (result.IsSuccess && result.Value is { } loaded)
             {
                 _sale = loaded;
-                _draft = new ReturnDraft();
+                _draft = new ReturnDraft { LocationId = _workshopLocationId };
                 _recorded = null;
                 _problems = [];
                 _failureMessage = null;
@@ -227,7 +235,7 @@
             if (result.IsSuccess && result.Value is { } recorded)
             {
                 _recorded = recorded;
-                _draft = new ReturnDraft();
+                _draft = new ReturnDraft { LocationId = _workshopLocationId };
             }
             else if (result.Error is { } error)
             {

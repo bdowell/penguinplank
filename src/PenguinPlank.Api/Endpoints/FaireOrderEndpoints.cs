@@ -18,8 +18,21 @@ public static class FaireOrderEndpoints
             IReadOnlyList<FaireOrderView> orders = await catalog.ListAsync(context.RequestAborted).ConfigureAwait(false);
             return Results.Ok(orders.Select(order => new FaireOrderResponse(order.Id, order.OrderNumber, order.OrderDate, order.ShipDate,
                 [.. order.Lines.Select(line => new FaireOrderLineResponse(line.Id, line.Sku, line.Description, line.Quantity,
-                    line.UnitPrice, line.VariantId, line.VariantLabel, line.ETag))])));
+                    line.UnitPrice, line.VariantId, line.VariantLabel, line.ETag, line.ProductDescription,
+                    line.MatchedSku, line.SkuVariantId, line.SkuVariantLabel, line.MatchVerified))],
+                order.ETag, order.ShopifyOrderReference, order.ShippedAtUtc)));
         });
+        group.MapPut("/lines/{lineId:guid}/verify-match", (Guid lineId, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
+            WithIfMatchAsync(context, antiforgery, eTag => catalog.VerifyLineMatchAsync(lineId, eTag, context.RequestAborted)))
+            .WithSummary("Confirm a match whose catalog SKU differs from the packing slip");
+        group.MapPut("/{orderId:guid}/shopify-link", (
+            Guid orderId, FaireShopifyLinkContract body, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
+            WithIfMatchAsync(context, antiforgery, eTag => catalog.LinkShopifyOrderAsync(orderId, body?.ShopifyOrderReference, eTag, context.RequestAborted)))
+            .WithSummary("Link a Faire order to the Shopify order it was entered as, or remove the link with a blank reference");
+        group.MapPut("/{orderId:guid}/status", (
+            Guid orderId, FaireOrderStatusContract body, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
+            WithIfMatchAsync(context, antiforgery, eTag => catalog.SetShippedAsync(orderId, body?.Shipped ?? false, eTag, context.RequestAborted)))
+            .WithSummary("Mark a Faire order shipped, or reopen it");
         group.MapPost("/", ImportAsync).RequireRateLimiting(RateLimitingOptions.CostlyPolicyName);
         group.MapPut("/lines/{lineId:guid}", async (
             Guid lineId, FaireLineMappingContract body, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
@@ -39,6 +52,24 @@ public static class FaireOrderEndpoints
             return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
         });
         return routes;
+    }
+
+    // The shared shape of the order and line commands: antiforgery, a required If-Match version, then 204 or a problem.
+    private static async Task<IResult> WithIfMatchAsync(HttpContext context, IAntiforgery antiforgery, Func<string, Task<Result>> command)
+    {
+        IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+        if (csrf is not null)
+        {
+            return csrf;
+        }
+
+        if (!MutationHeaders.TryGetIfMatch(context, out string? eTag))
+        {
+            return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "The If-Match header is required."), context);
+        }
+
+        Result result = await command(eTag!).ConfigureAwait(false);
+        return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
     }
 
     private static async Task<IResult> ImportAsync(HttpContext context, IAntiforgery antiforgery, ImportFaireOrder importer)

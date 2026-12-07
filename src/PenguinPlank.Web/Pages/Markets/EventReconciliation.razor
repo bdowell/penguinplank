@@ -72,7 +72,7 @@
                 }
                 @if (data.Lines.Count == 0)
                 {
-                    <p>No stock was held at this event's location, so there is nothing to count.</p>
+                    <p>No stock was taken to this event, so there is nothing to count.</p>
                 }
                 else
                 {
@@ -103,7 +103,7 @@
                         </ul>
                     }
                     <p class="text-body-secondary">
-                        Closing records the reconciliation and blocks new sales at this event. Remaining stock stays at the event location until you return it.
+                        Closing records the reconciliation and blocks new sales at this event. Remaining stock counts as out at the event until you return it.
                     </p>
                     <button type="button" class="btn btn-primary reconciliation-close" disabled="@(!guidance.CanSubmit || Commands.IsBusy)"
                             @onclick="CloseAsync">
@@ -113,10 +113,10 @@
             </section>
 
             <section aria-labelledby="remaining-heading">
-                <h2 id="remaining-heading">Stock still at the event location</h2>
+                <h2 id="remaining-heading">Stock still out at the event</h2>
                 @if (data.RemainingStock.Count == 0)
                 {
-                    <p>No stock remains at the event location.</p>
+                    <p>No stock remains out at the event.</p>
                 }
                 else
                 {

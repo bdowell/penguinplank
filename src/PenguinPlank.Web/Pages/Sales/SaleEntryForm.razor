@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject ISalesApiClient SalesApi
+@inject IInventoryApiClient InventoryApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject TimeProvider Clock
 
@@ -70,11 +71,6 @@
                     <label class="form-label" for="sale-event">Event id (optional)</label>
                     <input class="form-control" id="sale-event" @bind="_draft.EventId" @bind:event="oninput" autocomplete="off" />
                     <div class="form-text" id="sale-event-help">Fill this in for a sale made at an event. Leave it blank for a sale that is not tied to an event.</div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="sale-location">Location id (needed when no event is named)</label>
-                    <input class="form-control" id="sale-location" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
-                    <div class="form-text" id="sale-location-help">Where the stock is taken from. Only needed when no event is named.</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="sale-payment">Payment method (optional)</label>
@@ -148,6 +144,7 @@
     private readonly CancellationTokenSource _cts = new();
     private CommandKeyTracker _keys = null!;
     private SaleDraft _draft = new();
+    private string? _workshopLocationId;
     private IReadOnlyList<string> _problems = [];
     private SaleResponse? _recorded;
     private string? _failureMessage;
@@ -158,10 +155,21 @@
     [Parameter]
     public EventCallback<SaleResponse> OnRecorded { get; set; }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         _keys = new CommandKeyTracker(KeyGenerator);
         _draft = NewDraft();
+        try
+        {
+            // Stock is held only at the workshop, so a sale not tied to an event takes it from there without asking.
+            _workshopLocationId = await WorkshopLocation.LoadAsync(InventoryApi, _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _draft.LocationId = _workshopLocationId;
     }
 
     public void Dispose()
@@ -170,11 +178,18 @@
         _cts.Dispose();
     }
 
-    private SaleDraft NewDraft() => new() { SaleDate = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime) };
+    private SaleDraft NewDraft() => new()
+    {
+        SaleDate = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime),
+        LocationId = _workshopLocationId,
+    };
 
     private string AddItem(ItemLookupResponse item)
     {
         bool added = _draft.AddItem(item);
+
+        // The lookup panel raises this from its own event, which re-renders only the panel; show the new line here too.
+        StateHasChanged();
         return added
             ? "Added to the sale. Enter its price below."
             : "That item is already on this sale and cannot be added again.";

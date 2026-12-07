@@ -119,7 +119,7 @@ public sealed class SaleDraft
 
         if (string.IsNullOrWhiteSpace(EventId) && string.IsNullOrWhiteSpace(LocationId))
         {
-            problems.Add("Enter an event id or a location id so the sale knows where the stock is.");
+            problems.Add("The workshop could not be found, so a sale without an event cannot be recorded. Reload the page and try again.");
         }
 
         if (!string.IsNullOrWhiteSpace(PaymentMethod) && !IsPaymentMethod(PaymentMethod))

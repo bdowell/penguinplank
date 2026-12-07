@@ -24,13 +24,6 @@ public static class ImportApplyGate
             return new ImportApplyAvailability(false, ApplyingReason);
         }
 
-        int unconfirmed = ImportTypeRules.UnconfirmedCount(preview.TypeTracking, preview.Decisions);
-        if (unconfirmed > 0)
-        {
-            string noun = unconfirmed == 1 ? "type has" : "types have";
-            return new ImportApplyAvailability(false, $"Confirm Serialized or Quantity for every Shopify type before applying. {unconfirmed} {noun} no choice yet.");
-        }
-
         if (preview.SelectedCreateCount + preview.SelectedUpdateCount == 0)
         {
             return new ImportApplyAvailability(false, NothingSelectedReason);

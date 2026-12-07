@@ -60,21 +60,6 @@
                         </div>
                     }
 
-                    <div class="col-md-6">
-                        <label class="form-label" for="entry-location">@LocationLabel (required)</label>
-                        <input class="form-control" id="entry-location" aria-required="true" aria-describedby="entry-location-help" @bind="_draft.LocationId" @bind:event="oninput" autocomplete="off" />
-                        <div class="form-text" id="entry-location-help">The location id the stock is in or going to. You can copy it from the Balances list.</div>
-                    </div>
-
-                    @if (Kind == StockEntryKind.Transfer)
-                    {
-                        <div class="mb-3">
-                            <label class="form-label" for="entry-destination">Destination location id (required)</label>
-                            <input class="form-control" id="entry-destination" aria-required="true" aria-describedby="entry-destination-help" @bind="_draft.DestinationLocationId" @bind:event="oninput" autocomplete="off" />
-                            <div class="form-text" id="entry-destination-help">Where the stock is going. It must be different from the source location.</div>
-                        </div>
-                    }
-
                     @if (Kind == StockEntryKind.Adjustment)
                     {
                         <div class="mb-3">
@@ -111,6 +96,7 @@
     private readonly CancellationTokenSource _cts = new();
     private CommandKeyTracker _keys = null!;
     private StockEntryDraft _draft = new();
+    private string? _workshopLocationId;
     private IReadOnlyList<string> _problems = [];
     private string? _failureMessage;
     private string? _successMessage;
@@ -141,17 +127,24 @@
         _ => "Record adjustment",
     };
 
-    private string LocationLabel => Kind switch
-    {
-        StockEntryKind.Receipt => "Receiving location id",
-        StockEntryKind.Adjustment => "Location id",
-        _ => "Source location id",
-    };
-
     private bool IsSerializedSelected =>
         Variants.Any(variant => variant.VariantId == _draft.VariantId && string.Equals(variant.TrackingMode, "Serialized", StringComparison.OrdinalIgnoreCase));
 
-    protected override void OnInitialized() => _keys = new CommandKeyTracker(KeyGenerator);
+    protected override async Task OnInitializedAsync()
+    {
+        _keys = new CommandKeyTracker(KeyGenerator);
+        try
+        {
+            // Stock is held only at the workshop, so every entry is about the workshop without asking.
+            _workshopLocationId = await WorkshopLocation.LoadAsync(InventoryApi, _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _draft.LocationId = _workshopLocationId;
+    }
 
     public void Dispose()
     {
@@ -187,7 +180,7 @@
             if (result.IsSuccess && result.Value is { } created)
             {
                 _successMessage = $"{SubmitLabel.Replace("Record ", "Recorded ", StringComparison.Ordinal)}. Movement id: {created.MovementId}.";
-                _draft = new StockEntryDraft();
+                _draft = new StockEntryDraft { LocationId = _workshopLocationId };
             }
             else if (result.Error is { } error)
             {

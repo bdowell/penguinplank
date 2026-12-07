@@ -12,8 +12,6 @@ public enum VariantCreateField
     /// <summary>The SKU field.</summary>
     Sku,
 
-    /// <summary>The tracking mode selector.</summary>
-    TrackingMode,
 
     /// <summary>The unit of measure field.</summary>
     UnitOfMeasure,

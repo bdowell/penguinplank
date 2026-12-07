@@ -39,7 +39,6 @@ public sealed class CatalogCreateDraftTests
 
         Assert.Contains("Product is required.", problems);
         Assert.Contains("SKU is required.", problems);
-        Assert.Contains("Tracking mode is required.", problems);
         Assert.Contains("Unit of measure is required.", problems);
     }
 
@@ -53,9 +52,8 @@ public sealed class CatalogCreateDraftTests
         Assert.Equal(VariantCreateField.Sku, draft.FirstInvalidField());
 
         draft.Sku = "S";
-        Assert.Equal(VariantCreateField.TrackingMode, draft.FirstInvalidField());
+        Assert.Equal(VariantCreateField.UnitOfMeasure, draft.FirstInvalidField());
 
-        draft.TrackingMode = "Quantity";
         draft.UnitOfMeasure = "each";
         Assert.Null(draft.FirstInvalidField());
 
@@ -70,7 +68,6 @@ public sealed class CatalogCreateDraftTests
         {
             ProductId = s_id,
             Sku = "S",
-            TrackingMode = "Quantity",
             UnitOfMeasure = "each",
             Name = new string('n', VariantCreateDraft.MaximumNameLength + 1),
             RetailPrice = -1m,
@@ -94,7 +91,6 @@ public sealed class CatalogCreateDraftTests
         {
             ProductId = s_id,
             Sku = " SKU-1 ",
-            TrackingMode = "Serialized",
             UnitOfMeasure = " each ",
             Name = "  ",
             Barcode = " 123 ",
@@ -106,6 +102,7 @@ public sealed class CatalogCreateDraftTests
         var contract = draft.ToContract();
 
         Assert.Equal("SKU-1", contract.Sku);
+        Assert.Equal("Quantity", contract.TrackingMode);
         Assert.Equal("each", contract.UnitOfMeasure);
         Assert.Null(contract.Name);
         Assert.Equal("123", contract.Barcode);

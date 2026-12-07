@@ -69,17 +69,16 @@ public sealed class StockComponentTests : IDisposable
         IElement row = Assert.Single(table.QuerySelectorAll("tbody tr"));
         Assert.Equal("SKU-1 (Plank)", row.QuerySelector("th[scope='row']")?.TextContent.Trim());
         Assert.Equal(
-            ["Location", "Quantity", "Unit cost", "Total cost"],
+            ["Quantity", "Unit cost", "Total cost"],
             row.QuerySelectorAll("td").Select(cell => cell.GetAttribute("data-label")));
     }
 
     [Fact]
-    public async Task Balances_ApplyFilters_SendsFiltersAndStartsAtFirstPageAsync()
+    public async Task Balances_ApplyFilters_SendsVariantForTheWorkshopAndStartsAtFirstPageAsync()
     {
         IRenderedComponent<StockPage> page = await RenderAsync("Staff");
 
         page.Find("#balance-filter-variant").Change(s_variantId.ToString());
-        page.Find("#balance-filter-location").Input(s_locationId.ToString());
         page.Find("form[role='search']").Submit();
 
         InventoryBalanceQuery query = _inventory.BalanceQueries[^1];
@@ -89,16 +88,12 @@ public sealed class StockComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task Balances_InvalidLocationFilter_ShowsProblemAndSendsNothingAsync()
+    public async Task Balances_Initial_ListsOnlyTheWorkshopAndAsksForNoLocationAsync()
     {
         IRenderedComponent<StockPage> page = await RenderAsync("Staff");
-        int before = _inventory.BalanceQueries.Count;
 
-        page.Find("#balance-filter-location").Input("nope");
-        page.Find("form[role='search']").Submit();
-
-        Assert.Contains("The location id must be a valid id.", page.Find("div.alert-danger[role='alert']").TextContent, StringComparison.Ordinal);
-        Assert.Equal(before, _inventory.BalanceQueries.Count);
+        Assert.Equal(s_locationId, _inventory.BalanceQueries[0].LocationId);
+        Assert.Empty(page.FindAll("#balance-filter-location"));
     }
 
     [Fact]
@@ -107,12 +102,11 @@ public sealed class StockComponentTests : IDisposable
         _inventory.BalancePages.Enqueue(BalancePage(totalCount: 45));
         IRenderedComponent<StockPage> page = await RenderAsync("Staff");
 
-        page.Find("#balance-filter-location").Input("not-applied");
         FindButton(page, "Next page").Click();
 
         InventoryBalanceQuery query = _inventory.BalanceQueries[^1];
         Assert.Equal(2, query.Paging.Page);
-        Assert.Null(query.LocationId);
+        Assert.Equal(s_locationId, query.LocationId);
     }
 
     [Fact]
@@ -199,17 +193,14 @@ public sealed class StockComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task Transfer_SameSourceAndDestination_SendsNothingAsync()
+    public async Task Render_Entry_OffersNoTransferAndAsksForNoLocationAsync()
     {
         IRenderedComponent<StockPage> page = await RenderAsync("Staff");
-        FindButton(page, "Transfer").Click();
-        FillBasics(page, quantity: "1");
-        page.Find("#entry-destination").Input(s_locationId.ToString());
 
-        page.Find("form").Submit();
-
-        Assert.Contains("The destination must differ from the source.", page.Markup, StringComparison.Ordinal);
-        Assert.Empty(_inventory.Commands);
+        Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Transfer");
+        FindButton(page, "Receive").Click();
+        Assert.Empty(page.FindAll("#entry-location"));
+        Assert.Empty(page.FindAll("#entry-destination"));
     }
 
     [Theory]
@@ -278,7 +269,6 @@ public sealed class StockComponentTests : IDisposable
     private static void FillBasics(IRenderedComponent<StockPage> page, string? quantity)
     {
         page.Find("#entry-variant").Change(s_variantId.ToString());
-        page.Find("#entry-location").Input(s_locationId.ToString());
         if (quantity is not null)
         {
             page.Find("#entry-quantity").Change(quantity);
@@ -351,6 +341,9 @@ public sealed class StockComponentTests : IDisposable
 
         public Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<ApiResult<WorkshopLocationResponse>> GetWorkshopLocationAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApiResult.Success(new WorkshopLocationResponse { LocationId = s_locationId }));
 
         public Task<ApiResult<PagedResponse<InventoryMovementResponse>>> ListMovementsAsync(InventoryMovementQuery query, CancellationToken cancellationToken = default)
         {

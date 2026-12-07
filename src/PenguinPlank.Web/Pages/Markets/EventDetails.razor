@@ -66,11 +66,6 @@
                     <dt class="fw-semibold">Address</dt>
                     <dd class="mb-1">@_event.Address</dd>
                 }
-                @if (!string.IsNullOrWhiteSpace(_event.LocationCode))
-                {
-                    <dt class="fw-semibold">Event location</dt>
-                    <dd class="mb-1">@_event.LocationCode</dd>
-                }
                 @if (!string.IsNullOrWhiteSpace(_event.Notes))
                 {
                     <dt class="fw-semibold">Notes</dt>
@@ -125,10 +120,7 @@
             }
         </section>
 
-        <AllocationSection Allocations="_allocations" IsOwner="Session.IsOwner" CanChange="CanChangeStock"
-                           Busy="Commands.IsBusy" OnAllocate="AllocateAsync" OnRelease="ReleaseAsync" />
-
-        <PackingSection Items="_packing" Allocations="_allocations" Templates="_templates" CanChange="CanChangeStock"
+        <PackingSection Items="_packing" Templates="_templates" CanChange="CanChangeStock"
                         Busy="Commands.IsBusy" OnCreatePlan="CreatePlanAsync" OnPack="PackAsync" OnCheck="CheckAsync" />
 
         <ReturnSection Rows="_returnRows" CancelOutcome="_cancelOutcome" Busy="Commands.IsBusy" OnReturn="ReturnAsync" />
@@ -141,7 +133,6 @@
     private MarketCommandSession? _commandSession;
     private Func<Task>? _retry;
     private EventResponse? _event;
-    private EventAllocationsResponse? _allocations;
     private EventPackingItemsResponse? _packing;
     private IReadOnlyList<PackingTemplateResponse>? _templates;
     private IReadOnlyList<ReturnRow>? _returnRows;
@@ -216,26 +207,12 @@
 
             _event = loaded;
             _sectionErrors.Clear();
-            await LoadAllocationsAsync();
             await LoadPackingAsync();
             await LoadReturnRowsAsync(loaded);
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {
             // The page was left; nothing to show.
-        }
-    }
-
-    private async Task LoadAllocationsAsync()
-    {
-        ApiResult<EventAllocationsResponse> result = await MarketsApi.GetAllocationsAsync(EventId, _cts.Token);
-        if (result.Value is { } allocations)
-        {
-            _allocations = allocations;
-        }
-        else if (result.Error is { } error)
-        {
-            _sectionErrors.Add("Allocations could not be loaded. " + CatalogMessages.DescribeLoad(error));
         }
     }
 
@@ -288,7 +265,7 @@
                         balance.VariantId,
                         VariantLabel(balance.VariantId),
                         balance.Quantity,
-                        _allocations is null ? [] : PackingQuantities.PackedPieces(_allocations.Allocations, balance.VariantId))),
+                        [])),
             ];
         }
         else if (result.Error is { } error)
@@ -299,8 +276,7 @@
 
     private string VariantLabel(Guid variantId)
     {
-        string? label = _allocations?.Variants.FirstOrDefault(v => v.VariantId == variantId)?.Label
-            ?? _packing?.Products.FirstOrDefault(p => p.ReferenceId == variantId)?.Label;
+        string? label = _packing?.Products.FirstOrDefault(p => p.ReferenceId == variantId)?.Label;
         return label ?? "Variant " + variantId.ToString("N")[..8];
     }
 
@@ -322,18 +298,6 @@
                 : "Event canceled. Stock was not moved. Return the quantities listed below.",
             outcome => _cancelOutcome = outcome);
 
-    private Task AllocateAsync(CreateAllocationContract request) =>
-        ExecuteAsync(
-            $"allocate:{EventId:N}:{request.VariantId:N}:{request.PieceId:N}:{request.Quantity}",
-            (key, ct) => MarketsApi.CreateAllocationAsync(EventId, request, key, ct),
-            _ => "Stock allocated. Nothing was moved yet.");
-
-    private Task ReleaseAsync(AllocationResponse allocation) =>
-        ExecuteAsync(
-            $"release:{allocation.AllocationId:N}:{allocation.ETag}",
-            (key, ct) => MarketsApi.ReleaseAllocationAsync(allocation.AllocationId, allocation.ETag, key, ct),
-            "Allocation released.");
-
     private Task CreatePlanAsync(Guid templateId) =>
         ExecuteAsync(
             $"plan:{EventId:N}:{templateId:N}",
@@ -348,7 +312,7 @@
                 new PackItemContract { Quantity = request.Quantity, PieceIds = request.PieceIds.Count > 0 ? request.PieceIds : null },
                 key,
                 ct),
-            _ => $"Packed {request.Quantity} and transferred to the event location.");
+            _ => $"Packed {request.Quantity} for the event.");
 
     private Task CheckAsync(CheckRequest request) =>
         ExecuteAsync(

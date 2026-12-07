@@ -16,6 +16,7 @@ namespace PenguinPlank.UnitTests.Web;
 /// </summary>
 public sealed class CatalogEditComponentTests : IDisposable
 {
+    private readonly FakeShopifyStockClient _stock = new();
     private static readonly Guid s_productId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid s_variantId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
@@ -25,6 +26,7 @@ public sealed class CatalogEditComponentTests : IDisposable
     public CatalogEditComponentTests()
     {
         _context.Services.AddSingleton<ICatalogApiClient>(_api);
+        _context.Services.AddSingleton<IFulfillmentApiClient>(_stock);
         _context.Services.AddSingleton<ICostingApiClient>(new RecipeLookupCostingClient());
         _context.Services.AddSingleton(new AuthSession(new FixedRoleAuthClient("Staff")));
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new SequentialKeys());
@@ -50,6 +52,57 @@ public sealed class CatalogEditComponentTests : IDisposable
         Assert.Equal("key-1", call.Key);
         Assert.Equal("Board", page.Find("#product-name").GetAttribute("value"));
         Assert.Equal("status", page.Find("div[aria-live]").GetAttribute("role"));
+    }
+
+    [Fact]
+    public async Task ProductEdit_Variants_ShowEachShopifyCountAndTheProductTotalAsync()
+    {
+        _api.ProductReads.Enqueue(Product("Plank", "v1"));
+        VariantResponse medium = ListedVariant("PLANK-M", "Medium", isActive: true);
+        VariantResponse large = ListedVariant("PLANK-L", "Large", isActive: true);
+        VariantResponse small = ListedVariant("PLANK-S", "Small", isActive: true);
+        _api.ProductVariants.AddRange([medium, large, small]);
+        _stock.Counts[medium.VariantId] = 3;
+        _stock.Counts[large.VariantId] = 4;
+
+        IRenderedComponent<ProductEdit> page = RenderProductEdit();
+
+        await page.WaitForAssertionAsync(() => Assert.NotNull(page.Find("#product-stock-total")), TimeSpan.FromSeconds(5));
+        string[] counts = [.. page.FindAll("table[aria-label='Variants of this product'] tbody tr td[data-label='In Shopify']")
+            .Select(cell => cell.TextContent.Trim())];
+        Assert.StartsWith("3", counts[0], StringComparison.Ordinal);
+        Assert.StartsWith("4", counts[1], StringComparison.Ordinal);
+        Assert.Contains("Shopify has no inventory record", counts[2], StringComparison.Ordinal);
+        Assert.Contains("7 units", page.Find("#product-stock-total").TextContent, StringComparison.Ordinal);
+        Assert.Contains("plus 1 with no known count", page.Find("#product-stock-total").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProductEdit_ShopifyCountsUnreadable_ListsVariantsAndSaysCountsAreUnknownAsync()
+    {
+        _api.ProductReads.Enqueue(Product("Plank", "v1"));
+        _api.ProductVariants.Add(ListedVariant("PLANK-M", "Medium", isActive: true));
+        _stock.Fail = true;
+
+        IRenderedComponent<ProductEdit> page = RenderProductEdit();
+
+        await page.WaitForAssertionAsync(() => Assert.Single(page.FindAll("table[aria-label='Variants of this product'] tbody tr")), TimeSpan.FromSeconds(5));
+        Assert.Contains("The Shopify counts could not be read.", page.Markup, StringComparison.Ordinal);
+        Assert.Equal("Unknown", page.Find("td[data-label='In Shopify']").TextContent.Trim());
+        Assert.Empty(page.FindAll("#product-stock-total"));
+    }
+
+    [Fact]
+    public async Task VariantEdit_Loaded_ShowsTheShopifyCountAndNoTrackingModeAsync()
+    {
+        _api.VariantReads.Enqueue(Variant("Matte", "v1"));
+        _stock.Counts[s_variantId] = 12;
+
+        IRenderedComponent<VariantEdit> page = RenderVariantEdit();
+
+        await page.WaitForAssertionAsync(() => Assert.StartsWith("12", page.Find("#variant-shopify-stock").TextContent.Trim(), StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        Assert.Contains("as of", page.Find("#variant-shopify-stock").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tracking mode", page.Markup, StringComparison.Ordinal);
     }
 
     [Fact]

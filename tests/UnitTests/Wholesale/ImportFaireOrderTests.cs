@@ -47,6 +47,9 @@ public sealed class ImportFaireOrderTests
 
         public Task<IReadOnlyList<FaireOrderView>> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Result> MapLineAsync(Guid lineId, Guid variantId, string eTag, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Result> VerifyLineMatchAsync(Guid lineId, string eTag, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Result> LinkShopifyOrderAsync(Guid orderId, string? shopifyOrderReference, string eTag, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Result> SetShippedAsync(Guid orderId, bool shipped, string eTag, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class Keys : IIdempotencyStore

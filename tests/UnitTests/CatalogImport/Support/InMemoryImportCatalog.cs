@@ -11,7 +11,7 @@ namespace UnitTests.CatalogImport.Support;
 /// </summary>
 /// <remarks>
 /// Rules modelled: a Create row creates its Product once per Handle (Draft, empty internal notes) and one variant
-/// with the confirmed tracking mode; every created record gets one mapping and one external reference with the same
+/// tracked by quantity; every created record gets one mapping and one external reference with the same
 /// key; an Update row changes only the Channel_Owned_Fields listed in its differences; a missing mapping or
 /// reference is added and an existing one is never changed or deleted; nothing is archived, unarchived, or deleted.
 /// The model holds no pieces, stock, care, wood, media, listing, or cost records, so none can be created.
@@ -142,7 +142,7 @@ public sealed class InMemoryImportCatalog
     /// <summary>Applies the selected Create and Update rows of a plan, atomically.</summary>
     /// <param name="plan">The plan.</param>
     /// <param name="candidates">The candidates the plan was computed from; Create rows take their values from them.</param>
-    /// <param name="decisions">The decisions; the confirmed tracking mode of each Type comes from them.</param>
+    /// <param name="decisions">The decisions; they no longer affect a create, because every created variant is tracked by quantity.</param>
     /// <param name="selectedRecordNumbers">The selected record numbers. Rows with another outcome are ignored.</param>
     /// <param name="unitOfMeasure">The unit of measure given to created variants.</param>
     /// <returns>The counts of what changed.</returns>
@@ -160,7 +160,7 @@ public sealed class InMemoryImportCatalog
         ArgumentNullException.ThrowIfNull(selectedRecordNumbers);
         ArgumentException.ThrowIfNullOrWhiteSpace(unitOfMeasure);
 
-        ApplySession session = new(this, candidates, decisions, unitOfMeasure);
+        ApplySession session = new(this, candidates, unitOfMeasure);
         foreach (ImportPlanRow row in plan.Rows.Where(row => selectedRecordNumbers.Contains(row.RecordNumber)))
         {
             switch (row.Outcome)
@@ -192,7 +192,6 @@ public sealed class InMemoryImportCatalog
     {
         private readonly InMemoryImportCatalog _owner;
         private readonly ImportCandidates _candidates;
-        private readonly ImportDecisions _decisions;
         private readonly string _unitOfMeasure;
         private readonly List<ModelProduct> _products;
         private readonly List<ModelVariant> _variants;
@@ -206,11 +205,10 @@ public sealed class InMemoryImportCatalog
         private int _mappingsCreated;
         private int _externalRefsCreated;
 
-        public ApplySession(InMemoryImportCatalog owner, ImportCandidates candidates, ImportDecisions decisions, string unitOfMeasure)
+        public ApplySession(InMemoryImportCatalog owner, ImportCandidates candidates, string unitOfMeasure)
         {
             _owner = owner;
             _candidates = candidates;
-            _decisions = decisions;
             _unitOfMeasure = unitOfMeasure;
             _products = [.. owner._products];
             _variants = [.. owner._variants];
@@ -245,11 +243,6 @@ public sealed class InMemoryImportCatalog
                 ?? throw new ImportApplyException($"Record {row.RecordNumber}: no variant candidate.");
             string variantKey = row.VariantKey
                 ?? throw new ImportApplyException($"Record {row.RecordNumber}: a Create row has no variant key.");
-            if (!_decisions.TypeTracking.TryGetValue(TypeTrackingSuggestion.TypeKey(row.ShopifyType), out TrackingMode trackingMode))
-            {
-                throw new ImportApplyException($"Record {row.RecordNumber}: the Type has no confirmed tracking mode.");
-            }
-
             Guid productId = ResolveProductForCreate(row, product);
             EnsureSkuAndBarcodeAvailable(variant.Sku, variant.Barcode, exceptVariantId: null);
 
@@ -261,7 +254,7 @@ public sealed class InMemoryImportCatalog
                 variant.Barcode,
                 variant.RetailPrice,
                 row.VariantName,
-                trackingMode,
+                TrackingMode.Quantity,
                 _unitOfMeasure,
                 null,
                 false));

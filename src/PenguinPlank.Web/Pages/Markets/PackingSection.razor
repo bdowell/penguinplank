@@ -1,7 +1,7 @@
 <section aria-labelledby="packing-heading">
     <h2 id="packing-heading">Packing</h2>
     <p class="text-body-secondary">
-        <strong>Pack and transfer</strong> moves stock from the workshop to this event's location.
+        <strong>Pack and transfer</strong> records stock you take from the workshop to this event.
         The checklist box only records that you checked the item off. It never moves stock.
     </p>
 
@@ -176,7 +176,7 @@
                 }
             </fieldset>
             <button type="button" class="btn btn-primary" disabled="@Busy"
-                    aria-label="Pack and transfer selected pieces of @(item.Label ?? item.Kind) to the event location"
+                    aria-label="Pack and transfer selected pieces of @(item.Label ?? item.Kind) to the event"
                     @onclick="() => PackPiecesAsync(item, pieces)">
                 Pack selected pieces and transfer to event
             </button>
@@ -190,7 +190,7 @@
                        @onchange="args => SetPackQuantity(item.ItemId, args)" />
             </div>
             <button type="button" class="btn btn-primary" disabled="@Busy"
-                    aria-label="Pack and transfer @(item.Label ?? item.Kind) to the event location"
+                    aria-label="Pack and transfer @(item.Label ?? item.Kind) to the event"
                     @onclick="() => PackQuantityAsync(item, remaining)">
                 Pack and transfer to event
             </button>

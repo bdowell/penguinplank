@@ -27,6 +27,10 @@ public sealed class InventoryApiClient : IInventoryApiClient
     }
 
     /// <inheritdoc />
+    public Task<ApiResult<WorkshopLocationResponse>> GetWorkshopLocationAsync(CancellationToken cancellationToken = default) =>
+        _sender.GetAsync<WorkshopLocationResponse>($"{Inventory}/workshop-location", cancellationToken);
+
+    /// <inheritdoc />
     public Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default)
     {
         string query = QueryStringBuilder.Build([new("variantId", QueryStringBuilder.Id(variantId))]);

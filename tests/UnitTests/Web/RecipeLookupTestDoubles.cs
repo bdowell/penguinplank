@@ -36,6 +36,9 @@ internal sealed class RecipeLookupCostingClient : ICostingApiClient
     public Task<ApiResult<LumberEstimateResponse>> EstimateAsync(LumberOrderContract order, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    public Task<ApiResult<LumberPlanResponse>> PlanLumberAsync(LumberOrderContract order, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     public Task<ApiResult<WoodTypeListResponse>> ListWoodTypesAsync(bool includeArchived, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 

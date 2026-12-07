@@ -1,0 +1,251 @@
+@using System.Globalization
+@using PenguinPlank.Web.Fulfillment
+@inject IJSRuntime JS
+@* The lumber to buy for the confirmed make quantities. Entering on-hand or Buy amounts only changes this session's plan. *@
+<section id="lumber-section" aria-labelledby="lumber-heading" class="print-shopping-list border rounded p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+        <h3 id="lumber-heading" class="h5 mb-0">
+            Lumber shopping list
+            @if (List is { IsPartial: true })
+            {
+                <span id="lumber-partial" class="badge text-bg-warning ms-1">Partial</span>
+            }
+        </h3>
+        @if (List is { Lines.Count: > 0 })
+        {
+            <div class="d-flex flex-wrap gap-2 no-print">
+                @if (List.Lines.Any(line => line.OnHand is null))
+                {
+                    <button id="lumber-assume-zero" type="button" class="btn btn-sm btn-outline-secondary" @onclick="AssumeZeroAsync">Assume zero on hand</button>
+                }
+                <button id="lumber-copy" type="button" class="btn btn-sm btn-outline-secondary" @onclick="CopyAsync">Copy shopping list</button>
+                <button id="lumber-print" type="button" class="btn btn-sm btn-outline-primary" @onclick="PrintAsync">Print shopping list</button>
+            </div>
+        }
+    </div>
+    <p id="lumber-scope" class="small mb-2">For: <strong>@ScopeLabel</strong>@(IsSingleOrder ? ". Scoped to this order; use All open orders for a shared lumber run." : ".")</p>
+    @if (_copyMessage is not null)
+    {
+        <p id="lumber-copy-status" role="status" class="small mb-2 no-print">@_copyMessage</p>
+    }
+    @if (_copyFallback is not null)
+    {
+        <label for="lumber-copy-text" class="form-label small no-print">Copy this text:</label>
+        <textarea id="lumber-copy-text" class="form-control form-control-sm mb-2 no-print" rows="6" readonly>@_copyFallback</textarea>
+    }
+    @if (Error is not null)
+    {
+        <div id="lumber-error" role="alert" class="alert alert-danger py-2">@Error</div>
+    }
+    else if (IsLoading)
+    {
+        <p role="status" class="text-body-secondary">Calculating lumber...</p>
+    }
+    else if (List is null || (List.Lines.Count == 0 && !List.IsPartial))
+    {
+        <p id="lumber-none" class="text-body-secondary">@(HasMake ? "No confirmed make quantities to estimate yet." : "Nothing to make, so no lumber is needed.")</p>
+    }
+    else
+    {
+        @if (List.Lines.Count > 0)
+        {
+            <div class="table-responsive">
+                <table id="lumber-table" class="table table-sm table-stack align-middle mb-2">
+                    <thead>
+                        <tr>
+                            <th scope="col">Wood</th>
+                            <th scope="col" class="text-end">Build requirement (bd ft)</th>
+                            <th scope="col" class="text-end">Usable on hand (bd ft)</th>
+                            <th scope="col" class="text-end">Buy (bd ft)</th>
+                            <th scope="col" class="text-end">Price / bd ft</th>
+                            <th scope="col" class="text-end">Estimated purchase cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (ShoppingListLine line in List.Lines)
+                        {
+                            string key = InputKey(line.Wood);
+                            <tr @key="line.Wood" data-wood="@line.Wood">
+                                <th scope="row" class="fw-normal">@line.Wood</th>
+                                <td data-label="Build requirement (bd ft)" class="text-end">@Feet(line.Required)</td>
+                                <td data-label="Usable on hand (bd ft)" class="text-end">
+                                    <label class="visually-hidden" for="@($"onhand-{key}")">Usable @line.Wood on hand, board feet</label>
+                                    <input id="@($"onhand-{key}")" class="form-control form-control-sm text-end no-print lumber-input" type="number" min="0" step="0.1"
+                                           placeholder="Unknown" value="@Value(line.OnHand)" @onchange="e => OnHandChangedAsync(line.Wood, e)" />
+                                    <span class="print-only">@(line.OnHand is decimal have ? Feet(have) : "Unknown")</span>
+                                </td>
+                                <td data-label="Buy (bd ft)" class="text-end">
+                                    <label class="visually-hidden" for="@($"buy-{key}")">@line.Wood to buy, board feet</label>
+                                    <input id="@($"buy-{key}")" class="form-control form-control-sm text-end no-print lumber-input" type="number" min="0" step="0.1"
+                                           placeholder="@(line.DefaultBuy is decimal suggested ? Feet(suggested) : "Unknown")" value="@Value(line.BuyOverride)" @onchange="e => BuyChangedAsync(line.Wood, e)" />
+                                    <span class="print-only">@(line.Buy is decimal buy ? Feet(buy) : "Unknown")</span>
+                                    @if (line.BuyOverride is not null)
+                                    {
+                                        <div class="small text-body-secondary no-print">Suggested @(line.DefaultBuy is decimal suggestion ? Feet(suggestion) : "Unknown")</div>
+                                    }
+                                    else if (line.DefaultBuy is null)
+                                    {
+                                        <div class="small text-warning-emphasis no-print">Enter on hand to suggest a quantity</div>
+                                    }
+                                </td>
+                                <td data-label="Price / bd ft" class="text-end">
+                                    @if (line.Price is decimal price)
+                                    {
+                                        <span>$@price.ToString("N2", CultureInfo.CurrentCulture)</span>
+                                        @if (line.PriceSource == "Recipe")
+                                        {
+                                            <div class="small text-body-secondary">recipe price</div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-warning-emphasis">Missing</span>
+                                    }
+                                </td>
+                                <td data-label="Estimated purchase cost" class="text-end">@(line.Cost is decimal cost ? "$" + cost.ToString("N2", CultureInfo.CurrentCulture) : "Unknown")</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th scope="row">Total@(List.IsPartial ? " (partial)" : string.Empty)</th>
+                            <td data-label="Build requirement (bd ft)" class="text-end">@Feet(List.Lines.Sum(line => line.Required))</td>
+                            <td data-label=""></td>
+                            <td data-label="Buy (bd ft)" class="text-end">@Feet(List.Lines.Sum(line => line.Buy ?? 0m))</td>
+                            <td data-label=""></td>
+                            <td id="lumber-total" data-label="Estimated purchase cost" class="text-end fw-semibold">@List.TotalText(CultureInfo.CurrentCulture)</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        }
+        <ul id="lumber-gaps" class="small mb-1">
+            @foreach (string note in ShoppingListText.Describe(List, CultureInfo.CurrentCulture))
+            {
+                <li class="text-warning-emphasis">@note</li>
+            }
+        </ul>
+        @if (MissingRecipeLinks.Count > 0)
+        {
+            <ul id="lumber-missing" class="list-unstyled small mb-1 no-print">
+                @foreach ((Guid variantId, string title) in MissingRecipeLinks)
+                {
+                    <li>@title: <a href="@($"workshop/recipes?variantId={variantId:D}")">Add recipe</a></li>
+                }
+            </ul>
+        }
+        <p class="form-text mb-0">Board feet use finished volume plus each recipe's waste allowance, for the confirmed Need to make units only. Allow for supplier minimums and board sizes with the Buy column. Costs exclude tax and delivery.</p>
+    }
+</section>
+@code {
+    private string? _copyMessage;
+    private string? _copyFallback;
+
+    /// <summary>Gets or sets the list, or <see langword="null"/> while loading or when nothing is needed.</summary>
+    [Parameter]
+    public ShoppingList? List { get; set; }
+
+    /// <summary>Gets or sets what the list covers, for example "All open orders (3)".</summary>
+    [Parameter, EditorRequired]
+    public string ScopeLabel { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the list is for one order.</summary>
+    [Parameter]
+    public bool IsSingleOrder { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the view has anything to make.</summary>
+    [Parameter]
+    public bool HasMake { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the requirements are loading.</summary>
+    [Parameter]
+    public bool IsLoading { get; set; }
+
+    /// <summary>Gets or sets why the requirements could not be read.</summary>
+    [Parameter]
+    public string? Error { get; set; }
+
+    /// <summary>Gets or sets the products to make that need a recipe.</summary>
+    [Parameter]
+    public IReadOnlyList<(Guid VariantId, string Title)> MissingRecipeLinks { get; set; } = [];
+
+    /// <summary>Gets or sets the on-hand and Buy amounts for this scope; edits change them in place.</summary>
+    [Parameter, EditorRequired]
+    public LumberInputs Inputs { get; set; } = new();
+
+    /// <summary>Gets or sets the callback raised after an amount changed, so the parent rebuilds the list.</summary>
+    [Parameter]
+    public EventCallback OnInputsChanged { get; set; }
+
+    private static string Feet(decimal value) => value.ToString("N1", CultureInfo.CurrentCulture);
+
+    private static string Value(decimal? value) => value?.ToString("0.###", CultureInfo.InvariantCulture) ?? string.Empty;
+
+    private static string InputKey(string wood) => Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(wood)).ToLowerInvariant();
+
+    // A blank or invalid entry means unknown; a negative one is treated as zero.
+    private static decimal? Parse(ChangeEventArgs args) =>
+        decimal.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) ? Math.Max(0m, value) : null;
+
+    private Task OnHandChangedAsync(string wood, ChangeEventArgs args)
+    {
+        if (Parse(args) is decimal value)
+        {
+            Inputs.OnHand[wood] = value;
+        }
+        else
+        {
+            Inputs.OnHand.Remove(wood);
+        }
+
+        return OnInputsChanged.InvokeAsync();
+    }
+
+    private Task BuyChangedAsync(string wood, ChangeEventArgs args)
+    {
+        if (Parse(args) is decimal value)
+        {
+            Inputs.BuyOverride[wood] = value;
+        }
+        else
+        {
+            Inputs.BuyOverride.Remove(wood);
+        }
+
+        return OnInputsChanged.InvokeAsync();
+    }
+
+    private Task AssumeZeroAsync()
+    {
+        if (List is not null)
+        {
+            LumberShoppingListBuilder.AssumeZeroOnHand(List, Inputs);
+        }
+
+        return OnInputsChanged.InvokeAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        if (List is null)
+        {
+            return;
+        }
+
+        string text = ShoppingListText.Format(ScopeLabel, List, CultureInfo.CurrentCulture);
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            _copyMessage = "Shopping list copied.";
+            _copyFallback = null;
+        }
+        catch (JSException)
+        {
+            // The browser refused clipboard access, so show the text to copy by hand.
+            _copyMessage = "The browser did not allow copying. Select the text below and copy it.";
+            _copyFallback = text;
+        }
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+}

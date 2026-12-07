@@ -181,6 +181,64 @@ public sealed class FulfillmentStockReaderIntegrationTests : IClassFixture<SqlSe
     }
 
     [Fact]
+    public async Task LinkWorkshopShopifyLocationAsync_NoMapping_AddsOneToTheWorkshopAsync()
+    {
+        Guid connectionId = Guid.NewGuid();
+        string account = $"{Guid.NewGuid():N}.example";
+        string shopGid = $"gid://shopify/Location/{Guid.NewGuid():N}";
+        await using (PenguinPlankDbContext context = _fixture.CreateContext())
+        {
+            context.IntegrationConnections.Add(new IntegrationConnection { Id = connectionId, Platform = "Shopify", Account = account, ApiVersion = "2025-01" });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext writing = _fixture.CreateContext())
+        {
+            var store = new EfShopifySyncStore(writing, new GuidIdentifierGenerator(), TimeProvider.System);
+            string? linked = await store.LinkWorkshopShopifyLocationAsync(
+                new PenguinPlank.Application.ShopifySync.ShopifySyncConnection(connectionId, "Shopify", account, "2025-01"),
+                new PenguinPlank.Application.ShopifySync.ShopifyLocation(shopGid, "2288 Starflower Drive"),
+                CancellationToken.None);
+            Assert.Equal(shopGid, linked);
+        }
+
+        await using PenguinPlankDbContext reading = _fixture.CreateContext();
+        EntityMapping mapping = Assert.Single(reading.EntityMappings.Where(item => item.ConnectionId == connectionId));
+        Assert.Equal((shopGid, s_workshop, "Location"), (mapping.ExternalId, mapping.InternalId, mapping.OwnerType));
+        var sync = new EfShopifySyncStore(reading, new GuidIdentifierGenerator(), TimeProvider.System);
+        Assert.Equal(shopGid, await sync.GetWorkshopShopifyLocationIdAsync(connectionId, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task LinkWorkshopShopifyLocationAsync_MappedToASyncCreatedLocation_PointsItAtTheWorkshopAsync()
+    {
+        Guid connectionId = Guid.NewGuid();
+        string account = $"{Guid.NewGuid():N}.example";
+        string shopGid = $"gid://shopify/Location/{Guid.NewGuid():N}";
+        Guid created = Guid.NewGuid();
+        await using (PenguinPlankDbContext context = _fixture.CreateContext())
+        {
+            context.IntegrationConnections.Add(new IntegrationConnection { Id = connectionId, Platform = "Shopify", Account = account, ApiVersion = "2025-01" });
+            context.Locations.Add(new Location { Id = created, LocationCode = $"SHOPIFY-{created:N}", Name = "2288 Starflower Drive", Type = LocationType.Shopify });
+            context.EntityMappings.Add(Mapping(connectionId, account, shopGid, created));
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext writing = _fixture.CreateContext())
+        {
+            var store = new EfShopifySyncStore(writing, new GuidIdentifierGenerator(), TimeProvider.System);
+            await store.LinkWorkshopShopifyLocationAsync(
+                new PenguinPlank.Application.ShopifySync.ShopifySyncConnection(connectionId, "Shopify", account, "2025-01"),
+                new PenguinPlank.Application.ShopifySync.ShopifyLocation(shopGid, "2288 Starflower Drive"),
+                CancellationToken.None);
+        }
+
+        await using PenguinPlankDbContext reading = _fixture.CreateContext();
+        EntityMapping mapping = Assert.Single(reading.EntityMappings.Where(item => item.ConnectionId == connectionId));
+        Assert.Equal(s_workshop, mapping.InternalId);
+    }
+
+    [Fact]
     public async Task ReadAsync_NoVariants_ReturnsNoItemsAsync()
     {
         await using PenguinPlankDbContext reading = _fixture.CreateContext();

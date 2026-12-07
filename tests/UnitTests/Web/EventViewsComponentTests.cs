@@ -82,69 +82,31 @@ public sealed class EventViewsComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task EventDetails_Allocations_ShowPlannedAllocatedPackedAndShortageAsync()
+    public async Task EventDetails_Owner_ShowsNoAllocationsAndNoEventLocationAsync()
     {
-        SignIn("Staff");
-        _markets.Allocations = Allocations(planned: 10, allocated: 6, packed: 2, shortage: 4);
+        SignIn("Owner");
+        _markets.Allocations = Allocations(10, 6, 2, 4);
 
         IRenderedComponent<EventDetails> page = RenderDetails();
-        await WaitForTextAsync(page, "Short by 4");
+        await WaitForTextAsync(page, "Venue");
 
-        IElement table = page.Find("table[aria-label='Variant allocation summary']");
-        string[] terms = [.. table.QuerySelectorAll("thead th").Select(th => th.TextContent)];
-        string[] values = [.. table.QuerySelectorAll("tbody tr td").Select(td => td.TextContent.Trim())];
-        Assert.Equal(["Variant", "Planned", "Allocated", "Packed", "Shortage"], terms);
-        Assert.Equal(["10", "6", "2", "Short by 4"], values);
+        Assert.Empty(page.FindAll("#allocations-heading"));
+        Assert.Empty(page.FindAll("#allocation-variant"));
+        Assert.DoesNotContain("Event location", page.Markup, StringComparison.Ordinal);
+        Assert.Equal(0, _markets.AllocationReads);
     }
 
     [Fact]
-    public async Task EventDetails_Staff_HasNoAllocateFormReleaseButtonOrFeesAsync()
+    public async Task EventDetails_Staff_ShowsNoFeesOrEditLinkAsync()
     {
         SignIn("Staff");
         _markets.Allocations = Allocations(10, 6, 2, 4);
 
         IRenderedComponent<EventDetails> page = RenderDetails();
-        await WaitForTextAsync(page, "Short by 4");
+        await WaitForTextAsync(page, "Venue");
 
-        Assert.Empty(page.FindAll("#allocation-variant"));
-        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Contains("Release allocation", StringComparison.Ordinal));
         Assert.DoesNotContain("fee", page.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(page.FindAll("a[href$='/edit']"));
-    }
-
-    [Fact]
-    public async Task EventDetails_Owner_AllocatesStockWithIdempotencyKeyAndReloadsAsync()
-    {
-        SignIn("Owner");
-        _markets.Allocations = Allocations(10, 6, 2, 4);
-        IRenderedComponent<EventDetails> page = RenderDetails();
-        await WaitForTextAsync(page, "Short by 4");
-
-        page.Find("#allocation-variant").Change(s_variantId.ToString());
-        page.Find("#allocation-quantity").Change("4");
-        page.Find("form[aria-label='Allocate stock']").Submit();
-        await WaitForTextAsync(page, "Stock allocated. Nothing was moved yet.");
-
-        (Guid eventId, CreateAllocationContract request, string? key) = Assert.Single(_markets.AllocateCalls);
-        Assert.Equal(s_eventId, eventId);
-        Assert.Equal(s_variantId, request.VariantId);
-        Assert.Equal(4, request.Quantity);
-        Assert.Equal("key-1", key);
-        Assert.True(_markets.AllocationReads >= 2);
-    }
-
-    [Fact]
-    public async Task EventDetails_Owner_ReleasesReservedAllocationWithItsETagAsync()
-    {
-        SignIn("Owner");
-        _markets.Allocations = Allocations(10, 6, 2, 4);
-        IRenderedComponent<EventDetails> page = RenderDetails();
-        await WaitForTextAsync(page, "Short by 4");
-
-        Button(page, "Release allocation").Click();
-        await WaitForTextAsync(page, "Allocation released.");
-
-        Assert.Equal((s_allocationId, "alloc-v1"), _markets.ReleaseCalls.Single());
     }
 
     [Fact]
@@ -156,7 +118,7 @@ public sealed class EventViewsComponentTests : IDisposable
 
         page.Find($"#pack-qty-{s_itemId}").Change("3");
         Button(page, "Pack and transfer to event").Click();
-        await WaitForTextAsync(page, "Packed 3 and transferred to the event location.");
+        await WaitForTextAsync(page, "Packed 3 for the event.");
 
         PackCall call = Assert.Single(_markets.PackCalls);
         Assert.Equal(s_itemId, call.ItemId);
@@ -205,7 +167,7 @@ public sealed class EventViewsComponentTests : IDisposable
 
         Assert.Equal("alert", page.Find("div[aria-live]").GetAttribute("role"));
         Button(page, "Try again").Click();
-        await WaitForTextAsync(page, "transferred to the event location");
+        await WaitForTextAsync(page, "for the event");
 
         Assert.Equal(["key-1", "key-1"], _markets.PackCalls.Select(c => c.Key));
     }
@@ -529,6 +491,9 @@ public sealed class EventViewsComponentTests : IDisposable
 
         public Task<ApiResult<AvailableStockResponse>> GetAvailableStockAsync(Guid variantId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<ApiResult<WorkshopLocationResponse>> GetWorkshopLocationAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApiResult.Success(new WorkshopLocationResponse { LocationId = s_locationId }));
 
         public Task<ApiResult<PagedResponse<InventoryMovementResponse>>> ListMovementsAsync(InventoryMovementQuery query, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

@@ -55,6 +55,10 @@ public class ApplyImportPreviewUseCaseTests
         Assert.Equal("each", mug.UnitOfMeasure);
         Assert.Equal(10.00m, mug.RetailPrice);
         Assert.Null(mug.Name);
+
+        // The stored decision says Serialized for Plate, but every imported variant is tracked by quantity.
+        CreateVariantRequest plate = Assert.Single(harness.Writer.Variants, variant => variant.Sku == "SKU-2");
+        Assert.Equal(TrackingMode.Quantity, plate.TrackingMode);
         Assert.Equal(
             ["p:mug", "p:plate", "v:mug|default title||", "v:plate|default title||"],
             harness.Mappings.Requests.Select(request => request.ExternalId).Order(StringComparer.Ordinal));

@@ -28,6 +28,13 @@ public interface IInventoryReader
     /// <returns>The quantity available to fulfill an unallocated order, or a failure.</returns>
     Task<Result<int>> GetAvailableQuantityAsync(Guid variantId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Finds the Workshop Location. The business holds its stock in one place, so screens use it without asking.
+    /// </summary>
+    /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
+    /// <returns>The Workshop Location identifier, or <see langword="null"/> when no active Workshop Location exists.</returns>
+    Task<Guid?> GetWorkshopLocationIdAsync(CancellationToken cancellationToken);
+
     /// <summary>Lists ledger movements matching the query, as a page with a total count.</summary>
     /// <param name="query">The movement filter and paging intent.</param>
     /// <param name="actor">The authenticated actor, used to scope cost fields.</param>

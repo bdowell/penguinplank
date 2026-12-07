@@ -3589,8 +3589,21 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateOnly>("ShipDate")
                         .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("ShippedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ShopifyOrderReference")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -3619,6 +3632,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("FaireOrderId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("MatchVerifiedAtUtc")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<int>("Position")
                         .HasColumnType("int");
