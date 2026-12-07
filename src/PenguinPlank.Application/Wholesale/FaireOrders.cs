@@ -5,8 +5,8 @@ using PenguinPlank.Domain.Common;
 
 namespace PenguinPlank.Application.Wholesale;
 
-/// <summary>One reviewed or unresolved imported order line.</summary>
-public sealed record FaireOrderLineView(Guid Id, string? Sku, string Description, int Quantity, decimal UnitPrice, Guid? VariantId, string? VariantLabel, string ETag);
+/// <summary>One reviewed or unresolved imported order line. <c>ProductDescription</c> is the matched product name and its wood.</summary>
+public sealed record FaireOrderLineView(Guid Id, string? Sku, string Description, int Quantity, decimal UnitPrice, Guid? VariantId, string? VariantLabel, string ETag, string? ProductDescription = null);
 
 /// <summary>An imported order and its lines.</summary>
 public sealed record FaireOrderView(Guid Id, string OrderNumber, DateOnly OrderDate, DateOnly ShipDate, IReadOnlyList<FaireOrderLineView> Lines);

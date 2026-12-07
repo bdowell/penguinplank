@@ -24,14 +24,51 @@ public sealed class EfFaireOrderCatalog(
             from line in context.FaireOrderLines.AsNoTracking()
             join variant in context.ProductVariants.AsNoTracking() on line.VariantId equals variant.Id into matches
             from variant in matches.DefaultIfEmpty()
+            join product in context.Products.AsNoTracking() on variant.ProductId equals product.Id into products
+            from product in products.DefaultIfEmpty()
             orderby line.Position
-            select new { Line = line, Variant = variant })
+            select new { Line = line, Variant = variant, ProductName = product == null ? null : product.Name })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        Guid[] variantIds = [.. lines.Where(row => row.Variant is not null).Select(row => row.Variant!.Id).Distinct()];
+        (ILookup<Guid, string> variantWoods, ILookup<Guid, string> recipeWoods) = await LoadWoodsAsync(variantIds, cancellationToken).ConfigureAwait(false);
         return [.. orders.Select(order => new FaireOrderView(order.Id, order.OrderNumber, order.OrderDate, order.ShipDate,
             [.. lines.Where(row => row.Line.FaireOrderId == order.Id).Select(row => new FaireOrderLineView(
                 row.Line.Id, row.Line.Sku, row.Line.Description, row.Line.Quantity, row.Line.UnitPrice, row.Line.VariantId,
                 row.Variant is null ? null : row.Variant.Sku + (row.Variant.Name == null ? "" : " — " + row.Variant.Name),
-                ETag.Encode(row.Line.RowVersion)))]))];
+                ETag.Encode(row.Line.RowVersion),
+                row.Variant is null
+                    ? null
+                    : FaireLineDescription.Build(row.ProductName, [.. variantWoods[row.Variant.Id]], [.. recipeWoods[row.Variant.Id]])))]))];
+    }
+
+    // The woods set on each variant (largest share first) and, as a fallback, the woods its lumber recipe names.
+    private async Task<(ILookup<Guid, string> VariantWoods, ILookup<Guid, string> RecipeWoods)> LoadWoodsAsync(
+        Guid[] variantIds, CancellationToken cancellationToken)
+    {
+        if (variantIds.Length == 0)
+        {
+            return (Array.Empty<(Guid, string)>().ToLookup(item => item.Item1, item => item.Item2),
+                Array.Empty<(Guid, string)>().ToLookup(item => item.Item1, item => item.Item2));
+        }
+
+        var variantRows = await (
+            from wood in context.VariantWoods.AsNoTracking()
+            join species in context.WoodSpecies.AsNoTracking() on wood.WoodSpeciesId equals species.Id
+            where variantIds.Contains(wood.VariantId)
+            orderby wood.Proportion descending, species.Name
+            select new { wood.VariantId, species.Name })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var recipeRows = await (
+            from recipe in context.LumberRecipes.AsNoTracking()
+            join part in context.LumberRecipeParts.AsNoTracking() on recipe.Id equals part.LumberRecipeId
+            join strip in context.LumberRecipeStrips.AsNoTracking() on part.Id equals strip.LumberRecipePartId
+            join species in context.WoodSpecies.AsNoTracking() on strip.WoodSpeciesId equals species.Id
+            where variantIds.Contains(recipe.VariantId)
+            select new { recipe.VariantId, species.Name })
+            .Distinct()
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return (variantRows.ToLookup(row => row.VariantId, row => row.Name),
+            recipeRows.OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToLookup(row => row.VariantId, row => row.Name));
     }
 
     public async Task<Result<Guid>> ImportAsync(byte[] pdf, CancellationToken cancellationToken)

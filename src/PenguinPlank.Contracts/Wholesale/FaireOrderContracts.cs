@@ -1,7 +1,7 @@
 namespace PenguinPlank.Contracts.Wholesale;
 
-/// <summary>One imported order line and its reviewed catalog mapping.</summary>
-public sealed record FaireOrderLineResponse(Guid Id, string? Sku, string Description, int Quantity, decimal UnitPrice, Guid? VariantId, string? VariantLabel, string ETag);
+/// <summary>One imported order line and its reviewed catalog mapping. <c>ProductDescription</c> is the matched product name and its wood, such as "Bread Board — Cherry".</summary>
+public sealed record FaireOrderLineResponse(Guid Id, string? Sku, string Description, int Quantity, decimal UnitPrice, Guid? VariantId, string? VariantLabel, string ETag, string? ProductDescription = null);
 
 /// <summary>An imported Faire order.</summary>
 public sealed record FaireOrderResponse(Guid Id, string OrderNumber, DateOnly OrderDate, DateOnly ShipDate, IReadOnlyList<FaireOrderLineResponse> Lines);

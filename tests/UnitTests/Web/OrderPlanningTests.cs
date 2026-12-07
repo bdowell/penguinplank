@@ -76,6 +76,22 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
+    public void Plan_MatchedLine_TitlesTheRowWithProductAndWoodAndKeepsSkuAndShipDateBelow()
+    {
+        _fulfillment.Stock[_first] = 0;
+        var order = new FaireOrderResponse(Guid.NewGuid(), "FA-1", new DateOnly(2026, 12, 2), s_ship,
+            [new FaireOrderLineResponse(Guid.NewGuid(), "BB-CH-01", "Bread board", 2, 10, _first, "BB-CH-01 — Cherry / 8\" x 12\"", "\"version\"", "Crumb-Catching Bread Board — Cherry (4/4)")]);
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(order);
+
+        AngleSharp.Dom.IElement header = page.Find($"{RowSelector(_first, "FA-1")} th");
+        AngleSharp.Dom.IElement[] lines = [.. header.Children.Where(child => child.TagName == "DIV")];
+        Assert.Equal("Crumb-Catching Bread Board — Cherry (4/4)", lines[0].TextContent.Trim());
+        Assert.Contains("BB-CH-01", lines[1].TextContent, StringComparison.Ordinal);
+        Assert.Contains($"ships {s_ship:d}", lines[1].TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Plan_TwoLinesOfOneVariantInOneOrder_ShowsBothRowsAndSurvivesARerender()
     {
         _fulfillment.Stock[_first] = 0;

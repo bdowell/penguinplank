@@ -18,7 +18,7 @@ public static class FaireOrderEndpoints
             IReadOnlyList<FaireOrderView> orders = await catalog.ListAsync(context.RequestAborted).ConfigureAwait(false);
             return Results.Ok(orders.Select(order => new FaireOrderResponse(order.Id, order.OrderNumber, order.OrderDate, order.ShipDate,
                 [.. order.Lines.Select(line => new FaireOrderLineResponse(line.Id, line.Sku, line.Description, line.Quantity,
-                    line.UnitPrice, line.VariantId, line.VariantLabel, line.ETag))])));
+                    line.UnitPrice, line.VariantId, line.VariantLabel, line.ETag, line.ProductDescription))])));
         });
         group.MapPost("/", ImportAsync).RequireRateLimiting(RateLimitingOptions.CostlyPolicyName);
         group.MapPut("/lines/{lineId:guid}", async (

@@ -834,7 +834,7 @@
         {
             bool inShopify = Basket.OrdersAlreadyInShopify.Contains(order.Id);
             demand.AddRange(order.Lines.Select((line, position) => new DemandLine(
-                order.OrderNumber, order.ShipDate, position, line.VariantId, line.VariantLabel, line.Sku, line.Description, line.Quantity, inShopify)));
+                order.OrderNumber, order.ShipDate, position, line.VariantId, line.ProductDescription ?? line.VariantLabel, line.Sku, line.Description, line.Quantity, inShopify)));
         }
 
         demand.AddRange(ManualItems.Select((item, position) => new DemandLine("Manual", null, position, item.VariantId, item.Label, null, item.Label, item.Quantity)));
