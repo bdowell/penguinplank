@@ -103,6 +103,22 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Workshop_Loaded_SummarizesProductionAsOneSwimLanePerWorkflowAsync()
+    {
+        await SignInAsync("Staff");
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        AngleSharp.Dom.IElement lane = page.Find($"#lane-{s_workflowId:N}");
+        Assert.Contains("6 units", lane.QuerySelector("h3")!.TextContent, StringComparison.Ordinal);
+        AngleSharp.Dom.IElement[] stages = [.. lane.QuerySelectorAll(".swim-stage")];
+        Assert.Equal(["Cut", "Dry"], stages.Select(stage => stage.GetAttribute("data-stage")));
+        Assert.Contains("SKU-1 Plank ×4", stages[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Waiting", stages[1].TextContent, StringComparison.Ordinal);
+        Assert.Equal($"workshop#line-{s_readyLineId:N}", stages[0].QuerySelector("a.swim-chip")!.GetAttribute("href"));
+    }
+
+    [Fact]
     public async Task Workshop_Staff_HidesOwnerControlsAndDisablesAdvanceWhileWaitingAsync()
     {
         await SignInAsync("Staff");
