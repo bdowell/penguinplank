@@ -2795,6 +2795,17 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<string>("SourceOrderChannel")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("SourceOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceOrderNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("Status")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -2815,6 +2826,8 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProductionWorkflowId");
+
+                    b.HasIndex("SourceOrderId");
 
                     b.HasIndex("TargetDate");
 

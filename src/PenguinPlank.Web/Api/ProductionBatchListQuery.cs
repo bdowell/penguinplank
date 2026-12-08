@@ -18,6 +18,12 @@ public sealed record ProductionBatchListQuery
     /// <summary>Gets the variant filter.</summary>
     public Guid? VariantId { get; init; }
 
+    /// <summary>Gets only batches made for this stored order, or <see langword="null" /> for any.</summary>
+    public Guid? SourceOrderId { get; init; }
+
+    /// <summary>Gets whether to list only in-progress batches made for an order.</summary>
+    public bool InProgressForOrders { get; init; }
+
     /// <summary>Gets the paging options.</summary>
     public PagingOptions Paging { get; init; } = new();
 
@@ -30,6 +36,8 @@ public sealed record ProductionBatchListQuery
         new("targetFrom", QueryStringBuilder.Date(TargetFrom)),
         new("targetTo", QueryStringBuilder.Date(TargetTo)),
         new("variantId", QueryStringBuilder.Id(VariantId)),
+        new("sourceOrderId", QueryStringBuilder.Id(SourceOrderId)),
+        new("inProgressForOrders", InProgressForOrders ? "true" : null),
         .. Paging.ToParameters(),
     ]);
 }

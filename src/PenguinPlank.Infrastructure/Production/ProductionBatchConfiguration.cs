@@ -39,5 +39,10 @@ internal sealed class ProductionBatchConfiguration : IEntityTypeConfiguration<Pr
             .IsRequired();
 
         builder.HasIndex(batch => batch.TargetDate);
+
+        // The order a batch was made for, so the board can say which order it serves and Order Planning can find it.
+        builder.Property(batch => batch.SourceOrderChannel).HasMaxLength(PenguinPlank.Domain.Production.BatchSourceOrderPolicy.MaximumChannelLength);
+        builder.Property(batch => batch.SourceOrderNumber).HasMaxLength(PenguinPlank.Domain.Production.BatchSourceOrderPolicy.MaximumOrderNumberLength);
+        builder.HasIndex(batch => batch.SourceOrderId);
     }
 }

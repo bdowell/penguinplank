@@ -81,7 +81,8 @@ public static class WorkshopBoardBuilder
                 lines,
                 batchStages,
                 batch.ETag,
-                batch.CanDelete));
+                batch.CanDelete,
+                batch.SourceOrder is { } order ? order.Channel + " order " + order.OrderNumber : null));
 
             if (!linesByWorkflow.TryGetValue(batch.WorkflowId, out List<BoardLine>? workflowLines))
             {

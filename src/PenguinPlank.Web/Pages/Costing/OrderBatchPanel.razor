@@ -1,0 +1,326 @@
+@using System.Globalization
+@using PenguinPlank.Contracts.Common
+@using PenguinPlank.Contracts.Production
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@using PenguinPlank.Web.Fulfillment
+@using PenguinPlank.Web.Operations
+@implements IDisposable
+@inject IProductionApiClient ProductionApi
+@inject ICostingApiClient CostingApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject PlanningBasket Basket
+@* Creates one production batch per product in an order, each with its own workflow. A product needs a lumber recipe first. *@
+<section id="order-batches" aria-labelledby="order-batches-heading" class="border rounded p-3 mb-3 no-print">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h3 id="order-batches-heading" class="h5 mb-0">Create batches for @Order.Channel order @Order.Number</h3>
+        <button id="order-batches-close" type="button" class="btn btn-sm btn-link" @onclick="OnClose">Close</button>
+    </div>
+    @if (_loadError is not null)
+    {
+        <div role="alert" class="alert alert-danger py-2">@_loadError</div>
+    }
+    else if (_draft is null)
+    {
+        <p role="status" class="text-body-secondary">Loading workflows and recipes...</p>
+    }
+    else
+    {
+        OrderBatchDraft draft = _draft;
+        <p class="small text-body-secondary">One batch is created for each selected product. Quantities start at the plan's Need to make; change them if needed.</p>
+        @if (_workflows.Count == 0)
+        {
+            <div id="order-batches-no-workflow" role="alert" class="alert alert-warning py-2">There is no active workflow yet. <a href="workshop/workflows/new">Create a workflow</a> first.</div>
+        }
+        <div class="table-responsive">
+            <table id="order-batches-table" class="table table-sm table-stack align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Make</th>
+                        <th scope="col">Product</th>
+                        <th scope="col" class="text-end">Quantity</th>
+                        <th scope="col">Workflow</th>
+                        <th scope="col">Recipe</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (OrderBatchItem item in draft.Items)
+                    {
+                        string key = item.VariantId.ToString("N");
+                        <tr @key="item.VariantId" id="@($"batch-item-{key}")">
+                            <td data-label="Make">
+                                @if (item.CreatedBatchId is Guid created)
+                                {
+                                    <a id="@($"batch-item-{key}-created")" class="small" href="@OperationsRoutes.Batch(created)">Batch created</a>
+                                }
+                                else if (item.InProgressBatch is { } inProgress)
+                                {
+                                    <a id="@($"batch-item-{key}-in-production")" class="badge text-bg-info text-decoration-none" href="@OperationsRoutes.Batch(inProgress.BatchId)">In production</a>
+                                }
+                                else
+                                {
+                                    <input id="@($"batch-item-{key}-selected")" class="form-check-input" type="checkbox" checked="@item.Selected" disabled="@_busy"
+                                           aria-label="@($"Create a batch for {item.Title}")" @onchange="e => Change(() => item.Selected = e.Value is true)" />
+                                }
+                            </td>
+                            <th scope="row" class="fw-normal">
+                                <div class="fw-semibold">@item.Title</div>
+                                <div class="small text-body-secondary">SKU @(item.Sku ?? "not set") &middot; ordered @item.Ordered, need to make @item.Make</div>
+                                @if (item.InProgressBatch is { } current && item.CreatedBatchId is null)
+                                {
+                                    <div class="small text-info-emphasis">A batch of @current.PlannedQuantity is in progress for this order (@current.Status). Finish or cancel it before starting another.</div>
+                                }
+                                @if (item.CompletedBatches > 0)
+                                {
+                                    <div class="small text-body-secondary">Already made for this order in @item.CompletedBatches completed @(item.CompletedBatches == 1 ? "batch" : "batches").</div>
+                                }
+                                @if (item.Error is not null)
+                                {
+                                    <div class="small text-danger" role="alert">@item.Error</div>
+                                }
+                            </th>
+                            <td data-label="Quantity" class="text-end">
+                                <label class="visually-hidden" for="@($"batch-item-{key}-quantity")">Quantity of @item.Title</label>
+                                <input id="@($"batch-item-{key}-quantity")" class="form-control form-control-sm text-end" type="number" min="1" step="1" inputmode="numeric"
+                                       value="@item.Quantity" disabled="@(_busy || item.IsInProduction)" @onchange="e => Change(() => item.Quantity = e.Value?.ToString())" />
+                            </td>
+                            <td data-label="Workflow">
+                                <label class="visually-hidden" for="@($"batch-item-{key}-workflow")">Workflow for @item.Title</label>
+                                <select id="@($"batch-item-{key}-workflow")" class="form-select form-select-sm" disabled="@(_busy || item.IsInProduction)"
+                                        value="@(item.WorkflowId?.ToString() ?? string.Empty)" @onchange="e => Change(() => item.WorkflowId = Guid.TryParse(e.Value?.ToString(), out Guid id) ? id : null)">
+                                    <option value="">Choose a workflow</option>
+                                    @foreach (WorkflowResponse workflow in _workflows)
+                                    {
+                                        <option value="@workflow.WorkflowId">@workflow.Name</option>
+                                    }
+                                </select>
+                            </td>
+                            <td data-label="Recipe">
+                                @if (item.HasRecipe)
+                                {
+                                    <span class="small text-success">Recipe saved</span>
+                                }
+                                else
+                                {
+                                    <a id="@($"batch-item-{key}-recipe")" class="btn btn-sm btn-warning" href="@RecipeHref(item)">Create recipe</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (draft.Excluded.Count > 0)
+        {
+            <p id="order-batches-excluded" class="small text-warning-emphasis">Not matched to a product, so no batch: @string.Join("; ", draft.Excluded). Match these lines below first.</p>
+        }
+        <div class="row g-2 align-items-end mb-2">
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-0" for="order-batches-target">Target date</label>
+                <input id="order-batches-target" class="form-control form-control-sm" type="date" value="@draft.TargetDate" disabled="@_busy"
+                       @onchange="e => Change(() => draft.TargetDate = e.Value?.ToString())" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-0" for="order-batches-priority">Priority</label>
+                <input id="order-batches-priority" class="form-control form-control-sm" inputmode="numeric" value="@draft.Priority" disabled="@_busy"
+                       @onchange="e => Change(() => draft.Priority = e.Value?.ToString())" />
+            </div>
+            <div class="col-12 col-md-auto">
+                <button id="order-batches-create" type="button" class="btn btn-primary" disabled="@(_busy || draft.MissingRecipes.Count > 0 || _workflows.Count == 0)" @onclick="CreateAsync">
+                    @(_busy ? "Creating..." : "Create batches")
+                </button>
+            </div>
+        </div>
+        @if (draft.MissingRecipes.Count > 0)
+        {
+            <p id="order-batches-needs-recipe" class="small text-warning-emphasis mb-1">Create a recipe for @string.Join(", ", draft.MissingRecipes.Select(item => item.Title)) before creating the batches, or untick those products.</p>
+        }
+        @if (_problems.Count > 0)
+        {
+            <ul id="order-batches-problems" class="small text-danger mb-1" role="alert">
+                @foreach (string problem in _problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        }
+        @if (_factsWarning is not null)
+        {
+            <p id="order-batches-facts-warning" class="small text-warning-emphasis mb-1">@_factsWarning</p>
+        }
+        @if (_status is not null)
+        {
+            <p id="order-batches-status" role="status" class="small mb-0">@_status</p>
+        }
+    }
+</section>
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<WorkflowResponse> _workflows = [];
+    private OrderBatchDraft? _draft;
+    private IReadOnlyList<string> _problems = [];
+    private string? _loadError;
+    private string? _status;
+    private string? _factsWarning;
+    private bool _busy;
+
+    /// <summary>Gets or sets the order.</summary>
+    [Parameter, EditorRequired]
+    public PlanOrder Order { get; set; } = null!;
+
+    /// <summary>Gets or sets the order's single-order view, which carries its make quantities.</summary>
+    [Parameter, EditorRequired]
+    public PlanViewModel View { get; set; } = null!;
+
+    /// <summary>Gets or sets the address of this panel, used to come back from the recipe editor.</summary>
+    [Parameter, EditorRequired]
+    public string ReturnUrl { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the close command.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>Gets or sets the callback run after batches are created, so the order's batch list can refresh.</summary>
+    [Parameter]
+    public EventCallback OnBatchesCreated { get; set; }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            ApiResult<PagedResponse<WorkflowResponse>> workflows = await ProductionApi.ListWorkflowsAsync(false, new PagingOptions(PageSize: 100), _cts.Token);
+            if (workflows.Error is not null || workflows.Value is null)
+            {
+                _loadError = "Workflows could not be loaded. " + (workflows.Error is null ? string.Empty : CatalogMessages.DescribeLoad(workflows.Error));
+                return;
+            }
+
+            _workflows = [.. workflows.Value.Items.Where(workflow => workflow.ActiveFlag).OrderBy(workflow => workflow.Name, StringComparer.OrdinalIgnoreCase)];
+
+            // A draft started earlier in this session is kept, so choices survive a trip to the recipe editor.
+            if (!Basket.BatchDrafts.TryGetValue(Order.Key, out OrderBatchDraft? draft))
+            {
+                draft = OrderBatchDraft.Create(Order, View, [.. _workflows.Select(workflow => workflow.WorkflowId)]);
+                Basket.BatchDrafts[Order.Key] = draft;
+            }
+
+            await RefreshFactsAsync(draft);
+            _draft = draft;
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left.
+        }
+    }
+
+    // Reads which products have recipes and which already have batches for this order.
+    private async Task RefreshFactsAsync(OrderBatchDraft draft)
+    {
+        Guid[] variants = [.. draft.Items.Select(item => item.VariantId)];
+        HashSet<Guid> recipes = [];
+        if (variants.Length > 0)
+        {
+            ApiResult<PenguinPlank.Contracts.Costing.LumberRecipeVariantsResponse> lookup = await CostingApi.ListVariantsWithRecipesAsync(variants, _cts.Token);
+            if (lookup.Error is not null || lookup.Value is null)
+            {
+                _loadError = "Recipes could not be checked. " + (lookup.Error is null ? string.Empty : CatalogMessages.DescribeLoad(lookup.Error));
+                return;
+            }
+
+            recipes = [.. lookup.Value.VariantIds];
+        }
+
+        List<ProductionBatchResponse> existing = [];
+        _factsWarning = null;
+        if (Order.OrderId is Guid orderId)
+        {
+            ApiResult<PagedResponse<ProductionBatchResponse>> batches = await ProductionApi.ListBatchesAsync(
+                new ProductionBatchListQuery { SourceOrderId = orderId, Paging = new PagingOptions(PageSize: 100) }, _cts.Token);
+            if (batches.Value is { } page)
+            {
+                existing = [.. page.Items];
+            }
+            else
+            {
+                // The server still refuses a second batch for an item in progress; this only affects what is shown.
+                _factsWarning = "The batches already made for this order could not be read, so items in production are not marked.";
+            }
+        }
+
+        draft.Apply(recipes, existing);
+    }
+
+    private string RecipeHref(OrderBatchItem item) =>
+        $"workshop/recipes?variantId={item.VariantId:D}&returnTo={Uri.EscapeDataString(ReturnUrl)}";
+
+    private void Change(Action change)
+    {
+        change();
+        _problems = [];
+        _status = null;
+    }
+
+    // Creates the batches one at a time. Each item keeps its own idempotency key, so retrying after a failure never makes a
+    // second batch for an item the server already created.
+    private async Task CreateAsync()
+    {
+        if (_draft is null || _busy)
+        {
+            return;
+        }
+
+        _problems = _draft.Validate(out IReadOnlyList<OrderBatchRequest> requests);
+        if (_problems.Count > 0)
+        {
+            return;
+        }
+
+        _busy = true;
+        int created = 0;
+        int failed = 0;
+        foreach (OrderBatchRequest request in requests)
+        {
+            request.Item.IdempotencyKey ??= KeyGenerator.NewKey();
+            request.Item.Error = null;
+            ApiResult<CreatedResource> result = await ProductionApi.CreateBatchAsync(request.Contract, request.Item.IdempotencyKey, _cts.Token);
+            if (result.Value is { } resource)
+            {
+                request.Item.CreatedBatchId = resource.Id;
+                request.Item.Selected = false;
+                created++;
+            }
+            else
+            {
+                failed++;
+                request.Item.Error = result.Error is null ? "The batch was not created." : CatalogMessages.Describe(result.Error);
+                if (result.Error is { IsConnectivityLoss: false, Kind: not ApiErrorKind.Server and not ApiErrorKind.Unexpected })
+                {
+                    // The server refused this exact request, so a corrected one needs a new key.
+                    request.Item.IdempotencyKey = null;
+                }
+            }
+        }
+
+        if (failed > 0)
+        {
+            // A refusal may mean another batch for the item started meanwhile; reading again marks it in production.
+            await RefreshFactsAsync(_draft);
+        }
+
+        _busy = false;
+        if (created > 0)
+        {
+            await OnBatchesCreated.InvokeAsync();
+        }
+
+        _status = failed == 0
+            ? $"Created {created} {(created == 1 ? "batch" : "batches")}. They are on the workshop board."
+            : $"Created {created}; {failed} could not be created. Fix them and choose Create batches again.";
+    }
+}

@@ -1,6 +1,11 @@
 @page "/workshop/recipes"
 @using PenguinPlank.Web.Costing
+@using PenguinPlank.Web.Fulfillment
 <OwnerOnly>
+    @if (PlanningReturnUrl.Accept(ReturnTo) is string back)
+    {
+        <p class="mb-2"><a id="recipe-return" class="btn btn-outline-primary btn-sm" href="@back">&larr; Back to the order's batches</a></p>
+    }
     <LumberCosting Area="CostingArea.Recipes" InitialVariantId="VariantId" />
 </OwnerOnly>
 @code {
@@ -8,4 +13,8 @@
     [Parameter]
     [SupplyParameterFromQuery(Name = "variantId")]
     public Guid? VariantId { get; set; }
+
+    /// <summary>Gets or sets the Order Planning page to return to after saving the recipe; any other address is ignored.</summary>
+    [SupplyParameterFromQuery(Name = "returnTo")]
+    public string? ReturnTo { get; set; }
 }

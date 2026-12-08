@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject WorkshopBoardLoader Loader
 @inject AuthSession Session
+@inject TimeProvider Clock
 
 <OpsPage Title="Workshop" Description="Production batches and where each line is in its workflow. Move a line forward when a stage is done. Finished items enter stock only when the batch is completed.">
     <p><a class="btn btn-secondary" href="workshop/workflows">@(Session.IsOwner ? "Manage workflows" : "View workflows")</a></p>
@@ -18,10 +19,12 @@
     <div aria-busy="@(_isLoading ? "true" : "false")">
         @if (_isLoading && _data is null)
         {
-            <p role="status">Loading the workshop boardâ€¦</p>
+            <p role="status">Loading the workshop board…</p>
         }
         else if (_data is not null)
         {
+            <WorkshopSwimLaneSummary Lanes="WorkshopSwimLanes.Build(_data.View, Clock.GetUtcNow())" FocusedBatch="Batch" />
+
             if (Session.IsOwner)
             {
                 <BatchCreatePanel Workflows="_data.Workflows" Variants="_data.Variants" OnChanged="LoadAsync" />
@@ -71,6 +74,10 @@
                             <li @key="batch.BatchId" id="batch-@batch.BatchId.ToString("N")" class="mb-3">
                                 <div class="card card-body@(batch.BatchId == Batch ? " border-primary border-3" : string.Empty)">
                                     <h3 class="h5">@batch.WorkflowName batch, due @DescribeTarget(batch.TargetDate)</h3>
+                                    @if (batch.SourceOrderLabel is not null)
+                                    {
+                                        <p class="small mb-1 batch-source-order">For @batch.SourceOrderLabel</p>
+                                    }
                                     <p>
                                         @if (batch.IsOverdue)
                                         {

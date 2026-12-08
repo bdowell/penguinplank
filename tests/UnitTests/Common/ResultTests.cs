@@ -230,18 +230,19 @@ public class ErrorCodeStabilityTests
     [InlineData(ErrorCode.ReturnExceedsSoldQuantity, 28)]
     [InlineData(ErrorCode.SaleAlreadyReversed, 29)]
     [InlineData(ErrorCode.ShopifySyncFailed, 30)]
+    [InlineData(ErrorCode.OrderItemInProduction, 31)]
     public void ErrorCode_Member_HasStableNumericValue(ErrorCode code, int expectedValue)
     {
         Assert.Equal(expectedValue, (int)code);
     }
 
     [Fact]
-    public void ErrorCode_Catalog_ContainsExactlyThirtyOneKnownMembers()
+    public void ErrorCode_Catalog_ContainsExactlyThirtyTwoKnownMembers()
     {
         // Guards against an accidental addition or removal of a member without a
         // corresponding stable-value assertion above.
         ErrorCode[] members = Enum.GetValues<ErrorCode>();
 
-        Assert.Equal(31, members.Length);
+        Assert.Equal(32, members.Length);
     }
 }

@@ -28,4 +28,7 @@ public sealed record CreateBatchRequest
     /// Only stages marked optional in the workflow can be skipped.
     /// </summary>
     public IReadOnlyList<Guid>? SkippedStageIds { get; init; }
+
+    /// <summary>The customer order the batch is made for, or <see langword="null"/> for stock work.</summary>
+    public PenguinPlank.Domain.Production.BatchSourceOrder? SourceOrder { get; init; }
 }

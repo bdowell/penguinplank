@@ -42,6 +42,10 @@
                     {
                         <span class="badge text-bg-success">All lines matched</span>
                     }
+                    @if (order.OrderId is Guid linkedId && InProgressBatches.TryGetValue(linkedId, out int inProduction))
+                    {
+                        <span id="@($"order-{key}-in-production")" class="badge text-bg-info">@inProduction @(inProduction == 1 ? "batch" : "batches") in production</span>
+                    }
                     @if (IsCombined)
                     {
                         <button id="@($"order-{key}-lines-toggle")" type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@(showLines ? "true" : "false")"
@@ -49,6 +53,8 @@
                     }
                     @if (order.OrderId is not null && order.ETag is not null)
                     {
+                        <button id="@($"order-{key}-batches")" type="button" class="btn btn-sm btn-outline-primary" disabled="@Busy"
+                                @onclick="() => OnCreateBatches.InvokeAsync(order)">Create batches</button>
                         <button id="@($"order-{key}-shipped")" type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy"
                                 @onclick="() => OnSetShipped.InvokeAsync((order, true))">Mark shipped</button>
                     }
@@ -202,6 +208,14 @@
     /// <summary>Gets or sets the command that marks an order shipped.</summary>
     [Parameter]
     public EventCallback<(PlanOrder Order, bool Shipped)> OnSetShipped { get; set; }
+
+    /// <summary>Gets or sets the command that opens the batch panel for an order.</summary>
+    [Parameter]
+    public EventCallback<PlanOrder> OnCreateBatches { get; set; }
+
+    /// <summary>Gets or sets the in-progress batch count of each stored order.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<Guid, int> InProgressBatches { get; set; } = new Dictionary<Guid, int>();
 
     /// <summary>Gets or sets the command that reopens a shipped order.</summary>
     [Parameter]

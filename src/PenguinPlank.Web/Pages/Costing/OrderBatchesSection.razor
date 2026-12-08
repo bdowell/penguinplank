@@ -1,0 +1,110 @@
+@using System.Globalization
+@using PenguinPlank.Contracts.Common
+@using PenguinPlank.Contracts.Production
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@using PenguinPlank.Web.Fulfillment
+@using PenguinPlank.Web.Operations
+@implements IDisposable
+@inject IProductionApiClient ProductionApi
+@* The production batches linked to one order, so the order's work can be followed on the workshop board. *@
+<section id="order-linked-batches" aria-labelledby="order-linked-batches-heading" class="mb-3">
+    <h3 id="order-linked-batches-heading" class="h5">Batches for this order</h3>
+    @if (_error is not null)
+    {
+        <p role="alert" class="small text-danger">@_error</p>
+    }
+    else if (_batches is null)
+    {
+        <p role="status" class="small text-body-secondary">Loading batches...</p>
+    }
+    else if (_batches.Count == 0)
+    {
+        <p id="order-linked-batches-empty" class="small text-body-secondary">No batches yet. Use Create batches to start making this order.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table id="order-linked-batches-table" class="table table-sm table-stack align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Product</th>
+                        <th scope="col" class="text-end">Quantity</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Target date</th>
+                        <th scope="col"><span class="visually-hidden">Open</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (ProductionBatchResponse batch in _batches)
+                    {
+                        bool inProgress = OrderBatchLinks.IsInProgress(batch.Status);
+                        <tr @key="batch.BatchId" id="@($"order-batch-{batch.BatchId:N}")">
+                            <th scope="row" class="fw-normal" data-label="Product">@Titles.GetValueOrDefault(batch.VariantId, "Product not in this order")</th>
+                            <td data-label="Quantity" class="text-end">@batch.PlannedQuantity</td>
+                            <td data-label="Status">
+                                <span class="badge @(inProgress ? "text-bg-info" : "text-bg-light border")">@(inProgress ? "In production" : batch.Status)</span>
+                            </td>
+                            <td data-label="Target date">@(batch.TargetDate?.ToString("d", CultureInfo.CurrentCulture) ?? "none")</td>
+                            <td data-label="Open"><a href="@OperationsRoutes.Batch(batch.BatchId)">On the workshop board</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<ProductionBatchResponse>? _batches;
+    private string? _error;
+    private Guid? _loadedOrderId;
+    private int _loadedVersion = -1;
+
+    /// <summary>Gets or sets the stored order.</summary>
+    [Parameter, EditorRequired]
+    public Guid OrderId { get; set; }
+
+    /// <summary>Gets or sets the product title of each variant in the order.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<Guid, string> Titles { get; set; } = new Dictionary<Guid, string>();
+
+    /// <summary>Gets or sets a number that changes when the batches should be read again.</summary>
+    [Parameter]
+    public int Version { get; set; }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedOrderId == OrderId && _loadedVersion == Version)
+        {
+            return;
+        }
+
+        _loadedOrderId = OrderId;
+        _loadedVersion = Version;
+        try
+        {
+            ApiResult<PagedResponse<ProductionBatchResponse>> result = await ProductionApi.ListBatchesAsync(
+                new ProductionBatchListQuery { SourceOrderId = OrderId, Paging = new PagingOptions(PageSize: 100) }, _cts.Token);
+            if (result.Value is { } page)
+            {
+                _error = null;
+                _batches = [.. page.Items.OrderBy(batch => OrderBatchLinks.IsInProgress(batch.Status) ? 0 : 1).ThenBy(batch => batch.CreatedAtUtc)];
+            }
+            else
+            {
+                _error = "The batches for this order could not be loaded. " + (result.Error is null ? string.Empty : CatalogMessages.DescribeLoad(result.Error));
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left.
+        }
+    }
+}

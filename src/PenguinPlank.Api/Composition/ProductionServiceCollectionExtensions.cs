@@ -1,4 +1,5 @@
 using PenguinPlank.Application.Abstractions;
+using PenguinPlank.Application.Common;
 using PenguinPlank.Application.Idempotency;
 using PenguinPlank.Application.Production;
 using PenguinPlank.Domain.Common;
@@ -31,6 +32,7 @@ public static class ProductionServiceCollectionExtensions
         services.AddScoped(provider => new CreateBatchUseCase(
             provider.GetRequiredService<IProductionBatchStore>(),
             provider.GetRequiredService<IdempotencyPipeline>(),
+            provider.GetRequiredService<ITransactionRunner>(),
             provider.GetRequiredService<IIdentifierGenerator>(),
             provider.GetRequiredService<TimeProvider>(),
             TimeZoneInfo.FindSystemTimeZoneById(LocalDateConverter.BusinessTimeZoneId)));

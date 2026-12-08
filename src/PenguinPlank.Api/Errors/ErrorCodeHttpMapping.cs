@@ -122,6 +122,8 @@ public readonly record struct ErrorCodeHttpMapping(int StatusCode, string Code)
                 StatusCodes.Status400BadRequest, nameof(ErrorCode.ReturnExceedsSoldQuantity)),
             ErrorCode.SaleAlreadyReversed => new ErrorCodeHttpMapping(
                 StatusCodes.Status409Conflict, nameof(ErrorCode.SaleAlreadyReversed)),
+            ErrorCode.OrderItemInProduction => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.OrderItemInProduction)),
 
             // 502 — an upstream Shopify read failed; the caller may retry.
             ErrorCode.ShopifySyncFailed => new ErrorCodeHttpMapping(

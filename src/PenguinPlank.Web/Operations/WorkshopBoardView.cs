@@ -63,6 +63,7 @@ public sealed record BoardWorkflow(Guid WorkflowId, string Name, IReadOnlyList<B
 /// </param>
 /// <param name="ETag">The batch's concurrency token, sent when the Owner cancels or deletes it.</param>
 /// <param name="CanDelete">Whether nothing has happened to the batch yet, so the Owner can delete it outright.</param>
+/// <param name="SourceOrderLabel">The customer order the batch is for, for example "Faire order PVS5XPKGAX", or null for stock work.</param>
 public sealed record BoardBatch(
     Guid BatchId,
     Guid WorkflowId,
@@ -77,7 +78,8 @@ public sealed record BoardBatch(
     IReadOnlyList<BoardLine> OpenLines,
     IReadOnlyList<StageOption> Stages,
     string ETag = "",
-    bool CanDelete = false);
+    bool CanDelete = false,
+    string? SourceOrderLabel = null);
 
 /// <summary>The workshop board: open work grouped by workflow and stage.</summary>
 /// <param name="Workflows">The workflows with their stages.</param>
