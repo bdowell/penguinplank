@@ -11,11 +11,26 @@ namespace PenguinPlank.Web.Operations;
 /// <param name="Workflows">The workflows, used for the stage choices and the Owner's new-batch form.</param>
 /// <param name="Variants">The active variants a new batch can use.</param>
 /// <param name="Notice">A non-fatal problem to tell the user about, or <see langword="null"/>.</param>
+/// <param name="Products">The product name, variant name and SKU of each variant, or empty when unavailable.</param>
+/// <param name="NextEvent">The next upcoming market, which "due before the next market" refers to, or <see langword="null"/>.</param>
 public sealed record WorkshopBoardData(
     WorkshopBoardView View,
     IReadOnlyList<WorkflowResponse> Workflows,
     IReadOnlyList<VariantOption> Variants,
-    string? Notice);
+    string? Notice,
+    IReadOnlyDictionary<Guid, ProductInfo>? Products = null,
+    NextEventInfo? NextEvent = null);
+
+/// <summary>How a variant is named in the production queue.</summary>
+/// <param name="ProductName">The product name, or the SKU when the product is unknown.</param>
+/// <param name="VariantName">The variant's name, usually its wood and size, or <see langword="null"/>.</param>
+/// <param name="Sku">The SKU.</param>
+public sealed record ProductInfo(string ProductName, string? VariantName, string Sku);
+
+/// <summary>The next upcoming market.</summary>
+/// <param name="Name">The market name.</param>
+/// <param name="StartInstant">When it starts.</param>
+public sealed record NextEventInfo(string Name, DateTimeOffset StartInstant);
 
 /// <summary>Loads the workshop board from the production, dashboard, and catalog APIs.</summary>
 /// <remarks>
@@ -56,7 +71,8 @@ public sealed class WorkshopBoardLoader
         Task<ApiResult<PagedResponse<ProductionBatchResponse>>> batchesTask = _production.ListBatchesAsync(new ProductionBatchListQuery { Paging = paging }, cancellationToken);
         Task<ApiResult<DashboardResponse>> dashboardTask = _dashboard.GetDashboardAsync(cancellationToken);
         Task<ApiResult<PagedResponse<VariantResponse>>> variantsTask = _catalog.ListVariantsAsync(new VariantListQuery { Paging = paging }, cancellationToken);
-        await Task.WhenAll(workflowsTask, batchesTask, dashboardTask, variantsTask).ConfigureAwait(false);
+        Task<ApiResult<PagedResponse<ProductResponse>>> productsTask = _catalog.ListProductsAsync(new ProductListQuery { IncludeArchived = true, Paging = paging }, cancellationToken);
+        await Task.WhenAll(workflowsTask, batchesTask, dashboardTask, variantsTask, productsTask).ConfigureAwait(false);
 
         ApiResult<PagedResponse<WorkflowResponse>> workflows = workflowsTask.Result;
         if (!workflows.IsSuccess || workflows.Value is null)
@@ -83,9 +99,14 @@ public sealed class WorkshopBoardLoader
         var notices = new List<string>();
         ApiResult<DashboardResponse> dashboard = dashboardTask.Result;
         IReadOnlyList<DashboardBatchResponse> deadlines = [];
+        NextEventInfo? nextEvent = null;
         if (dashboard.IsSuccess && dashboard.Value is not null)
         {
             deadlines = dashboard.Value.ProductionDeadlines;
+            nextEvent = dashboard.Value.NextEvents
+                .OrderBy(item => item.StartInstant)
+                .Select(item => new NextEventInfo(item.Name, item.StartInstant))
+                .FirstOrDefault();
         }
         else
         {
@@ -104,6 +125,18 @@ public sealed class WorkshopBoardLoader
         }
 
         Dictionary<Guid, string> labels = variantOptions.ToDictionary(option => option.VariantId, option => option.Label);
+        ApiResult<PagedResponse<ProductResponse>> products = productsTask.Result;
+        Dictionary<Guid, string> productNames = products.IsSuccess && products.Value is not null
+            ? products.Value.Items.ToDictionary(product => product.ProductId, product => product.Name)
+            : [];
+        Dictionary<Guid, ProductInfo> productInfo = variants.IsSuccess && variants.Value is not null
+            ? variants.Value.Items.ToDictionary(
+                variant => variant.VariantId,
+                variant => new ProductInfo(
+                    productNames.GetValueOrDefault(variant.ProductId) ?? variant.Name ?? variant.Sku,
+                    productNames.ContainsKey(variant.ProductId) ? variant.Name : null,
+                    variant.Sku))
+            : [];
         WorkshopBoardView view = WorkshopBoardBuilder.Build(
             workflows.Value.Items,
             [.. details.Select(detail => detail.Value!)],
@@ -113,7 +146,9 @@ public sealed class WorkshopBoardLoader
             view,
             workflows.Value.Items,
             variantOptions,
-            notices.Count == 0 ? null : string.Join(" ", notices)));
+            notices.Count == 0 ? null : string.Join(" ", notices),
+            productInfo,
+            nextEvent));
     }
 
     private static VariantOption ToOption(VariantResponse variant) =>

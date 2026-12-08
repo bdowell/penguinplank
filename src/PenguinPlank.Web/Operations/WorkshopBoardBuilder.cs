@@ -82,7 +82,9 @@ public static class WorkshopBoardBuilder
                 batchStages,
                 batch.ETag,
                 batch.CanDelete,
-                batch.SourceOrder is { } order ? order.Channel + " order " + order.OrderNumber : null));
+                batch.SourceOrder is { } order ? order.Channel + " order " + order.OrderNumber : null,
+                batch.SourceOrder?.OrderId,
+                batch.SourceOrder?.Channel));
 
             if (!linesByWorkflow.TryGetValue(batch.WorkflowId, out List<BoardLine>? workflowLines))
             {
@@ -198,7 +200,8 @@ public static class WorkshopBoardBuilder
             batch.TargetDate,
             flags?.IsOverdue ?? false,
             flags?.IsDueBeforeNextEvent ?? false,
-            line.ReworkQuantity > 0);
+            line.ReworkQuantity > 0,
+            line.VariantId);
     }
 
     private static BoardWorkflow BuildWorkflow(Guid workflowId, WorkflowResponse? workflow, List<BoardLine> lines)

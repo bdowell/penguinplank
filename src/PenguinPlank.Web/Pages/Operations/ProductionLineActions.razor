@@ -1,0 +1,316 @@
+@inject IProductionApiClient ProductionApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject TimeProvider Clock
+@* The actions for one production line. In a queue row it shows the advance action or the remaining wait; in the details
+   panel it shows the secondary actions (wait override, split, correct stage). The stage and wait rules are the server's. *@
+@{
+    BoardLine line = Row.Line;
+    WaitStatus wait = WaitDisplay.Describe(line.WaitUntilUtc, Clock.GetUtcNow());
+}
+@if (Compact)
+{
+    <div class="queue-action" aria-busy="@(_isBusy ? "true" : "false")">
+        @if (wait.IsWaiting)
+        {
+            <span class="queue-wait" id="@Id("wait")"><span class="badge text-bg-secondary me-1">Waiting</span>@WaitDisplay.FormatRemaining(line.WaitUntilUtc!.Value - Clock.GetUtcNow()) left</span>
+            @if (IsOwner && line.NextStageId is not null)
+            {
+                <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" @onclick="OnOpenDetails"
+                        aria-label="@($"Override the wait for {line.VariantLabel}")">Override</button>
+            }
+        }
+        else if (line.NextStageId is not null)
+        {
+            <button type="button" class="btn btn-primary btn-sm text-nowrap" disabled="@_isBusy"
+                    aria-label="@($"Advance {line.VariantLabel} to {line.NextStageName}")" @onclick="AdvanceClickedAsync">
+                @(_isBusy ? "Advancing..." : $"Advance to {line.NextStageName}")
+            </button>
+        }
+        else
+        {
+            <button type="button" class="btn btn-outline-success btn-sm" @onclick="OnOpenCompletion"
+                    aria-label="@($"Last stage. Complete the batch of {line.VariantLabel}")">Last stage &middot; Complete batch</button>
+        }
+        @ErrorBlock
+    </div>
+}
+else
+{
+    <div class="d-flex flex-wrap gap-2" aria-busy="@(_isBusy ? "true" : "false")">
+        @if (IsOwner && wait.IsWaiting && line.NextStageId is not null)
+        {
+            <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_isBusy" aria-expanded="@(_mode == Mode.Override ? "true" : "false")"
+                    @onclick="() => ToggleMode(Mode.Override)">Override wait and advance to @line.NextStageName</button>
+        }
+        <button type="button" class="btn btn-sm btn-secondary" disabled="@_isBusy"
+                aria-expanded="@(_mode == Mode.Split ? "true" : "false")"
+                aria-label="@($"Split {line.VariantLabel} into sublots")" title="Divide this line into smaller groups that can move through the stages separately."
+                @onclick="() => ToggleMode(Mode.Split)">Split</button>
+        @if (IsOwner)
+        {
+            <button type="button" class="btn btn-sm btn-secondary" disabled="@_isBusy"
+                    aria-expanded="@(_mode == Mode.Correct ? "true" : "false")"
+                    aria-label="@($"Correct the stage of {line.VariantLabel}")" title="Owner only. Move a line to a different stage to fix a mistake. A reason is required."
+                    @onclick="() => ToggleMode(Mode.Correct)">Correct stage</button>
+        }
+    </div>
+    @if (_mode == Mode.Override)
+    {
+        <form class="mt-2" @onsubmit="SubmitOverrideAsync" aria-label="Advance with wait override">
+            <p class="small mb-2">The wait period has @WaitDisplay.FormatRemaining(line.WaitUntilUtc!.Value - Clock.GetUtcNow()) left. As the Owner you can advance anyway by giving a reason.</p>
+            <label class="form-label small mb-0" for="@Id("override")">Override reason (required)</label>
+            <input class="form-control form-control-sm mb-2" id="@Id("override")" @bind="_overrideReason" @bind:event="oninput" maxlength="500" />
+            <label class="form-label small mb-0" for="@Id("advance-note")">Note (optional)</label>
+            <input class="form-control form-control-sm mb-2" id="@Id("advance-note")" @bind="_note" @bind:event="oninput" maxlength="500" />
+            <button type="submit" class="btn btn-sm btn-primary" disabled="@_isBusy">Confirm advance to @line.NextStageName</button>
+        </form>
+    }
+    else if (_mode == Mode.Split)
+    {
+        <form class="mt-2" @onsubmit="SubmitSplitAsync" aria-label="Split into sublots">
+            <label class="form-label small mb-0" for="@Id("split")">Sublot quantities in units, separated by commas (total @line.Quantity)</label>
+            <input class="form-control form-control-sm" id="@Id("split")" @bind="_splitText" @bind:event="oninput" inputmode="numeric" autocomplete="off" aria-describedby="@Id("split-help")" />
+            <div class="form-text mb-2" id="@Id("split-help")">For example, 6, 4 splits a line of 10 units into two groups. The numbers must add up to the line total.</div>
+            <button type="submit" class="btn btn-sm btn-primary" disabled="@_isBusy">Confirm split</button>
+        </form>
+    }
+    else if (_mode == Mode.Correct && IsOwner)
+    {
+        <form class="mt-2" @onsubmit="SubmitCorrectionAsync" aria-label="Correct stage">
+            <label class="form-label small mb-0" for="@Id("target")">Correct to stage</label>
+            <select class="form-select form-select-sm mb-2" id="@Id("target")" @bind="_targetStageId">
+                <option value="">Select a stage</option>
+                @foreach (StageOption stage in Row.Batch.Stages.Where(stage => stage.StageId != line.StageId))
+                {
+                    <option value="@stage.StageId">@stage.Name</option>
+                }
+            </select>
+            <label class="form-label small mb-0" for="@Id("reason")">Reason (required)</label>
+            <input class="form-control form-control-sm" id="@Id("reason")" @bind="_correctionReason" @bind:event="oninput" maxlength="500" aria-describedby="@Id("reason-help")" />
+            <div class="form-text mb-2" id="@Id("reason-help")">Why the stage is being changed. This is kept in the line history.</div>
+            <button type="submit" class="btn btn-sm btn-primary" disabled="@_isBusy">Confirm correction</button>
+        </form>
+    }
+    @ErrorBlock
+}
+@code {
+    private enum Mode
+    {
+        None,
+        Override,
+        Split,
+        Correct,
+    }
+
+    private readonly StaleEditState _stale = new();
+    private CommandKeyTracker? _commandKey;
+    private Func<Task>? _lastAttempt;
+    private Mode _mode;
+    private bool _isBusy;
+    private bool _canRetry;
+    private string? _message;
+    private string? _overrideReason;
+    private string? _note;
+    private string? _splitText;
+    private string? _targetStageId;
+    private string? _correctionReason;
+
+    /// <summary>Gets or sets the queue row of the line.</summary>
+    [Parameter, EditorRequired]
+    public QueueRow Row { get; set; } = default!;
+
+    /// <summary>Gets or sets whether the session is an Owner session.</summary>
+    [Parameter]
+    public bool IsOwner { get; set; }
+
+    /// <summary>Gets or sets whether these are the row actions (advance or wait) rather than the details panel actions.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>Gets or sets the callback raised after a change or a refresh request; the argument is a success message or <see langword="null"/>.</summary>
+    [Parameter]
+    public EventCallback<string?> OnChanged { get; set; }
+
+    /// <summary>Gets or sets the command that opens the line's details, used for the Owner's wait override.</summary>
+    [Parameter]
+    public EventCallback OnOpenDetails { get; set; }
+
+    /// <summary>Gets or sets the command that opens the batch completion in the details panel.</summary>
+    [Parameter]
+    public EventCallback OnOpenCompletion { get; set; }
+
+    private CommandKeyTracker CommandKey => _commandKey ??= new CommandKeyTracker(KeyGenerator);
+
+    private string Id(string name) => $"line-{Row.Line.LineId:N}-{(Compact ? "row" : "panel")}-{name}";
+
+    private RenderFragment ErrorBlock => __builder =>
+    {
+        if (_message is not null)
+        {
+            <div class="small text-danger mt-1" role="alert">
+                @_message
+                @if (_stale.IsStale)
+                {
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @onclick="RefreshAsync">Refresh queue</button>
+                }
+                else if (_canRetry)
+                {
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @onclick="RetryAsync">Try again</button>
+                }
+            </div>
+        }
+    };
+
+    private void ToggleMode(Mode mode)
+    {
+        CommandKey.Discard();
+        ClearMessage();
+        _lastAttempt = null;
+        _mode = _mode == mode ? Mode.None : mode;
+    }
+
+    private void ClearMessage()
+    {
+        _message = null;
+        _stale.Clear();
+        _canRetry = false;
+    }
+
+    private Task AdvanceClickedAsync()
+    {
+        _overrideReason = null;
+        _note = null;
+        return RunAsync(AdvanceAsync);
+    }
+
+    private Task SubmitOverrideAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_overrideReason))
+        {
+            SetError("Enter the reason for overriding the wait period.", canRetry: false);
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(AdvanceAsync);
+    }
+
+    private Task SubmitSplitAsync()
+    {
+        SplitParseResult parsed = SplitQuantityParser.Parse(_splitText, Row.Line.Quantity);
+        if (!parsed.IsValid)
+        {
+            SetError(parsed.Error!, canRetry: false);
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(() => SplitAsync(parsed.Quantities));
+    }
+
+    private Task SubmitCorrectionAsync()
+    {
+        if (!Guid.TryParse(_targetStageId, out Guid target))
+        {
+            SetError("Choose the stage to correct the line to.", canRetry: false);
+            return Task.CompletedTask;
+        }
+
+        if (string.IsNullOrWhiteSpace(_correctionReason))
+        {
+            SetError("Enter the reason for the correction.", canRetry: false);
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(() => CorrectAsync(target));
+    }
+
+    private Task RetryAsync() => _lastAttempt is null ? Task.CompletedTask : RunAsync(_lastAttempt, remember: false);
+
+    private Task RefreshAsync() => OnChanged.InvokeAsync(null);
+
+    // One request at a time per line: a second click while one is running does nothing, and a retry reuses the same
+    // idempotency key, so the server applies the change at most once.
+    private async Task RunAsync(Func<Task> attempt, bool remember = true)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        if (remember)
+        {
+            _lastAttempt = attempt;
+        }
+
+        _isBusy = true;
+        ClearMessage();
+        try
+        {
+            await attempt();
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task AdvanceAsync()
+    {
+        BoardLine line = Row.Line;
+        var request = new StageTransitionContract
+        {
+            TargetStageId = line.NextStageId,
+            Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim(),
+            WaitOverrideReason = IsOwner && !string.IsNullOrWhiteSpace(_overrideReason) ? _overrideReason.Trim() : null,
+        };
+        ApiResult<LineProgressResponse> result = await ProductionApi.TransitionLineAsync(
+            line.BatchId, line.LineId, request, line.ETag, CommandKey.KeyFor($"advance|{request.TargetStageId}|{request.Note}|{request.WaitOverrideReason}"));
+        await FinishAsync(result.Error, $"Advanced {line.Quantity} {Units(line.Quantity)} of {Row.ProductName} to {line.NextStageName}.");
+    }
+
+    private async Task SplitAsync(IReadOnlyList<int> quantities)
+    {
+        BoardLine line = Row.Line;
+        var request = new SplitLineContract { Quantities = [.. quantities.Select(quantity => (int?)quantity)] };
+        ApiResult<SplitLineResponse> result = await ProductionApi.SplitLineAsync(
+            line.BatchId, line.LineId, request, line.ETag, CommandKey.KeyFor($"split|{string.Join(",", quantities)}"));
+        await FinishAsync(result.Error, $"Split {Row.ProductName} into {quantities.Count} sublots of {string.Join(", ", quantities)} units.");
+    }
+
+    private async Task CorrectAsync(Guid targetStageId)
+    {
+        BoardLine line = Row.Line;
+        var request = new StageCorrectionContract { TargetStageId = targetStageId, Reason = _correctionReason?.Trim() };
+        ApiResult<LineProgressResponse> result = await ProductionApi.CorrectLineAsync(
+            line.BatchId, line.LineId, request, line.ETag, CommandKey.KeyFor($"correct|{targetStageId}|{request.Reason}"));
+        string target = Row.Batch.Stages.FirstOrDefault(stage => stage.StageId == targetStageId)?.Name ?? "the chosen stage";
+        await FinishAsync(result.Error, $"Corrected {Row.ProductName} to {target}.");
+    }
+
+    private async Task FinishAsync(ApiError? error, string successMessage)
+    {
+        CommandKey.Record(error);
+        if (error is null)
+        {
+            _mode = Mode.None;
+            _lastAttempt = null;
+            _overrideReason = null;
+            _note = null;
+            _splitText = null;
+            _targetStageId = null;
+            _correctionReason = null;
+            await OnChanged.InvokeAsync(successMessage);
+            return;
+        }
+
+        _stale.Record(error);
+        SetError(CatalogMessages.Describe(error), canRetry: error.IsConnectivityLoss);
+    }
+
+    private void SetError(string message, bool canRetry)
+    {
+        _message = message;
+        _canRetry = canRetry;
+    }
+
+    private static string Units(int quantity) => quantity == 1 ? "unit" : "units";
+}

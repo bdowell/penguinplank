@@ -27,6 +27,9 @@ public sealed class BatchCreateDraft
     /// <summary>Gets or sets the planned start date text (<c>yyyy-MM-dd</c>).</summary>
     public string? PlannedStartDate { get; set; }
 
+    /// <summary>The priority a batch gets when the field is left blank.</summary>
+    public const int DefaultPriority = 0;
+
     /// <summary>Gets or sets the priority text.</summary>
     public string? Priority { get; set; }
 
@@ -82,7 +85,13 @@ public sealed class BatchCreateDraft
             problems.Add("Choose a workflow.");
         }
 
+        // The server requires a target date; the priority defaults to 0, the lowest, when left blank.
         DateOnly? target = ReadDate(TargetDate, "target date", problems);
+        if (target is null && string.IsNullOrWhiteSpace(TargetDate))
+        {
+            problems.Add("Enter a target date.");
+        }
+
         DateOnly? plannedStart = ReadDate(PlannedStartDate, "planned start date", problems);
         int? priority = ReadPriority(problems);
 
@@ -161,7 +170,7 @@ public sealed class BatchCreateDraft
     {
         if (string.IsNullOrWhiteSpace(Priority))
         {
-            return null;
+            return DefaultPriority;
         }
 
         if (int.TryParse(Priority.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int priority))

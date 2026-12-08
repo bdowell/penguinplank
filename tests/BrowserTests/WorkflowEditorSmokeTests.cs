@@ -42,7 +42,7 @@ public sealed class WorkflowEditorSmokeTests
         await Assertions.Expect(page.Locator("#stage-optional-1")).Not.ToBeCheckedAsync();
 
         await page.GotoAsync($"{_fixture.BaseUrl}/workshop");
-        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Create a batch" }).ClickAsync();
+        await page.Locator("#new-batch").ClickAsync();
         await page.Locator("#batch-workflow").SelectOptionAsync(new SelectOptionValue { Label = name });
 
         ILocator optional = page.GetByLabel("Router roundover", new PageGetByLabelOptions { Exact = false });

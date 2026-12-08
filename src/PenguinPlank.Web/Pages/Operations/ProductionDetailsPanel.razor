@@ -1,0 +1,199 @@
+@using System.Globalization
+@inject TimeProvider Clock
+@* Details of one production line: the line, its order, its batch with every line, the batch's full workflow, and the
+   secondary and batch actions. Completion always covers the whole batch, whatever the queue filters show. *@
+@{
+    BoardLine line = Row.Line;
+    BoardBatch batch = Row.Batch;
+    WaitStatus wait = WaitDisplay.Describe(line.WaitUntilUtc, Clock.GetUtcNow());
+    int batchUnits = batch.OpenLines.Sum(item => item.Quantity);
+    int atLastStage = batch.OpenLines.Where(item => item.NextStageId is null && item.StageId is not null).Sum(item => item.Quantity);
+}
+<aside id="production-details" class="production-details border-start bg-body shadow" aria-labelledby="production-details-heading" @onkeydown="OnKeyDownAsync">
+    <div class="production-details-header d-flex align-items-start gap-2 p-3 border-bottom">
+        <div class="flex-grow-1">
+            <h2 id="production-details-heading" class="h5 mb-0" tabindex="-1" @ref="_heading">@Row.ProductName</h2>
+            <div class="small text-body-secondary">@string.Join(" · ", new[] { Row.VariantName, Row.Sku is null ? (Row.VariantName is null ? line.VariantLabel : null) : "SKU " + Row.Sku }.Where(part => part is not null))</div>
+        </div>
+        <button id="production-details-close" type="button" class="btn-close" aria-label="Close details" @onclick="OnClose"></button>
+    </div>
+    <div class="p-3">
+        <section aria-labelledby="details-line-heading" class="mb-3">
+            <h3 id="details-line-heading" class="h6 text-uppercase small text-body-secondary mb-1">This line</h3>
+            <p class="mb-1">
+                <strong>@line.Quantity @Units(line.Quantity)</strong> at <strong>@line.StageName</strong>
+                @if (Row.StageNumber > 0)
+                {
+                    <span class="text-body-secondary ms-1">(stage @Row.StageNumber of @Row.StageCount)</span>
+                }
+                @if (line.IsRework)
+                {
+                    <span class="badge text-bg-warning ms-1">Rework</span>
+                }
+            </p>
+            <p class="small mb-2" id="details-wait">@(wait.IsWaiting ? wait.Text : NextStepText(line))</p>
+            <ProductionLineActions @key="line.LineId" Row="Row" IsOwner="IsOwner" OnChanged="OnChanged" />
+        </section>
+
+        <section aria-labelledby="details-order-heading" class="mb-3">
+            <h3 id="details-order-heading" class="h6 text-uppercase small text-body-secondary mb-1">Made for</h3>
+            @if (batch.SourceOrderLabel is not null)
+            {
+                <p class="mb-0" id="details-order">
+                    @if (OrderHref(batch) is string href)
+                    {
+                        <a href="@href">@batch.SourceOrderLabel</a>
+                    }
+                    else
+                    {
+                        @batch.SourceOrderLabel
+                    }
+                </p>
+            }
+            else
+            {
+                <p class="mb-0" id="details-order">Stock (not linked to an order)</p>
+            }
+        </section>
+
+        <section aria-labelledby="details-batch-heading" class="mb-3">
+            <h3 id="details-batch-heading" class="h6 text-uppercase small text-body-secondary mb-1">Batch</h3>
+            <dl class="row small mb-2 details-list">
+                <dt class="col-5">Workflow</dt>
+                <dd class="col-7">@batch.WorkflowName</dd>
+                <dt class="col-5">Target date</dt>
+                <dd class="col-7">
+                    @(batch.TargetDate is DateOnly target ? target.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture) : "No target date")
+                    @if (batch.IsOverdue)
+                    {
+                        <span class="badge text-bg-danger ms-1">Overdue</span>
+                    }
+                    @if (batch.IsDueBeforeNextEvent)
+                    {
+                        <div class="text-warning-emphasis">@ProductionQueueText.BeforeMarket(NextEvent)</div>
+                    }
+                </dd>
+                <dt class="col-5">Priority</dt>
+                <dd class="col-7">@batch.Priority</dd>
+                <dt class="col-5">Status</dt>
+                <dd class="col-7">@(batch.Status ?? "Unknown")</dd>
+                <dt class="col-5">In production</dt>
+                <dd class="col-7">@batchUnits @Units(batchUnits) in @batch.OpenLines.Count @(batch.OpenLines.Count == 1 ? "line" : "lines")</dd>
+                <dt class="col-5">Planned</dt>
+                <dd class="col-7">@batch.PlannedQuantity @Units(batch.PlannedQuantity), @batch.CompletedQuantity completed</dd>
+            </dl>
+            @if (batch.OpenLines.Count > 1)
+            {
+                <ul id="details-batch-lines" class="list-group list-group-flush small">
+                    @foreach (BoardLine other in batch.OpenLines)
+                    {
+                        <li @key="other.LineId" class="list-group-item px-0 py-1 d-flex justify-content-between gap-2@(other.LineId == line.LineId ? " fw-semibold" : string.Empty)">
+                            @if (other.LineId == line.LineId)
+                            {
+                                <span>@other.VariantLabel &middot; @other.StageName <span class="text-body-secondary">(this line)</span></span>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-link btn-sm p-0 text-start" @onclick="() => OnSelectLine.InvokeAsync(other.LineId)">@other.VariantLabel &middot; @other.StageName</button>
+                            }
+                            <span class="text-nowrap">@other.Quantity @Units(other.Quantity)</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section aria-labelledby="details-workflow-heading" class="mb-3">
+            <h3 id="details-workflow-heading" class="h6 text-uppercase small text-body-secondary mb-1">Workflow stages</h3>
+            <ol id="details-stages" class="list-group list-group-numbered small">
+                @foreach (StageOption stage in batch.Stages)
+                {
+                    int here = batch.OpenLines.Where(item => item.StageId == stage.StageId).Sum(item => item.Quantity);
+                    bool isCurrent = stage.StageId == line.StageId;
+                    <li @key="stage.StageId" class="list-group-item py-1 d-flex justify-content-between@(isCurrent ? " list-group-item-primary" : string.Empty)" aria-current="@(isCurrent ? "step" : null)">
+                        <span class="ms-1 me-auto">@stage.Name@(WaitHours(stage.StageId) is int hours ? $" (wait {hours} h)" : string.Empty)@(isCurrent ? " · this line" : string.Empty)</span>
+                        <span class="text-nowrap @(here == 0 ? "text-body-secondary" : string.Empty)">@(here == 0 ? "empty" : $"{here} {Units(here)}")</span>
+                    </li>
+                }
+            </ol>
+        </section>
+
+        <section id="details-completion" aria-labelledby="details-completion-heading" class="mb-3 border rounded p-2">
+            <h3 id="details-completion-heading" class="h6 mb-1">Complete batch</h3>
+            <p class="small mb-1">
+                Completing records the result for every open line of this batch: @batch.OpenLines.Count @(batch.OpenLines.Count == 1 ? "line" : "lines"), @batchUnits @Units(batchUnits),
+                including lines hidden by the queue filters. <strong>Accepted units are added to finished stock</strong>, once; rework goes back to a stage and scrap is written off.
+            </p>
+            <p class="small text-body-secondary mb-1" id="details-completion-readiness">@atLastStage of @batchUnits @Units(batchUnits) are at the last stage. This is separate from advancing a line.</p>
+            <BatchCompletionPanel @key="batch.BatchId" Batch="batch" Stages="batch.Stages" OnChanged="OnChanged" />
+        </section>
+
+        @if (IsOwner)
+        {
+            <section aria-label="Cancel or delete batch" class="mb-3">
+                <BatchRemovalPanel @key="batch.BatchId" Batch="batch" OnChanged="OnChanged" />
+            </section>
+        }
+    </div>
+</aside>
+@code {
+    private ElementReference _heading;
+    private Guid? _focusedLine;
+
+    /// <summary>Gets or sets the selected row.</summary>
+    [Parameter, EditorRequired]
+    public QueueRow Row { get; set; } = default!;
+
+    /// <summary>Gets or sets the workflow templates, which give each stage's expected wait.</summary>
+    [Parameter]
+    public IReadOnlyList<WorkflowResponse> Workflows { get; set; } = [];
+
+    /// <summary>Gets or sets the next market, which "due before the next market" refers to.</summary>
+    [Parameter]
+    public NextEventInfo? NextEvent { get; set; }
+
+    /// <summary>Gets or sets whether the session is an Owner session.</summary>
+    [Parameter]
+    public bool IsOwner { get; set; }
+
+    /// <summary>Gets or sets the close command.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>Gets or sets the callback raised after a change; the argument is a success message or <see langword="null"/>.</summary>
+    [Parameter]
+    public EventCallback<string?> OnChanged { get; set; }
+
+    /// <summary>Gets or sets the command that shows another line of the batch.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnSelectLine { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Focus moves to the panel when it opens or shows another line, so keyboard users land on its content.
+        if (_focusedLine != Row.Line.LineId)
+        {
+            _focusedLine = Row.Line.LineId;
+            await _heading.FocusAsync();
+        }
+    }
+
+    private Task OnKeyDownAsync(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    private int? WaitHours(Guid stageId) =>
+        Workflows.FirstOrDefault(workflow => workflow.WorkflowId == Row.Batch.WorkflowId)?
+            .Stages.FirstOrDefault(stage => stage.StageId == stageId)?.ExpectedWaitHours;
+
+    private static string? OrderHref(BoardBatch batch) =>
+        batch.SourceOrderId is Guid id && string.Equals(batch.SourceOrderChannel, "Faire", StringComparison.OrdinalIgnoreCase)
+            ? $"order-planning/faire/{id:D}"
+            : null;
+
+    private static string NextStepText(BoardLine line) =>
+        line.NextStageName is null
+            ? "Last stage. Complete the batch to add the accepted units to stock."
+            : $"Ready to advance to {line.NextStageName}.";
+
+    private static string Units(int quantity) => quantity == 1 ? "unit" : "units";
+}

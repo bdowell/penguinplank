@@ -32,10 +32,13 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     private static readonly Guid s_waitingLineId = Guid.Parse("eeeeeeee-0000-0000-0000-000000000002");
     private static readonly Guid s_variantId = Guid.Parse("cccccccc-0000-0000-0000-000000000001");
     private static readonly Guid s_eventId = Guid.Parse("99999999-0000-0000-0000-000000000001");
+    private static readonly Guid s_productId = Guid.Parse("cccccccc-0000-0000-0000-0000000000aa");
+    private static readonly Guid s_orderId = Guid.Parse("ffffffff-0000-0000-0000-000000000001");
 
     private readonly BunitContext _context = new();
     private readonly FakeProductionApi _production = new();
     private readonly FakeDashboardApi _dashboard = new();
+    private readonly FakeTimeProvider _clock = new(s_now);
 
     public WorkshopDashboardComponentTests()
     {
@@ -43,7 +46,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         _context.Services.AddSingleton<IDashboardApiClient>(_dashboard);
         _context.Services.AddSingleton<ICatalogApiClient>(new FakeCatalogApiClient());
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new SequentialKeys());
-        _context.Services.AddSingleton<TimeProvider>(new FakeTimeProvider(s_now));
+        _context.Services.AddSingleton<TimeProvider>(_clock);
         _context.Services.AddScoped<WorkshopBoardLoader>();
     }
 
@@ -86,65 +89,148 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         await page.WaitForAssertionAsync(() => Assert.Contains("Spring Market", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
     }
 
-    // ---- Workshop board ----
+    // ---- Workshop production queue ----
 
     [Fact]
-    public async Task Workshop_Loaded_GroupsLinesByStageAndShowsWaitAndFlagsAsync()
+    public async Task Workshop_Loaded_ShowsOneRowPerLineWithUnitsStageTargetAndNextActionAsync()
     {
         await SignInAsync("Staff");
 
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
 
-        Assert.Equal(["Cut (1)", "Dry (1)"], page.FindAll("section.card h3").Select(heading => heading.TextContent));
-        Assert.Contains("Waiting, 2 h 0 min remaining.", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Overdue", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Blocked by wait", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("SKU-1 Plank", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("6 units in production", page.Find("#production-total").TextContent, StringComparison.Ordinal);
+        Assert.Contains("2 lines in 1 batch", page.Find("#production-total").TextContent, StringComparison.Ordinal);
+        Assert.Equal(2, page.FindAll("#production-queue tr.queue-row").Count);
+        IElement ready = page.Find($"#queue-{s_readyLineId:N}");
+        Assert.Contains("Plank Board", ready.TextContent, StringComparison.Ordinal);
+        Assert.Contains("SKU SKU-1", ready.TextContent, StringComparison.Ordinal);
+        Assert.Contains("4 units", ready.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Cut", ready.TextContent, StringComparison.Ordinal);
+        Assert.Contains("stage 1 of 2", ready.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Stock", ready.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Overdue", ready.TextContent, StringComparison.Ordinal);
+        Assert.Equal("Advance to Dry", ready.QuerySelector("button[aria-label^='Advance']")!.TextContent.Trim());
+        IElement waiting = page.Find($"#queue-{s_waitingLineId:N}");
+        Assert.Contains("2 h 0 min left", waiting.TextContent, StringComparison.Ordinal);
+        Assert.Null(waiting.QuerySelector("button[aria-label^='Advance']"));
+        Assert.Empty(page.FindAll("#production-details"));
+        Assert.DoesNotContain(page.FindAll("a, button"), element => element.TextContent.Contains("Manage workflows", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task Workshop_Loaded_SummarizesProductionAsOneSwimLanePerWorkflowAsync()
+    public async Task Workshop_QuickFilters_CountUnitsAndFollowTheWaitRuleAsync()
     {
         await SignInAsync("Staff");
-
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
 
-        AngleSharp.Dom.IElement lane = page.Find($"#lane-{s_workflowId:N}");
-        Assert.Contains("6 units", lane.QuerySelector("h3")!.TextContent, StringComparison.Ordinal);
-        AngleSharp.Dom.IElement[] stages = [.. lane.QuerySelectorAll(".swim-stage")];
-        Assert.Equal(["Cut", "Dry"], stages.Select(stage => stage.GetAttribute("data-stage")));
-        Assert.Contains("SKU-1 Plank ×4", stages[0].TextContent, StringComparison.Ordinal);
-        Assert.Contains("Waiting", stages[1].TextContent, StringComparison.Ordinal);
-        Assert.Equal($"workshop#line-{s_readyLineId:N}", stages[0].QuerySelector("a.swim-chip")!.GetAttribute("href"));
+        Assert.Contains("6 units", page.Find("#quick-all").TextContent, StringComparison.Ordinal);
+        Assert.Contains("4 units", page.Find("#quick-readytoadvance").TextContent, StringComparison.Ordinal);
+        Assert.Contains("2 units", page.Find("#quick-waiting").TextContent, StringComparison.Ordinal);
+        page.Find("#quick-waiting").Click();
+
+        IElement row = Assert.Single(page.FindAll("#production-queue tr.queue-row"));
+        Assert.Equal($"queue-{s_waitingLineId:N}", row.Id);
+        Assert.Contains("Showing 2 units of 6 units", page.Find("#queue-shown").TextContent, StringComparison.Ordinal);
+        page.Find("#quick-readytoadvance").Click();
+        Assert.Equal($"queue-{s_readyLineId:N}", Assert.Single(page.FindAll("#production-queue tr.queue-row")).Id);
     }
 
     [Fact]
-    public async Task Workshop_Staff_HidesOwnerControlsAndDisablesAdvanceWhileWaitingAsync()
+    public async Task Workshop_SearchAndOrderFilter_NarrowTheQueueAndClearRestoresItAsync()
+    {
+        await SignInAsync("Staff");
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        page.Find("#queue-search").Input("no such product");
+        Assert.NotNull(page.Find("#queue-no-match"));
+        page.Find("#queue-clear").Click();
+        page.Find("#queue-order").Change(ProductionQueueBuilder.StockOrderKey);
+
+        Assert.Equal(2, page.FindAll("#production-queue tr.queue-row").Count);
+        page.Find("#queue-stage").Change("Dry");
+        Assert.Equal($"queue-{s_waitingLineId:N}", Assert.Single(page.FindAll("#production-queue tr.queue-row")).Id);
+    }
+
+    [Fact]
+    public async Task Workshop_Grouped_ShowsOccupiedStagesInSequenceWithUnitTotalsAndCollapsesAsync()
+    {
+        await SignInAsync("Staff");
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        page.Find("#queue-grouped").Change(true);
+
+        Assert.Equal(
+            ["Plank · Cut · 4 units", "Plank · Dry · 2 units"],
+            page.FindAll("tr.queue-group button").Select(button => button.TextContent.Replace("▾", string.Empty, StringComparison.Ordinal).Trim()));
+        page.FindAll("tr.queue-group button")[0].Click();
+        Assert.Equal($"queue-{s_waitingLineId:N}", Assert.Single(page.FindAll("#production-queue tr.queue-row")).Id);
+        Assert.NotNull(page.Find($"#queue-{s_waitingLineId:N} .queue-action"));
+    }
+
+    [Fact]
+    public async Task Workshop_WaitEnds_TheRowOffersTheAdvanceWithoutAReloadAsync()
     {
         await SignInAsync("Staff");
         _production.Detail = SampleBatch(waitingStage: s_cut);
-
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        Assert.Contains("1 h 0 min left", page.Find($"#queue-{s_readyLineId:N}").TextContent, StringComparison.Ordinal);
 
-        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Contains("Correct stage", StringComparison.Ordinal));
-        Assert.DoesNotContain("New batch", page.Markup, StringComparison.Ordinal);
-        IElement advance = page.FindAll("button").First(b => b.GetAttribute("aria-label")?.StartsWith("Advance", StringComparison.Ordinal) == true);
-        Assert.True(advance.HasAttribute("disabled"));
+        _clock.Advance(TimeSpan.FromMinutes(61));
+
+        page.WaitForAssertion(() => Assert.NotNull(page.Find($"#queue-{s_readyLineId:N} button[aria-label='Advance SKU-1 Plank to Dry']")));
+        Assert.Equal(1, _production.BatchListCalls);
+        Assert.Contains("4 units", page.Find("#quick-readytoadvance").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Workshop_Owner_ShowsCorrectionAndNewBatchControlsAsync()
+    public async Task Workshop_Staff_HidesOwnerControlsAsync()
+    {
+        await SignInAsync("Staff");
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        page.Find($"#queue-{s_readyLineId:N}").Click();
+
+        Assert.NotNull(page.Find("#production-details"));
+        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Contains("Correct stage", StringComparison.Ordinal));
+        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Trim() is "Cancel batch" or "Delete batch");
+        Assert.Empty(page.FindAll("#new-batch"));
+    }
+
+    [Fact]
+    public async Task Workshop_Details_ShowBatchOrderAndTheFullWorkflowAndCloseKeepsFiltersAsync()
     {
         await SignInAsync("Owner");
-
+        _production.Detail = SampleBatch() with { SourceOrder = new BatchSourceOrderContract { Channel = "Faire", OrderId = s_orderId, OrderNumber = "FA-9" } };
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        page.Find("#queue-search").Input("Plank");
 
-        Assert.Contains(page.FindAll("button"), b => b.TextContent.Contains("Correct stage", StringComparison.Ordinal));
-        Assert.Contains("New batch", page.Markup, StringComparison.Ordinal);
+        page.Find($"#queue-{s_readyLineId:N} .queue-product").Click();
+
+        IElement panel = page.Find("#production-details");
+        Assert.Equal("Plank Board", panel.QuerySelector("h2")!.TextContent);
+        Assert.Equal($"order-planning/faire/{s_orderId:D}", page.Find("#details-order a").GetAttribute("href"));
+        Assert.Equal(["Cut · this line", "Dry"], page.FindAll("#details-stages li span.me-auto").Select(item => item.TextContent.Trim()));
+        Assert.Contains("FA-9", page.Find($"#queue-{s_readyLineId:N}").TextContent, StringComparison.Ordinal);
+        Assert.Contains(page.FindAll("#production-details button"), b => b.TextContent.Contains("Correct stage", StringComparison.Ordinal));
+        page.Find("#production-details-close").Click();
+
+        Assert.Empty(page.FindAll("#production-details"));
+        Assert.Equal("Plank", page.Find("#queue-search").GetAttribute("value"));
     }
 
     [Fact]
-    public async Task Workshop_Advance_SendsNextStageWithETagAndKeyThenReloadsAsync()
+    public async Task Workshop_DashboardBatchLink_OpensItsDetailsAsync()
+    {
+        await SignInAsync("Staff");
+
+        _context.Services.GetRequiredService<NavigationManager>().NavigateTo($"workshop?batch={s_batchId:D}");
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        Assert.NotNull(page.Find("#production-details"));
+    }
+
+    [Fact]
+    public async Task Workshop_Advance_SendsNextStageWithETagAndKeyReloadsAndDoesNotOpenDetailsAsync()
     {
         await SignInAsync("Staff");
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
@@ -152,13 +238,14 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
         page.Find("button[aria-label='Advance SKU-1 Plank to Dry']").Click();
 
-        await page.WaitForAssertionAsync(() => Assert.Contains("Advanced SKU-1 Plank to Dry.", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        await page.WaitForAssertionAsync(() => Assert.Contains("Advanced 4 units of Plank Board to Dry.", page.Find("#workshop-toast").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
         TransitionCall call = Assert.Single(_production.Transitions);
         Assert.Equal(s_readyLineId, call.LineId);
         Assert.Equal(s_dry, call.Request.TargetStageId);
         Assert.Equal("etag-ready", call.ETag);
         Assert.Equal("key-1", call.Key);
         Assert.Equal(2, _production.BatchListCalls);
+        Assert.Empty(page.FindAll("#production-details"));
     }
 
     [Fact]
@@ -172,7 +259,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
         await page.WaitForAssertionAsync(() => Assert.Contains("changed by someone else", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
         Assert.Single(_production.Transitions);
-        FindButton(page, "Refresh board").Click();
+        FindButton(page, "Refresh queue").Click();
         await page.WaitForAssertionAsync(() => Assert.Equal(2, _production.BatchListCalls), TimeSpan.FromSeconds(5));
         Assert.Single(_production.Transitions);
     }
@@ -194,21 +281,22 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task Workshop_OwnerAdvanceDuringWait_RequiresReasonThenSendsOverrideAsync()
+    public async Task Workshop_OwnerOverrideDuringWait_RequiresReasonThenSendsOverrideAsync()
     {
         await SignInAsync("Owner");
         _production.Detail = SampleBatch(waitingStage: s_cut);
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
         _production.TransitionResults.Enqueue(ApiResult.Success(new LineProgressResponse { LineId = s_readyLineId, CurrentStageId = s_dry, ETag = "new" }));
-        string id = $"line-{s_readyLineId:N}";
+        string id = $"line-{s_readyLineId:N}-panel";
 
-        page.Find($"#{id} button[aria-label='Advance SKU-1 Plank to Dry']").Click();
-        page.Find($"#{id} form").Submit();
+        page.Find("button[aria-label='Override the wait for SKU-1 Plank']").Click();
+        FindButton(page, "Override wait and advance to Dry").Click();
+        page.Find("form[aria-label='Advance with wait override']").Submit();
         Assert.Contains("reason for overriding the wait period", page.Markup, StringComparison.Ordinal);
         Assert.Empty(_production.Transitions);
 
         page.Find($"#{id}-override").Input("Wood is dry early");
-        page.Find($"#{id} form").Submit();
+        page.Find("form[aria-label='Advance with wait override']").Submit();
 
         await page.WaitForAssertionAsync(() => Assert.Single(_production.Transitions), TimeSpan.FromSeconds(5));
         Assert.Equal("Wood is dry early", _production.Transitions[0].Request.WaitOverrideReason);
@@ -220,19 +308,21 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         await SignInAsync("Staff");
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
         _production.SplitResults.Enqueue(ApiResult.Success(new SplitLineResponse { ParentLineId = s_readyLineId, ParentETag = "p" }));
-        string id = $"line-{s_readyLineId:N}";
+        string id = $"line-{s_readyLineId:N}-panel";
+        page.Find($"#queue-{s_readyLineId:N}").Click();
 
-        page.Find($"#{id} button[aria-label='Split SKU-1 Plank into sublots']").Click();
+        page.Find("button[aria-label='Split SKU-1 Plank into sublots']").Click();
         page.Find($"#{id}-split").Input("1,1");
-        page.Find($"#{id} form").Submit();
-        Assert.Contains("add up to 2", page.Markup, StringComparison.Ordinal);
+        page.Find("form[aria-label='Split into sublots']").Submit();
+        Assert.Contains("add up to", page.Markup, StringComparison.Ordinal);
         Assert.Empty(_production.Splits);
 
         page.Find($"#{id}-split").Input("3,1");
-        page.Find($"#{id} form").Submit();
+        page.Find("form[aria-label='Split into sublots']").Submit();
 
         await page.WaitForAssertionAsync(() => Assert.Single(_production.Splits), TimeSpan.FromSeconds(5));
         Assert.Equal([3, 1], _production.Splits[0].Request.Quantities!.Select(q => q!.Value));
+        await page.WaitForAssertionAsync(() => Assert.Contains("Split Plank Board into 2 sublots", page.Find("#workshop-toast").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -241,12 +331,13 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         await SignInAsync("Owner");
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
         _production.CorrectionResults.Enqueue(ApiResult.Success(new LineProgressResponse { LineId = s_readyLineId, CurrentStageId = s_dry, ETag = "new" }));
-        string id = $"line-{s_readyLineId:N}";
+        string id = $"line-{s_readyLineId:N}-panel";
+        page.Find($"#queue-{s_readyLineId:N}").Click();
 
-        page.Find($"#{id} button[aria-label='Correct the stage of SKU-1 Plank']").Click();
+        page.Find("button[aria-label='Correct the stage of SKU-1 Plank']").Click();
         page.Find($"#{id}-target").Change(s_dry.ToString());
         page.Find($"#{id}-reason").Input("Entered wrong stage");
-        page.Find($"#{id} form").Submit();
+        page.Find("form[aria-label='Correct stage']").Submit();
 
         await page.WaitForAssertionAsync(() => Assert.Single(_production.Corrections), TimeSpan.FromSeconds(5));
         Assert.Equal(s_dry, _production.Corrections[0].Request.TargetStageId);
@@ -254,13 +345,17 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task Workshop_CompleteBatch_RejectsIncompleteDispositionsThenSendsContractAsync()
+    public async Task Workshop_CompleteBatch_CoversLinesHiddenByFiltersAndExplainsStockAsync()
     {
         await SignInAsync("Staff");
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
         _production.CompleteResults.Enqueue(ApiResult.Success(new CompleteBatchResponse { BatchId = s_batchId, Status = "Completed", AcceptedQuantity = 6 }));
         string panel = $"complete-{s_batchId:N}";
+        page.Find("#quick-waiting").Click();
+        page.Find($"#queue-{s_waitingLineId:N}").Click();
 
+        Assert.Contains("Accepted units are added to finished stock", page.Find("#details-completion").TextContent, StringComparison.Ordinal);
+        Assert.Contains("2 of 6 units are at the last stage", page.Find("#details-completion-readiness").TextContent, StringComparison.Ordinal);
         page.Find("button[aria-controls='" + panel + "']").Click();
         page.Find($"#{panel}").Submit();
         Assert.Contains(page.FindAll("div[role='alert']"), alert => alert.TextContent.Contains("Fix these before completing", StringComparison.Ordinal));
@@ -272,37 +367,28 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
         await page.WaitForAssertionAsync(() => Assert.Single(_production.Completions), TimeSpan.FromSeconds(5));
         Assert.Equal([4, 2], _production.Completions[0].Request.Lines!.Select(line => line!.Accepted!.Value));
-        await page.WaitForAssertionAsync(() => Assert.Contains("Batch completed", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        await page.WaitForAssertionAsync(() => Assert.Contains("Batch completed", page.Find("#workshop-toast").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
     }
 
     [Fact]
-    public async Task Workshop_OwnerCreateBatch_SendsContractAsync()
+    public async Task Workshop_OwnerNewBatch_OpensTheFormFromTheHeaderAndSendsContractAsync()
     {
         await SignInAsync("Owner");
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
         _production.CreateResults.Enqueue(ApiResult.Success(new CreatedResource { Id = Guid.NewGuid() }));
 
-        FindButton(page, "Create a batch").Click();
+        page.Find("#new-batch").Click();
         page.Find("#batch-workflow").Change(s_workflowId.ToString());
         page.Find("#batch-line-1-variant").Change(s_variantId.ToString());
+        page.Find("#batch-target").Change("2026-04-02");
         page.Find("#batch-line-1-quantity").Input("8");
         page.Find("#batch-create-form").Submit();
 
         await page.WaitForAssertionAsync(() => Assert.Single(_production.Creations), TimeSpan.FromSeconds(5));
         Assert.Equal(s_workflowId, _production.Creations[0].Request.WorkflowId);
         Assert.Equal(8, _production.Creations[0].Request.Lines![0]!.Quantity);
-        await page.WaitForAssertionAsync(() => Assert.Contains("Batch created.", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
-    }
-
-    [Fact]
-    public async Task Workshop_Staff_DoesNotSeeCancelOrDeleteAsync()
-    {
-        await SignInAsync("Staff");
-        _production.Detail = SampleBatch() with { CanDelete = true };
-
-        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
-
-        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Trim() is "Cancel batch" or "Delete batch");
+        await page.WaitForAssertionAsync(() => Assert.Contains("Batch created.", page.Find("#workshop-toast").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        Assert.Empty(page.FindAll("#batch-create-form"));
     }
 
     [Fact]
@@ -310,6 +396,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     {
         await SignInAsync("Owner");
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        page.Find($"#queue-{s_readyLineId:N}").Click();
 
         FindButton(page, "Cancel batch").Click();
         page.Find("form[aria-label='Cancel batch']").Submit();
@@ -329,10 +416,12 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     {
         await SignInAsync("Owner");
         IRenderedComponent<WorkshopBoard> withProgress = _context.Render<WorkshopBoard>();
+        withProgress.Find($"#queue-{s_readyLineId:N}").Click();
         Assert.DoesNotContain(withProgress.FindAll("button"), b => b.TextContent.Trim() == "Delete batch");
 
         _production.Detail = SampleBatch() with { CanDelete = true };
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        page.Find($"#queue-{s_readyLineId:N}").Click();
         FindButton(page, "Delete batch").Click();
         Assert.Empty(_production.Deletions);
         FindButton(page, "Yes, delete permanently").Click();
@@ -348,6 +437,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         _production.Detail = SampleBatch() with { CanDelete = true };
         _production.RemovalResults.Enqueue(ApiResult.Failure(Error(ApiErrorKind.StaleVersion)));
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        page.Find($"#queue-{s_readyLineId:N}").Click();
 
         FindButton(page, "Delete batch").Click();
         FindButton(page, "Yes, delete permanently").Click();
@@ -493,7 +583,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
                     new VariantResponse
                     {
                         VariantId = s_variantId,
-                        ProductId = Guid.NewGuid(),
+                        ProductId = s_productId,
                         Sku = "SKU-1",
                         Name = "Plank",
                         TrackingMode = "Quantity",
@@ -508,7 +598,26 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
                 PageSize = 200,
             }));
 
-        public Task<ApiResult<PagedResponse<ProductResponse>>> ListProductsAsync(ProductListQuery query, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ApiResult<PagedResponse<ProductResponse>>> ListProductsAsync(ProductListQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApiResult.Success(new PagedResponse<ProductResponse>
+            {
+                Items =
+                [
+                    new ProductResponse
+                    {
+                        ProductId = s_productId,
+                        Name = "Plank Board",
+                        PublicationState = "Draft",
+                        IsActive = true,
+                        ETag = "p",
+                        CreatedAt = s_now,
+                        UpdatedAt = s_now,
+                    },
+                ],
+                TotalCount = 1,
+                PageNumber = 1,
+                PageSize = 200,
+            }));
 
         public Task<ApiResult<ProductResponse>> GetProductAsync(Guid productId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

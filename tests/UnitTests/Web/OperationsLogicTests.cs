@@ -164,14 +164,27 @@ public sealed class OperationsLogicTests
     }
 
     [Fact]
-    public void Validate_BatchDraft_RequiresWorkflowAndVariantAndQuantity()
+    public void Validate_BatchDraft_RequiresWorkflowTargetDateVariantAndQuantity()
     {
         var draft = new BatchCreateDraft();
 
         IReadOnlyList<string> problems = draft.Validate(out CreateBatchContract? contract);
 
         Assert.Null(contract);
-        Assert.Equal(3, problems.Count);
+        Assert.Equal(4, problems.Count);
+        Assert.Contains("Enter a target date.", problems);
+    }
+
+    [Fact]
+    public void Validate_BlankPriority_SendsTheDefaultPriority()
+    {
+        var draft = new BatchCreateDraft { WorkflowId = s_workflowId.ToString(), TargetDate = "2026-04-02" };
+        draft.Lines[0].VariantId = s_variantId.ToString();
+        draft.Lines[0].Quantity = "5";
+
+        draft.Validate(out CreateBatchContract? contract);
+
+        Assert.Equal(BatchCreateDraft.DefaultPriority, contract!.Priority);
     }
 
     [Fact]

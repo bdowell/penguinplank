@@ -193,7 +193,7 @@ public sealed class WorkflowDraftTests
 
     private static BatchCreateDraft ValidBatchDraft(WorkflowResponse workflow)
     {
-        var draft = new BatchCreateDraft { WorkflowId = workflow.WorkflowId.ToString() };
+        var draft = new BatchCreateDraft { WorkflowId = workflow.WorkflowId.ToString(), TargetDate = "2026-04-02" };
         draft.Lines[0].VariantId = Guid.NewGuid().ToString();
         draft.Lines[0].Quantity = "4";
         return draft;
