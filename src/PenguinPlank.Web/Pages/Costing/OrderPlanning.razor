@@ -158,7 +158,7 @@
         <PlanOrderList Orders="view.Orders" Shipped="ShippedOrders" IsCombined="!IsSingleOrder" Busy="_busy" MatchingLineId="_matchingLineId"
                        OrderHref="OrderHref" OnOpenMatch="OpenMatch" OnMap="MapAsync" OnUseSkuVariant="UseSkuVariantAsync" OnKeepMatch="KeepMatchAsync"
                        OnSaveShopifyLink="SaveShopifyLinkAsync" OnSetShipped="SetShippedAsync" OnReopen="ReopenAsync" OnCreateBatches="OpenBatches"
-                       InProgressBatches="_inProgressByOrder" Commitments="_commitments" />
+                       InProgressBatches="_inProgressByOrder" />
     }
 
     @if (!IsSingleOrder && Basket.Items.Count > 0)
@@ -222,15 +222,8 @@
     private bool _loadingLumber;
     private bool _refreshing;
     private bool _inventoryUncertain;
-    private ShopifyCommitments _commitments = ShopifyCommitments.None;
-    private string? _commitmentsReadFor;
-    private IReadOnlyList<ShopifyOrderCommitmentResponse> _commitmentRead = [];
-    private string? _commitmentWarning;
     private int _uploadKey;
     private int _version;
-
-    // The server reads at most this many linked orders per request, one Shopify read each.
-    private const int MaximumCommitmentOrdersPerRead = 100;
 
     /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for the combined view.</summary>
     [Parameter]
@@ -334,7 +327,7 @@
 
     private string? LocationName => _locations.FirstOrDefault(location => location.IsShopifyLocation)?.Name;
 
-    private string? InventoryWarning => _refreshError ?? _stockError ?? _commitmentWarning
+    private string? InventoryWarning => _refreshError ?? _stockError
         ?? (_locations.Count > 0 && !_locations.Any(location => location.IsShopifyLocation) ? PlanText.UnknownReason("WorkshopNotLinkedToShopify") : null);
 
     private IReadOnlyList<(Guid VariantId, string Title)> MissingRecipeLinks =>
@@ -419,7 +412,6 @@
         }
 
         _orders = result.Value!;
-        _commitmentsReadFor = null;
         await LoadInProgressBatchesAsync();
         await RecalculateAsync();
     }
@@ -469,15 +461,9 @@
         }
 
         _stock = stock;
-        await LoadCommitmentsAsync(orders);
-        if (version != _version)
-        {
-            return;
-        }
-
         try
         {
-            _plan = OrderAllocator.Allocate(orders, _stock, _commitments);
+            _plan = OrderAllocator.Allocate(orders, _stock);
         }
         catch (OverflowException)
         {
@@ -488,65 +474,6 @@
         }
 
         await RebuildViewAsync();
-    }
-
-    // Reads what Shopify committed to the linked orders. Shopify is asked again only when the linked orders change, or after
-    // the orders reload or inventory is refreshed, so editing manual items does not repeat the reads.
-    private async Task LoadCommitmentsAsync(IReadOnlyList<PlanOrder> orders)
-    {
-        PlanOrder[] linked = [.. orders.Where(order => order.IsLinkedToShopify && order.OrderId is not null).OrderBy(order => order.Key, StringComparer.Ordinal)];
-        string readFor = string.Join('|', linked.Select(order => $"{order.Key}={order.ShopifyOrderReference}"));
-        if (_inventoryUncertain)
-        {
-            _commitments = ShopifyCommitmentMap.Unknown(linked.Select(order => order.Key), "Refresh inventory to read it.");
-            _commitmentsReadFor = null;
-            _commitmentWarning = null;
-            return;
-        }
-
-        // A cached read is checked again against the stock just read, so a sync in between never mixes snapshots.
-        if (string.Equals(readFor, _commitmentsReadFor, StringComparison.Ordinal))
-        {
-            _commitments = ShopifyCommitmentMap.Build(_commitmentRead, _stock);
-            return;
-        }
-
-        _commitmentWarning = null;
-        if (linked.Length == 0)
-        {
-            _commitments = ShopifyCommitments.None;
-            _commitmentRead = [];
-            _commitmentsReadFor = readFor;
-            return;
-        }
-
-        // One request for every linked order: Shopify's committed units are shared across them, so splitting the read would
-        // let each part count the same units.
-        if (linked.Length > MaximumCommitmentOrdersPerRead)
-        {
-            _commitments = ShopifyCommitmentMap.Unknown(linked.Select(order => order.Key), "Too many linked Shopify orders to read at once.");
-            _commitmentsReadFor = null;
-            _commitmentWarning = $"More than {MaximumCommitmentOrdersPerRead} open orders are linked to Shopify orders, so their units show as Unknown.";
-            return;
-        }
-
-        ApiResult<ShopifyCommitmentsResponse> response = await FulfillmentApi.GetShopifyCommitmentsAsync([.. linked.Select(order => order.OrderId!.Value)], _disposed.Token);
-        if (response.Error is not null || response.Value is null)
-        {
-            _commitments = ShopifyCommitmentMap.Unknown(linked.Select(order => order.Key), "The linked Shopify orders could not be read. Try again.");
-            _commitmentsReadFor = null;
-            _commitmentWarning = "The linked Shopify orders could not be read, so their units show as Unknown.";
-            return;
-        }
-
-        IReadOnlyList<ShopifyOrderCommitmentResponse> read = response.Value.Orders;
-        _commitmentRead = read;
-        _commitments = ShopifyCommitmentMap.Build(read, _stock);
-        _commitmentsReadFor = readFor;
-        _commitmentWarning = read
-            .Where(order => order.UnknownReason is "ShopifyUnavailable" or "ReadFailed")
-            .Select(order => order.Detail)
-            .FirstOrDefault(detail => !string.IsNullOrWhiteSpace(detail));
     }
 
     private async Task<IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>?> ReadStockAsync(Guid[] variantIds)
@@ -840,7 +767,6 @@
         }
 
         await LoadSyncTimeAsync();
-        _commitmentsReadFor = null;
         _refreshing = false;
         await RecalculateAsync();
     }
@@ -852,7 +778,6 @@
             _inventoryUncertain = true;
         }
 
-        _commitmentsReadFor = null;
         await RecalculateAsync();
     }
 }

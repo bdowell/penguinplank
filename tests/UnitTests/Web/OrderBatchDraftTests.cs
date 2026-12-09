@@ -27,7 +27,7 @@ public sealed class OrderBatchDraftTests
                 new PlanLine(2, Guid.NewGuid(), null, "Mystery", null, null, "X-9", "Mystery item", 1),
             ]);
         var stock = new Dictionary<Guid, StockLookup> { [s_board] = new(boardAvailable, null, null), [s_tray] = new(0, null, null) };
-        AllocatedPlan plan = OrderAllocator.Allocate([order], stock, ShopifyCommitments.None);
+        AllocatedPlan plan = OrderAllocator.Allocate([order], stock);
         return (order, PlanViewBuilder.Build(plan, order.Key, PlanFilter.None));
     }
 

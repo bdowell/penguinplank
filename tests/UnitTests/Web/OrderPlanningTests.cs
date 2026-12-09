@@ -285,38 +285,16 @@ public sealed partial class LumberCostingComponentTests
         Assert.Equal((order.Id, "#1042"), (_faire.Links[0].OrderId, _faire.Links[0].Reference));
         Assert.DoesNotContain(order.Id, basket.OrdersAlreadyInShopify);
         Assert.Contains("Linked to Shopify order #1042", Text(page, $"#order-{key}-shopify"), StringComparison.Ordinal);
-        Assert.Contains("Shopify commitment unverified", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
+        Assert.Equal("2 units", Text(page, "#summary-pull"));
     }
 
+    // Regression for BB-CH-01 and BB-WAL-01: ordered 1 on a linked order with Shopify available 0. Pull must be 0 and Make 1.
     [Fact]
-    public void LinkedOrder_VerifiedCommitment_PullsItsCommittedUnitsAndOtherOrdersShareAvailable()
-    {
-        // Shopify reports 2 available after committing 2 to the linked order, so 4 are on the shelf.
-        _fulfillment.Stock[_first] = 2;
-        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 2)) with { ShopifyOrderReference = "#HEY5K394NB" };
-        FaireOrderResponse other = Order("FA-2", s_ship.AddDays(1), (_first, 3));
-        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, [new ShopifyCommittedUnitsResponse(_first, 2, s_synced)]);
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked, other);
-        string key = new([.. OrderSources.FaireKey(linked.Id).Where(char.IsLetterOrDigit)]);
-
-        Assert.Equal("4 units", Text(page, "#summary-pull"));
-        Assert.Equal("1 unit", Text(page, "#summary-make"));
-        Assert.Empty(page.FindAll("#summary-unresolved"));
-        Assert.Contains("counted from the stock Shopify committed", Text(page, $"#order-{key}-commitment"), StringComparison.Ordinal);
-        Assert.Equal([linked.Id], Assert.Single(_fulfillment.CommitmentRequests));
-        Assert.Contains("Committed to linked orders in Shopify: 2", page.Find($"#plan-row-{_first:N}").TextContent, StringComparison.Ordinal);
-    }
-
-    // Regression for BB-CH-01 and BB-WAL-01: ordered 1, Shopify available 0, and the linked order verified with no units that
-    // Shopify holds for it. The row must show Pull 0 and Make 1.
-    [Fact]
-    public void LinkedOrder_AvailableZeroAndNothingCommitted_PullsNoneAndMakesOne()
+    public void LinkedOrder_AvailableZero_PullsNoneAndMakesOne()
     {
         _fulfillment.Stock[_first] = 0;
         _fulfillment.Stock[_second] = 0;
         FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1), (_second, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
-        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, []);
 
         IRenderedComponent<OrderPlanning> page = RenderPlanning(linked.Id, linked);
 
@@ -324,35 +302,20 @@ public sealed partial class LumberCostingComponentTests
         Assert.Equal(["1", "0", "1"], Cells(page, _second).Take(3).Select(cell => cell.Split(' ')[0]));
         Assert.Equal("0 units", Text(page, "#summary-pull"));
         Assert.Equal("2 units", Text(page, "#summary-make"));
-        Assert.Empty(page.FindAll(".stock-committed"));
+        Assert.Empty(page.FindAll("#summary-unresolved"));
     }
 
     [Fact]
-    public void LinkedOrder_AvailableZeroWithAVerifiedCommitment_ShowsTheCommittedUnitSeparately()
+    public void LinkedOrder_PullsOnlyFromAvailableAndSharesItByShipDate()
     {
-        _fulfillment.Stock[_first] = 0;
+        _fulfillment.Stock[_first] = 2;
         FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
-        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, [new ShopifyCommittedUnitsResponse(_first, 1, s_synced)]);
+        FaireOrderResponse other = Order("FA-2", s_ship.AddDays(1), (_first, 3));
 
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked.Id, linked);
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked, other);
 
-        string row = page.Find($"#plan-row-{_first:N}").TextContent;
-        Assert.Contains("Shopify available: 0", row, StringComparison.Ordinal);
-        Assert.Contains("Committed to this order in Shopify: 1", row, StringComparison.Ordinal);
-        Assert.Equal(["1", "1", "0"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
-    }
-
-    [Fact]
-    public void LinkedOrder_CommitmentFromAnotherSync_PullsNothingFromIt()
-    {
-        _fulfillment.Stock[_first] = 0;
-        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
-        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, [new ShopifyCommittedUnitsResponse(_first, 1, s_synced.AddHours(-1))]);
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked.Id, linked);
-
-        Assert.Equal("0 units", Text(page, "#summary-pull"));
-        Assert.Contains("Inventory changed while the plan was read", page.Markup, StringComparison.Ordinal);
+        Assert.Equal(["4", "2", "2"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal("2 units", Text(page, "#summary-pull"));
     }
 
     [Fact]
@@ -370,41 +333,15 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
-    public void LinkedOrder_CommitmentCannotBeRead_StaysUnknownAndSaysWhy()
+    public void InventoryReadFails_PullsNothing()
     {
         _fulfillment.Stock[_first] = 2;
-        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 2)) with { ShopifyOrderReference = "#HEY5K394NB" };
+        _fulfillment.Error = new ApiError(ApiErrorKind.Server, 500, null, "Failed", null, null);
 
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked);
-        string key = new([.. OrderSources.FaireKey(linked.Id).Where(char.IsLetterOrDigit)]);
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
 
         Assert.Equal("0 units", Text(page, "#summary-pull"));
-        Assert.Contains("Shopify commitment unverified", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
-        Assert.Contains("Shopify did not allow reading orders.", Text(page, $"#order-{key}-commitment"), StringComparison.Ordinal);
-        Assert.Contains("Shopify did not allow reading orders.", page.Markup, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LinkedOrder_CommitmentRequestFails_StaysUnknownWithAWarning()
-    {
-        _fulfillment.Stock[_first] = 2;
-        _fulfillment.CommitmentError = new ApiError(ApiErrorKind.Server, 500, null, "Failed", null, null);
-        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 2)) with { ShopifyOrderReference = "#HEY5K394NB" };
-
-        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked);
-
-        Assert.Equal("0 units", Text(page, "#summary-pull"));
-        Assert.Contains("The linked Shopify orders could not be read", page.Markup, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void NoLinkedOrders_DoesNotAskShopifyForCommitments()
-    {
-        _fulfillment.Stock[_first] = 2;
-
-        RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
-
-        Assert.Empty(_fulfillment.CommitmentRequests);
+        Assert.Contains("Unknown stock", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -490,23 +427,6 @@ public sealed partial class LumberCostingComponentTests
                 : ApiResult.Success(new FulfillmentStockResponse(
                     [new FulfillmentLocationResponse(Guid.NewGuid(), "Shopify warehouse", WorkshopLinked)],
                     [.. variantIds.Select(Item)])));
-
-        // What the commitment read returns for each linked order; an order not listed comes back unverified.
-        public Dictionary<Guid, ShopifyOrderCommitmentResponse> Commitments { get; } = [];
-
-        public ApiError? CommitmentError { get; set; }
-
-        public List<IReadOnlyCollection<Guid>> CommitmentRequests { get; } = [];
-
-        public Task<ApiResult<ShopifyCommitmentsResponse>> GetShopifyCommitmentsAsync(IReadOnlyCollection<Guid> faireOrderIds, CancellationToken cancellationToken = default)
-        {
-            CommitmentRequests.Add(faireOrderIds);
-            return Task.FromResult(CommitmentError is not null
-                ? ApiResult.Failure<ShopifyCommitmentsResponse>(CommitmentError)
-                : ApiResult.Success(new ShopifyCommitmentsResponse([.. faireOrderIds.Select(id => Commitments.TryGetValue(id, out ShopifyOrderCommitmentResponse? known)
-                    ? known
-                    : new ShopifyOrderCommitmentResponse(id, false, "ReadFailed", "Shopify did not allow reading orders.", []))])));
-        }
 
         private FulfillmentStockItemResponse Item(Guid id) =>
             Stock.TryGetValue(id, out int available)
