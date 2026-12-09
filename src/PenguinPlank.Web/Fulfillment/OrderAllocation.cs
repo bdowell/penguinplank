@@ -92,9 +92,13 @@ public sealed record PlanOrder(
 /// </summary>
 /// <param name="VerifiedOrderKeys">The orders whose Shopify commitments were read.</param>
 /// <param name="Units">The committed units per order and variant; absent means none.</param>
-public sealed record ShopifyCommitments(IReadOnlySet<string> VerifiedOrderKeys, IReadOnlyDictionary<(string OrderKey, Guid VariantId), int> Units)
+/// <param name="Problems">Why an order's commitment is unknown, by order key, when the server said why.</param>
+public sealed record ShopifyCommitments(
+    IReadOnlySet<string> VerifiedOrderKeys,
+    IReadOnlyDictionary<(string OrderKey, Guid VariantId), int> Units,
+    IReadOnlyDictionary<string, string>? Problems = null)
 {
-    /// <summary>Gets the commitments when none could be read, which is the case until Shopify orders are synced.</summary>
+    /// <summary>Gets the commitments when none could be read.</summary>
     public static ShopifyCommitments None { get; } = new(new HashSet<string>(), new Dictionary<(string, Guid), int>());
 }
 
@@ -126,6 +130,7 @@ public enum AllocationState
 /// <param name="Pull">The units to pull from stock, including <paramref name="FromCommitment"/>.</param>
 /// <param name="Make">The units to make.</param>
 /// <param name="UnknownReason">The stock reason code when the quantity is unknown.</param>
+/// <param name="CommitmentProblem">Why the linked Shopify order's commitment is unknown, when the server said why.</param>
 public sealed record LineAllocation(
     PlanOrder Order,
     PlanLine Line,
@@ -134,7 +139,8 @@ public sealed record LineAllocation(
     int FromCommitment,
     int Pull,
     int Make,
-    string? UnknownReason)
+    string? UnknownReason,
+    string? CommitmentProblem = null)
 {
     /// <summary>Gets the units that could not be split.</summary>
     public int Unresolved => State == AllocationState.Allocated ? 0 : Line.Quantity;
@@ -210,7 +216,8 @@ public static class OrderAllocator
         {
             if (!commitments.VerifiedOrderKeys.Contains(order.Key))
             {
-                return new LineAllocation(order, line, AllocationState.CommitmentUnknown, available, 0, 0, 0, reason);
+                return new LineAllocation(
+                    order, line, AllocationState.CommitmentUnknown, available, 0, 0, 0, reason, commitments.Problems?.GetValueOrDefault(order.Key));
             }
 
             // Stock Shopify already committed to this order counts toward this order only.

@@ -35,4 +35,8 @@ internal sealed class FakeShopifyStockClient : IFulfillmentApiClient
         ];
         return Task.FromResult(ApiResult.Success(new FulfillmentStockResponse([], items)));
     }
+
+    /// <inheritdoc />
+    public Task<ApiResult<ShopifyCommitmentsResponse>> GetShopifyCommitmentsAsync(IReadOnlyCollection<Guid> faireOrderIds, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult.Success(new ShopifyCommitmentsResponse([])));
 }

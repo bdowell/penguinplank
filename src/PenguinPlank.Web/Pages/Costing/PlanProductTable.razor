@@ -174,7 +174,8 @@
     private static string StateText(LineAllocation line) => line.State switch
     {
         AllocationState.StockUnknown => PlanText.UnknownReason(line.UnknownReason),
-        AllocationState.CommitmentUnknown => $"linked to Shopify order {line.Order.ShopifyOrderReference}; its committed stock cannot be read yet.",
+        AllocationState.CommitmentUnknown => $"linked to Shopify order {line.Order.ShopifyOrderReference}; its committed stock cannot be counted. "
+            + (line.CommitmentProblem ?? "Refresh inventory to read it."),
         AllocationState.NeedsShopifyLink => "marked as entered in Shopify; link the Shopify order.",
         _ => "not matched to a catalog variant.",
     };

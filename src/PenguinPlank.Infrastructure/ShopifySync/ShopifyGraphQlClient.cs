@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
+using PenguinPlank.Application.Fulfillment;
 using PenguinPlank.Application.ShopifySync;
 using PenguinPlank.Domain.Common;
 
@@ -17,7 +18,7 @@ namespace PenguinPlank.Infrastructure.ShopifySync;
 /// The access token is resolved on the server, sent only in the <c>X-Shopify-Access-Token</c> header to the
 /// connection's <c>*.myshopify.com</c> host, and never appears in a returned error.
 /// </remarks>
-public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopifyInventoryWriter
+public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopifyInventoryWriter, IShopifyOrderReader
 {
     private const string TokenHeader = "X-Shopify-Access-Token";
     private const int MaxPages = 10_000;
@@ -81,6 +82,25 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
           }
         }
         """;
+
+    // Five candidates are enough to tell one match from an ambiguous one. 250 lines is Shopify's page limit; an order with
+    // more is reported as unreadable rather than counted partly.
+    private const string OrdersQuery = """
+        query OrdersByReference($query: String!) {
+          orders(first: 5, query: $query) {
+            nodes {
+              id name cancelledAt updatedAt
+              lineItems(first: 250) {
+                pageInfo { hasNextPage }
+                nodes { unfulfilledQuantity currentQuantity variant { id } }
+              }
+            }
+          }
+        }
+        """;
+
+    private const string OrdersDeniedMessage =
+        "Shopify did not allow reading orders. Give the Shopify app the read_orders permission, then refresh.";
 
     private readonly HttpClient _httpClient;
     private readonly IShopifyAccessTokenProvider _tokenProvider;
@@ -147,6 +167,52 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
         catch (JsonException)
         {
             return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.ShopifySyncFailed, "Shopify returned a response that could not be read.");
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<ShopifyOrderRead>>> FindAsync(
+        ShopifyStore store, ShopifyOrderSearch search, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(search);
+        Uri? endpoint = BuildEndpoint(store);
+        if (endpoint is null)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.Validation, "The Shopify connection account or API version is not valid.");
+        }
+
+        string? token = _tokenProvider.GetAccessToken(store.CredentialReference);
+        if (token is null)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.Validation, "No Shopify access token is configured for the connection.");
+        }
+
+        try
+        {
+            IReadOnlyList<ShopifyOrderRead> orders =
+                await new Session(this, endpoint, token, cancellationToken).FindOrdersAsync(search.Query).ConfigureAwait(false);
+            return Result.Success(orders);
+        }
+        catch (ShopifyAccessDeniedException)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.ShopifySyncFailed, OrdersDeniedMessage);
+        }
+        catch (ShopifyReadException exception)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.ShopifySyncFailed, exception.Message);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.ShopifySyncFailed, "Shopify could not be reached.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.ShopifySyncFailed, "Shopify did not respond in time.");
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.ShopifySyncFailed, "Shopify returned a response that could not be read.");
         }
     }
 
@@ -317,7 +383,10 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
     [GeneratedRegex(@"^(\d{4}-\d{2}|unstable)$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex VersionPattern();
 
-    private sealed class ShopifyReadException(string message) : Exception(message);
+    private class ShopifyReadException(string message) : Exception(message);
+
+    // Shopify refused the token or a scope the query needs, for example read_orders.
+    private sealed class ShopifyAccessDeniedException(string message) : ShopifyReadException(message);
 
     private sealed class Session(ShopifyGraphQlClient client, Uri endpoint, string token, CancellationToken cancellationToken)
     {
@@ -371,6 +440,52 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             }
 
             throw new ShopifyReadException("Shopify inventory exceeded the pagination limit.");
+        }
+
+        public async Task<IReadOnlyList<ShopifyOrderRead>> FindOrdersAsync(string search)
+        {
+            using JsonDocument document = await SendAsync(OrdersQuery, null, null, search).ConfigureAwait(false);
+            JsonElement connection = Property(Property(document.RootElement, "data"), "orders");
+            if (Property(connection, "nodes").ValueKind != JsonValueKind.Array)
+            {
+                throw new ShopifyReadException("Shopify did not return the orders.");
+            }
+
+            var orders = new List<ShopifyOrderRead>();
+            foreach (JsonElement node in Nodes(connection))
+            {
+                string id = Text(node, "id") ?? throw new ShopifyReadException("Shopify returned an order without an id.");
+                string name = Text(node, "name") ?? throw new ShopifyReadException("Shopify returned an order without a name.");
+                if (!DateTimeOffset.TryParse(Text(node, "updatedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset updated))
+                {
+                    throw new ShopifyReadException("Shopify returned an order without its last change time.");
+                }
+
+                JsonElement lineItems = Property(node, "lineItems");
+                if (Property(lineItems, "nodes").ValueKind != JsonValueKind.Array
+                    || Property(Property(lineItems, "pageInfo"), "hasNextPage").ValueKind != JsonValueKind.False)
+                {
+                    throw new ShopifyReadException($"Shopify order {name} has too many lines to read.");
+                }
+
+                var lines = new List<ShopifyOrderLineRead>();
+                foreach (JsonElement line in Nodes(lineItems))
+                {
+                    JsonElement unfulfilled = Property(line, "unfulfilledQuantity");
+                    JsonElement current = Property(line, "currentQuantity");
+                    if (unfulfilled.ValueKind != JsonValueKind.Number || !unfulfilled.TryGetInt32(out int unfulfilledQuantity)
+                        || current.ValueKind != JsonValueKind.Number || !current.TryGetInt32(out int currentQuantity))
+                    {
+                        throw new ShopifyReadException($"Shopify order {name} has a line without its quantities.");
+                    }
+
+                    lines.Add(new ShopifyOrderLineRead(Text(Property(line, "variant"), "id"), unfulfilledQuantity, currentQuantity));
+                }
+
+                orders.Add(new ShopifyOrderRead(id, name, Property(node, "cancelledAt").ValueKind == JsonValueKind.String, updated.ToUniversalTime(), lines));
+            }
+
+            return orders;
         }
 
         public async Task<Result<ShopifyCatalogSnapshot>> FetchAsync()
@@ -516,12 +631,23 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             }
         }
 
-        private async Task<JsonDocument> SendAsync(string query, string? id, string? cursor)
+        private async Task<JsonDocument> SendAsync(string query, string? id, string? cursor, string? search = null)
         {
-            var variables = new Dictionary<string, string?> { ["cursor"] = cursor };
+            // Only declared variables are sent: a nullable cursor that is absent reads as null.
+            var variables = new Dictionary<string, string?>();
+            if (cursor is not null)
+            {
+                variables["cursor"] = cursor;
+            }
+
             if (id is not null)
             {
                 variables["id"] = id;
+            }
+
+            if (search is not null)
+            {
+                variables["query"] = search;
             }
 
             string body = JsonSerializer.Serialize(new { query, variables });
@@ -539,7 +665,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
 
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
-                    throw new ShopifyReadException("Shopify rejected the access token or its scopes.");
+                    throw new ShopifyAccessDeniedException("Shopify rejected the access token or its scopes.");
                 }
 
                 bool throttled = response.StatusCode == HttpStatusCode.TooManyRequests;
@@ -570,32 +696,22 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
 
                 if (document.RootElement.TryGetProperty("errors", out JsonElement errors) && errors.ValueKind != JsonValueKind.Null)
                 {
-                    string message = FirstErrorMessage(errors);
+                    string message = "Shopify reported an error: " + FirstErrorMessage(errors);
+                    bool denied = HasErrorCode(errors, "ACCESS_DENIED");
                     document.Dispose();
-                    throw new ShopifyReadException("Shopify reported an error: " + message);
+                    throw denied ? new ShopifyAccessDeniedException(message) : new ShopifyReadException(message);
                 }
 
                 return document;
             }
         }
 
-        private static bool IsThrottled(JsonElement root)
-        {
-            if (!root.TryGetProperty("errors", out JsonElement errors) || errors.ValueKind != JsonValueKind.Array)
-            {
-                return false;
-            }
+        private static bool IsThrottled(JsonElement root) =>
+            root.TryGetProperty("errors", out JsonElement errors) && HasErrorCode(errors, "THROTTLED");
 
-            foreach (JsonElement error in errors.EnumerateArray())
-            {
-                if (error.TryGetProperty("extensions", out JsonElement extensions) && Text(extensions, "code") == "THROTTLED")
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
+        private static bool HasErrorCode(JsonElement errors, string code) =>
+            errors.ValueKind == JsonValueKind.Array
+            && errors.EnumerateArray().Any(error => Text(Property(error, "extensions"), "code") == code);
 
         private static string FirstErrorMessage(JsonElement errors)
         {

@@ -66,7 +66,14 @@
                         @if (order.IsLinkedToShopify && _editingLink != order.Key)
                         {
                             <span>Linked to Shopify order <strong>@order.ShopifyOrderReference</strong>; counted as one customer demand.</span>
-                            <span class="text-warning-emphasis">Its stock committed in Shopify cannot be read yet, so its units stay Unknown.</span>
+                            @if (Commitments.VerifiedOrderKeys.Contains(order.Key))
+                            {
+                                <span id="@($"order-{key}-commitment")">Its unfulfilled units in Shopify are counted from the stock Shopify committed to it.</span>
+                            }
+                            else
+                            {
+                                <span id="@($"order-{key}-commitment")" class="text-warning-emphasis">Its stock committed in Shopify cannot be counted, so its units stay Unknown. @(Commitments.Problems?.GetValueOrDefault(order.Key) ?? "Refresh inventory to read it.")</span>
+                            }
                             <button type="button" class="btn btn-link btn-sm p-0 ms-1" disabled="@Busy" @onclick="() => StartLink(order)">Change</button>
                             <button type="button" class="btn btn-link btn-sm p-0 ms-1" disabled="@Busy" @onclick="() => OnSaveShopifyLink.InvokeAsync((order, null))">Remove link</button>
                         }
@@ -164,6 +171,10 @@
     /// <summary>Gets or sets the open orders in the view.</summary>
     [Parameter, EditorRequired]
     public IReadOnlyList<PlanOrder> Orders { get; set; } = [];
+
+    /// <summary>Gets or sets the stock Shopify committed to linked orders, as far as it could be read.</summary>
+    [Parameter]
+    public ShopifyCommitments Commitments { get; set; } = ShopifyCommitments.None;
 
     /// <summary>Gets or sets the shipped orders that can be reopened: id, number and version.</summary>
     [Parameter]

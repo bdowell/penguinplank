@@ -1,3 +1,4 @@
+using PenguinPlank.Contracts.Fulfillment;
 using PenguinPlank.Web.Fulfillment;
 
 namespace PenguinPlank.UnitTests.Web;
@@ -142,6 +143,38 @@ public sealed class OrderAllocatorTests
         Assert.Equal((1, 0, 2), (first.Pull, first.FromCommitment, first.Make));
         LineAllocation second = plan.Lines.Single(line => line.Order == linked);
         Assert.Equal((2, 2, 1), (second.Pull, second.FromCommitment, second.Make));
+    }
+
+    [Fact]
+    public void Allocate_UnknownCommitmentWithAProblem_CarriesItOnTheLine()
+    {
+        PlanOrder linked = Order("LINKED", 5, Line(s_board, 2)) with { ShopifyOrderReference = "#1042" };
+        ShopifyCommitments commitments = ShopifyCommitmentMap.Unknown([linked.Key], "Shopify did not allow reading orders.");
+
+        AllocatedPlan plan = OrderAllocator.Allocate([linked], Stock((s_board, 2)), commitments);
+
+        LineAllocation line = Assert.Single(plan.Lines);
+        Assert.Equal((AllocationState.CommitmentUnknown, "Shopify did not allow reading orders."), (line.State, line.CommitmentProblem));
+    }
+
+    [Fact]
+    public void CommitmentMap_Build_KeysVerifiedUnitsByOrderAndKeepsProblemsOfTheRest()
+    {
+        Guid verifiedId = Guid.NewGuid();
+        Guid unknownId = Guid.NewGuid();
+
+        ShopifyCommitments commitments = ShopifyCommitmentMap.Build(
+        [
+            new ShopifyOrderCommitmentResponse(verifiedId, true, null, null, [new(s_board, 2), new(s_tray, 0)]),
+            new ShopifyOrderCommitmentResponse(unknownId, false, "Oversold", "Oversold in Shopify.", [new(s_board, 5)]),
+        ]);
+
+        string verified = OrderSources.FaireKey(verifiedId);
+        string unknown = OrderSources.FaireKey(unknownId);
+        Assert.Equal([verified], commitments.VerifiedOrderKeys);
+        Assert.Equal(2, commitments.Units[(verified, s_board)]);
+        Assert.Single(commitments.Units);
+        Assert.Equal("Oversold in Shopify.", commitments.Problems![unknown]);
     }
 
     [Fact]

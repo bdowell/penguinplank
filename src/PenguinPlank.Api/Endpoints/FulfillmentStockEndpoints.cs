@@ -11,6 +11,9 @@ public static class FulfillmentStockEndpoints
     /// <summary>The most variants one request may ask about.</summary>
     public const int MaximumVariants = 200;
 
+    /// <summary>The most orders one commitment request may ask about; each linked order is one Shopify read.</summary>
+    public const int MaximumCommitmentOrders = 50;
+
     /// <summary>Maps the fulfillment stock endpoint.</summary>
     /// <param name="routes">The route builder.</param>
     /// <returns>The same builder, for chaining.</returns>
@@ -23,6 +26,11 @@ public static class FulfillmentStockEndpoints
             .RequireAuthorization(AuthorizationPolicyNames.StaffOrOwner)
             .WithSummary("Read synced finished-goods quantities")
             .WithDescription("Returns the available quantity Shopify reported at the last sync for the workshop's Shopify location. A variant whose stock cannot be verified has no quantity and names the reason; units at other Shopify locations are reported but not counted. Signed-in staff and owner. Read-only.");
+
+        group.MapGet("/shopify-commitments", GetShopifyCommitmentsAsync)
+            .RequireAuthorization(AuthorizationPolicyNames.OwnerOnly)
+            .WithSummary("Read the stock Shopify committed to linked Faire orders")
+            .WithDescription("For each requested Faire order linked to a Shopify order, reads that order from Shopify and returns its unfulfilled units per catalog variant, or why they cannot be counted. Needs the read_orders permission on the Shopify app. Owner only. Read-only.");
 
         group.MapGet("/workshop-location", async (HttpContext context, WorkshopShopifyLocationService service) =>
         {
@@ -56,6 +64,24 @@ public static class FulfillmentStockEndpoints
             .WithSummary("Make a Shopify location the workshop")
             .WithDescription("Maps the Shopify location to the workshop, so the sync writes its stock there. Every other Shopify location the sync created is emptied through ledger corrections and deactivated, and is ignored for stock from then on. Safe to repeat. Owner only. Send the antiforgery token in the X-CSRF-TOKEN header.");
         return routes;
+    }
+
+    private static async Task<IResult> GetShopifyCommitmentsAsync(HttpContext context, ReadShopifyCommitmentsUseCase useCase, Guid[]? faireOrderIds)
+    {
+        Guid[] ids = faireOrderIds ?? [];
+        if (ids.Length > MaximumCommitmentOrders)
+        {
+            return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, $"Ask for at most {MaximumCommitmentOrders} orders at a time."), context);
+        }
+
+        IReadOnlyList<OrderCommitment> commitments = await useCase.ExecuteAsync(ids, context.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(new ShopifyCommitmentsResponse(
+            [.. commitments.Select(commitment => new ShopifyOrderCommitmentResponse(
+                commitment.FaireOrderId,
+                commitment.IsVerified,
+                commitment.IsVerified ? null : commitment.Reason.ToString(),
+                commitment.Detail,
+                [.. commitment.Units.OrderBy(unit => unit.Key).Select(unit => new ShopifyCommittedUnitsResponse(unit.Key, unit.Value))]))]));
     }
 
     private static async Task<IResult> GetStockAsync(HttpContext context, IFulfillmentStockReader reader, Guid[]? variantIds)
