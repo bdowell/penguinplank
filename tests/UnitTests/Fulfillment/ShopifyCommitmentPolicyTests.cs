@@ -120,12 +120,27 @@ public sealed class ShopifyCommitmentPolicyTests
     }
 
     [Fact]
-    public void Resolve_OversoldVariant_IsUnknown()
+    public void Resolve_OversoldVariant_CountsOnlyUnitsThatCanBeOnTheShelfAndKeepsOtherVariants()
     {
-        OrderCommitment commitment = Resolve("#1042", [Order("#1042", new ShopifyOrderLineRead(BoardGid, 2, 2))], Counts((s_board, -1)));
+        ShopifyOrderRead order = Order("#HEY5K394NB", new ShopifyOrderLineRead(BoardGid, 3, 3), new ShopifyOrderLineRead(TrayGid, 1, 1));
 
-        Assert.Equal(CommitmentUnknownReason.Oversold, commitment.Reason);
-        Assert.Empty(commitment.Units);
+        OrderCommitment commitment = Resolve("#HEY5K394NB", [order], Counts((s_board, -1), (s_tray, 2)));
+
+        Assert.True(commitment.IsVerified);
+        Assert.Equal(2, commitment.Units[s_board]);
+        Assert.Equal(1, commitment.Units[s_tray]);
+    }
+
+    [Fact]
+    public void Resolve_OversoldByTheWholeCommitment_CommitsNoneOfThatVariant()
+    {
+        ShopifyOrderRead order = Order("#HEY5K394NB", new ShopifyOrderLineRead(BoardGid, 2, 2), new ShopifyOrderLineRead(TrayGid, 1, 1));
+
+        OrderCommitment commitment = Resolve("#HEY5K394NB", [order], Counts((s_board, -2), (s_tray, 2)));
+
+        Assert.True(commitment.IsVerified);
+        Assert.False(commitment.Units.ContainsKey(s_board));
+        Assert.Equal(1, commitment.Units[s_tray]);
     }
 
     [Fact]

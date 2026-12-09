@@ -57,9 +57,6 @@ public enum CommitmentUnknownReason
     /// <summary>The Shopify order changed after the last Shopify sync, so the synced available count may still include its units.</summary>
     ChangedSinceSync = 6,
 
-    /// <summary>Shopify reports the variant oversold at the workshop, so some committed units are not on the shelf.</summary>
-    Oversold = 7,
-
     /// <summary>No Shopify count is stored for an ordered variant at the workshop, so its committed units cannot be checked.</summary>
     NoInventoryRecord = 8,
 }
@@ -149,8 +146,9 @@ public static class ShopifyCommitmentPolicy
     /// <summary>
     /// Counts the units Shopify committed to the order: each mapped variant's unfulfilled units, at most its current
     /// quantity. A cancelled order commits nothing. The count is trusted only when every committed variant has a synced
-    /// workshop count taken after the order last changed and that count is not oversold, since otherwise the synced
-    /// available count and the commitment could count the same units twice, or count units that are not on the shelf.
+    /// workshop count taken after the order last changed, since otherwise the synced available count and the commitment
+    /// could count the same units twice. When a variant is oversold, its whole shortfall is taken from this order's
+    /// committed units, so the plan never pulls units that may not be on the shelf.
     /// </summary>
     /// <param name="order">The linked Faire order.</param>
     /// <param name="search">The search that was run.</param>
@@ -198,7 +196,7 @@ public static class ShopifyCommitmentPolicy
             }
         }
 
-        foreach (Guid variantId in units.Keys)
+        foreach (Guid variantId in units.Keys.ToArray())
         {
             if (!workshopCounts.TryGetValue(variantId, out WorkshopVariantCount? count))
             {
@@ -206,10 +204,19 @@ public static class ShopifyCommitmentPolicy
                     $"Shopify order {shopifyOrder.Name} has a product with no Shopify count at the workshop. Refresh inventory.");
             }
 
+            // Oversold: Shopify committed more units than are on the shelf. Which orders the shortfall belongs to is unknown,
+            // so it is all assumed to be this order's; only the rest of its committed units count as on the shelf.
             if (count.Available < 0)
             {
-                return OrderCommitment.Unknown(order.FaireOrderId, CommitmentUnknownReason.Oversold,
-                    $"Shopify shows a product on order {shopifyOrder.Name} as oversold, so some of its committed units are not on the shelf.");
+                int onShelf = Math.Max(0, units[variantId] + count.Available);
+                if (onShelf == 0)
+                {
+                    units.Remove(variantId);
+                }
+                else
+                {
+                    units[variantId] = onShelf;
+                }
             }
 
             if (shopifyOrder.UpdatedAtUtc > count.SyncedAtUtc)

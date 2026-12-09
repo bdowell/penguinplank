@@ -6,7 +6,7 @@ public sealed record ShopifyCommittedUnitsResponse(Guid VariantId, int Quantity)
 /// <summary>
 /// The stock Shopify committed to one Faire order through its linked Shopify order. When <see cref="IsVerified"/> is false the
 /// commitment is unknown: <see cref="UnknownReason"/> is ShopifyUnavailable, ReadFailed, OrderNotFound, OrderAmbiguous,
-/// ReferenceNotSearchable, ChangedSinceSync, Oversold or NoInventoryRecord, and <see cref="Detail"/> says what to do.
+/// ReferenceNotSearchable, ChangedSinceSync or NoInventoryRecord, and <see cref="Detail"/> says what to do.
 /// </summary>
 public sealed record ShopifyOrderCommitmentResponse(
     Guid FaireOrderId,

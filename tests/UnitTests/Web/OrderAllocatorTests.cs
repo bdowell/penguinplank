@@ -166,7 +166,7 @@ public sealed class OrderAllocatorTests
         ShopifyCommitments commitments = ShopifyCommitmentMap.Build(
         [
             new ShopifyOrderCommitmentResponse(verifiedId, true, null, null, [new(s_board, 2), new(s_tray, 0)]),
-            new ShopifyOrderCommitmentResponse(unknownId, false, "Oversold", "Oversold in Shopify.", [new(s_board, 5)]),
+            new ShopifyOrderCommitmentResponse(unknownId, false, "ChangedSinceSync", "Changed in Shopify.", [new(s_board, 5)]),
         ]);
 
         string verified = OrderSources.FaireKey(verifiedId);
@@ -174,7 +174,7 @@ public sealed class OrderAllocatorTests
         Assert.Equal([verified], commitments.VerifiedOrderKeys);
         Assert.Equal(2, commitments.Units[(verified, s_board)]);
         Assert.Single(commitments.Units);
-        Assert.Equal("Oversold in Shopify.", commitments.Problems![unknown]);
+        Assert.Equal("Changed in Shopify.", commitments.Problems![unknown]);
     }
 
     [Fact]
