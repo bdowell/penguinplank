@@ -6,6 +6,13 @@
     nothing in those projects references back (dependency rule: coding-standards §3).
   -->
 
+  <PropertyGroup>
+    <!--
+      Lets a developer keep local secrets (for example Shopify client credentials) outside the repository with
+      `dotnet user-secrets`. ASP.NET Core reads them only in the Development environment.
+    -->
+    <UserSecretsId>4a054033-bb8e-4187-a8c8-12692c79667f</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <!--
