@@ -96,7 +96,7 @@ public sealed class DashboardContractMapperTests
         string[] panels = [.. typeof(DashboardResponse).GetProperties().Select(property => property.Name)];
 
         Assert.Equal(
-            ["BlockedStages", "GeneratedAtUtc", "MissingEquipment", "NextEvents", "ProductionDeadlines", "Shortages", "UnpackedConsumables"],
+            ["BlockedStages", "BusinessTimeZone", "BusinessToday", "GeneratedAtUtc", "MissingEquipment", "NextEvents", "ProductionDeadlines", "Shortages", "UnpackedConsumables"],
             panels.Order(StringComparer.Ordinal));
     }
 }

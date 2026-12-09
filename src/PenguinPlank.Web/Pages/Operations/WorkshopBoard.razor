@@ -206,12 +206,25 @@
     [SupplyParameterFromQuery(Name = "batch")]
     public Guid? Batch { get; set; }
 
+    /// <summary>Gets or sets the quick filter a link starts with: "ready" or "waiting".</summary>
+    [SupplyParameterFromQuery(Name = "show")]
+    public string? Show { get; set; }
+
+    /// <summary>Gets or sets the order filter a link starts with: an order label, or "stock".</summary>
+    [SupplyParameterFromQuery(Name = "order")]
+    public string? Order { get; set; }
+
+    /// <summary>Gets or sets a line a link points at; it opens in the details panel.</summary>
+    [SupplyParameterFromQuery(Name = "line")]
+    public Guid? Line { get; set; }
+
     private IReadOnlyList<QueueRow> Rows =>
         _data is null ? [] : ProductionQueueBuilder.Build(_data.View, _data.Products ?? new Dictionary<Guid, ProductInfo>(), Clock.GetUtcNow());
 
     protected override async Task OnInitializedAsync()
     {
         // Wait times count down without a reload, and a finished wait turns into the advance action.
+        _filter = new QueueFilter(Quick: QueueLinks.ParseQuick(Show), Order: string.IsNullOrWhiteSpace(Order) ? null : Order);
         _ticker = Clock.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, s_tick, s_tick);
         await LoadAsync(null);
     }
@@ -273,7 +286,7 @@
                 {
                     <span class="badge text-bg-danger ms-1">Overdue</span>
                 }
-                @if (line.IsDueBeforeNextEvent)
+                @if (line.IsDueBeforeNextEvent && row.Batch.SourceOrderLabel is null)
                 {
                     <div class="small text-warning-emphasis">@ProductionQueueText.BeforeMarket(_data?.NextEvent)</div>
                 }
@@ -375,11 +388,21 @@
     private void KeepSelection()
     {
         IReadOnlyList<QueueRow> rows = Rows;
-        if (!_batchApplied && Batch is Guid linked)
+        if (!_batchApplied)
         {
             _batchApplied = true;
-            _selectedBatchId = linked;
-            _selectedLineId = null;
+            if (Line is Guid linkedLine && rows.FirstOrDefault(row => row.Line.LineId == linkedLine) is { } linkedRow)
+            {
+                _selectedLineId = linkedLine;
+                _selectedBatchId = linkedRow.Batch.BatchId;
+                return;
+            }
+
+            if (Batch is Guid linked)
+            {
+                _selectedBatchId = linked;
+                _selectedLineId = null;
+            }
         }
 
         if (_selectedLineId is Guid lineId && rows.Any(row => row.Line.LineId == lineId))

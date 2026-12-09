@@ -64,12 +64,22 @@ public sealed class WorkshopBoardLoader
     /// <summary>Loads the board.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The board data, or the first required failure.</returns>
-    public async Task<ApiResult<WorkshopBoardData>> LoadAsync(CancellationToken cancellationToken = default)
+    public Task<ApiResult<WorkshopBoardData>> LoadAsync(CancellationToken cancellationToken = default) =>
+        LoadAsync(null, cancellationToken);
+
+    /// <summary>Loads the board, reusing a dashboard request the caller already made.</summary>
+    /// <param name="dashboardRequest">
+    /// The caller's dashboard request, or <see langword="null"/> to make one. The dashboard endpoint is rate limited, so a
+    /// page that shows both reads it once.
+    /// </param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The board data, or the first required failure.</returns>
+    public async Task<ApiResult<WorkshopBoardData>> LoadAsync(Task<ApiResult<DashboardResponse>>? dashboardRequest, CancellationToken cancellationToken = default)
     {
         var paging = new PagingOptions(PageSize: PageSize);
         Task<ApiResult<PagedResponse<WorkflowResponse>>> workflowsTask = _production.ListWorkflowsAsync(includeInactive: true, paging, cancellationToken);
         Task<ApiResult<PagedResponse<ProductionBatchResponse>>> batchesTask = _production.ListBatchesAsync(new ProductionBatchListQuery { Paging = paging }, cancellationToken);
-        Task<ApiResult<DashboardResponse>> dashboardTask = _dashboard.GetDashboardAsync(cancellationToken);
+        Task<ApiResult<DashboardResponse>> dashboardTask = dashboardRequest ?? _dashboard.GetDashboardAsync(cancellationToken);
         Task<ApiResult<PagedResponse<VariantResponse>>> variantsTask = _catalog.ListVariantsAsync(new VariantListQuery { Paging = paging }, cancellationToken);
         Task<ApiResult<PagedResponse<ProductResponse>>> productsTask = _catalog.ListProductsAsync(new ProductListQuery { IncludeArchived = true, Paging = paging }, cancellationToken);
         await Task.WhenAll(workflowsTask, batchesTask, dashboardTask, variantsTask, productsTask).ConfigureAwait(false);

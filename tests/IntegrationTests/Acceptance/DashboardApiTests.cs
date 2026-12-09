@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PenguinPlank.Domain.Catalog;
 using PenguinPlank.Domain.Common;
@@ -103,9 +104,36 @@ public sealed class DashboardApiTests
 
         // No listing, wholesale, contribution, or costing panel, and no Owner-only field name anywhere.
         Assert.Equal(
-            ["blockedStages", "generatedAtUtc", "missingEquipment", "nextEvents", "productionDeadlines", "shortages", "unpackedConsumables"],
+            ["blockedStages", "businessTimeZone", "businessToday", "generatedAtUtc", "missingEquipment", "nextEvents", "productionDeadlines", "shortages", "unpackedConsumables"],
             body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Empty(OwnerOnlyPropertyNames(body));
+    }
+
+    [Fact]
+    public async Task Dashboard_MarketUnderway_IsStillListedWithItsHoursAndTheBusinessDateAsync()
+    {
+        using HttpClient staff = await NewStaffAsync();
+        Event running = NewEvent("Dashboard running market", DateTimeOffset.UtcNow.AddHours(-2), "InProgress");
+        running.Address = "1 Market St";
+        await using (PenguinPlankDbContext context = _factory.CreateContext())
+        {
+            context.Events.Add(running);
+            await context.SaveChangesAsync();
+        }
+
+        using HttpResponseMessage response = await staff.GetAsync(Route);
+        JsonElement body = ParseJson(await response.Content.ReadAsStringAsync());
+
+        JsonElement listed = FindByGuid(body.GetProperty("nextEvents"), "eventId", running.Id);
+        Assert.Equal(running.EndDate, listed.GetProperty("endInstant").GetDateTimeOffset());
+        Assert.Equal("1 Market St", listed.GetProperty("address").GetString());
+        Assert.Equal("America/Los_Angeles", body.GetProperty("businessTimeZone").GetString());
+        DateOnly expectedToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Los_Angeles")).DateTime);
+        Assert.Equal(expectedToday.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), body.GetProperty("businessToday").GetString());
+
+        // The database is shared, so the running market is closed again for the other tests.
+        await using PenguinPlankDbContext cleanup = _factory.CreateContext();
+        await cleanup.Events.Where(item => item.Id == running.Id).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Status, "Closed"));
     }
 
     [Fact]

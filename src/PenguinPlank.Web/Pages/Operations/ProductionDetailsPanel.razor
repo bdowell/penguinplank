@@ -68,7 +68,7 @@
                     {
                         <span class="badge text-bg-danger ms-1">Overdue</span>
                     }
-                    @if (batch.IsDueBeforeNextEvent)
+                    @if (batch.IsDueBeforeNextEvent && batch.SourceOrderLabel is null)
                     {
                         <div class="text-warning-emphasis">@ProductionQueueText.BeforeMarket(NextEvent)</div>
                     }

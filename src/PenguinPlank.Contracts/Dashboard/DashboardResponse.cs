@@ -9,6 +9,12 @@ public sealed record DashboardResponse
     /// <summary>The instant the dashboard was evaluated at.</summary>
     public required DateTimeOffset GeneratedAtUtc { get; init; }
 
+    /// <summary>Gets the business timezone (IANA id) in which target dates, ship dates and weeks are local calendar dates.</summary>
+    public string BusinessTimeZone { get; init; } = string.Empty;
+
+    /// <summary>Gets today's date in the business timezone.</summary>
+    public DateOnly BusinessToday { get; init; }
+
     /// <summary>The next upcoming Events, ordered by start time.</summary>
     public required IReadOnlyList<DashboardEventResponse> NextEvents { get; init; }
 
@@ -45,6 +51,12 @@ public sealed record DashboardEventResponse
 
     /// <summary>The Event start instant.</summary>
     public required DateTimeOffset StartInstant { get; init; }
+
+    /// <summary>Gets when the Event ends, or <see langword="null"/> when unknown.</summary>
+    public DateTimeOffset? EndInstant { get; init; }
+
+    /// <summary>Gets the Event's street address, when recorded.</summary>
+    public string? Address { get; init; }
 
     /// <summary>The Event status name, if any.</summary>
     public string? Status { get; init; }

@@ -29,6 +29,17 @@ public sealed class DashboardPoliciesTests
     }
 
     [Fact]
+    public void Select_EventThatStartedButHasNotEnded_IsStillUpcoming()
+    {
+        var running = new UpcomingEventCandidate(Guid.NewGuid(), s_now.AddHours(-2), s_now.AddHours(4));
+        var ended = new UpcomingEventCandidate(Guid.NewGuid(), s_now.AddHours(-8), s_now.AddHours(-1));
+
+        IReadOnlyList<UpcomingEventCandidate> result = UpcomingEventPolicy.Select([ended, running], s_now);
+
+        Assert.Equal([running], result);
+    }
+
+    [Fact]
     public void Select_MaximumCount_TruncatesAfterOrdering()
     {
         UpcomingEventCandidate[] events = Enumerable.Range(1, 5)

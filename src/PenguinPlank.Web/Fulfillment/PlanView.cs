@@ -3,13 +3,14 @@ namespace PenguinPlank.Web.Fulfillment;
 /// <summary>The display filters of the combined view. They never change the allocation.</summary>
 /// <param name="Channels">The channels to show; empty shows every channel.</param>
 /// <param name="ShipByOnOrBefore">Shows only orders that ship by this date; null shows every date. Undated items always show.</param>
-public sealed record PlanFilter(IReadOnlySet<OrderChannel> Channels, DateOnly? ShipByOnOrBefore)
+/// <param name="ShipOnOrAfter">Shows only orders that ship on or after this date; null shows every date. Undated items always show.</param>
+public sealed record PlanFilter(IReadOnlySet<OrderChannel> Channels, DateOnly? ShipByOnOrBefore, DateOnly? ShipOnOrAfter = null)
 {
     /// <summary>Gets the filter that shows everything.</summary>
     public static PlanFilter None { get; } = new(new HashSet<OrderChannel>(), null);
 
     /// <summary>Gets a value indicating whether the filter hides anything.</summary>
-    public bool IsActive => Channels.Count > 0 || ShipByOnOrBefore is not null;
+    public bool IsActive => Channels.Count > 0 || ShipByOnOrBefore is not null || ShipOnOrAfter is not null;
 
     /// <summary>Checks whether an order is shown.</summary>
     /// <param name="order">The order.</param>
@@ -18,7 +19,8 @@ public sealed record PlanFilter(IReadOnlySet<OrderChannel> Channels, DateOnly? S
     {
         ArgumentNullException.ThrowIfNull(order);
         return (Channels.Count == 0 || Channels.Contains(order.Channel))
-            && (ShipByOnOrBefore is not DateOnly limit || order.ShipBy is not DateOnly shipBy || shipBy <= limit);
+            && (ShipByOnOrBefore is not DateOnly limit || order.ShipBy is not DateOnly shipBy || shipBy <= limit)
+            && (ShipOnOrAfter is not DateOnly from || order.ShipBy is not DateOnly shipDate || shipDate >= from);
     }
 }
 

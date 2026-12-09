@@ -57,6 +57,8 @@ public sealed class EfDashboardReader : IDashboardReader
         return new DashboardView
         {
             GeneratedAtUtc = nowUtc,
+            BusinessTimeZone = _targetDateZone.Id,
+            BusinessToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(nowUtc, _targetDateZone).DateTime),
             NextEvents = events,
             ProductionDeadlines = batches,
             BlockedStages = blocked,
@@ -73,16 +75,16 @@ public sealed class EfDashboardReader : IDashboardReader
 
         var rows = await _dbContext.Events
             .AsNoTracking()
-            .Where(candidate => candidate.StartDate >= nowUtc && (candidate.Status == null || (candidate.Status != closed && candidate.Status != canceled)))
+            .Where(candidate => (candidate.StartDate >= nowUtc || candidate.EndDate >= nowUtc) && (candidate.Status == null || (candidate.Status != closed && candidate.Status != canceled)))
             .OrderBy(candidate => candidate.StartDate)
             .ThenBy(candidate => candidate.Id)
             .Take(DashboardLimits.MaximumUpcomingEvents)
-            .Select(candidate => new { candidate.Id, candidate.Name, candidate.Venue, candidate.Timezone, candidate.StartDate, candidate.Status })
+            .Select(candidate => new { candidate.Id, candidate.Name, candidate.Venue, candidate.Address, candidate.Timezone, candidate.StartDate, candidate.EndDate, candidate.Status })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
         IReadOnlyList<UpcomingEventCandidate> selected = UpcomingEventPolicy.Select(
-            rows.Select(row => new UpcomingEventCandidate(row.Id, row.StartDate)),
+            rows.Select(row => new UpcomingEventCandidate(row.Id, row.StartDate, row.EndDate)),
             nowUtc,
             DashboardLimits.MaximumUpcomingEvents);
         Dictionary<Guid, int> positions = rows.Select((row, index) => (row.Id, index)).ToDictionary(pair => pair.Id, pair => pair.index);
@@ -99,6 +101,8 @@ public sealed class EfDashboardReader : IDashboardReader
                     Venue = row.Venue,
                     Timezone = row.Timezone,
                     StartInstant = row.StartDate,
+                    EndInstant = row.EndDate,
+                    Address = row.Address,
                     Status = row.Status,
                 };
             }),

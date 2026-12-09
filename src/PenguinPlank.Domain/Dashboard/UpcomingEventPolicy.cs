@@ -3,7 +3,8 @@ namespace PenguinPlank.Domain.Dashboard;
 /// <summary>An Event considered for the dashboard's upcoming-events panel.</summary>
 /// <param name="EventId">The Event id.</param>
 /// <param name="StartInstant">The Event start instant (stored anchored in the Event timezone).</param>
-public sealed record UpcomingEventCandidate(Guid EventId, DateTimeOffset StartInstant);
+/// <param name="EndInstant">The Event end instant; an Event that has started but not ended is still upcoming.</param>
+public sealed record UpcomingEventCandidate(Guid EventId, DateTimeOffset StartInstant, DateTimeOffset? EndInstant = null);
 
 /// <summary>Selects the next upcoming Events for the dashboard (requirements 13.1, 13.11).</summary>
 public static class UpcomingEventPolicy
@@ -34,7 +35,7 @@ public static class UpcomingEventPolicy
         }
 
         IEnumerable<UpcomingEventCandidate> upcoming = candidates
-            .Where(candidate => candidate.StartInstant >= nowUtc)
+            .Where(candidate => (candidate.EndInstant is DateTimeOffset end && end > candidate.StartInstant ? end : candidate.StartInstant) >= nowUtc)
             .OrderBy(candidate => candidate.StartInstant)
             .ThenBy(candidate => candidate.EventId);
 
