@@ -2,11 +2,18 @@
 @inject IIdempotencyKeyGenerator KeyGenerator
 
 <section class="card card-body mb-3" aria-labelledby="batch-create-heading">
-    <h2 id="batch-create-heading" class="h5">New batch</h2>
-    <div class="d-flex flex-wrap gap-2 mt-2">
-        <button type="button" class="btn btn-secondary" aria-expanded="@(_isOpen ? "true" : "false")" aria-controls="batch-create-form" @onclick="ToggleOpen">
-            @(_isOpen ? "Close new batch form" : "Create a batch")
-        </button>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <h2 id="batch-create-heading" class="h5 mb-0 me-auto">New batch</h2>
+        @if (Embedded)
+        {
+            <button type="button" class="btn btn-sm btn-secondary" @onclick="OnClose">Close</button>
+        }
+        else
+        {
+            <button type="button" class="btn btn-secondary" aria-expanded="@(_isOpen ? "true" : "false")" aria-controls="batch-create-form" @onclick="ToggleOpen">
+                @(_isOpen ? "Close new batch form" : "Create a batch")
+            </button>
+        }
     </div>
 
     @if (_isOpen)
@@ -76,9 +83,9 @@
                     </fieldset>
                 }
                 <div class="mb-3">
-                    <label class="form-label" for="batch-target">Target date</label>
-                    <input class="form-control" id="batch-target" type="date" value="@_draft.TargetDate" @onchange="e => _draft.TargetDate = e.Value?.ToString()" />
-                    <div class="form-text" id="batch-target-help">Optional. When the batch should be finished. Batches past this date show as overdue on the dashboard.</div>
+                    <label class="form-label" for="batch-target">Target date (required)</label>
+                    <input class="form-control" id="batch-target" type="date" aria-required="true" value="@_draft.TargetDate" @onchange="e => _draft.TargetDate = e.Value?.ToString()" />
+                    <div class="form-text" id="batch-target-help">When the batch should be finished. The queue sorts by this date, and batches past it show as overdue.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="batch-start">Planned start date</label>
@@ -88,7 +95,7 @@
                 <div class="mb-3">
                     <label class="form-label" for="batch-priority">Priority</label>
                     <input class="form-control" id="batch-priority" inputmode="numeric" autocomplete="off" @bind="_draft.Priority" @bind:event="oninput" />
-                    <div class="form-text" id="batch-priority-help">Optional. A whole number. A higher number runs sooner.</div>
+                    <div class="form-text" id="batch-priority-help">Optional. A whole number; blank means 0. A higher number runs sooner.</div>
                 </div>
 
                 @for (int index = 0; index < _draft.Lines.Count; index++)
@@ -143,6 +150,16 @@
     /// <summary>Gets or sets the variants a batch line can use.</summary>
     [Parameter]
     public IReadOnlyList<VariantOption> Variants { get; set; } = [];
+
+    /// <summary>Gets or sets whether the form is opened from the page header: it starts open and offers Close instead of its own toggle.</summary>
+    [Parameter]
+    public bool Embedded { get; set; }
+
+    /// <summary>Gets or sets the close command used when <see cref="Embedded"/> is set.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized() => _isOpen = Embedded;
 
     /// <summary>Gets or sets the callback raised after the batch is created.</summary>
     [Parameter]

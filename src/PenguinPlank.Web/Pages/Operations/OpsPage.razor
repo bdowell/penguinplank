@@ -1,6 +1,6 @@
 <PageTitle>@Title - Penguin Plank</PageTitle>
-<section class="ops-page container-xl px-2" aria-labelledby="ops-heading">
-    <h1 id="ops-heading" tabindex="-1">@Title</h1>
+<section class="ops-page @(Compact ? "container-fluid" : "container-xl") px-2" aria-labelledby="ops-heading">
+    <h1 id="ops-heading" tabindex="-1" class="@(Compact ? "fs-4 mb-1" : null)">@Title</h1>
     @if (!string.IsNullOrWhiteSpace(Description))
     {
         <p class="page-intro">@Description</p>
@@ -16,6 +16,10 @@
     /// <summary>Gets or sets a short plain-language explanation of what the page is for.</summary>
     [Parameter]
     public string? Description { get; set; }
+    /// <summary>Gets or sets whether the page uses a smaller heading, for dense work screens.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
     /// <summary>Gets or sets the page content.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

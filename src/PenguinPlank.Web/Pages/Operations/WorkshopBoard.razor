@@ -4,153 +4,361 @@
 @inject AuthSession Session
 @inject TimeProvider Clock
 
-<OpsPage Title="Workshop" Description="Production batches and where each line is in its workflow. Move a line forward when a stage is done. Finished items enter stock only when the batch is completed.">
-    <p><a class="btn btn-secondary" href="workshop/workflows">@(Session.IsOwner ? "Manage workflows" : "View workflows")</a></p>
-    <OpsBanner Message="@_successMessage" Tone="success" />
+<OpsPage Title="Workshop" Compact="true">
+    @{
+        IReadOnlyList<QueueRow> rows = Rows;
+        IReadOnlyList<QueueRow> shown = ProductionQueueBuilder.Apply(rows, _filter);
+        IReadOnlyDictionary<QueueQuickFilter, int> quickUnits = ProductionQueueBuilder.QuickUnits(rows, _filter);
+        int totalUnits = rows.Sum(row => row.Line.Quantity);
+        int shownUnits = shown.Sum(row => row.Line.Quantity);
+        QueueRow? selected = SelectedRow(rows);
+    }
+    <div class="workshop-production@(selected is not null ? " has-details" : string.Empty)">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <p id="production-total" class="mb-0 me-auto">
+                @if (_data is not null)
+                {
+                    <strong>@ProductionQueueText.Units(totalUnits) in production</strong>
+                    <span class="text-body-secondary"> &middot; @rows.Count @(rows.Count == 1 ? "line" : "lines") in @_data.View.Batches.Count @(_data.View.Batches.Count == 1 ? "batch" : "batches")</span>
+                }
+                @if (_isLoading && _data is not null)
+                {
+                    <span class="text-body-secondary small ms-2" role="status">Updating&hellip;</span>
+                }
+            </p>
+            @if (Session.IsOwner && _data is not null)
+            {
+                <button id="new-batch" type="button" class="btn btn-primary btn-sm" aria-expanded="@(_showCreate ? "true" : "false")" @onclick="() => _showCreate = !_showCreate">New batch</button>
+            }
+        </div>
 
-    <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
-        <Actions>
-            <button type="button" class="btn btn-secondary" @onclick="() => LoadAsync(null)">Try again</button>
-        </Actions>
-    </OpsBanner>
+        <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
+            <Actions>
+                <button type="button" class="btn btn-secondary" @onclick="() => LoadAsync(null)">Try again</button>
+            </Actions>
+        </OpsBanner>
+        <OpsBanner Message="@_data?.Notice" Tone="warning" />
 
-    <OpsBanner Message="@_data?.Notice" Tone="warning" />
-
-    <div aria-busy="@(_isLoading ? "true" : "false")">
         @if (_isLoading && _data is null)
         {
-            <p role="status">Loading the workshop board…</p>
+            <p role="status">Loading production&hellip;</p>
         }
         else if (_data is not null)
         {
-            <WorkshopSwimLaneSummary Lanes="WorkshopSwimLanes.Build(_data.View, Clock.GetUtcNow())" FocusedBatch="Batch" />
-
-            if (Session.IsOwner)
+            @if (_showCreate && Session.IsOwner)
             {
-                <BatchCreatePanel Workflows="_data.Workflows" Variants="_data.Variants" OnChanged="LoadAsync" />
+                <BatchCreatePanel Workflows="_data.Workflows" Variants="_data.Variants" Embedded="true" OnClose="() => _showCreate = false" OnChanged="BatchCreatedAsync" />
             }
 
-            if (_data.View.Batches.Count == 0)
-            {
-                <p>There are no open production batches.</p>
-            }
-
-            foreach (BoardWorkflow workflow in _data.View.Workflows)
-            {
-                string headingId = $"workflow-{workflow.WorkflowId:N}";
-                <section aria-labelledby="@headingId">
-                    <h2 id="@headingId">@workflow.Name</h2>
-                    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 align-items-start">
-                        @foreach (BoardStage stage in workflow.Stages)
+            <div id="queue-toolbar" class="d-flex flex-wrap align-items-end gap-2 mb-2" role="search" aria-label="Filter production">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Show">
+                    @foreach (QueueQuickFilter quick in Enum.GetValues<QueueQuickFilter>())
+                    {
+                        bool active = _filter.Quick == quick;
+                        <button type="button" id="@($"quick-{quick.ToString().ToLowerInvariant()}")" class="btn @(active ? "btn-dark" : "btn-outline-secondary")"
+                                aria-pressed="@(active ? "true" : "false")" @onclick="() => SetQuick(quick)">
+                            @QuickLabel(quick) <span class="queue-count">@ProductionQueueText.Units(quickUnits[quick])</span>
+                        </button>
+                    }
+                </div>
+                <div>
+                    <label class="visually-hidden" for="queue-search">Search production</label>
+                    <input id="queue-search" type="search" class="form-control form-control-sm" placeholder="Search product, SKU, order" value="@_filter.Search"
+                           @oninput="e => _filter = _filter with { Search = e.Value?.ToString() }" />
+                </div>
+                <div>
+                    <label class="visually-hidden" for="queue-workflow">Workflow</label>
+                    <select id="queue-workflow" class="form-select form-select-sm" value="@(_filter.WorkflowId?.ToString("D") ?? string.Empty)" @onchange="SetWorkflow">
+                        <option value="">All workflows</option>
+                        @foreach (QueueOption option in ProductionQueueBuilder.WorkflowOptions(rows))
                         {
-                            string stageHeading = $"stage-{workflow.WorkflowId:N}-{stage.StageId?.ToString("N") ?? "none"}";
-                            <div class="col">
-                                <section class="card card-body" aria-labelledby="@stageHeading">
-                                    <h3 id="@stageHeading" class="h5">@stage.Name (@stage.Lines.Count)</h3>
-                                    @if (stage.Lines.Count == 0)
-                                    {
-                                        <p>No lines at this stage.</p>
-                                    }
-                                    @foreach (BoardLine line in stage.Lines)
-                                    {
-                                        <WorkshopLineCard @key="line.LineId" Line="line" IsOwner="Session.IsOwner"
-                                                          IsFocused="@(line.BatchId == Batch)"
-                                                          Stages="StagesOfBatch(line.BatchId)" OnChanged="LoadAsync" />
-                                    }
-                                </section>
-                            </div>
+                            <option value="@option.Value">@option.Label</option>
                         }
-                    </div>
-                </section>
+                    </select>
+                </div>
+                <div>
+                    <label class="visually-hidden" for="queue-stage">Current stage</label>
+                    <select id="queue-stage" class="form-select form-select-sm" value="@(_filter.Stage ?? string.Empty)" @onchange="e => _filter = _filter with { Stage = Blank(e) }">
+                        <option value="">All stages</option>
+                        @foreach (QueueOption option in ProductionQueueBuilder.StageOptions(rows, _filter.WorkflowId))
+                        {
+                            <option value="@option.Value">@option.Label</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="visually-hidden" for="queue-order">Order</label>
+                    <select id="queue-order" class="form-select form-select-sm" value="@(_filter.Order ?? string.Empty)" @onchange="e => _filter = _filter with { Order = Blank(e) }">
+                        <option value="">All orders and stock</option>
+                        @foreach (QueueOption option in ProductionQueueBuilder.OrderOptions(rows))
+                        {
+                            <option value="@option.Value">@option.Label</option>
+                        }
+                    </select>
+                </div>
+                @if (_filter.HasNarrowing || _filter.Quick != QueueQuickFilter.All)
+                {
+                    <button id="queue-clear" type="button" class="btn btn-sm btn-link" @onclick="() => _filter = new QueueFilter()">Clear filters</button>
+                }
+                <div class="form-check form-switch ms-md-auto mb-1">
+                    <input id="queue-grouped" class="form-check-input" type="checkbox" role="switch" checked="@_grouped" @onchange="e => _grouped = e.Value is true" />
+                    <label class="form-check-label small" for="queue-grouped">Group by workflow and stage</label>
+                </div>
+            </div>
+
+            @if (rows.Count == 0)
+            {
+                <p id="queue-empty">Nothing is in production.@(Session.IsOwner ? " Use New batch to start some." : string.Empty)</p>
+            }
+            else if (shown.Count == 0)
+            {
+                <p id="queue-no-match">No production matches these filters. <button type="button" class="btn btn-link p-0 align-baseline" @onclick="() => _filter = new QueueFilter()">Clear filters</button></p>
+            }
+            else
+            {
+                @if (_filter.HasNarrowing || _filter.Quick != QueueQuickFilter.All)
+                {
+                    <p id="queue-shown" class="small text-body-secondary mb-1">Showing @ProductionQueueText.Units(shownUnits) of @ProductionQueueText.Units(totalUnits).</p>
+                }
+                <table id="production-queue" class="table table-sm table-hover align-middle production-queue mb-3" aria-label="Production queue">
+                    <thead>
+                        <tr>
+                            <th scope="col">Product</th>
+                            <th scope="col" class="text-end">Quantity</th>
+                            <th scope="col">Workflow &middot; stage</th>
+                            <th scope="col">For</th>
+                            <th scope="col">Target</th>
+                            <th scope="col">Next action</th>
+                        </tr>
+                    </thead>
+                    @if (_grouped)
+                    {
+                        @foreach (QueueGroup group in ProductionQueueBuilder.Group(shown))
+                        {
+                            bool open = !_collapsed.Contains(group.Key);
+                            <tbody @key="group.Key" id="@($"group-{group.Key}")">
+                                <tr class="queue-group">
+                                    <th colspan="6" scope="rowgroup">
+                                        <button type="button" class="btn btn-link btn-sm p-0 fw-semibold text-decoration-none text-body" aria-expanded="@(open ? "true" : "false")"
+                                                @onclick="() => ToggleGroup(group.Key)">
+                                            <span aria-hidden="true">@(open ? "▾" : "▸")</span> @group.WorkflowName &middot; @group.StageName &middot; @ProductionQueueText.Units(group.Units)
+                                        </button>
+                                    </th>
+                                </tr>
+                                @if (open)
+                                {
+                                    @foreach (QueueRow row in group.Rows)
+                                    {
+                                        @RowMarkup(row)
+                                    }
+                                }
+                            </tbody>
+                        }
+                    }
+                    else
+                    {
+                        <tbody>
+                            @foreach (QueueRow row in shown)
+                            {
+                                @RowMarkup(row)
+                            }
+                        </tbody>
+                    }
+                </table>
             }
 
-            if (_data.View.Batches.Count > 0)
+            @if (selected is not null)
             {
-                <section aria-labelledby="open-batches-heading">
-                    <h2 id="open-batches-heading">Open batches</h2>
-                    <ul class="list-unstyled">
-                        @foreach (BoardBatch batch in _data.View.Batches)
-                        {
-                            <li @key="batch.BatchId" id="batch-@batch.BatchId.ToString("N")" class="mb-3">
-                                <div class="card card-body@(batch.BatchId == Batch ? " border-primary border-3" : string.Empty)">
-                                    <h3 class="h5">@batch.WorkflowName batch, due @DescribeTarget(batch.TargetDate)</h3>
-                                    @if (batch.SourceOrderLabel is not null)
-                                    {
-                                        <p class="small mb-1 batch-source-order">For @batch.SourceOrderLabel</p>
-                                    }
-                                    <p>
-                                        @if (batch.IsOverdue)
-                                        {
-                                            <span class="badge text-bg-danger me-1">Overdue</span>
-                                        }
-                                        @if (batch.IsDueBeforeNextEvent)
-                                        {
-                                            <span class="badge text-bg-warning me-1">Due before next market</span>
-                                        }
-                                    </p>
-                                    <p>
-                                        Priority @batch.Priority. @batch.CompletedQuantity of @batch.PlannedQuantity units completed.
-                                        @if (!string.IsNullOrWhiteSpace(batch.Status))
-                                        {
-                                            <text> Status: @batch.Status.</text>
-                                        }
-                                    </p>
-                                    <BatchCompletionPanel Batch="batch" Stages="batch.Stages" OnChanged="LoadAsync" />
-                                    @if (Session.IsOwner)
-                                    {
-                                        <BatchRemovalPanel Batch="batch" OnChanged="LoadAsync" />
-                                    }
-                                </div>
-                            </li>
-                        }
-                    </ul>
-                </section>
+                <ProductionDetailsPanel Row="selected" Workflows="_data.Workflows" NextEvent="_data.NextEvent" IsOwner="Session.IsOwner"
+                                        OnClose="CloseDetails" OnChanged="LoadAsync" OnSelectLine="SelectLine" />
             }
         }
     </div>
+
+    @if (_toast is not null)
+    {
+        <div id="workshop-toast" class="workshop-toast alert alert-success d-flex align-items-start gap-2 shadow mb-0" role="status">
+            <span class="flex-grow-1">@_toast</span>
+            <button type="button" class="btn-close" aria-label="Dismiss message" @onclick="() => _toast = null"></button>
+        </div>
+    }
 </OpsPage>
 
 @code {
+    private static readonly TimeSpan s_tick = TimeSpan.FromSeconds(15);
     private readonly CancellationTokenSource _cts = new();
+    private readonly Dictionary<Guid, ElementReference> _rowButtons = [];
+    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private WorkshopBoardData? _data;
+    private QueueFilter _filter = new();
+    private ITimer? _ticker;
+    private Guid? _selectedLineId;
+    private Guid? _selectedBatchId;
+    private Guid? _returnFocusTo;
     private string? _errorMessage;
-    private string? _successMessage;
+    private string? _toast;
     private bool _isLoading;
+    private bool _grouped;
+    private bool _showCreate;
+    private bool _batchApplied;
 
-    /// <summary>Gets or sets the batch a dashboard link points at; its cards are highlighted.</summary>
+    /// <summary>Gets or sets the batch a dashboard link points at; its first line opens in the details panel.</summary>
     [SupplyParameterFromQuery(Name = "batch")]
     public Guid? Batch { get; set; }
 
-    protected override Task OnInitializedAsync() => LoadAsync(null);
+    private IReadOnlyList<QueueRow> Rows =>
+        _data is null ? [] : ProductionQueueBuilder.Build(_data.View, _data.Products ?? new Dictionary<Guid, ProductInfo>(), Clock.GetUtcNow());
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Wait times count down without a reload, and a finished wait turns into the advance action.
+        _ticker = Clock.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, s_tick, s_tick);
+        await LoadAsync(null);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_returnFocusTo is Guid lineId && _rowButtons.TryGetValue(lineId, out ElementReference button))
+        {
+            _returnFocusTo = null;
+            await button.FocusAsync();
+        }
+    }
 
     public void Dispose()
     {
+        _ticker?.Dispose();
         _cts.Cancel();
         _cts.Dispose();
     }
 
-    private static string DescribeTarget(DateOnly? target) =>
-        target is DateOnly date ? date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "no target date";
+    private RenderFragment RowMarkup(QueueRow row) => __builder =>
+    {
+        BoardLine line = row.Line;
+        bool isSelected = line.LineId == _selectedLineId;
+        <tr @key="line.LineId" id="@($"queue-{line.LineId:N}")" class="queue-row@(isSelected ? " table-active" : string.Empty)" @onclick="() => SelectLine(line.LineId)">
+            <td data-label="Product">
+                <button type="button" class="btn btn-link p-0 text-start text-body fw-semibold queue-product" @ref="_rowButtons[line.LineId]"
+                        aria-label="@($"Show details for {row.ProductName} {row.VariantName}")" aria-expanded="@(isSelected ? "true" : "false")" aria-controls="production-details"
+                        @onclick="() => SelectLine(line.LineId)" @onclick:stopPropagation="true">@row.ProductName</button>
+                @if (line.IsRework)
+                {
+                    <span class="badge text-bg-warning ms-1">Rework</span>
+                }
+                <div class="small">@row.VariantName</div>
+                @if (row.Sku is not null)
+                {
+                    <div class="small text-body-secondary">SKU @row.Sku</div>
+                }
+            </td>
+            <td data-label="Quantity" class="text-end text-nowrap"><strong>@line.Quantity</strong> @(line.Quantity == 1 ? "unit" : "units")</td>
+            <td data-label="Workflow · stage">
+                <div class="fw-semibold">@line.StageName</div>
+                <div class="small text-body-secondary">@row.Batch.WorkflowName@(row.StageNumber > 0 ? $" · stage {row.StageNumber} of {row.StageCount}" : string.Empty)</div>
+            </td>
+            <td data-label="For">
+                @if (row.Batch.SourceOrderLabel is not null)
+                {
+                    <span class="badge text-bg-light border me-1">@(row.Batch.SourceOrderChannel ?? "Order")</span>
+                    <span class="small">@OrderNumber(row.Batch)</span>
+                }
+                else
+                {
+                    <span class="small text-body-secondary">Stock</span>
+                }
+            </td>
+            <td data-label="Target" class="text-nowrap">
+                <span class="@(line.IsOverdue ? "text-danger fw-semibold" : null)">@ProductionQueueText.Target(line.TargetDate)</span>
+                @if (line.IsOverdue)
+                {
+                    <span class="badge text-bg-danger ms-1">Overdue</span>
+                }
+                @if (line.IsDueBeforeNextEvent)
+                {
+                    <div class="small text-warning-emphasis">@ProductionQueueText.BeforeMarket(_data?.NextEvent)</div>
+                }
+            </td>
+            <td data-label="Next action" @onclick:stopPropagation="true">
+                <ProductionLineActions @key="line.LineId" Row="row" IsOwner="Session.IsOwner" Compact="true" OnChanged="LoadAsync"
+                                       OnOpenDetails="() => SelectLine(line.LineId)" OnOpenCompletion="() => SelectLine(line.LineId)" />
+            </td>
+        </tr>
+    };
 
-    // Corrections and rework can only target the stages this batch follows, which may leave out optional stages.
-    private IReadOnlyList<StageOption> StagesOfBatch(Guid batchId) =>
-        _data?.View.Batches.FirstOrDefault(batch => batch.BatchId == batchId)?.Stages ?? [];
+    private static string QuickLabel(QueueQuickFilter quick) => quick switch
+    {
+        QueueQuickFilter.ReadyToAdvance => "Ready to advance",
+        QueueQuickFilter.Waiting => "Waiting",
+        _ => "All",
+    };
 
+    private static string OrderNumber(BoardBatch batch) =>
+        batch.SourceOrderChannel is string channel && batch.SourceOrderLabel!.StartsWith(channel + " order ", StringComparison.Ordinal)
+            ? batch.SourceOrderLabel[(channel.Length + " order ".Length)..]
+            : batch.SourceOrderLabel!;
+
+    private static string? Blank(ChangeEventArgs args) =>
+        args.Value?.ToString() is { Length: > 0 } value ? value : null;
+
+    private QueueRow? SelectedRow(IReadOnlyList<QueueRow> rows) =>
+        _selectedLineId is Guid id ? rows.FirstOrDefault(row => row.Line.LineId == id) : null;
+
+    private void SetQuick(QueueQuickFilter quick) => _filter = _filter with { Quick = quick };
+
+    private void SetWorkflow(ChangeEventArgs args)
+    {
+        Guid? workflowId = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null;
+        _filter = _filter with { WorkflowId = workflowId, Stage = null };
+    }
+
+    private void ToggleGroup(string key)
+    {
+        if (!_collapsed.Remove(key))
+        {
+            _collapsed.Add(key);
+        }
+    }
+
+    private void SelectLine(Guid lineId)
+    {
+        _selectedLineId = lineId;
+        _selectedBatchId = Rows.FirstOrDefault(row => row.Line.LineId == lineId)?.Batch.BatchId;
+    }
+
+    private void CloseDetails()
+    {
+        _returnFocusTo = _selectedLineId;
+        _selectedLineId = null;
+        _selectedBatchId = null;
+    }
+
+    private async Task BatchCreatedAsync(string? message)
+    {
+        _showCreate = false;
+        await LoadAsync(message);
+    }
+
+    // Reloads in place: the current rows stay on screen while loading, so filters, grouping and scroll position are kept.
     private async Task LoadAsync(string? successMessage)
     {
         _isLoading = true;
         _errorMessage = null;
-        _successMessage = successMessage;
+        if (successMessage is not null)
+        {
+            _toast = successMessage;
+        }
+
         try
         {
             ApiResult<WorkshopBoardData> result = await Loader.LoadAsync(_cts.Token);
             if (result.IsSuccess && result.Value is not null)
             {
                 _data = result.Value;
+                KeepSelection();
             }
             else
             {
-                _errorMessage = result.Error is null ? "The workshop board could not be loaded." : CatalogMessages.DescribeLoad(result.Error);
+                _errorMessage = result.Error is null ? "The production queue could not be loaded." : CatalogMessages.DescribeLoad(result.Error);
             }
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
@@ -161,5 +369,26 @@
         {
             _isLoading = false;
         }
+    }
+
+    // After a change the selected line may be gone (split, completion, cancel). Stay on its batch when it is still open.
+    private void KeepSelection()
+    {
+        IReadOnlyList<QueueRow> rows = Rows;
+        if (!_batchApplied && Batch is Guid linked)
+        {
+            _batchApplied = true;
+            _selectedBatchId = linked;
+            _selectedLineId = null;
+        }
+
+        if (_selectedLineId is Guid lineId && rows.Any(row => row.Line.LineId == lineId))
+        {
+            return;
+        }
+
+        QueueRow? sameBatch = _selectedBatchId is Guid batchId ? rows.FirstOrDefault(row => row.Batch.BatchId == batchId) : null;
+        _selectedLineId = sameBatch?.Line.LineId;
+        _selectedBatchId = sameBatch?.Batch.BatchId;
     }
 }

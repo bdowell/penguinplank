@@ -16,6 +16,7 @@ namespace PenguinPlank.Web.Operations;
 /// <param name="IsOverdue">Whether the batch is past its target date.</param>
 /// <param name="IsDueBeforeNextEvent">Whether the batch is due before the next upcoming Event starts.</param>
 /// <param name="IsRework">Whether the line holds units returned for rework.</param>
+/// <param name="VariantId">The variant the line makes.</param>
 public sealed record BoardLine(
     Guid BatchId,
     Guid LineId,
@@ -31,7 +32,8 @@ public sealed record BoardLine(
     DateOnly? TargetDate,
     bool IsOverdue,
     bool IsDueBeforeNextEvent,
-    bool IsRework);
+    bool IsRework,
+    Guid VariantId = default);
 
 /// <summary>A stage column on the workshop board.</summary>
 /// <param name="StageId">The stage id, or <see langword="null"/> for the not-started column.</param>
@@ -64,6 +66,8 @@ public sealed record BoardWorkflow(Guid WorkflowId, string Name, IReadOnlyList<B
 /// <param name="ETag">The batch's concurrency token, sent when the Owner cancels or deletes it.</param>
 /// <param name="CanDelete">Whether nothing has happened to the batch yet, so the Owner can delete it outright.</param>
 /// <param name="SourceOrderLabel">The customer order the batch is for, for example "Faire order PVS5XPKGAX", or null for stock work.</param>
+/// <param name="SourceOrderId">The stored order the batch is for, when the channel's orders are stored in the app.</param>
+/// <param name="SourceOrderChannel">The sales channel of the order, for example "Faire".</param>
 public sealed record BoardBatch(
     Guid BatchId,
     Guid WorkflowId,
@@ -79,7 +83,9 @@ public sealed record BoardBatch(
     IReadOnlyList<StageOption> Stages,
     string ETag = "",
     bool CanDelete = false,
-    string? SourceOrderLabel = null);
+    string? SourceOrderLabel = null,
+    Guid? SourceOrderId = null,
+    string? SourceOrderChannel = null);
 
 /// <summary>The workshop board: open work grouped by workflow and stage.</summary>
 /// <param name="Workflows">The workflows with their stages.</param>
