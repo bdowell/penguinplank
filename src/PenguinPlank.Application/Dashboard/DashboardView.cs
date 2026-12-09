@@ -13,6 +13,12 @@ public sealed record DashboardView
     /// <summary>The instant the dashboard was evaluated at.</summary>
     public required DateTimeOffset GeneratedAtUtc { get; init; }
 
+    /// <summary>The business timezone in which target dates, ship dates and weeks are local calendar dates.</summary>
+    public string BusinessTimeZone { get; init; } = string.Empty;
+
+    /// <summary>Today's date in the business timezone when the dashboard was built.</summary>
+    public DateOnly BusinessToday { get; init; }
+
     /// <summary>The next upcoming Events, ordered by start time.</summary>
     public required IReadOnlyList<DashboardEventView> NextEvents { get; init; }
 
@@ -49,6 +55,12 @@ public sealed record DashboardEventView
 
     /// <summary>The Event start instant.</summary>
     public required DateTimeOffset StartInstant { get; init; }
+
+    /// <summary>When the Event ends.</summary>
+    public DateTimeOffset? EndInstant { get; init; }
+
+    /// <summary>The Event's street address, when recorded.</summary>
+    public string? Address { get; init; }
 
     /// <summary>The Event status name, or <see langword="null"/>.</summary>
     public string? Status { get; init; }

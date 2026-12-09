@@ -1,5 +1,7 @@
 @page "/"
+@using System.Globalization
 @using PenguinPlank.Contracts.Dashboard
+@using PenguinPlank.Contracts.Wholesale
 @using PenguinPlank.Web.Api
 @using PenguinPlank.Web.Catalog
 @using PenguinPlank.Web.Operations
@@ -7,180 +9,241 @@
 @implements IDisposable
 @inject AuthSession Session
 @inject IDashboardApiClient DashboardApi
+@inject IFaireOrderApiClient FaireApi
+@inject WorkshopBoardLoader BoardLoader
 @inject TimeProvider Clock
 
-<OpsPage Title="Dashboard" Description="What needs attention: upcoming events, production that is due or blocked, and packing shortages.">
-    <p>Welcome, @Session.Actor?.Email.</p>
+<OpsPage Title="Dashboard" Compact="true">
+    @{
+        DateTimeOffset now = Clock.GetUtcNow();
+        IReadOnlyList<QueueRow>? rows = _board is null ? null : ProductionQueueBuilder.Build(_board.View, _board.Products ?? new Dictionary<Guid, ProductInfo>(), now);
+        DateOnly today = _dashboard?.BusinessToday is DateOnly businessToday && businessToday != default ? businessToday : DateOnly.FromDateTime(now.LocalDateTime);
+        MarketChoice markets = DashboardSummaryBuilder.ChooseMarkets(_dashboard?.NextEvents ?? []);
+        DashboardSummary summary = DashboardSummaryBuilder.Build(rows, _orders, today, markets.Next, now);
+    }
+    <div class="dashboard" aria-busy="@(_isLoading ? "true" : "false")">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <p id="dash-refreshed" class="small text-body-secondary mb-0 me-auto">
+                @if (_lastSuccessUtc is DateTimeOffset refreshed)
+                {
+                    <text>Updated @refreshed.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)</text>
+                }
+                @if (_isLoading)
+                {
+                    <span class="ms-2" role="status">@(_lastSuccessUtc is null ? "Loading the dashboard…" : "Refreshing…")</span>
+                }
+            </p>
+            <button id="dash-refresh" type="button" class="btn btn-sm btn-outline-secondary" disabled="@_isLoading" @onclick="LoadAsync">Refresh</button>
+        </div>
 
-    <OpsBanner Message="@_errorMessage" IsError="true" Tone="error">
-        <Actions>
-            <button type="button" class="btn btn-secondary" @onclick="LoadAsync">Try again</button>
-        </Actions>
-    </OpsBanner>
-
-    <div aria-busy="@(_isLoading ? "true" : "false")">
-        @if (_isLoading && _dashboard is null)
+        @if (_problems.Count > 0)
         {
-            <p role="status">Loading the dashboard…</p>
+            <div id="dash-stale" class="alert alert-warning py-2 small" role="alert">
+                @foreach (string problem in _problems)
+                {
+                    <div>@problem</div>
+                }
+                @if (_lastSuccessUtc is DateTimeOffset lastGood)
+                {
+                    <div>Other figures are from @lastGood.ToLocalTime().ToString("t", CultureInfo.CurrentCulture).</div>
+                }
+            </div>
         }
-        else if (_dashboard is not null)
+
+        @if (_loadedOnce)
         {
-            <p class="text-body-secondary">Updated @_dashboard.GeneratedAtUtc.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture).</p>
-            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 align-items-start">
-                <div class="col">
-                    <section class="card card-body" aria-labelledby="dash-markets">
-                        <h2 id="dash-markets" class="h5">Next markets</h2>
-                        @if (_dashboard.NextEvents.Count == 0)
+            <div class="row row-cols-2 row-cols-lg-4 g-2 mb-3" role="list" aria-label="Summary">
+                <div class="col" role="listitem">
+                    <a id="stat-orders" class="card card-body dash-stat h-100" href="@OrdersHref(summary)">
+                        <span class="dash-stat-label">Orders due this week</span>
+                        <span class="dash-stat-value">@CountText(summary.OrdersDueThisWeek, "order", "orders", Session.IsOwner ? UnavailableText : "Owner only")</span>
+                        <span class="dash-stat-note">Ship by @summary.WeekStart.ToString("ddd d MMM", CultureInfo.CurrentCulture) – @summary.WeekEnd.ToString("ddd d MMM", CultureInfo.CurrentCulture)</span>
+                    </a>
+                </div>
+                <div class="col" role="listitem">
+                    <a id="stat-units" class="card card-body dash-stat h-100" href="@QueueLinks.Href()">
+                        <span class="dash-stat-label">Units in production</span>
+                        <span class="dash-stat-value">@CountText(summary.UnitsInProduction, "unit", "units", UnavailableText)</span>
+                        <span class="dash-stat-note">On open production lines</span>
+                    </a>
+                </div>
+                <div class="col" role="listitem">
+                    <a id="stat-ready" class="card card-body dash-stat h-100" href="@QueueLinks.Href(QueueQuickFilter.ReadyToAdvance)">
+                        <span class="dash-stat-label">Ready to advance</span>
+                        <span class="dash-stat-value">@CountText(summary.ReadyUnits, "unit", "units", UnavailableText)</span>
+                        <span class="dash-stat-note">No wait running</span>
+                    </a>
+                </div>
+                <div class="col" role="listitem">
+                    <a id="stat-waiting" class="card card-body dash-stat h-100" href="@QueueLinks.Href(QueueQuickFilter.Waiting)">
+                        <span class="dash-stat-label">Waiting</span>
+                        <span class="dash-stat-value">@CountText(summary.WaitingUnits, "unit", "units", UnavailableText)</span>
+                        <span class="dash-stat-note">Timed stage still running</span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-12 col-lg-8">
+                    <section id="dash-deadlines" class="card card-body" aria-labelledby="dash-deadlines-heading">
+                        <h2 id="dash-deadlines-heading" class="h5 mb-2">Upcoming deadlines</h2>
+                        @if (!Session.IsOwner)
                         {
-                            <p>No upcoming markets.</p>
+                            <p class="small text-body-secondary mb-2">Customer orders are visible to the Owner only; production deadlines are shown.</p>
+                        }
+                        @if (rows is null && _orders is null)
+                        {
+                            <p class="text-body-secondary mb-0">Deadlines are unavailable right now.</p>
+                        }
+                        else if (summary.Deadlines.Count == 0)
+                        {
+                            <p id="dash-deadlines-empty" class="text-body-secondary mb-0">No open orders or production deadlines.</p>
                         }
                         else
                         {
-                            <ul class="list-group list-group-flush" aria-labelledby="dash-markets">
-                                @foreach (DashboardEventResponse market in _dashboard.NextEvents)
+                            IEnumerable<DeadlineEntry> shown = _showAllDeadlines ? summary.Deadlines : summary.Deadlines.Take(DeadlinesShown);
+                            <ul class="list-unstyled mb-0 dash-list">
+                                @foreach (DeadlineEntry entry in shown)
                                 {
-                                    <li class="list-group-item px-0">
-                                        <a href="@OperationsRoutes.Event(market.EventId)">@market.Name</a>
-                                        <div>@EventTimeFormatter.Format(market.StartInstant, market.Timezone)</div>
-                                        @if (!string.IsNullOrWhiteSpace(market.Venue))
-                                        {
-                                            <div>@market.Venue</div>
-                                        }
-                                        @if (!string.IsNullOrWhiteSpace(market.Status))
-                                        {
-                                            <span class="badge text-bg-secondary me-1">@market.Status</span>
-                                        }
+                                    <li @key="entry.Key" id="@($"deadline-{entry.Key}")" class="dash-deadline@(entry.IsOverdue ? " is-overdue" : string.Empty)">
+                                        <div class="d-flex flex-wrap justify-content-between gap-2">
+                                            <div>
+                                                <a class="fw-semibold" href="@entry.Href">@entry.Title</a>
+                                                @if (entry.Detail is not null)
+                                                {
+                                                    <span class="small text-body-secondary ms-1">@entry.Detail</span>
+                                                }
+                                            </div>
+                                            <div class="text-nowrap">
+                                                @if (entry.IsOverdue)
+                                                {
+                                                    <span class="badge text-bg-danger me-1">Overdue</span>
+                                                }
+                                                <span class="small">@entry.DateLabel</span>
+                                                <span class="fw-semibold @(entry.IsOverdue ? "text-danger" : null)">@(entry.Date?.ToString("ddd d MMM", CultureInfo.CurrentCulture) ?? "no date")</span>
+                                            </div>
+                                        </div>
+                                        <div class="small text-body-secondary">
+                                            @if (entry.OrderedUnits is int ordered)
+                                            {
+                                                <span class="text-body">@ProductionQueueText.Units(ordered) to ship</span>
+                                                <span> · </span>
+                                            }
+                                            @ProgressText(entry.Progress)
+                                            @if (entry.MarketNote is not null)
+                                            {
+                                                <span> · @entry.MarketNote</span>
+                                            }
+                                        </div>
                                     </li>
                                 }
                             </ul>
+                            @if (summary.Deadlines.Count > DeadlinesShown)
+                            {
+                                <button id="dash-deadlines-all" type="button" class="btn btn-link btn-sm px-0 mt-1 align-self-start" aria-expanded="@(_showAllDeadlines ? "true" : "false")"
+                                        @onclick="() => _showAllDeadlines = !_showAllDeadlines">
+                                    @(_showAllDeadlines ? "Show fewer" : $"View all ({summary.Deadlines.Count})")
+                                </button>
+                            }
                         }
                     </section>
                 </div>
 
-                <div class="col">
-                    <section class="card card-body" aria-labelledby="dash-production">
-                        <h2 id="dash-production" class="h5">Production deadlines</h2>
-                        @if (_dashboard.ProductionDeadlines.Count == 0)
+                <div class="col-12 col-lg-4 d-flex flex-column gap-3">
+                    <section id="dash-actions" class="card card-body" aria-labelledby="dash-actions-heading">
+                        <div class="d-flex align-items-baseline justify-content-between mb-2">
+                            <h2 id="dash-actions-heading" class="h5 mb-0">Workshop next actions</h2>
+                            <a id="dash-view-workshop" class="small" href="@QueueLinks.Href()">View Workshop</a>
+                        </div>
+                        @if (rows is null)
                         {
-                            <p>No open production batches.</p>
+                            <p class="text-body-secondary mb-0">Production is unavailable right now.</p>
+                        }
+                        else if (summary.Actions.Count == 0)
+                        {
+                            <p id="dash-actions-empty" class="text-body-secondary mb-0">Nothing is in production.</p>
                         }
                         else
                         {
-                            <ul class="list-group list-group-flush" aria-labelledby="dash-production">
-                                @foreach (DashboardBatchResponse batch in _dashboard.ProductionDeadlines)
+                            <ul class="list-unstyled mb-0 dash-list">
+                                @foreach (NextActionItem action in summary.Actions.Take(ActionsShown))
                                 {
-                                    <li class="list-group-item px-0">
-                                        <a href="@OperationsRoutes.Batch(batch.BatchId)">
-                                            Batch due @DescribeTarget(batch.TargetDate)
-                                        </a>
-                                        @if (batch.IsOverdue)
-                                        {
-                                            <span class="badge text-bg-danger me-1">Overdue</span>
-                                        }
-                                        @if (batch.IsDueBeforeNextEvent)
-                                        {
-                                            <span class="badge text-bg-warning me-1">Due before next market</span>
-                                        }
-                                        <div>Priority @batch.Priority. @batch.RemainingQuantity of @batch.PlannedQuantity units remaining.</div>
-                                        @if (!string.IsNullOrWhiteSpace(batch.Status))
-                                        {
-                                            <div>Status: @batch.Status</div>
-                                        }
+                                    QueueRow row = action.Row;
+                                    <li @key="row.Line.LineId" id="@($"action-{row.Line.LineId:N}")" class="dash-action">
+                                        <a class="fw-semibold" href="@action.Href">@row.ProductName</a>
+                                        <span class="small text-body-secondary"> · @ProductionQueueText.Units(row.Line.Quantity)</span>
+                                        <div class="small text-body-secondary">@row.Batch.WorkflowName · @row.Line.StageName</div>
+                                        <div class="small @ActionClass(row.Readiness)">
+                                            @if (row.Readiness == QueueReadiness.Waiting)
+                                            {
+                                                <span class="badge text-bg-secondary me-1">Waiting</span>
+                                                @WaitDisplay.FormatRemaining(row.Line.WaitUntilUtc!.Value - now)<text> left, ready at </text>@row.Line.WaitUntilUtc!.Value.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)
+                                            }
+                                            else if (row.Readiness == QueueReadiness.Blocked)
+                                            {
+                                                <span class="badge text-bg-danger me-1">Blocked</span>@action.Action
+                                            }
+                                            else
+                                            {
+                                                @action.Action
+                                            }
+                                        </div>
                                     </li>
                                 }
                             </ul>
+                            @if (summary.Actions.Count > ActionsShown)
+                            {
+                                <a class="small mt-1" href="@QueueLinks.Href()">@(summary.Actions.Count - ActionsShown) more in the Workshop</a>
+                            }
                         }
                     </section>
-                </div>
 
-                <div class="col">
-                    <section class="card card-body" aria-labelledby="dash-blocked">
-                        <h2 id="dash-blocked" class="h5">Blocked stages</h2>
-                        @if (_dashboard.BlockedStages.Count == 0)
+                    <section id="dash-market" class="card card-body" aria-labelledby="dash-market-heading">
+                        <h2 id="dash-market-heading" class="h5 mb-2">Next market</h2>
+                        @if (_dashboard is null)
                         {
-                            <p>No stages are waiting.</p>
+                            <p class="text-body-secondary mb-0">Markets are unavailable right now.</p>
                         }
                         else
                         {
-                            <ul class="list-group list-group-flush" aria-labelledby="dash-blocked">
-                                @foreach (DashboardBlockedStageResponse stage in _dashboard.BlockedStages)
-                                {
-                                    <li class="list-group-item px-0">
-                                        <a href="@OperationsRoutes.Batch(stage.BatchId)">@(stage.StageName ?? "Stage")</a>
-                                        <div>@stage.RemainingQuantity units. @WaitDisplay.Describe(stage.WaitUntilUtc, Now).Text</div>
-                                        <div>Next: @stage.NextAction</div>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    </section>
-                </div>
-
-                <div class="col">
-                    <section class="card card-body" aria-labelledby="dash-shortages">
-                        <h2 id="dash-shortages" class="h5">Shortages</h2>
-                        @if (_dashboard.Shortages.Count == 0)
-                        {
-                            <p>No packing shortages.</p>
-                        }
-                        else
-                        {
-                            <ul class="list-group list-group-flush" aria-labelledby="dash-shortages">
-                                @foreach (DashboardShortageResponse shortage in _dashboard.Shortages)
-                                {
-                                    <li class="list-group-item px-0">
-                                        <a href="@OperationsRoutes.Packing(shortage.EventId)">@(shortage.Label ?? "Item")</a>
-                                        for @shortage.EventName
-                                        <div>Short by @shortage.ShortageQuantity (planned @shortage.PlannedQuantity, packed @shortage.PackedQuantity).</div>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    </section>
-                </div>
-
-                <div class="col">
-                    <section class="card card-body" aria-labelledby="dash-equipment">
-                        <h2 id="dash-equipment" class="h5">Missing equipment</h2>
-                        @if (_dashboard.MissingEquipment.Count == 0)
-                        {
-                            <p>No equipment is missing.</p>
-                        }
-                        else
-                        {
-                            <ul class="list-group list-group-flush" aria-labelledby="dash-equipment">
-                                @foreach (DashboardPackingItemResponse item in _dashboard.MissingEquipment)
-                                {
-                                    <li class="list-group-item px-0">
-                                        <a href="@OperationsRoutes.Packing(item.EventId)">@(item.Label ?? "Equipment")</a>
-                                        for @item.EventName
-                                        <div>Planned @item.PlannedQuantity.</div>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    </section>
-                </div>
-
-                <div class="col">
-                    <section class="card card-body" aria-labelledby="dash-consumables">
-                        <h2 id="dash-consumables" class="h5">Unpacked consumables</h2>
-                        @if (_dashboard.UnpackedConsumables.Count == 0)
-                        {
-                            <p>All consumables are packed.</p>
-                        }
-                        else
-                        {
-                            <ul class="list-group list-group-flush" aria-labelledby="dash-consumables">
-                                @foreach (DashboardPackingItemResponse item in _dashboard.UnpackedConsumables)
-                                {
-                                    <li class="list-group-item px-0">
-                                        <a href="@OperationsRoutes.Packing(item.EventId)">@(item.Label ?? "Consumable")</a>
-                                        for @item.EventName
-                                        <div>Planned @item.PlannedQuantity.</div>
-                                    </li>
-                                }
-                            </ul>
+                            @if (markets.Next is { } market)
+                            {
+                                <div id="dash-market-next">
+                                    <a class="fw-semibold" href="@OperationsRoutes.Event(market.EventId)">@market.Name</a>
+                                    <span class="badge text-bg-success ms-1">@StatusLabel(market)</span>
+                                    <div class="small">@MarketTime.FormatHours(market.StartInstant, market.EndInstant, market.Timezone, TimeZoneInfo.Local)</div>
+                                    @if (Location(market) is string where)
+                                    {
+                                        <div class="small text-body-secondary">@where</div>
+                                    }
+                                    @if (PackingNote(market) is string packing)
+                                    {
+                                        <div class="small text-warning-emphasis">@packing</div>
+                                    }
+                                    <div class="small mt-1"><a href="@OperationsRoutes.Event(market.EventId)">Event details</a> · <a href="@OperationsRoutes.Packing(market.EventId)">Packing checklist</a></div>
+                                </div>
+                            }
+                            else if (markets.Following is not null)
+                            {
+                                <p id="dash-market-none" class="text-body-secondary small mb-1">No confirmed market coming up.</p>
+                            }
+                            @if (markets.Following is { } following)
+                            {
+                                bool tentative = !DashboardSummaryBuilder.IsConfirmed(following);
+                                <div id="dash-market-following" class="small border-top pt-2 mt-2">
+                                    <span class="text-body-secondary">@(markets.Next is null ? "Coming up" : "After that"):</span>
+                                    <a href="@OperationsRoutes.Event(following.EventId)">@following.Name</a>
+                                    @if (tentative)
+                                    {
+                                        <span class="badge text-bg-light border ms-1">Tentative · @StatusLabel(following)</span>
+                                    }
+                                    <div class="text-body-secondary">@MarketTime.FormatHours(following.StartInstant, following.EndInstant, following.Timezone, TimeZoneInfo.Local)</div>
+                                </div>
+                            }
+                            else if (markets.Next is null)
+                            {
+                                <p class="text-body-secondary small mb-0">No markets are scheduled.</p>
+                            }
                         }
                     </section>
                 </div>
@@ -190,39 +253,194 @@
 </OpsPage>
 
 @code {
+    private const int DeadlinesShown = 5;
+    private const int ActionsShown = 6;
+    private const string UnavailableText = "Unavailable";
+    private static readonly TimeSpan s_tick = TimeSpan.FromSeconds(15);
     private readonly CancellationTokenSource _cts = new();
     private DashboardResponse? _dashboard;
-    private string? _errorMessage;
+    private WorkshopBoardData? _board;
+    private IReadOnlyList<FaireOrderResponse>? _orders;
+    private IReadOnlyList<string> _problems = [];
+    private DateTimeOffset? _lastSuccessUtc;
+    private ITimer? _ticker;
     private bool _isLoading;
+    private bool _loadedOnce;
+    private bool _showAllDeadlines;
 
-    private DateTimeOffset Now => Clock.GetUtcNow();
-
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        // Wait times count down, and waiting work turns ready, without a reload.
+        _ticker = Clock.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, s_tick, s_tick);
+        await LoadAsync();
+    }
 
     public void Dispose()
     {
+        _ticker?.Dispose();
         _cts.Cancel();
         _cts.Dispose();
     }
 
-    private static string DescribeTarget(DateOnly? target) =>
-        target is DateOnly date ? date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "no target date";
+    private static string CountText(int? value, string one, string many, string unavailable) =>
+        value is int count ? $"{count.ToString(CultureInfo.CurrentCulture)} {(count == 1 ? one : many)}" : unavailable;
 
+    private static string OrdersHref(DashboardSummary summary) =>
+        "order-planning?channel=Faire&shipFrom=" + summary.WeekStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        + "&shipTo=" + summary.WeekEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string ProgressText(DeadlineProgress progress)
+    {
+        if (progress.InProduction == 0)
+        {
+            return "No production yet";
+        }
+
+        List<string> parts = [ProductionQueueText.Units(progress.InProduction) + " in production"];
+        if (progress.Ready > 0)
+        {
+            parts.Add($"{progress.Ready} ready to advance");
+        }
+
+        if (progress.Waiting > 0)
+        {
+            parts.Add($"{progress.Waiting} waiting");
+        }
+
+        if (progress.AtLastStage > 0)
+        {
+            parts.Add($"{progress.AtLastStage} at the last stage");
+        }
+
+        if (progress.Blocked > 0)
+        {
+            parts.Add($"{progress.Blocked} blocked");
+        }
+
+        return string.Join(" · ", parts) + " (" + string.Join(", ", progress.Stages) + ")";
+    }
+
+    private static string ActionClass(QueueReadiness readiness) => readiness switch
+    {
+        QueueReadiness.Blocked => "text-danger fw-semibold",
+        QueueReadiness.Waiting => "text-body-secondary",
+        _ => "text-body",
+    };
+
+    private static string StatusLabel(DashboardEventResponse market) => market.Status switch
+    {
+        "InProgress" => "In progress",
+        null or "" => "Planned",
+        string status => status,
+    };
+
+    private static string? Location(DashboardEventResponse market)
+    {
+        string[] parts = [.. new[] { market.Venue, market.Address }.Where(part => !string.IsNullOrWhiteSpace(part)).Select(part => part!.Trim())];
+        return parts.Length == 0 ? null : string.Join(", ", parts);
+    }
+
+    private string? PackingNote(DashboardEventResponse market)
+    {
+        if (_dashboard is null)
+        {
+            return null;
+        }
+
+        int shortages = _dashboard.Shortages.Count(item => item.EventId == market.EventId);
+        int equipment = _dashboard.MissingEquipment.Count(item => item.EventId == market.EventId);
+        int consumables = _dashboard.UnpackedConsumables.Count(item => item.EventId == market.EventId);
+        List<string> parts = [];
+        if (shortages > 0)
+        {
+            parts.Add($"{shortages} {(shortages == 1 ? "product short" : "products short")}");
+        }
+
+        if (equipment > 0)
+        {
+            parts.Add($"{equipment} equipment {(equipment == 1 ? "item" : "items")} missing");
+        }
+
+        if (consumables > 0)
+        {
+            parts.Add($"{consumables} {(consumables == 1 ? "consumable" : "consumables")} unpacked");
+        }
+
+        return parts.Count == 0 ? null : "Packing: " + string.Join(", ", parts);
+    }
+
+    // Loads the dashboard, production and orders together. A part that fails keeps its last good data and is reported, so
+    // an unavailable figure is never shown as zero.
     private async Task LoadAsync()
     {
+        if (_isLoading)
+        {
+            return;
+        }
+
         _isLoading = true;
-        _errorMessage = null;
         try
         {
-            ApiResult<DashboardResponse> result = await DashboardApi.GetDashboardAsync(_cts.Token);
-            if (result.IsSuccess && result.Value is not null)
+            Task<ApiResult<DashboardResponse>> dashboardTask = DashboardApi.GetDashboardAsync(_cts.Token);
+            Task<ApiResult<WorkshopBoardData>> boardTask = BoardLoader.LoadAsync(dashboardTask, _cts.Token);
+            Task<ApiResult<IReadOnlyList<FaireOrderResponse>>>? ordersTask = Session.IsOwner ? FaireApi.ListAsync() : null;
+            List<Task> pending = [dashboardTask, boardTask];
+            if (ordersTask is not null)
             {
-                _dashboard = result.Value;
+                pending.Add(ordersTask);
+            }
+
+            await Task.WhenAll(pending);
+
+            List<string> problems = [];
+            bool allGood = true;
+            ApiResult<DashboardResponse> dashboard = dashboardTask.Result;
+            if (dashboard.IsSuccess && dashboard.Value is not null)
+            {
+                _dashboard = dashboard.Value;
             }
             else
             {
-                _errorMessage = result.Error is null ? "The dashboard could not be loaded." : CatalogMessages.DescribeLoad(result.Error);
+                allGood = false;
+                problems.Add("Markets could not be refreshed. " + Describe(dashboard.Error));
             }
+
+            ApiResult<WorkshopBoardData> board = boardTask.Result;
+            if (board.IsSuccess && board.Value is not null)
+            {
+                _board = board.Value;
+                if (board.Value.Notice is string notice)
+                {
+                    problems.Add(notice);
+                }
+            }
+            else
+            {
+                allGood = false;
+                problems.Add("Production could not be refreshed. " + Describe(board.Error));
+            }
+
+            if (ordersTask is null)
+            {
+                _orders = null;
+            }
+            else if (ordersTask.Result is { IsSuccess: true, Value: not null } orders)
+            {
+                _orders = orders.Value;
+            }
+            else
+            {
+                allGood = false;
+                problems.Add("Customer orders could not be refreshed. " + Describe(ordersTask.Result.Error));
+            }
+
+            if (allGood)
+            {
+                _lastSuccessUtc = Clock.GetUtcNow();
+            }
+
+            _problems = problems;
+            _loadedOnce = true;
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {
@@ -233,4 +451,6 @@
             _isLoading = false;
         }
     }
+
+    private static string Describe(ApiError? error) => error is null ? string.Empty : CatalogMessages.DescribeLoad(error);
 }

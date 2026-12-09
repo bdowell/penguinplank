@@ -10,7 +10,13 @@
 @if (Compact)
 {
     <div class="queue-action" aria-busy="@(_isBusy ? "true" : "false")">
-        @if (wait.IsWaiting)
+        @if (Row.Readiness == QueueReadiness.Blocked)
+        {
+            <span class="text-danger small fw-semibold"><span class="badge text-bg-danger me-1">Blocked</span>Stage no longer in this batch's workflow</span>
+            <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" @onclick="OnOpenDetails"
+                    aria-label="@($"Fix the stage of {line.VariantLabel}")">@(IsOwner ? "Correct stage" : "Details")</button>
+        }
+        else if (wait.IsWaiting)
         {
             <span class="queue-wait" id="@Id("wait")"><span class="badge text-bg-secondary me-1">Waiting</span>@WaitDisplay.FormatRemaining(line.WaitUntilUtc!.Value - Clock.GetUtcNow()) left</span>
             @if (IsOwner && line.NextStageId is not null)

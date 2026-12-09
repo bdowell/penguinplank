@@ -21,6 +21,8 @@ public static class DashboardContractMapper
         return new DashboardResponse
         {
             GeneratedAtUtc = view.GeneratedAtUtc,
+            BusinessTimeZone = view.BusinessTimeZone,
+            BusinessToday = view.BusinessToday,
             NextEvents =
             [
                 .. view.NextEvents.Select(item => new DashboardEventResponse
@@ -30,6 +32,8 @@ public static class DashboardContractMapper
                     Venue = item.Venue,
                     Timezone = item.Timezone,
                     StartInstant = item.StartInstant,
+                EndInstant = item.EndInstant,
+                Address = item.Address,
                     Status = item.Status,
                     Link = EventLink(item.EventId),
                 }),

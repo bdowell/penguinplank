@@ -11,6 +11,12 @@ public enum QueueReadiness
 
     /// <summary>The line is at its batch's last stage; the next step is completing the batch.</summary>
     AtLastStage,
+
+    /// <summary>
+    /// The line needs intervention before it can move: its stage is no longer one of the batch's stages, so it has no
+    /// next stage and an Owner must correct it.
+    /// </summary>
+    Blocked,
 }
 
 /// <summary>The quick filters of the production queue.</summary>
@@ -291,7 +297,7 @@ public static class ProductionQueueBuilder
             sku,
             index + 1,
             batch.Stages.Count,
-            ReadinessOf(line, now),
+            line.StageId is not null && index < 0 && batch.Stages.Count > 0 ? QueueReadiness.Blocked : ReadinessOf(line, now),
             WaitDisplay.Describe(line.WaitUntilUtc, now));
     }
 

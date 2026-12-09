@@ -99,6 +99,11 @@
                     }
                 </fieldset>
                 <div>
+                    <label for="filter-ship-from" class="form-label small mb-1">Ships on or after</label>
+                    <input id="filter-ship-from" class="form-control form-control-sm" type="date" value="@_shipFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
+                           @onchange="ChangeShipFromAsync" />
+                </div>
+                <div>
                     <label for="filter-ship-by" class="form-label small mb-1">Ships by (on or before)</label>
                     <input id="filter-ship-by" class="form-control form-control-sm" type="date" value="@_shipBy?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
                            @onchange="ChangeShipByAsync" />
@@ -202,6 +207,7 @@
     private ShoppingList? _list;
     private PlanFilter _filter = PlanFilter.None;
     private DateOnly? _shipBy;
+    private DateOnly? _shipFrom;
     private DateTimeOffset? _lastSync;
     private CommandKeyTracker? _keys;
     private Guid? _matchingLineId;
@@ -222,6 +228,10 @@
     /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for the combined view.</summary>
     [Parameter]
     public Guid? FaireOrderId { get; set; }
+
+    /// <summary>Gets or sets the filters the combined view starts with, for example from a dashboard link.</summary>
+    [Parameter]
+    public PlanFilter? InitialFilter { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the single order's batch panel starts open.</summary>
     [Parameter]
@@ -301,6 +311,11 @@
                 parts.Add(string.Join(", ", _filter.Channels.Order()));
             }
 
+            if (_filter.ShipOnOrAfter is DateOnly from)
+            {
+                parts.Add("shipping on or after " + from.ToString("d", CultureInfo.CurrentCulture));
+            }
+
             if (_filter.ShipByOnOrBefore is DateOnly limit)
             {
                 parts.Add("shipping by " + limit.ToString("d", CultureInfo.CurrentCulture));
@@ -334,6 +349,13 @@
         _keys = new CommandKeyTracker(KeyGenerator);
         _shownOrderId = FaireOrderId;
         _batchesOpen = ShowBatches;
+        if (InitialFilter is { IsActive: true } initial)
+        {
+            _channels.UnionWith(initial.Channels);
+            _shipBy = initial.ShipByOnOrBefore;
+            _shipFrom = initial.ShipOnOrAfter;
+            _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy, _shipFrom);
+        }
 
         // Opening the page only reads: it never runs a Shopify sync. Refresh inventory does that on request.
         await LoadConnectionsAsync();
@@ -551,14 +573,21 @@
             _channels.Remove(channel);
         }
 
-        _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy);
+        _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy, _shipFrom);
         await RebuildViewAsync();
     }
 
     private async Task ChangeShipByAsync(ChangeEventArgs args)
     {
         _shipBy = DateOnly.TryParseExact(args.Value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) ? date : null;
-        _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy);
+        _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy, _shipFrom);
+        await RebuildViewAsync();
+    }
+
+    private async Task ChangeShipFromAsync(ChangeEventArgs args)
+    {
+        _shipFrom = DateOnly.TryParseExact(args.Value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) ? date : null;
+        _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy, _shipFrom);
         await RebuildViewAsync();
     }
 
@@ -566,6 +595,7 @@
     {
         _channels.Clear();
         _shipBy = null;
+        _shipFrom = null;
         _filter = PlanFilter.None;
         await RebuildViewAsync();
     }
