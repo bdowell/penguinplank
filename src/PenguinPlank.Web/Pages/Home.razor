@@ -9,7 +9,6 @@
 @implements IDisposable
 @inject AuthSession Session
 @inject IDashboardApiClient DashboardApi
-@inject IFaireOrderApiClient FaireApi
 @inject WorkshopBoardLoader BoardLoader
 @inject TimeProvider Clock
 
@@ -19,7 +18,8 @@
         IReadOnlyList<QueueRow>? rows = _board is null ? null : ProductionQueueBuilder.Build(_board.View, _board.Products ?? new Dictionary<Guid, ProductInfo>(), now);
         DateOnly today = _dashboard?.BusinessToday is DateOnly businessToday && businessToday != default ? businessToday : DateOnly.FromDateTime(now.LocalDateTime);
         MarketChoice markets = DashboardSummaryBuilder.ChooseMarkets(_dashboard?.NextEvents ?? []);
-        DashboardSummary summary = DashboardSummaryBuilder.Build(rows, _orders, today, markets.Next, now);
+        DashboardSummary summary = DashboardSummaryBuilder.Build(rows, _orders, today, Session.IsOwner, now);
+        string ordersLabel = DashboardSummaryBuilder.OrdersLabel(summary.OrderChannels);
     }
     <div class="dashboard" aria-busy="@(_isLoading ? "true" : "false")">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -54,11 +54,22 @@
         {
             <div class="row row-cols-2 row-cols-lg-4 g-2 mb-3" role="list" aria-label="Summary">
                 <div class="col" role="listitem">
-                    <a id="stat-orders" class="card card-body dash-stat h-100" href="@OrdersHref(summary)">
-                        <span class="dash-stat-label">Orders due this week</span>
-                        <span class="dash-stat-value">@CountText(summary.OrdersDueThisWeek, "order", "orders", Session.IsOwner ? UnavailableText : "Owner only")</span>
-                        <span class="dash-stat-note">Ship by @summary.WeekStart.ToString("ddd d MMM", CultureInfo.CurrentCulture) – @summary.WeekEnd.ToString("ddd d MMM", CultureInfo.CurrentCulture)</span>
-                    </a>
+                    @if (Session.IsOwner)
+                    {
+                        <a id="stat-orders" class="card card-body dash-stat h-100" href="@OrdersHref(summary)">
+                            <span class="dash-stat-label">@ordersLabel due this week</span>
+                            <span class="dash-stat-value">@CountText(summary.OrdersDueThisWeek, "order", "orders", UnavailableText)</span>
+                            <span class="dash-stat-note">Ship by @DashboardSummaryBuilder.WeekRange(summary.WeekStart, summary.WeekEnd)</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <div id="stat-orders" class="card card-body dash-stat h-100">
+                            <span class="dash-stat-label">@ordersLabel due this week</span>
+                            <span class="dash-stat-value">@CountText(summary.OrdersDueThisWeek, "order", "orders", UnavailableText)</span>
+                            <span class="dash-stat-note">Ship by @DashboardSummaryBuilder.WeekRange(summary.WeekStart, summary.WeekEnd)</span>
+                        </div>
+                    }
                 </div>
                 <div class="col" role="listitem">
                     <a id="stat-units" class="card card-body dash-stat h-100" href="@QueueLinks.Href()">
@@ -87,9 +98,13 @@
                 <div class="col-12 col-lg-8">
                     <section id="dash-deadlines" class="card card-body" aria-labelledby="dash-deadlines-heading">
                         <h2 id="dash-deadlines-heading" class="h5 mb-2">Upcoming deadlines</h2>
-                        @if (!Session.IsOwner)
+                        @if (_orders is null && rows is not null)
                         {
-                            <p class="small text-body-secondary mb-2">Customer orders are visible to the Owner only; production deadlines are shown.</p>
+                            <p id="dash-deadlines-incomplete" class="small text-warning-emphasis mb-2">Incomplete: customer orders could not be read, so only production deadlines are shown.</p>
+                        }
+                        else if (rows is null && _orders is not null)
+                        {
+                            <p id="dash-deadlines-incomplete" class="small text-warning-emphasis mb-2">Incomplete: production could not be read, so order progress is not shown.</p>
                         }
                         @if (rows is null && _orders is null)
                         {
@@ -108,7 +123,14 @@
                                     <li @key="entry.Key" id="@($"deadline-{entry.Key}")" class="dash-deadline@(entry.IsOverdue ? " is-overdue" : string.Empty)">
                                         <div class="d-flex flex-wrap justify-content-between gap-2">
                                             <div>
-                                                <a class="fw-semibold" href="@entry.Href">@entry.Title</a>
+                                                @if (entry.Href is string href)
+                                                {
+                                                    <a class="fw-semibold" href="@href">@entry.Title</a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="fw-semibold">@entry.Title</span>
+                                                }
                                                 @if (entry.Detail is not null)
                                                 {
                                                     <span class="small text-body-secondary ms-1">@entry.Detail</span>
@@ -130,9 +152,9 @@
                                                 <span> · </span>
                                             }
                                             @ProgressText(entry.Progress)
-                                            @if (entry.MarketNote is not null)
+                                            @if (entry.ProductionHref is string productionHref && productionHref != entry.Href)
                                             {
-                                                <span> · @entry.MarketNote</span>
+                                                <span> · </span><a class="dash-production-link" href="@productionHref">Production</a>
                                             }
                                         </div>
                                     </li>
@@ -260,7 +282,7 @@
     private readonly CancellationTokenSource _cts = new();
     private DashboardResponse? _dashboard;
     private WorkshopBoardData? _board;
-    private IReadOnlyList<FaireOrderResponse>? _orders;
+    private IReadOnlyList<OrderDeadlineResponse>? _orders;
     private IReadOnlyList<string> _problems = [];
     private DateTimeOffset? _lastSuccessUtc;
     private ITimer? _ticker;
@@ -383,14 +405,8 @@
         {
             Task<ApiResult<DashboardResponse>> dashboardTask = DashboardApi.GetDashboardAsync(_cts.Token);
             Task<ApiResult<WorkshopBoardData>> boardTask = BoardLoader.LoadAsync(dashboardTask, _cts.Token);
-            Task<ApiResult<IReadOnlyList<FaireOrderResponse>>>? ordersTask = Session.IsOwner ? FaireApi.ListAsync() : null;
-            List<Task> pending = [dashboardTask, boardTask];
-            if (ordersTask is not null)
-            {
-                pending.Add(ordersTask);
-            }
-
-            await Task.WhenAll(pending);
+            Task<ApiResult<IReadOnlyList<OrderDeadlineResponse>>> ordersTask = DashboardApi.ListOrderDeadlinesAsync(_cts.Token);
+            await Task.WhenAll(dashboardTask, boardTask, ordersTask);
 
             List<string> problems = [];
             bool allGood = true;
@@ -409,9 +425,9 @@
             if (board.IsSuccess && board.Value is not null)
             {
                 _board = board.Value;
-                if (board.Value.Notice is string notice)
+                if (board.Value.IncompleteSources is { Count: > 0 } missing)
                 {
-                    problems.Add(notice);
+                    problems.Add($"Incomplete: {string.Join(", ", missing)} could not be read. Counts still include every production line; some names may show as codes.");
                 }
             }
             else
@@ -420,11 +436,7 @@
                 problems.Add("Production could not be refreshed. " + Describe(board.Error));
             }
 
-            if (ordersTask is null)
-            {
-                _orders = null;
-            }
-            else if (ordersTask.Result is { IsSuccess: true, Value: not null } orders)
+            if (ordersTask.Result is { IsSuccess: true, Value: not null } orders)
             {
                 _orders = orders.Value;
             }

@@ -84,7 +84,9 @@ public static class WorkshopBoardBuilder
                 batch.CanDelete,
                 batch.SourceOrder is { } order ? order.Channel + " order " + order.OrderNumber : null,
                 batch.SourceOrder?.OrderId,
-                batch.SourceOrder?.Channel));
+                batch.SourceOrder?.Channel,
+                batch.Event is { } linked ? new BatchEventLink(linked.EventId, linked.Name, linked.Date) : null,
+                batch.TargetDateFromEvent));
 
             if (!linesByWorkflow.TryGetValue(batch.WorkflowId, out List<BoardLine>? workflowLines))
             {

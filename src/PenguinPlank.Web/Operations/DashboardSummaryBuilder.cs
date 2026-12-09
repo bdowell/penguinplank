@@ -4,13 +4,16 @@ using PenguinPlank.Contracts.Wholesale;
 
 namespace PenguinPlank.Web.Operations;
 
-/// <summary>Whether a deadline is a customer order's or production made for stock.</summary>
+/// <summary>What a deadline is for.</summary>
 public enum DeadlineKind
 {
     /// <summary>A customer order; its deadline is the ship-by date.</summary>
     CustomerOrder,
 
-    /// <summary>Production not linked to an order; its deadline is the batch target date.</summary>
+    /// <summary>Stock production linked to an Event; its deadline is the production target, or the Event date when none was entered.</summary>
+    EventPreparation,
+
+    /// <summary>Stock production not linked to an order or Event; its deadline is the batch target date.</summary>
     Stock,
 }
 
@@ -27,18 +30,18 @@ public sealed record DeadlineProgress(int InProduction, int Ready, int Waiting, 
     public static DeadlineProgress None { get; } = new(0, 0, 0, 0, 0, []);
 }
 
-/// <summary>One entry of Upcoming deadlines: a customer order, or stock production due on one date.</summary>
+/// <summary>One entry of Upcoming deadlines: a customer order, an Event's preparation, or stock production due on one date.</summary>
 /// <param name="Key">A stable key.</param>
-/// <param name="Kind">Customer order or stock.</param>
-/// <param name="Title">For example "Faire order FA-1001" or "Stock: Bread Board, Tray".</param>
-/// <param name="Detail">Secondary text, for example the linked Shopify order, or <see langword="null"/>.</param>
-/// <param name="DateLabel">"Ships by" for a customer order, "Target" for production.</param>
+/// <param name="Kind">What the deadline is for.</param>
+/// <param name="Title">For example "Cedar &amp; Pine · Faire order FA-1001", "For Spring Market" or "Stock: Bread Board".</param>
+/// <param name="Detail">Secondary text, or <see langword="null"/>.</param>
+/// <param name="DateLabel">"Ships by", "Target" or "Event date".</param>
 /// <param name="Date">The deadline, or <see langword="null"/> when undated.</param>
 /// <param name="IsOverdue">Whether the deadline has passed.</param>
-/// <param name="OrderedUnits">The units still to ship on a customer order, or <see langword="null"/> for stock work.</param>
+/// <param name="OrderedUnits">The units still to ship on a customer order, or <see langword="null"/>.</param>
 /// <param name="Progress">The production behind the entry.</param>
-/// <param name="Href">The order's planning page or the filtered Workshop queue.</param>
-/// <param name="MarketNote">For stock work due before the next market, for example "Before Spring Market, Sat 14 Mar".</param>
+/// <param name="Href">The page the title opens, or <see langword="null"/> when the role has none for it.</param>
+/// <param name="ProductionHref">The Workshop queue filtered to this entry's production, or <see langword="null"/> when there is none.</param>
 public sealed record DeadlineEntry(
     string Key,
     DeadlineKind Kind,
@@ -49,8 +52,8 @@ public sealed record DeadlineEntry(
     bool IsOverdue,
     int? OrderedUnits,
     DeadlineProgress Progress,
-    string Href,
-    string? MarketNote);
+    string? Href,
+    string? ProductionHref);
 
 /// <summary>One actionable production line for the dashboard.</summary>
 /// <param name="Row">The queue row.</param>
@@ -61,7 +64,8 @@ public sealed record NextActionItem(QueueRow Row, string Action, string Href);
 /// <summary>The dashboard's counts and lists. A <see langword="null"/> count means its data could not be read, not zero.</summary>
 /// <param name="WeekStart">The first day (Monday) of the current week in the business timezone.</param>
 /// <param name="WeekEnd">The last day (Sunday) of the current week.</param>
-/// <param name="OrdersDueThisWeek">Open orders with a ship-by date in the current week.</param>
+/// <param name="OrdersDueThisWeek">Open orders with a ship-by date in the current week, all channels.</param>
+/// <param name="OrderChannels">The channels the order figures cover, for example "Faire".</param>
 /// <param name="UnitsInProduction">Units on open production lines.</param>
 /// <param name="ReadyUnits">Units that can advance now.</param>
 /// <param name="WaitingUnits">Units whose wait is still running.</param>
@@ -71,6 +75,7 @@ public sealed record DashboardSummary(
     DateOnly WeekStart,
     DateOnly WeekEnd,
     int? OrdersDueThisWeek,
+    IReadOnlyList<string> OrderChannels,
     int? UnitsInProduction,
     int? ReadyUnits,
     int? WaitingUnits,
@@ -91,6 +96,12 @@ public static class DashboardSummaryBuilder
     /// <summary>The label of a production target date.</summary>
     public const string TargetLabel = "Target";
 
+    /// <summary>The label of a deadline that is an Event's date because no production deadline was entered.</summary>
+    public const string EventDateLabel = "Event date";
+
+    /// <summary>The order channel imported today. Others (Shopify, Etsy) appear here once their orders are imported.</summary>
+    public const string FaireChannel = "Faire";
+
     private static readonly string[] s_confirmedStatuses = ["Accepted", "InProgress"];
 
     /// <summary>Gets the Monday-to-Sunday week that contains a date.</summary>
@@ -103,35 +114,65 @@ public static class DashboardSummaryBuilder
         return (start, start.AddDays(6));
     }
 
+    /// <summary>Formats a week range compactly, for example "Dec 7–13" or "Nov 30–Dec 6".</summary>
+    /// <param name="start">The first day.</param>
+    /// <param name="end">The last day.</param>
+    /// <returns>The text.</returns>
+    public static string WeekRange(DateOnly start, DateOnly end)
+    {
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        string first = start.ToString("MMM d", culture);
+        string last = start.Month == end.Month ? end.ToString("%d", culture) : end.ToString("MMM d", culture);
+        return start.Year == end.Year ? $"{first}–{last}" : $"{first}, {start.Year}–{end.ToString("MMM d, yyyy", culture)}";
+    }
+
+    /// <summary>Gets the orders label for the channels covered, for example "Faire orders".</summary>
+    /// <param name="channels">The channels.</param>
+    /// <returns>The label.</returns>
+    public static string OrdersLabel(IReadOnlyList<string> channels)
+    {
+        ArgumentNullException.ThrowIfNull(channels);
+        return (channels.Count == 0 ? FaireChannel : string.Join(" and ", channels)) + " orders";
+    }
+
     /// <summary>Builds the summary.</summary>
     /// <param name="rows">The production queue rows, or <see langword="null"/> when production could not be read.</param>
-    /// <param name="orders">Every stored order, shipped ones included, or <see langword="null"/> when orders could not be read.</param>
+    /// <param name="orders">The open orders' deadlines, or <see langword="null"/> when they could not be read.</param>
     /// <param name="today">Today in the business timezone.</param>
-    /// <param name="nextMarket">The next market, which stock work may be due before, or <see langword="null"/>.</param>
+    /// <param name="canOpenOrders">Whether the role can open the order planning pages (Owner); otherwise orders link to their production.</param>
     /// <param name="now">The current instant, for wait times.</param>
     /// <returns>The summary.</returns>
     public static DashboardSummary Build(
         IReadOnlyList<QueueRow>? rows,
-        IReadOnlyList<FaireOrderResponse>? orders,
+        IReadOnlyList<OrderDeadlineResponse>? orders,
         DateOnly today,
-        DashboardEventResponse? nextMarket,
+        bool canOpenOrders,
         DateTimeOffset now)
     {
         (DateOnly weekStart, DateOnly weekEnd) = WeekOf(today);
-        FaireOrderResponse[]? open = orders is null ? null : [.. orders.Where(order => order.ShippedAtUtc is null)];
-        int? dueThisWeek = open?.Count(order => order.ShipDate >= weekStart && order.ShipDate <= weekEnd);
+        int? dueThisWeek = orders?.Count(order => order.ShipDate >= weekStart && order.ShipDate <= weekEnd);
+        string[] channels = orders is null ? [FaireChannel] : [.. orders.Select(order => order.Channel).Append(FaireChannel).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
         IReadOnlyList<QueueRow> production = rows ?? [];
 
         return new DashboardSummary(
             weekStart,
             weekEnd,
             dueThisWeek,
+            channels,
             rows?.Sum(row => row.Line.Quantity),
             rows?.Where(row => row.Readiness == QueueReadiness.Ready).Sum(row => row.Line.Quantity),
             rows?.Where(row => row.Readiness == QueueReadiness.Waiting).Sum(row => row.Line.Quantity),
-            BuildDeadlines(production, orders, open, today, nextMarket),
+            BuildDeadlines(production, orders, today, canOpenOrders),
             BuildActions(production, now));
     }
+
+    /// <summary>Gets the title of a customer order: the retailer when known, then the channel and order number.</summary>
+    /// <param name="channel">The channel.</param>
+    /// <param name="orderNumber">The order number.</param>
+    /// <param name="retailerName">The retailer, or <see langword="null"/>.</param>
+    /// <returns>For example "Cedar &amp; Pine · Faire order FA-1001", or "Faire order FA-1001".</returns>
+    public static string OrderTitle(string channel, string orderNumber, string? retailerName) =>
+        string.IsNullOrWhiteSpace(retailerName) ? $"{channel} order {orderNumber}" : $"{retailerName} · {channel} order {orderNumber}";
 
     /// <summary>Picks the markets to show.</summary>
     /// <param name="events">The upcoming, not canceled or closed events, soonest first.</param>
@@ -156,78 +197,101 @@ public static class DashboardSummaryBuilder
         return s_confirmedStatuses.Contains(market.Status, StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>Gets a market's start date as a calendar date in its own timezone.</summary>
-    /// <param name="market">The market.</param>
-    /// <returns>The local start date.</returns>
-    public static DateOnly LocalStartDate(DashboardEventResponse market)
-    {
-        ArgumentNullException.ThrowIfNull(market);
-        return DateOnly.FromDateTime(MarketTime.ToLocal(market.StartInstant, market.Timezone).DateTime);
-    }
-
     private static List<DeadlineEntry> BuildDeadlines(
         IReadOnlyList<QueueRow> rows,
-        IReadOnlyList<FaireOrderResponse>? orders,
-        IReadOnlyList<FaireOrderResponse>? open,
+        IReadOnlyList<OrderDeadlineResponse>? orders,
         DateOnly today,
-        DashboardEventResponse? nextMarket)
+        bool canOpenOrders)
     {
         List<DeadlineEntry> entries = [];
-        Dictionary<Guid, FaireOrderResponse> ordersById = orders?.ToDictionary(order => order.Id) ?? [];
         HashSet<Guid> listed = [];
 
-        // Every open customer order is one entry, whether or not production has started for it.
-        foreach (FaireOrderResponse order in open ?? [])
+        // Every open customer order is one entry, whether or not production has started for it. Its batches are matched by
+        // the stored order id, so two orders with the same date or SKU stay separate.
+        foreach (OrderDeadlineResponse order in orders ?? [])
         {
-            listed.Add(order.Id);
-            QueueRow[] mine = [.. rows.Where(row => row.Batch.SourceOrderId == order.Id)];
-            entries.Add(OrderEntry(order, mine, today));
+            listed.Add(order.OrderId);
+            QueueRow[] mine = [.. rows.Where(row => row.Batch.SourceOrderId == order.OrderId)];
+            string? production = mine.Length > 0 ? QueueLinks.Href(order: mine[0].OrderKey) : null;
+            entries.Add(new DeadlineEntry(
+                "order-" + order.OrderId.ToString("N"),
+                DeadlineKind.CustomerOrder,
+                OrderTitle(order.Channel, order.OrderNumber, order.RetailerName),
+                order.RetailerName is null ? "Retailer name not recorded" : null,
+                ShipsByLabel,
+                order.ShipDate,
+                order.ShipDate < today,
+                order.OrderedUnits,
+                ProgressOf(mine),
+                canOpenOrders && string.Equals(order.Channel, FaireChannel, StringComparison.OrdinalIgnoreCase) ? $"order-planning/faire/{order.OrderId:D}" : production,
+                production));
         }
 
-        // Production for an order that is not in the open list (shipped, or orders unavailable) is still shown, by its label.
+        // Production for an order that is not open (shipped, or orders unavailable) is still shown, by its label.
         foreach (IGrouping<string, QueueRow> group in rows
             .Where(row => row.Batch.SourceOrderLabel is not null && !(row.Batch.SourceOrderId is Guid id && listed.Contains(id)))
             .GroupBy(row => row.Batch.SourceOrderId?.ToString("N") ?? row.Batch.SourceOrderLabel!, StringComparer.Ordinal))
         {
             QueueRow first = group.First();
-            FaireOrderResponse? known = first.Batch.SourceOrderId is Guid orderId ? ordersById.GetValueOrDefault(orderId) : null;
             DateOnly? target = group.Min(row => row.Line.TargetDate);
+            string production = QueueLinks.Href(order: first.OrderKey);
             entries.Add(new DeadlineEntry(
                 "order-" + group.Key,
                 DeadlineKind.CustomerOrder,
                 first.Batch.SourceOrderLabel!,
-                known?.ShippedAtUtc is not null ? "Order already shipped" : orders is null ? "Ship-by date unavailable" : null,
+                orders is null ? "Ship-by date unavailable" : "Order is no longer open",
                 TargetLabel,
                 target,
                 target is DateOnly date && date < today,
                 null,
                 ProgressOf(group),
-                QueueLinks.Href(order: first.Batch.SourceOrderLabel),
-                null));
+                production,
+                production));
         }
 
-        // Stock work is grouped by its target date, so several batches due together read as one entry.
-        DateOnly? marketDate = nextMarket is null ? null : LocalStartDate(nextMarket);
-        foreach (IGrouping<DateOnly?, QueueRow> group in rows.Where(row => row.Batch.SourceOrderLabel is null).GroupBy(row => row.Line.TargetDate))
+        // Stock prepared for an Event: one entry per Event, linked to it. The deadline is the entered production target, or
+        // the Event date (labeled as such) when none was entered.
+        foreach (IGrouping<Guid, QueueRow> group in rows
+            .Where(row => row.Batch.SourceOrderLabel is null && row.Batch.Event is not null)
+            .GroupBy(row => row.Batch.Event!.EventId))
+        {
+            BatchEventLink linked = group.First().Batch.Event!;
+            QueueRow earliest = group.OrderBy(row => row.Line.TargetDate ?? DateOnly.MaxValue).First();
+            DateOnly? target = earliest.Line.TargetDate;
+            entries.Add(new DeadlineEntry(
+                "event-" + linked.EventId.ToString("N"),
+                DeadlineKind.EventPreparation,
+                "For " + linked.Name,
+                "Event on " + linked.Date.ToString("ddd d MMM", CultureInfo.CurrentCulture),
+                earliest.Batch.TargetFromEvent ? EventDateLabel : TargetLabel,
+                target,
+                target is DateOnly date && date < today,
+                null,
+                ProgressOf(group),
+                OperationsRoutes.Event(linked.EventId),
+                QueueLinks.Href(order: ProductionQueueBuilder.EventKey(linked.EventId))));
+        }
+
+        // Other stock work is grouped by its target date, so several batches due together read as one entry.
+        foreach (IGrouping<DateOnly?, QueueRow> group in rows
+            .Where(row => row.Batch.SourceOrderLabel is null && row.Batch.Event is null)
+            .GroupBy(row => row.Line.TargetDate))
         {
             DateOnly? target = group.Key;
-            string products = string.Join(", ", group.Select(row => row.ProductName).Distinct(StringComparer.OrdinalIgnoreCase).Take(3));
-            int productCount = group.Select(row => row.ProductName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            string? note = nextMarket is not null && marketDate is DateOnly market && target is DateOnly due && due <= market
-                ? $"Before {nextMarket.Name}, {market.ToString("ddd d MMM", CultureInfo.CurrentCulture)}"
-                : null;
+            string[] products = [.. group.Select(row => row.ProductName).Distinct(StringComparer.OrdinalIgnoreCase)];
+            string production = QueueLinks.Href(order: ProductionQueueBuilder.StockOrderKey);
             entries.Add(new DeadlineEntry(
                 "stock-" + (target?.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ?? "undated"),
                 DeadlineKind.Stock,
-                "Stock: " + products + (productCount > 3 ? $" +{productCount - 3} more" : string.Empty),
+                "Stock: " + string.Join(", ", products.Take(3)) + (products.Length > 3 ? $" +{products.Length - 3} more" : string.Empty),
                 null,
                 TargetLabel,
                 target,
                 target is DateOnly date && date < today,
                 null,
                 ProgressOf(group),
-                QueueLinks.Href(order: ProductionQueueBuilder.StockOrderKey),
-                note));
+                production,
+                production));
         }
 
         return
@@ -240,20 +304,6 @@ public static class DashboardSummaryBuilder
                 .ThenBy(entry => entry.Key, StringComparer.Ordinal),
         ];
     }
-
-    private static DeadlineEntry OrderEntry(FaireOrderResponse order, IReadOnlyList<QueueRow> rows, DateOnly today) =>
-        new(
-            "order-" + order.Id.ToString("N"),
-            DeadlineKind.CustomerOrder,
-            "Faire order " + order.OrderNumber,
-            string.IsNullOrWhiteSpace(order.ShopifyOrderReference) ? null : "Shopify order " + order.ShopifyOrderReference,
-            ShipsByLabel,
-            order.ShipDate,
-            order.ShipDate < today,
-            order.Lines.Sum(line => line.Quantity),
-            ProgressOf(rows),
-            $"order-planning/faire/{order.Id:D}",
-            null);
 
     private static DeadlineProgress ProgressOf(IEnumerable<QueueRow> rows)
     {

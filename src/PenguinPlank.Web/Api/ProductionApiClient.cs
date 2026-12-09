@@ -76,6 +76,13 @@ public sealed class ProductionApiClient : IProductionApiClient
     }
 
     /// <inheritdoc />
+    public Task<ApiResult> UpdateBatchPlanAsync(Guid batchId, UpdateBatchPlanContract request, string eTag, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return _sender.SendAsync(HttpMethod.Put, $"{Batches}/{batchId:D}/plan", request, eTag, idempotencyKey: null, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public Task<ApiResult> DeleteBatchAsync(Guid batchId, string eTag, CancellationToken cancellationToken = default) =>
         _sender.SendCommandAsync(HttpMethod.Delete, $"{Batches}/{batchId:D}", eTag, idempotencyKey: null, cancellationToken);
 

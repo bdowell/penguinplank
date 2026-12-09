@@ -51,7 +51,47 @@ public sealed class EfFaireOrderCatalog(
             })],
             ETag.Encode(order.RowVersion),
             order.ShopifyOrderReference,
-            order.ShippedAtUtc))];
+            order.ShippedAtUtc,
+            order.RetailerName,
+            order.RetailerNameSetManually))];
+    }
+
+    private const string FaireChannel = "Faire";
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<OrderDeadlineView>> ListOpenDeadlinesAsync(CancellationToken cancellationToken)
+    {
+        var rows = await context.FaireOrders.AsNoTracking()
+            .Where(order => order.ShippedAtUtc == null)
+            .OrderBy(order => order.ShipDate)
+            .ThenBy(order => order.OrderNumber)
+            .Select(order => new
+            {
+                order.Id,
+                order.OrderNumber,
+                order.RetailerName,
+                order.ShipDate,
+                Units = context.FaireOrderLines.Where(line => line.FaireOrderId == order.Id).Sum(line => (int?)line.Quantity) ?? 0,
+            })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(row => new OrderDeadlineView(row.Id, FaireChannel, row.OrderNumber, row.RetailerName, row.ShipDate, row.Units))];
+    }
+
+    /// <inheritdoc />
+    public async Task<Result> SetRetailerNameAsync(Guid orderId, string? retailerName, string eTag, CancellationToken cancellationToken)
+    {
+        Result<string?> name = RetailerNamePolicy.Normalize(retailerName);
+        if (name.IsFailure)
+        {
+            return Result.Failure(name.Error);
+        }
+
+        // A name entered by hand is kept by later imports; clearing it lets the next import fill it again.
+        return await UpdateOrderAsync(orderId, eTag, order =>
+        {
+            order.RetailerName = name.Value;
+            order.RetailerNameSetManually = name.Value is not null;
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -167,7 +207,7 @@ public sealed class EfFaireOrderCatalog(
             recipeRows.OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToLookup(row => row.VariantId, row => row.Name));
     }
 
-    public async Task<Result<Guid>> ImportAsync(byte[] pdf, CancellationToken cancellationToken)
+    public async Task<Result<FaireImportOutcome>> ImportAsync(byte[] pdf, bool replaceManualRetailerName, CancellationToken cancellationToken)
     {
         FaireSlip slip;
         try
@@ -176,29 +216,42 @@ public sealed class EfFaireOrderCatalog(
         }
         catch (InvalidDataException exception)
         {
-            return Result.Failure<Guid>(ErrorCode.ImportFileRejected, exception.Message);
+            return Result.Failure<FaireImportOutcome>(ErrorCode.ImportFileRejected, exception.Message);
         }
         catch (PdfDocumentFormatException)
         {
-            return Result.Failure<Guid>(ErrorCode.ImportFileRejected, "The file is not a readable PDF.");
+            return Result.Failure<FaireImportOutcome>(ErrorCode.ImportFileRejected, "The file is not a readable PDF.");
         }
         catch (PdfDocumentEncryptedException)
         {
-            return Result.Failure<Guid>(ErrorCode.ImportFileRejected, "Password-protected PDFs cannot be imported.");
+            return Result.Failure<FaireImportOutcome>(ErrorCode.ImportFileRejected, "Password-protected PDFs cannot be imported.");
         }
 
-        if (await context.FaireOrders.AnyAsync(order => order.OrderNumber == slip.OrderNumber, cancellationToken).ConfigureAwait(false))
-        {
-            return Result.Failure<Guid>(ErrorCode.ImportAlreadyApplied, "This Faire order is already cataloged.");
-        }
-
+        string? slipRetailer = RetailerNamePolicy.Normalize(slip.RetailerName) is { IsSuccess: true } normalized ? normalized.Value : null;
         DateTimeOffset now = clock.GetUtcNow();
+        FaireOrder? existing = await context.FaireOrders.SingleOrDefaultAsync(order => order.OrderNumber == slip.OrderNumber, cancellationToken).ConfigureAwait(false);
+        if (existing is not null)
+        {
+            // A reimport changes nothing but the retailer name, and keeps a name the owner corrected unless asked to replace it.
+            if (!RetailerNamePolicy.ImportReplaces(slipRetailer, existing.RetailerName, existing.RetailerNameSetManually, replaceManualRetailerName))
+            {
+                return Result.Success(new FaireImportOutcome(existing.Id, AlreadyCataloged: true, RetailerNameUpdated: false));
+            }
+
+            existing.RetailerName = slipRetailer;
+            existing.RetailerNameSetManually = false;
+            existing.UpdatedAtUtc = now;
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return Result.Success(new FaireImportOutcome(existing.Id, AlreadyCataloged: true, RetailerNameUpdated: true));
+        }
+
         var order = new FaireOrder
         {
             Id = ids.NewId(),
             OrderNumber = slip.OrderNumber,
             OrderDate = slip.OrderDate,
             ShipDate = slip.ShipDate,
+            RetailerName = slipRetailer,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
         };
@@ -227,10 +280,10 @@ public sealed class EfFaireOrderCatalog(
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
             context.ChangeTracker.Clear();
-            return Result.Failure<Guid>(ErrorCode.ImportAlreadyApplied, "This Faire order is already cataloged.");
+            return Result.Failure<FaireImportOutcome>(ErrorCode.ImportAlreadyApplied, "This Faire order was cataloged at the same time. Import it again to update it.");
         }
 
-        return Result.Success(order.Id);
+        return Result.Success(new FaireImportOutcome(order.Id, AlreadyCataloged: false, RetailerNameUpdated: slipRetailer is not null));
     }
 
     public async Task<Result> MapLineAsync(Guid lineId, Guid variantId, string eTag, CancellationToken cancellationToken)

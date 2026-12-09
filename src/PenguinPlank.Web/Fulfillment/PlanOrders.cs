@@ -64,7 +64,8 @@ public static class OrderSources
                     line.SkuVariantLabel,
                     line.ETag)),
             ],
-            order.ETag);
+            order.ETag,
+            order.RetailerName);
     }
 
     /// <summary>Converts the manual items into one undated order, planned after every dated order.</summary>

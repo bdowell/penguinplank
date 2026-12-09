@@ -38,4 +38,10 @@ public record ProductionBatchResponse
 
     /// <summary>The customer order the batch was made for, or <see langword="null"/> for stock work.</summary>
     public BatchSourceOrderContract? SourceOrder { get; init; }
+
+    /// <summary>Gets the Event this stock batch is prepared for, or <see langword="null"/> when not linked.</summary>
+    public BatchEventContract? Event { get; init; }
+
+    /// <summary>Gets whether <see cref="TargetDate"/> is the linked Event's date because no production deadline was entered.</summary>
+    public bool TargetDateFromEvent { get; init; }
 }

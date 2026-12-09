@@ -118,6 +118,109 @@ public sealed class ProductionBatchApiTests
     }
 
     [Fact]
+    public async Task PostBatch_ForAnEventWithoutTargetDate_UsesTheEventDateAndPlanCanChangeItAsync()
+    {
+        using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(_factory);
+        (Guid workflowId, _, Guid variantId) = await SeedAsync(variantActive: true);
+        Guid eventId = await SeedEventAsync("Accepted");
+        object body = new { workflowId, priority = 0, lines = new[] { new { variantId, quantity = 2 } }, eventId };
+
+        using HttpResponseMessage created = await PostAsync(owner, body, Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Guid batchId = (await ReadJsonAsync(created)).GetProperty("id").GetGuid();
+        using HttpResponseMessage read = await owner.GetAsync($"{Route}/{batchId}");
+        JsonElement batch = await ReadJsonAsync(read);
+        Assert.Equal(eventId, batch.GetProperty("event").GetProperty("eventId").GetGuid());
+        Assert.True(batch.GetProperty("targetDateFromEvent").GetBoolean());
+        Assert.Equal(batch.GetProperty("event").GetProperty("date").GetString(), batch.GetProperty("targetDate").GetString());
+
+        // An entered deadline is kept apart from the event date.
+        using HttpResponseMessage planned = await PutPlanAsync(owner, batchId, new { eventId, targetDate = TargetDate(3) }, batch.GetProperty("eTag").GetString()!);
+        Assert.Equal(HttpStatusCode.NoContent, planned.StatusCode);
+        using HttpResponseMessage reread = await owner.GetAsync($"{Route}/{batchId}");
+        JsonElement updated = await ReadJsonAsync(reread);
+        Assert.False(updated.GetProperty("targetDateFromEvent").GetBoolean());
+        Assert.Equal(TargetDate(3), updated.GetProperty("targetDate").GetString());
+        Assert.Equal(eventId, updated.GetProperty("event").GetProperty("eventId").GetGuid());
+    }
+
+    [Fact]
+    public async Task PutPlan_StaffIsForbiddenAndACustomerOrderBatchCannotTakeAnEventAsync()
+    {
+        using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(_factory);
+        (Guid workflowId, _, Guid variantId) = await SeedAsync(variantActive: true);
+        Guid eventId = await SeedEventAsync("Accepted");
+        object body = new
+        {
+            workflowId,
+            targetDate = TargetDate(7),
+            priority = 0,
+            lines = new[] { new { variantId, quantity = 1 } },
+            sourceOrder = new { channel = "Faire", orderId = Guid.NewGuid(), orderNumber = "FA-EVT" },
+        };
+        using HttpResponseMessage created = await PostAsync(owner, body, Guid.NewGuid().ToString());
+        Guid batchId = (await ReadJsonAsync(created)).GetProperty("id").GetGuid();
+        using HttpResponseMessage read = await owner.GetAsync($"{Route}/{batchId}");
+        string eTag = (await ReadJsonAsync(read)).GetProperty("eTag").GetString()!;
+        using HttpClient staff = await AcceptanceApiSession.AuthenticateNewStaffAsync(_factory, $"staff-{Guid.NewGuid():N}@penguinplank.test", Password);
+
+        using HttpResponseMessage forbidden = await PutPlanAsync(staff, batchId, new { eventId }, eTag);
+        using HttpResponseMessage refused = await PutPlanAsync(owner, batchId, new { eventId }, eTag);
+
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        await using PenguinPlankDbContext verify = _factory.CreateContext();
+        Assert.Null((await verify.ProductionBatches.SingleAsync(item => item.Id == batchId)).EventId);
+    }
+
+    [Fact]
+    public async Task OrderDeadlines_StaffSeesOrderNumberRetailerShipDateAndUnitsButNoPricesAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        await using (PenguinPlankDbContext context = _factory.CreateContext())
+        {
+            context.FaireOrders.Add(new PenguinPlank.Domain.Wholesale.FaireOrder { Id = orderId, OrderNumber = $"DL-{orderId:N}"[..20], OrderDate = new DateOnly(2026, 12, 1), ShipDate = new DateOnly(2026, 12, 11), RetailerName = "Harbor Home" });
+            context.FaireOrderLines.Add(new PenguinPlank.Domain.Wholesale.FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = orderId, Position = 0, Description = "Board", Quantity = 4, UnitPrice = 25m });
+            await context.SaveChangesAsync();
+        }
+
+        using HttpClient staff = await AcceptanceApiSession.AuthenticateNewStaffAsync(_factory, $"staff-{Guid.NewGuid():N}@penguinplank.test", Password);
+        using HttpResponseMessage deadlines = await staff.GetAsync("/api/v1/order-deadlines");
+        using HttpResponseMessage orders = await staff.GetAsync("/api/v1/faire-orders");
+
+        Assert.Equal(HttpStatusCode.OK, deadlines.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, orders.StatusCode);
+        JsonElement listed = (await ReadJsonAsync(deadlines)).EnumerateArray().Single(item => item.GetProperty("orderId").GetGuid() == orderId);
+        Assert.Equal(("Faire", "Harbor Home", 4), (listed.GetProperty("channel").GetString(), listed.GetProperty("retailerName").GetString(), listed.GetProperty("orderedUnits").GetInt32()));
+        Assert.Equal(["channel", "orderId", "orderNumber", "orderedUnits", "retailerName", "shipDate"], listed.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+    }
+
+    private async Task<Guid> SeedEventAsync(string status)
+    {
+        await using PenguinPlankDbContext context = _factory.CreateContext();
+        var market = new PenguinPlank.Domain.Markets.Event
+        {
+            Id = Guid.NewGuid(),
+            Name = $"Batch market {Guid.NewGuid():N}"[..24],
+            Timezone = "America/Los_Angeles",
+            StartDate = DateTimeOffset.UtcNow.AddDays(20),
+            EndDate = DateTimeOffset.UtcNow.AddDays(20).AddHours(6),
+            Status = status,
+        };
+        context.Events.Add(market);
+        await context.SaveChangesAsync();
+        return market.Id;
+    }
+
+    private static async Task<HttpResponseMessage> PutPlanAsync(HttpClient client, Guid batchId, object body, string eTag)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Put, $"{Route}/{batchId}/plan") { Content = JsonContent.Create(body) };
+        request.Headers.Add("X-CSRF-TOKEN", await AcceptanceApiSession.FetchCsrfTokenAsync(client));
+        request.Headers.TryAddWithoutValidation("If-Match", eTag);
+        return await client.SendAsync(request);
+    }
+
+    [Fact]
     public async Task PostBatch_RetryWithSameKey_ReturnsSameIdAndCreatesOneAsync()
     {
         using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(_factory);

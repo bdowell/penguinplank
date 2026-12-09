@@ -170,6 +170,110 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
         Assert.Null(savedLine.MatchVerifiedAtUtc);
     }
 
+    [Fact]
+    public async Task Import_RetailerName_IsStoredKeptWhenCorrectedByHandAndReplacedOnlyWhenAskedAsync()
+    {
+        string number = "R" + Guid.NewGuid().ToString("N")[..10];
+        await using PenguinPlankDbContext context = fixture.CreateContext();
+        var catalog = new EfFaireOrderCatalog(context, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(context));
+
+        // A new slip stores the retailer it names.
+        Result<FaireImportOutcome> first = await catalog.ImportAsync(Slip(number, "Cedar & Pine"), false, CancellationToken.None);
+        Assert.Equal((false, true), (first.Value.AlreadyCataloged, first.Value.RetailerNameUpdated));
+        FaireOrderView imported = (await catalog.ListAsync(CancellationToken.None)).Single(item => item.Id == first.Value.OrderId);
+        Assert.Equal(("Cedar & Pine", false), (imported.RetailerName, imported.RetailerNameSetManually));
+
+        // The owner corrects the name; a reimport keeps the correction.
+        Assert.True((await catalog.SetRetailerNameAsync(imported.Id, "  Cedar and Pine Goods ", imported.ETag, CancellationToken.None)).IsSuccess);
+        Result<FaireImportOutcome> reimport = await catalog.ImportAsync(Slip(number, "Cedar & Pine"), false, CancellationToken.None);
+        Assert.Equal((imported.Id, true, false), (reimport.Value.OrderId, reimport.Value.AlreadyCataloged, reimport.Value.RetailerNameUpdated));
+
+        // Only an explicit replace takes the slip's name again.
+        Result<FaireImportOutcome> replaced = await catalog.ImportAsync(Slip(number, "Cedar & Pine"), true, CancellationToken.None);
+        Assert.True(replaced.Value.RetailerNameUpdated);
+
+        await using PenguinPlankDbContext readContext = fixture.CreateContext();
+        FaireOrder saved = await readContext.FaireOrders.SingleAsync(item => item.Id == imported.Id);
+        Assert.Equal(("Cedar & Pine", false), (saved.RetailerName, saved.RetailerNameSetManually));
+        Assert.Equal(1, await readContext.FaireOrders.CountAsync(item => item.OrderNumber == number));
+        Assert.Equal(1, await readContext.FaireOrderLines.CountAsync(line => line.FaireOrderId == imported.Id));
+    }
+
+    [Fact]
+    public async Task Import_SlipWithoutRetailer_KeepsTheNameEnteredByHandAsync()
+    {
+        string number = "N" + Guid.NewGuid().ToString("N")[..10];
+        await using PenguinPlankDbContext context = fixture.CreateContext();
+        var catalog = new EfFaireOrderCatalog(context, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(context));
+        Result<FaireImportOutcome> first = await catalog.ImportAsync(Slip(number, retailer: null), false, CancellationToken.None);
+        FaireOrderView order = (await catalog.ListAsync(CancellationToken.None)).Single(item => item.Id == first.Value.OrderId);
+        Assert.Null(order.RetailerName);
+
+        await catalog.SetRetailerNameAsync(order.Id, "Harbor Home", order.ETag, CancellationToken.None);
+        Result<FaireImportOutcome> again = await catalog.ImportAsync(Slip(number, retailer: null), true, CancellationToken.None);
+
+        Assert.False(again.Value.RetailerNameUpdated);
+        await using PenguinPlankDbContext readContext = fixture.CreateContext();
+        Assert.Equal("Harbor Home", (await readContext.FaireOrders.SingleAsync(item => item.Id == order.Id)).RetailerName);
+    }
+
+    [Fact]
+    public async Task ListOpenDeadlines_ReturnsOpenOrdersWithRetailerAndUnitsAndNoShippedOrdersAsync()
+    {
+        Guid open = Guid.NewGuid();
+        Guid shipped = Guid.NewGuid();
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.FaireOrders.Add(new FaireOrder { Id = open, OrderNumber = Guid.NewGuid().ToString("N"), OrderDate = new DateOnly(2026, 12, 2), ShipDate = new DateOnly(2026, 12, 10), RetailerName = "Harbor Home" });
+            context.FaireOrders.Add(new FaireOrder { Id = shipped, OrderNumber = Guid.NewGuid().ToString("N"), OrderDate = new DateOnly(2026, 12, 2), ShipDate = new DateOnly(2026, 12, 10), ShippedAtUtc = DateTimeOffset.UtcNow });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = open, Position = 0, Description = "Board", Quantity = 3 });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = open, Position = 1, Description = "Tray", Quantity = 2 });
+            await context.SaveChangesAsync();
+        }
+
+        await using PenguinPlankDbContext readContext = fixture.CreateContext();
+        var catalog = new EfFaireOrderCatalog(readContext, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(readContext));
+        IReadOnlyList<OrderDeadlineView> deadlines = await catalog.ListOpenDeadlinesAsync(CancellationToken.None);
+
+        OrderDeadlineView listed = Assert.Single(deadlines, item => item.OrderId == open);
+        Assert.Equal(("Faire", "Harbor Home", 5), (listed.Channel, listed.RetailerName, listed.OrderedUnits));
+        Assert.DoesNotContain(deadlines, item => item.OrderId == shipped);
+    }
+
+    private static byte[] Slip(string number, string? retailer)
+    {
+        var pdf = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        var font = pdf.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+        var page = pdf.AddPage(612, 792);
+        void Text(string text, double x, double y) => page.AddText(text, 10, new UglyToad.PdfPig.Core.PdfPoint(x, y), font);
+
+        Text("PACKING SLIP", 80, 740);
+        Text("Order #", 80, 700);
+        Text(number, 80, 680);
+        Text("Order Date", 80, 660);
+        Text("Dec 2, 2026", 80, 640);
+        Text("Ship Date", 80, 620);
+        Text("Dec 10, 2026", 80, 600);
+        if (retailer is not null)
+        {
+            Text("Ship To", 300, 700);
+            Text(retailer, 300, 680);
+        }
+
+        Text("SKU", 80, 550);
+        Text("Item", 150, 550);
+        Text("Qty.", 350, 550);
+        Text("WSP", 380, 550);
+        Text("Subtotal", 500, 550);
+        Text("Cherry cutting board", 150, 520);
+        Text("2", 355, 520);
+        Text("$15.00", 380, 520);
+        Text("$30.00", 500, 520);
+        Text("Item Subtotals", 80, 430);
+        Text("2", 355, 430);
+        return pdf.Build();
+    }
+
     private static FaireOrder Order(string number) => new()
     {
         Id = Guid.NewGuid(),

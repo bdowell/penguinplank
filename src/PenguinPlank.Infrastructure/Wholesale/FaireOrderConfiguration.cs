@@ -12,6 +12,7 @@ internal sealed class FaireOrderConfiguration : IEntityTypeConfiguration<FaireOr
         builder.ToTable("FaireOrders");
         builder.Property(order => order.OrderNumber).HasMaxLength(100).IsRequired();
         builder.Property(order => order.ShopifyOrderReference).HasMaxLength(PenguinPlank.Domain.Wholesale.ShopifyOrderReferencePolicy.MaximumLength);
+        builder.Property(order => order.RetailerName).HasMaxLength(RetailerNamePolicy.MaximumLength);
         builder.HasIndex(order => order.OrderNumber).IsUnique();
     }
 }

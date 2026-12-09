@@ -27,6 +27,9 @@ public sealed class BatchCreateDraft
     /// <summary>Gets or sets the planned start date text (<c>yyyy-MM-dd</c>).</summary>
     public string? PlannedStartDate { get; set; }
 
+    /// <summary>Gets or sets the Event the stock batch is prepared for; without a target date the Event's date is used.</summary>
+    public string? EventId { get; set; }
+
     /// <summary>The priority a batch gets when the field is left blank.</summary>
     public const int DefaultPriority = 0;
 
@@ -87,9 +90,10 @@ public sealed class BatchCreateDraft
 
         // The server requires a target date; the priority defaults to 0, the lowest, when left blank.
         DateOnly? target = ReadDate(TargetDate, "target date", problems);
-        if (target is null && string.IsNullOrWhiteSpace(TargetDate))
+        Guid? eventId = Guid.TryParse(EventId, out Guid linked) ? linked : null;
+        if (target is null && string.IsNullOrWhiteSpace(TargetDate) && eventId is null)
         {
-            problems.Add("Enter a target date.");
+            problems.Add("Enter a target date, or choose an event to use its date.");
         }
 
         DateOnly? plannedStart = ReadDate(PlannedStartDate, "planned start date", problems);
@@ -144,6 +148,7 @@ public sealed class BatchCreateDraft
                 Priority = priority,
                 Lines = lines,
                 SkippedStageIds = skipped.Count == 0 ? null : skipped,
+                EventId = eventId,
             };
         }
 

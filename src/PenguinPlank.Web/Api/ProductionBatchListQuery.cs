@@ -24,6 +24,9 @@ public sealed record ProductionBatchListQuery
     /// <summary>Gets whether to list only in-progress batches made for an order.</summary>
     public bool InProgressForOrders { get; init; }
 
+    /// <summary>Gets whether to list only batches still in production.</summary>
+    public bool OpenOnly { get; init; }
+
     /// <summary>Gets the paging options.</summary>
     public PagingOptions Paging { get; init; } = new();
 
@@ -38,6 +41,7 @@ public sealed record ProductionBatchListQuery
         new("variantId", QueryStringBuilder.Id(VariantId)),
         new("sourceOrderId", QueryStringBuilder.Id(SourceOrderId)),
         new("inProgressForOrders", InProgressForOrders ? "true" : null),
+        new("open", OpenOnly ? "true" : null),
         .. Paging.ToParameters(),
     ]);
 }

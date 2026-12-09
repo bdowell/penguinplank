@@ -172,7 +172,7 @@ public sealed class OperationsLogicTests
 
         Assert.Null(contract);
         Assert.Equal(4, problems.Count);
-        Assert.Contains("Enter a target date.", problems);
+        Assert.Contains("Enter a target date, or choose an event to use its date.", problems);
     }
 
     [Fact]

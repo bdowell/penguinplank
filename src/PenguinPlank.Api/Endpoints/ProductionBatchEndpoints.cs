@@ -128,6 +128,32 @@ public static class ProductionBatchEndpoints
             return Microsoft.AspNetCore.Http.Results.Ok(ProductionBatchContractMapper.ToResponse(result.Value));
         });
 
+        group.MapPut("/{id:guid}/plan", async (
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            IActorContextAccessor actorAccessor,
+            UpdateBatchPlanUseCase useCase,
+            Guid id,
+            UpdateBatchPlanContract body) =>
+        {
+            IResult? csrf = await AntiforgeryGuard.ValidateAsync(httpContext, antiforgery).ConfigureAwait(false);
+            if (csrf is not null)
+            {
+                return csrf;
+            }
+
+            MutationHeaders.TryGetIfMatch(httpContext, out string? expectedVersion);
+            ActorContext actor = ActorContextResolver.Resolve(httpContext.User);
+            actorAccessor.SetCurrent(actor);
+            Result result = await useCase
+                .UpdateAsync(id, new UpdateBatchPlanRequest(body?.EventId, body?.TargetDate), expectedVersion, actor, httpContext.RequestAborted)
+                .ConfigureAwait(false);
+            return result.IsFailure
+                ? CatalogResults.Problem(result.Error, httpContext)
+                : Microsoft.AspNetCore.Http.Results.NoContent();
+        }).RequireAuthorization(AuthorizationPolicyNames.OwnerOnly)
+            .WithSummary("Link a stock batch to an event and set or clear its production deadline");
+
         group.MapPost("/{id:guid}/cancel", async (
             HttpContext httpContext,
             IAntiforgery antiforgery,
@@ -198,7 +224,8 @@ public static class ProductionBatchEndpoints
             string? sort = null,
             bool desc = false,
             Guid? sourceOrderId = null,
-            bool inProgressForOrders = false) =>
+            bool inProgressForOrders = false,
+            bool open = false) =>
         {
             ProductionBatchQuery query;
             try
@@ -214,7 +241,8 @@ public static class ProductionBatchEndpoints
                     sort,
                     desc,
                     sourceOrderId,
-                    inProgressForOrders);
+                    inProgressForOrders,
+                    open);
             }
             catch (CatalogContractFormatException exception)
             {
