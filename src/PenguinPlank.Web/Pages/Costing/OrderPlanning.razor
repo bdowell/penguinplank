@@ -224,12 +224,13 @@
     private bool _inventoryUncertain;
     private ShopifyCommitments _commitments = ShopifyCommitments.None;
     private string? _commitmentsReadFor;
+    private IReadOnlyList<ShopifyOrderCommitmentResponse> _commitmentRead = [];
     private string? _commitmentWarning;
     private int _uploadKey;
     private int _version;
 
     // The server reads at most this many linked orders per request, one Shopify read each.
-    private const int MaximumCommitmentOrdersPerRead = 50;
+    private const int MaximumCommitmentOrdersPerRead = 100;
 
     /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for the combined view.</summary>
     [Parameter]
@@ -503,8 +504,10 @@
             return;
         }
 
+        // A cached read is checked again against the stock just read, so a sync in between never mixes snapshots.
         if (string.Equals(readFor, _commitmentsReadFor, StringComparison.Ordinal))
         {
+            _commitments = ShopifyCommitmentMap.Build(_commitmentRead, _stock);
             return;
         }
 
@@ -512,26 +515,33 @@
         if (linked.Length == 0)
         {
             _commitments = ShopifyCommitments.None;
+            _commitmentRead = [];
             _commitmentsReadFor = readFor;
             return;
         }
 
-        List<ShopifyOrderCommitmentResponse> read = [];
-        foreach (Guid[] batch in linked.Select(order => order.OrderId!.Value).Chunk(MaximumCommitmentOrdersPerRead))
+        // One request for every linked order: Shopify's committed units are shared across them, so splitting the read would
+        // let each part count the same units.
+        if (linked.Length > MaximumCommitmentOrdersPerRead)
         {
-            ApiResult<ShopifyCommitmentsResponse> response = await FulfillmentApi.GetShopifyCommitmentsAsync(batch, _disposed.Token);
-            if (response.Error is not null || response.Value is null)
-            {
-                _commitments = ShopifyCommitmentMap.Unknown(linked.Select(order => order.Key), "The linked Shopify orders could not be read. Try again.");
-                _commitmentsReadFor = null;
-                _commitmentWarning = "The linked Shopify orders could not be read, so their units show as Unknown.";
-                return;
-            }
-
-            read.AddRange(response.Value.Orders);
+            _commitments = ShopifyCommitmentMap.Unknown(linked.Select(order => order.Key), "Too many linked Shopify orders to read at once.");
+            _commitmentsReadFor = null;
+            _commitmentWarning = $"More than {MaximumCommitmentOrdersPerRead} open orders are linked to Shopify orders, so their units show as Unknown.";
+            return;
         }
 
-        _commitments = ShopifyCommitmentMap.Build(read);
+        ApiResult<ShopifyCommitmentsResponse> response = await FulfillmentApi.GetShopifyCommitmentsAsync([.. linked.Select(order => order.OrderId!.Value)], _disposed.Token);
+        if (response.Error is not null || response.Value is null)
+        {
+            _commitments = ShopifyCommitmentMap.Unknown(linked.Select(order => order.Key), "The linked Shopify orders could not be read. Try again.");
+            _commitmentsReadFor = null;
+            _commitmentWarning = "The linked Shopify orders could not be read, so their units show as Unknown.";
+            return;
+        }
+
+        IReadOnlyList<ShopifyOrderCommitmentResponse> read = response.Value.Orders;
+        _commitmentRead = read;
+        _commitments = ShopifyCommitmentMap.Build(read, _stock);
         _commitmentsReadFor = readFor;
         _commitmentWarning = read
             .Where(order => order.UnknownReason is "ShopifyUnavailable" or "ReadFailed")

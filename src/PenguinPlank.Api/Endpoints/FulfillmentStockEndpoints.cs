@@ -11,8 +11,11 @@ public static class FulfillmentStockEndpoints
     /// <summary>The most variants one request may ask about.</summary>
     public const int MaximumVariants = 200;
 
-    /// <summary>The most orders one commitment request may ask about; each linked order is one Shopify read.</summary>
-    public const int MaximumCommitmentOrders = 50;
+    /// <summary>
+    /// The most orders one commitment request may ask about; each linked order is one Shopify read. Shopify's committed units
+    /// are shared across the orders of one request, so a plan asks for all of its linked orders at once.
+    /// </summary>
+    public const int MaximumCommitmentOrders = 100;
 
     /// <summary>Maps the fulfillment stock endpoint.</summary>
     /// <param name="routes">The route builder.</param>
@@ -81,7 +84,7 @@ public static class FulfillmentStockEndpoints
                 commitment.IsVerified,
                 commitment.IsVerified ? null : commitment.Reason.ToString(),
                 commitment.Detail,
-                [.. commitment.Units.OrderBy(unit => unit.Key).Select(unit => new ShopifyCommittedUnitsResponse(unit.Key, unit.Value))]))]));
+                [.. commitment.Units.OrderBy(unit => unit.Key).Select(unit => new ShopifyCommittedUnitsResponse(unit.Key, unit.Value, commitment.CountedFrom?.GetValueOrDefault(unit.Key)))]))]));
     }
 
     private static async Task<IResult> GetStockAsync(HttpContext context, IFulfillmentStockReader reader, Guid[]? variantIds)

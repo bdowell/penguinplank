@@ -66,7 +66,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
           location(id: $id) {
             inventoryLevels(first: 50, after: $cursor) {
               pageInfo { hasNextPage endCursor }
-              nodes { item { id } quantities(names: ["available"]) { name quantity } }
+              nodes { item { id } quantities(names: ["available", "committed", "on_hand"]) { name quantity } }
             }
           }
         }
@@ -77,7 +77,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
           inventoryItem(id: $id) {
             inventoryLevels(first: 50, after: $cursor) {
               pageInfo { hasNextPage endCursor }
-              nodes { location { id name } quantities(names: ["available"]) { name quantity } }
+              nodes { location { id name } quantities(names: ["available", "committed", "on_hand"]) { name quantity } }
             }
           }
         }
@@ -423,7 +423,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
                         throw new ShopifyReadException("Shopify returned an inventory level without an available quantity.");
                     }
 
-                    levels.Add(new ShopifyInventoryAtLocation(id, name, quantity));
+                    levels.Add(new ShopifyInventoryAtLocation(id, name, quantity, Quantity(node, "committed"), Quantity(node, "on_hand")));
                 }
 
                 if (!HasNext(connection, out string? next))
@@ -585,7 +585,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
                         throw new ShopifyReadException("Shopify returned an inventory level without an available quantity.");
                     }
 
-                    levels.Add(new ShopifyInventoryLevel(itemId, location.Id, available.Value));
+                    levels.Add(new ShopifyInventoryLevel(itemId, location.Id, available.Value, Quantity(node, "committed"), Quantity(node, "on_hand")));
                 }
             }
 
@@ -747,6 +747,13 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             }
 
             return false;
+        }
+
+        // A named inventory quantity, or null when Shopify did not report it.
+        private static int? Quantity(JsonElement level, string name)
+        {
+            JsonElement value = Property(Items(level, "quantities").FirstOrDefault(quantity => Text(quantity, "name") == name), "quantity");
+            return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int parsed) ? parsed : null;
         }
 
         private static JsonElement[] Nodes(JsonElement connection) => Items(connection, "nodes");

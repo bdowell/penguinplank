@@ -106,7 +106,7 @@ public class ShopifyGraphQlClientTests
     public async Task ReadAvailable_PaginatesItemLocationsAsync()
     {
         var handler = new FakeShopify(body => HandlerCursor(body) is null
-            ? """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/1","name":"One"},"quantities":[{"name":"available","quantity":3}]}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}}"""
+            ? """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/1","name":"One"},"quantities":[{"name":"available","quantity":3},{"name":"committed","quantity":1},{"name":"on_hand","quantity":4}]}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}}"""
             : """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/2","name":"Two"},"quantities":[{"name":"available","quantity":0}]}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}""");
 
         Result<IReadOnlyList<ShopifyInventoryAtLocation>> result =
@@ -114,6 +114,8 @@ public class ShopifyGraphQlClientTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal([3, 0], result.Value.Select(level => level.Available));
+        Assert.Equal(((int?)1, (int?)4), (result.Value[0].Committed, result.Value[0].OnHand));
+        Assert.Equal(((int?)null, (int?)null), (result.Value[1].Committed, result.Value[1].OnHand));
         Assert.Equal(2, handler.Requests.Count);
     }
 

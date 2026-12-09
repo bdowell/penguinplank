@@ -42,7 +42,14 @@
                                         Source SKU @line.Line.SourceSku matched to @(group.Sku ?? "this variant")@(line.Line.MatchNeedsCheck ? ": check the match" : " (confirmed)")
                                     </div>
                                 }
-                                <div class="small text-body-secondary">Shopify available: @(group.Available?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unknown")</div>
+                                <div class="small text-body-secondary stock-available">Shopify available: @(group.Available?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unknown")</div>
+                                @if (group.Lines.Sum(line => line.FromCommitment) is int committed && committed > 0)
+                                {
+                                    @* Shopify's available count leaves out units it holds for orders, so these are counted separately. *@
+                                    <div class="small text-body-secondary stock-committed">
+                                        @(IsCombined ? "Committed to linked orders in Shopify" : "Committed to this order in Shopify"): @committed.ToString("N0", CultureInfo.CurrentCulture)
+                                    </div>
+                                }
                                 @if (expandable)
                                 {
                                     <button type="button" class="btn btn-link btn-sm p-0 no-print" aria-expanded="@(expanded ? "true" : "false")"

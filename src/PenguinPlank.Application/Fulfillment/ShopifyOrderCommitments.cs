@@ -64,12 +64,16 @@ public enum CommitmentUnknownReason
 /// <summary>A Faire order linked to a Shopify order.</summary>
 /// <param name="FaireOrderId">The Faire order.</param>
 /// <param name="ShopifyOrderReference">The linked Shopify order name or id.</param>
-public sealed record LinkedFaireOrder(Guid FaireOrderId, string ShopifyOrderReference);
+/// <param name="ShipDate">The ship-by date, which decides which order Shopify's committed units are counted for first.</param>
+/// <param name="OrderNumber">The Faire order number, which breaks ties.</param>
+public sealed record LinkedFaireOrder(Guid FaireOrderId, string ShopifyOrderReference, DateOnly ShipDate = default, string OrderNumber = "");
 
 /// <summary>The last synced Shopify count of a variant at the workshop's Shopify location.</summary>
 /// <param name="Available">The available quantity, which may be negative when Shopify oversold.</param>
 /// <param name="SyncedAtUtc">When Shopify reported it.</param>
-public sealed record WorkshopVariantCount(int Available, DateTimeOffset SyncedAtUtc);
+/// <param name="Committed">The units Shopify holds for unfulfilled orders at the location, or <see langword="null"/> when not synced.</param>
+/// <param name="OnHand">The units Shopify counts on hand at the location, or <see langword="null"/> when not synced.</param>
+public sealed record WorkshopVariantCount(int Available, DateTimeOffset SyncedAtUtc, int? Committed = null, int? OnHand = null);
 
 /// <summary>What is needed to read the commitments of linked orders.</summary>
 /// <param name="Store">The workshop's Shopify store, or <see langword="null"/> when none can be used.</param>
@@ -99,7 +103,13 @@ public interface IShopifyCommitmentContextStore
 /// <param name="Reason">Why the commitment is unknown, or <see cref="CommitmentUnknownReason.None"/>.</param>
 /// <param name="Detail">A message to show when it is unknown.</param>
 /// <param name="Units">The committed units per local variant when known; absent means none.</param>
-public sealed record OrderCommitment(Guid FaireOrderId, CommitmentUnknownReason Reason, string? Detail, IReadOnlyDictionary<Guid, int> Units)
+/// <param name="CountedFrom">When the workshop count each counted variant was checked against was synced.</param>
+public sealed record OrderCommitment(
+    Guid FaireOrderId,
+    CommitmentUnknownReason Reason,
+    string? Detail,
+    IReadOnlyDictionary<Guid, int> Units,
+    IReadOnlyDictionary<Guid, DateTimeOffset>? CountedFrom = null)
 {
     /// <summary>Gets a value indicating whether the commitment is known.</summary>
     public bool IsVerified => Reason == CommitmentUnknownReason.None;
@@ -147,8 +157,9 @@ public static class ShopifyCommitmentPolicy
     /// Counts the units Shopify committed to the order: each mapped variant's unfulfilled units, at most its current
     /// quantity. A cancelled order commits nothing. The count is trusted only when every committed variant has a synced
     /// workshop count taken after the order last changed, since otherwise the synced available count and the commitment
-    /// could count the same units twice. When a variant is oversold, its whole shortfall is taken from this order's
-    /// committed units, so the plan never pulls units that may not be on the shelf.
+    /// could count the same units twice, and when Shopify's committed and on-hand counts were synced, which
+    /// <see cref="LimitToShopifyCommitted"/> needs. The units returned are what the order still claims; they are not proof
+    /// that Shopify set that stock aside.
     /// </summary>
     /// <param name="order">The linked Faire order.</param>
     /// <param name="search">The search that was run.</param>
@@ -196,7 +207,8 @@ public static class ShopifyCommitmentPolicy
             }
         }
 
-        foreach (Guid variantId in units.Keys.ToArray())
+        var countedFrom = new Dictionary<Guid, DateTimeOffset>();
+        foreach (Guid variantId in units.Keys)
         {
             if (!workshopCounts.TryGetValue(variantId, out WorkshopVariantCount? count))
             {
@@ -204,19 +216,10 @@ public static class ShopifyCommitmentPolicy
                     $"Shopify order {shopifyOrder.Name} has a product with no Shopify count at the workshop. Refresh inventory.");
             }
 
-            // Oversold: Shopify committed more units than are on the shelf. Which orders the shortfall belongs to is unknown,
-            // so it is all assumed to be this order's; only the rest of its committed units count as on the shelf.
-            if (count.Available < 0)
+            if (count.Committed is null || count.OnHand is null)
             {
-                int onShelf = Math.Max(0, units[variantId] + count.Available);
-                if (onShelf == 0)
-                {
-                    units.Remove(variantId);
-                }
-                else
-                {
-                    units[variantId] = onShelf;
-                }
+                return OrderCommitment.Unknown(order.FaireOrderId, CommitmentUnknownReason.NoInventoryRecord,
+                    "Shopify's committed and on-hand counts have not been synced yet. Refresh inventory to count this order's committed stock.");
             }
 
             if (shopifyOrder.UpdatedAtUtc > count.SyncedAtUtc)
@@ -224,9 +227,58 @@ public static class ShopifyCommitmentPolicy
                 return OrderCommitment.Unknown(order.FaireOrderId, CommitmentUnknownReason.ChangedSinceSync,
                     $"Shopify order {shopifyOrder.Name} changed after the last Shopify sync. Refresh inventory to count it.");
             }
+
+            countedFrom[variantId] = count.SyncedAtUtc;
         }
 
-        return new OrderCommitment(order.FaireOrderId, CommitmentUnknownReason.None, null, units);
+        return new OrderCommitment(order.FaireOrderId, CommitmentUnknownReason.None, null, units, countedFrom);
+    }
+
+    /// <summary>
+    /// Limits the linked orders' unfulfilled units to what Shopify actually holds for orders at the workshop. An order's
+    /// unfulfilled line alone does not prove Shopify set stock aside for it: an order can be created without reserving
+    /// inventory, or be assigned to another location. So for each variant, the units counted across every linked order
+    /// never exceed the smaller of Shopify's committed and on-hand counts at the workshop, taken from the same sync as the
+    /// available count. Orders that ship first are counted first; ties go by order number and id.
+    /// </summary>
+    /// <param name="commitments">Each linked order with what <see cref="Resolve"/> found for it.</param>
+    /// <param name="workshopCounts">The last synced count of each local variant at the workshop.</param>
+    /// <returns>The commitments, with each verified order's units limited.</returns>
+    public static IReadOnlyList<OrderCommitment> LimitToShopifyCommitted(
+        IReadOnlyList<(LinkedFaireOrder Order, OrderCommitment Commitment)> commitments,
+        IReadOnlyDictionary<Guid, WorkshopVariantCount> workshopCounts)
+    {
+        ArgumentNullException.ThrowIfNull(commitments);
+        ArgumentNullException.ThrowIfNull(workshopCounts);
+        var left = new Dictionary<Guid, int>();
+        var limited = new Dictionary<Guid, OrderCommitment>();
+        foreach ((LinkedFaireOrder order, OrderCommitment commitment) in commitments
+            .Where(item => item.Commitment.IsVerified)
+            .OrderBy(item => item.Order.ShipDate)
+            .ThenBy(item => item.Order.OrderNumber, StringComparer.Ordinal)
+            .ThenBy(item => item.Order.FaireOrderId))
+        {
+            var units = new Dictionary<Guid, int>();
+            foreach ((Guid variantId, int wanted) in commitment.Units.OrderBy(unit => unit.Key))
+            {
+                if (!left.TryGetValue(variantId, out int remaining))
+                {
+                    WorkshopVariantCount? count = workshopCounts.GetValueOrDefault(variantId);
+                    remaining = Math.Max(0, Math.Min(count?.Committed ?? 0, count?.OnHand ?? 0));
+                }
+
+                int counted = Math.Min(wanted, remaining);
+                left[variantId] = remaining - counted;
+                if (counted > 0)
+                {
+                    units[variantId] = counted;
+                }
+            }
+
+            limited[order.FaireOrderId] = commitment with { Units = units };
+        }
+
+        return [.. commitments.Select(item => limited.GetValueOrDefault(item.Order.FaireOrderId, item.Commitment))];
     }
 
     private static bool Matches(ShopifyOrderRead candidate, ShopifyOrderSearch search) =>
@@ -295,6 +347,6 @@ public sealed class ReadShopifyCommitmentsUseCase
             commitments.Add(ShopifyCommitmentPolicy.Resolve(order, search, found.Value, context.VariantsByShopifyId, context.WorkshopCounts));
         }
 
-        return commitments;
+        return ShopifyCommitmentPolicy.LimitToShopifyCommitted([.. context.Orders.Zip(commitments)], context.WorkshopCounts);
     }
 }

@@ -39,13 +39,14 @@ public sealed class EfShopifyCommitmentContextStore : IShopifyCommitmentContextS
             ? []
             : (await _dbContext.FaireOrders
                 .AsNoTracking()
-                .Where(order => ids.Contains(order.Id) && order.ShopifyOrderReference != null)
-                .Select(order => new { order.Id, order.ShopifyOrderReference })
+                // A shipped order no longer holds Shopify stock in the plan.
+                .Where(order => ids.Contains(order.Id) && order.ShopifyOrderReference != null && order.ShippedAtUtc == null)
+                .Select(order => new { order.Id, order.ShopifyOrderReference, order.ShipDate, order.OrderNumber })
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false))
                 .Where(order => !string.IsNullOrWhiteSpace(order.ShopifyOrderReference))
                 .OrderBy(order => order.Id)
-                .Select(order => new LinkedFaireOrder(order.Id, order.ShopifyOrderReference!.Trim()))
+                .Select(order => new LinkedFaireOrder(order.Id, order.ShopifyOrderReference!.Trim(), order.ShipDate, order.OrderNumber))
                 .ToList();
         if (orders.Count == 0)
         {
@@ -106,9 +107,12 @@ public sealed class EfShopifyCommitmentContextStore : IShopifyCommitmentContextS
             ShopifyInventorySnapshot[] atWorkshop = [.. rows.Where(row => row.ShopifyInventoryItemId == link.ShopifyInventoryItemId)];
             if (atWorkshop.Length > 0)
             {
-                // Unlike the plan's available count, an oversold (negative) count is kept: it means committed units are missing.
+                // Unlike the plan's available count, an oversold (negative) count is kept. Committed and on hand stay unknown when any
+                // row was synced before they were stored.
                 int available = (int)Math.Clamp(atWorkshop.Sum(row => (long)row.Available), int.MinValue, int.MaxValue);
-                counts[link.VariantId] = new WorkshopVariantCount(available, atWorkshop.Min(row => row.SyncedAtUtc));
+                int? committed = atWorkshop.All(row => row.Committed is not null) ? (int)Math.Clamp(atWorkshop.Sum(row => (long)row.Committed.GetValueOrDefault()), int.MinValue, int.MaxValue) : null;
+                int? onHand = atWorkshop.All(row => row.OnHand is not null) ? (int)Math.Clamp(atWorkshop.Sum(row => (long)row.OnHand.GetValueOrDefault()), int.MinValue, int.MaxValue) : null;
+                counts[link.VariantId] = new WorkshopVariantCount(available, atWorkshop.Min(row => row.SyncedAtUtc), committed, onHand);
             }
         }
 

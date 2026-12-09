@@ -295,7 +295,7 @@ public sealed partial class LumberCostingComponentTests
         _fulfillment.Stock[_first] = 2;
         FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 2)) with { ShopifyOrderReference = "#HEY5K394NB" };
         FaireOrderResponse other = Order("FA-2", s_ship.AddDays(1), (_first, 3));
-        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, [new ShopifyCommittedUnitsResponse(_first, 2)]);
+        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, [new ShopifyCommittedUnitsResponse(_first, 2, s_synced)]);
 
         IRenderedComponent<OrderPlanning> page = RenderPlanning(linked, other);
         string key = new([.. OrderSources.FaireKey(linked.Id).Where(char.IsLetterOrDigit)]);
@@ -305,6 +305,68 @@ public sealed partial class LumberCostingComponentTests
         Assert.Empty(page.FindAll("#summary-unresolved"));
         Assert.Contains("counted from the stock Shopify committed", Text(page, $"#order-{key}-commitment"), StringComparison.Ordinal);
         Assert.Equal([linked.Id], Assert.Single(_fulfillment.CommitmentRequests));
+        Assert.Contains("Committed to linked orders in Shopify: 2", page.Find($"#plan-row-{_first:N}").TextContent, StringComparison.Ordinal);
+    }
+
+    // Regression for BB-CH-01 and BB-WAL-01: ordered 1, Shopify available 0, and the linked order verified with no units that
+    // Shopify holds for it. The row must show Pull 0 and Make 1.
+    [Fact]
+    public void LinkedOrder_AvailableZeroAndNothingCommitted_PullsNoneAndMakesOne()
+    {
+        _fulfillment.Stock[_first] = 0;
+        _fulfillment.Stock[_second] = 0;
+        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1), (_second, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
+        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, []);
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked.Id, linked);
+
+        Assert.Equal(["1", "0", "1"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal(["1", "0", "1"], Cells(page, _second).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Equal("2 units", Text(page, "#summary-make"));
+        Assert.Empty(page.FindAll(".stock-committed"));
+    }
+
+    [Fact]
+    public void LinkedOrder_AvailableZeroWithAVerifiedCommitment_ShowsTheCommittedUnitSeparately()
+    {
+        _fulfillment.Stock[_first] = 0;
+        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
+        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, [new ShopifyCommittedUnitsResponse(_first, 1, s_synced)]);
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked.Id, linked);
+
+        string row = page.Find($"#plan-row-{_first:N}").TextContent;
+        Assert.Contains("Shopify available: 0", row, StringComparison.Ordinal);
+        Assert.Contains("Committed to this order in Shopify: 1", row, StringComparison.Ordinal);
+        Assert.Equal(["1", "1", "0"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+    }
+
+    [Fact]
+    public void LinkedOrder_CommitmentFromAnotherSync_PullsNothingFromIt()
+    {
+        _fulfillment.Stock[_first] = 0;
+        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
+        _fulfillment.Commitments[linked.Id] = new ShopifyOrderCommitmentResponse(linked.Id, true, null, null, [new ShopifyCommittedUnitsResponse(_first, 1, s_synced.AddHours(-1))]);
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked.Id, linked);
+
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Contains("Inventory changed while the plan was read", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RefreshInventory_AvailableDropsFromOneToZero_RemovesTheEarlierPull()
+    {
+        _fulfillment.Stock[_first] = 1;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
+        Assert.Equal("1 unit", Text(page, "#summary-pull"));
+
+        _fulfillment.Stock[_first] = 0;
+        page.Find("#refresh-inventory").Click();
+
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Equal("1 unit", Text(page, "#summary-make"));
     }
 
     [Fact]

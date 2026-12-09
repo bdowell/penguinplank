@@ -119,28 +119,88 @@ public sealed class ShopifyCommitmentPolicyTests
         Assert.True(commitment.IsVerified);
     }
 
+    // Regression: an unfulfilled Shopify line alone counted as committed stock. With Shopify holding nothing for orders at the
+    // workshop (the bread boards: available 0, committed 0), the linked order gets no committed units.
     [Fact]
-    public void Resolve_OversoldVariant_CountsOnlyUnitsThatCanBeOnTheShelfAndKeepsOtherVariants()
+    public void Limit_NothingCommittedAtTheWorkshop_CountsNoneOfTheOrdersUnfulfilledUnits()
     {
-        ShopifyOrderRead order = Order("#HEY5K394NB", new ShopifyOrderLineRead(BoardGid, 3, 3), new ShopifyOrderLineRead(TrayGid, 1, 1));
+        var order = new LinkedFaireOrder(s_orderId, "#HEY5K394NB", new DateOnly(2026, 12, 10), "HEY5K394NB");
+        Dictionary<Guid, WorkshopVariantCount> counts = Exact((s_board, Available: 0, Committed: 0, OnHand: 0));
+        OrderCommitment resolved = ShopifyCommitmentPolicy.Resolve(order, ShopifyCommitmentPolicy.ToSearch(order.ShopifyOrderReference)!,
+            [Order("#HEY5K394NB", new ShopifyOrderLineRead(BoardGid, 1, 1))], s_variants, counts);
 
-        OrderCommitment commitment = Resolve("#HEY5K394NB", [order], Counts((s_board, -1), (s_tray, 2)));
+        OrderCommitment limited = Assert.Single(ShopifyCommitmentPolicy.LimitToShopifyCommitted([(order, resolved)], counts));
 
-        Assert.True(commitment.IsVerified);
-        Assert.Equal(2, commitment.Units[s_board]);
-        Assert.Equal(1, commitment.Units[s_tray]);
+        Assert.True(limited.IsVerified);
+        Assert.Empty(limited.Units);
     }
 
     [Fact]
-    public void Resolve_OversoldByTheWholeCommitment_CommitsNoneOfThatVariant()
+    public void Limit_CommittedAndOnHandAtTheWorkshop_CountsTheOrdersUnits()
     {
-        ShopifyOrderRead order = Order("#HEY5K394NB", new ShopifyOrderLineRead(BoardGid, 2, 2), new ShopifyOrderLineRead(TrayGid, 1, 1));
+        var order = new LinkedFaireOrder(s_orderId, "#1042", new DateOnly(2026, 12, 10), "1042");
+        Dictionary<Guid, WorkshopVariantCount> counts = Exact((s_board, Available: 0, Committed: 1, OnHand: 1));
+        var resolved = new OrderCommitment(s_orderId, CommitmentUnknownReason.None, null, new Dictionary<Guid, int> { [s_board] = 1 });
 
-        OrderCommitment commitment = Resolve("#HEY5K394NB", [order], Counts((s_board, -2), (s_tray, 2)));
+        OrderCommitment limited = Assert.Single(ShopifyCommitmentPolicy.LimitToShopifyCommitted([(order, resolved)], counts));
 
-        Assert.True(commitment.IsVerified);
-        Assert.False(commitment.Units.ContainsKey(s_board));
-        Assert.Equal(1, commitment.Units[s_tray]);
+        Assert.Equal(1, limited.Units[s_board]);
+    }
+
+    [Fact]
+    public void Limit_TwoLinkedOrdersShareOneCommittedUnit_OnlyTheEarlierOrderCountsIt()
+    {
+        Guid laterId = Guid.NewGuid();
+        var earlier = new LinkedFaireOrder(s_orderId, "#1", new DateOnly(2026, 12, 10), "B");
+        var later = new LinkedFaireOrder(laterId, "#2", new DateOnly(2026, 12, 12), "A");
+        Dictionary<Guid, WorkshopVariantCount> counts = Exact((s_board, Available: 0, Committed: 1, OnHand: 1));
+        var claim = new Dictionary<Guid, int> { [s_board] = 1 };
+
+        IReadOnlyList<OrderCommitment> limited = ShopifyCommitmentPolicy.LimitToShopifyCommitted(
+            [(later, new OrderCommitment(laterId, CommitmentUnknownReason.None, null, claim)), (earlier, new OrderCommitment(s_orderId, CommitmentUnknownReason.None, null, claim))],
+            counts);
+
+        Assert.Empty(limited[0].Units);
+        Assert.Equal(1, limited[1].Units[s_board]);
+    }
+
+    [Fact]
+    public void Limit_Oversold_CountsNoMoreThanOnHand()
+    {
+        var order = new LinkedFaireOrder(s_orderId, "#1042", new DateOnly(2026, 12, 10), "1042");
+        Dictionary<Guid, WorkshopVariantCount> counts = Exact((s_board, Available: -2, Committed: 3, OnHand: 1), (s_tray, Available: 2, Committed: 1, OnHand: 3));
+        var resolved = new OrderCommitment(s_orderId, CommitmentUnknownReason.None, null, new Dictionary<Guid, int> { [s_board] = 3, [s_tray] = 1 });
+
+        OrderCommitment limited = Assert.Single(ShopifyCommitmentPolicy.LimitToShopifyCommitted([(order, resolved)], counts));
+
+        Assert.Equal((1, 1), (limited.Units[s_board], limited.Units[s_tray]));
+    }
+
+    [Fact]
+    public void Limit_UnverifiedOrder_IsLeftUnknownAndTakesNoUnits()
+    {
+        var unknownOrder = new LinkedFaireOrder(s_orderId, "#1", new DateOnly(2026, 12, 9), "A");
+        Guid otherId = Guid.NewGuid();
+        var other = new LinkedFaireOrder(otherId, "#2", new DateOnly(2026, 12, 10), "B");
+        Dictionary<Guid, WorkshopVariantCount> counts = Exact((s_board, Available: 0, Committed: 1, OnHand: 1));
+        OrderCommitment unknown = OrderCommitment.Unknown(s_orderId, CommitmentUnknownReason.ChangedSinceSync, "Changed.");
+
+        IReadOnlyList<OrderCommitment> limited = ShopifyCommitmentPolicy.LimitToShopifyCommitted(
+            [(unknownOrder, unknown), (other, new OrderCommitment(otherId, CommitmentUnknownReason.None, null, new Dictionary<Guid, int> { [s_board] = 1 }))],
+            counts);
+
+        Assert.Equal(CommitmentUnknownReason.ChangedSinceSync, limited[0].Reason);
+        Assert.Equal(1, limited[1].Units[s_board]);
+    }
+
+    [Fact]
+    public void Resolve_CommittedCountNotSyncedYet_IsUnknown()
+    {
+        OrderCommitment commitment = Resolve("#1042", [Order("#1042", new ShopifyOrderLineRead(BoardGid, 1, 1))],
+            new Dictionary<Guid, WorkshopVariantCount> { [s_board] = new(1, s_synced) });
+
+        Assert.Equal(CommitmentUnknownReason.NoInventoryRecord, commitment.Reason);
+        Assert.Contains("Refresh inventory", commitment.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -226,8 +286,12 @@ public sealed class ShopifyCommitmentPolicyTests
     private static ShopifyOrderRead Order(string name, params ShopifyOrderLineRead[] lines) =>
         new("gid://shopify/Order/1", name, false, s_synced.AddHours(-1), lines);
 
+    // Counts whose committed and on-hand counts never limit the test; Exact sets them.
     private static Dictionary<Guid, WorkshopVariantCount> Counts(params (Guid VariantId, int Available)[] counts) =>
-        counts.ToDictionary(count => count.VariantId, count => new WorkshopVariantCount(count.Available, s_synced));
+        counts.ToDictionary(count => count.VariantId, count => new WorkshopVariantCount(count.Available, s_synced, 100, 100));
+
+    private static Dictionary<Guid, WorkshopVariantCount> Exact(params (Guid VariantId, int Available, int Committed, int OnHand)[] counts) =>
+        counts.ToDictionary(count => count.VariantId, count => new WorkshopVariantCount(count.Available, s_synced, count.Committed, count.OnHand));
 
     private sealed class FakeContextStore(ShopifyCommitmentContext context) : IShopifyCommitmentContextStore
     {

@@ -18,6 +18,11 @@ public sealed class OrderAllocatorTests
     private static PlanOrder Order(string number, int day, params PlanLine[] lines) =>
         new("faire:" + number, Guid.NewGuid(), OrderChannel.Faire, number, new DateOnly(2026, 12, day), null, false, lines);
 
+    private static readonly DateTimeOffset s_synced = new(2026, 12, 9, 15, 8, 40, TimeSpan.Zero);
+
+    private static Dictionary<Guid, StockLookup> SyncedStock(params (Guid Variant, int Available)[] entries) =>
+        entries.ToDictionary(entry => entry.Variant, entry => new StockLookup(entry.Available, null, s_synced));
+
     private static Dictionary<Guid, StockLookup> Stock(params (Guid Variant, int? Available)[] entries) =>
         entries.ToDictionary(entry => entry.Variant, entry => new StockLookup(entry.Available, entry.Available is null ? "NoInventoryRecord" : null, null));
 
@@ -165,9 +170,9 @@ public sealed class OrderAllocatorTests
 
         ShopifyCommitments commitments = ShopifyCommitmentMap.Build(
         [
-            new ShopifyOrderCommitmentResponse(verifiedId, true, null, null, [new(s_board, 2), new(s_tray, 0)]),
-            new ShopifyOrderCommitmentResponse(unknownId, false, "ChangedSinceSync", "Changed in Shopify.", [new(s_board, 5)]),
-        ]);
+            new ShopifyOrderCommitmentResponse(verifiedId, true, null, null, [new(s_board, 2, s_synced), new(s_tray, 0)]),
+            new ShopifyOrderCommitmentResponse(unknownId, false, "ChangedSinceSync", "Changed in Shopify.", [new(s_board, 5, s_synced)]),
+        ], SyncedStock((s_board, 0), (s_tray, 0)));
 
         string verified = OrderSources.FaireKey(verifiedId);
         string unknown = OrderSources.FaireKey(unknownId);
@@ -175,6 +180,114 @@ public sealed class OrderAllocatorTests
         Assert.Equal(2, commitments.Units[(verified, s_board)]);
         Assert.Single(commitments.Units);
         Assert.Equal("Changed in Shopify.", commitments.Problems![unknown]);
+    }
+
+    [Fact]
+    public void CommitmentMap_Build_CommitmentFromAnotherSync_IsUnknownSoSnapshotsAreNeverMixed()
+    {
+        Guid orderId = Guid.NewGuid();
+
+        ShopifyCommitments commitments = ShopifyCommitmentMap.Build(
+            [new ShopifyOrderCommitmentResponse(orderId, true, null, null, [new(s_board, 1, s_synced.AddMinutes(-30))])],
+            SyncedStock((s_board, 0)));
+
+        string key = OrderSources.FaireKey(orderId);
+        Assert.Empty(commitments.VerifiedOrderKeys);
+        Assert.Equal(ShopifyCommitmentMap.SnapshotMismatch, commitments.Problems![key]);
+    }
+
+    // Regression: the bread boards (ordered 1, Shopify available 0) showed Pull 1 because a linked order's unfulfilled line
+    // was counted as committed stock without Shopify's committed count backing it.
+    [Fact]
+    public void Allocate_OrderedOneAvailableZeroNoVerifiedCommitment_PullsNoneAndMakesOne()
+    {
+        PlanOrder order = Order("A", 10, Line(s_board, 1));
+
+        LineAllocation line = Assert.Single(OrderAllocator.Allocate([order], SyncedStock((s_board, 0)), ShopifyCommitments.None).Lines);
+
+        Assert.Equal((AllocationState.Allocated, 0, 0, 1), (line.State, line.Pull, line.FromCommitment, line.Make));
+    }
+
+    [Fact]
+    public void Allocate_LinkedOrderVerifiedWithNoCommittedUnits_PullsNoneAndMakesOne()
+    {
+        PlanOrder linked = Order("A", 10, Line(s_board, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
+        var commitments = new ShopifyCommitments(new HashSet<string> { linked.Key }, new Dictionary<(string, Guid), int>());
+
+        LineAllocation line = Assert.Single(OrderAllocator.Allocate([linked], SyncedStock((s_board, 0)), commitments).Lines);
+
+        Assert.Equal((0, 0, 1), (line.Pull, line.FromCommitment, line.Make));
+    }
+
+    [Fact]
+    public void Allocate_OrderedOneAvailableTwo_PullsOne()
+    {
+        LineAllocation line = Assert.Single(OrderAllocator.Allocate([Order("A", 10, Line(s_board, 1))], SyncedStock((s_board, 2)), ShopifyCommitments.None).Lines);
+
+        Assert.Equal((1, 0), (line.Pull, line.Make));
+    }
+
+    [Fact]
+    public void Allocate_TwoOrdersCompetingForOneUnit_AllocateItOnceToTheEarlierOrder()
+    {
+        PlanOrder later = Order("LATER", 12, Line(s_board, 1));
+        PlanOrder earlier = Order("EARLIER", 10, Line(s_board, 1));
+
+        AllocatedPlan plan = OrderAllocator.Allocate([later, earlier], SyncedStock((s_board, 1)), ShopifyCommitments.None);
+
+        Assert.Equal(1, plan.Lines.Sum(line => line.Pull));
+        Assert.Equal(1, plan.Lines.Single(line => line.Order == earlier).Pull);
+        Assert.Equal(1, plan.Lines.Single(line => line.Order == later).Make);
+    }
+
+    [Fact]
+    public void Allocate_AvailableDropsFromOneToZero_TheEarlierPullIsGone()
+    {
+        PlanOrder order = Order("A", 10, Line(s_board, 1));
+
+        LineAllocation before = Assert.Single(OrderAllocator.Allocate([order], SyncedStock((s_board, 1)), ShopifyCommitments.None).Lines);
+        LineAllocation after = Assert.Single(OrderAllocator.Allocate([order], SyncedStock((s_board, 0)), ShopifyCommitments.None).Lines);
+
+        Assert.Equal((1, 0), (before.Pull, before.Make));
+        Assert.Equal((0, 1), (after.Pull, after.Make));
+    }
+
+    [Fact]
+    public void Allocate_AvailableZeroWithAVerifiedCommitment_CountsItOnceAndOnlyForThatOrder()
+    {
+        PlanOrder linked = Order("LINKED", 10, Line(s_board, 1)) with { ShopifyOrderReference = "#1042" };
+        PlanOrder other = Order("OTHER", 11, Line(s_board, 1));
+        Guid linkedId = linked.OrderId!.Value;
+        ShopifyCommitments commitments = ShopifyCommitmentMap.Build(
+            [new ShopifyOrderCommitmentResponse(linkedId, true, null, null, [new(s_board, 1, s_synced)])],
+            SyncedStock((s_board, 0)));
+        linked = linked with { Key = OrderSources.FaireKey(linkedId) };
+
+        AllocatedPlan plan = OrderAllocator.Allocate([linked, other], SyncedStock((s_board, 0)), commitments);
+
+        LineAllocation mine = plan.Lines.Single(line => line.Order == linked);
+        Assert.Equal((1, 1, 0), (mine.Pull, mine.FromCommitment, mine.Make));
+        LineAllocation theirs = plan.Lines.Single(line => line.Order == other);
+        Assert.Equal((0, 1), (theirs.Pull, theirs.Make));
+    }
+
+    [Fact]
+    public void Allocate_CommitmentForAnotherVariant_DoesNotCoverThisLine()
+    {
+        PlanOrder linked = Order("LINKED", 10, Line(s_board, 1)) with { ShopifyOrderReference = "#1042" };
+        var commitments = new ShopifyCommitments(new HashSet<string> { linked.Key }, new Dictionary<(string, Guid), int> { [(linked.Key, s_tray)] = 1 });
+
+        LineAllocation line = Assert.Single(OrderAllocator.Allocate([linked], SyncedStock((s_board, 0), (s_tray, 0)), commitments).Lines);
+
+        Assert.Equal((0, 0, 1), (line.Pull, line.FromCommitment, line.Make));
+    }
+
+    [Fact]
+    public void Allocate_InventoryReadFailed_PullsNothingAndStaysUnknown()
+    {
+        LineAllocation line = Assert.Single(OrderAllocator.Allocate([Order("A", 10, Line(s_board, 1))], new Dictionary<Guid, StockLookup>(), ShopifyCommitments.None).Lines);
+
+        Assert.Equal((AllocationState.StockUnknown, 0, 0), (line.State, line.Pull, line.Make));
     }
 
     [Fact]

@@ -23,4 +23,9 @@ public interface IShopifyInventoryWriter
 }
 
 /// <summary>One Shopify inventory level with its location name.</summary>
-public sealed record ShopifyInventoryAtLocation(string LocationId, string LocationName, int Available);
+/// <param name="LocationId">The Shopify location global id.</param>
+/// <param name="LocationName">The Shopify location name.</param>
+/// <param name="Available">The available quantity.</param>
+/// <param name="Committed">The units Shopify holds for unfulfilled orders at the location, or <see langword="null"/> when not read.</param>
+/// <param name="OnHand">The units Shopify counts on hand at the location, or <see langword="null"/> when not read.</param>
+public sealed record ShopifyInventoryAtLocation(string LocationId, string LocationName, int Available, int? Committed = null, int? OnHand = null);

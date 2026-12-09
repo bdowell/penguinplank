@@ -58,6 +58,8 @@ public sealed class ShopifyCommitmentContextStoreIntegrationTests(SqlServerDatab
                     ShopifyLocationId = gid,
                     LocationName = "Starflower",
                     Available = available,
+                    Committed = id == board ? 1 : null,
+                    OnHand = id == board ? available + 1 : null,
                     SyncedAtUtc = syncedAt,
                 });
             }
@@ -74,7 +76,7 @@ public sealed class ShopifyCommitmentContextStoreIntegrationTests(SqlServerDatab
                 .LoadAsync([linkedOrder, unlinkedOrder], CancellationToken.None);
             Assert.Null(unlinked.Store);
             Assert.Contains("workshop's Shopify location", unlinked.StoreProblem, StringComparison.Ordinal);
-            Assert.Equal([new LinkedFaireOrder(linkedOrder, "#HEY5K394NB")], unlinked.Orders);
+            Assert.Equal([new LinkedFaireOrder(linkedOrder, "#HEY5K394NB", new DateOnly(2026, 12, 10), "HEY5K394NB")], unlinked.Orders);
         }
 
         await using (PenguinPlankDbContext context = fixture.CreateContext())
@@ -90,7 +92,8 @@ public sealed class ShopifyCommitmentContextStoreIntegrationTests(SqlServerDatab
             Assert.NotNull(loaded.Store);
             Assert.Equal((account, "2025-01", "shopify-main"), (loaded.Store.Account, loaded.Store.ApiVersion, loaded.Store.CredentialReference));
             Assert.Equal(board, loaded.VariantsByShopifyId[$"gid://shopify/ProductVariant/{board:N}"]);
-            Assert.Equal(new WorkshopVariantCount(2, syncedAt), loaded.WorkshopCounts[board]);
+            Assert.Equal(new WorkshopVariantCount(2, syncedAt, 1, 3), loaded.WorkshopCounts[board]);
+            Assert.Null(loaded.WorkshopCounts[oversold].Committed);
             Assert.Equal(-1, loaded.WorkshopCounts[oversold].Available);
         }
 
