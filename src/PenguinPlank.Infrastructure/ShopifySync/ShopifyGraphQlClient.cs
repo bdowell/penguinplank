@@ -140,16 +140,16 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.Validation, "The Shopify connection account or API version is not valid.");
         }
 
-        string? token = _tokenProvider.GetAccessToken(store.CredentialReference);
-        if (token is null)
+        Result<string> token = await _tokenProvider.GetAccessTokenAsync(endpoint.Host, store.CredentialReference, cancellationToken).ConfigureAwait(false);
+        if (token.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(ErrorCode.Validation, "No Shopify access token is configured for the connection.");
+            return Result.Failure<IReadOnlyList<ShopifyInventoryAtLocation>>(token.Error);
         }
 
         try
         {
             IReadOnlyList<ShopifyInventoryAtLocation> levels =
-                await new Session(this, endpoint, token, cancellationToken).ReadItemLevelsAsync(inventoryItemId).ConfigureAwait(false);
+                await new Session(this, endpoint, token.Value, store.CredentialReference, cancellationToken).ReadItemLevelsAsync(inventoryItemId).ConfigureAwait(false);
             return Result.Success(levels);
         }
         catch (ShopifyReadException exception)
@@ -182,16 +182,16 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.Validation, "The Shopify connection account or API version is not valid.");
         }
 
-        string? token = _tokenProvider.GetAccessToken(store.CredentialReference);
-        if (token is null)
+        Result<string> token = await _tokenProvider.GetAccessTokenAsync(endpoint.Host, store.CredentialReference, cancellationToken).ConfigureAwait(false);
+        if (token.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(ErrorCode.Validation, "No Shopify access token is configured for the connection.");
+            return Result.Failure<IReadOnlyList<ShopifyOrderRead>>(token.Error);
         }
 
         try
         {
             IReadOnlyList<ShopifyOrderRead> orders =
-                await new Session(this, endpoint, token, cancellationToken).FindOrdersAsync(search.Query).ConfigureAwait(false);
+                await new Session(this, endpoint, token.Value, store.CredentialReference, cancellationToken).FindOrdersAsync(search.Query).ConfigureAwait(false);
             return Result.Success(orders);
         }
         catch (ShopifyAccessDeniedException)
@@ -227,13 +227,13 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             return Fail("The Shopify connection account or API version is not valid.");
         }
 
-        string? token = _tokenProvider.GetAccessToken(store.CredentialReference);
-        if (token is null)
+        Result<string> token = await _tokenProvider.GetAccessTokenAsync(endpoint.Host, store.CredentialReference, cancellationToken).ConfigureAwait(false);
+        if (token.IsFailure)
         {
-            return Fail("No Shopify access token is configured for the connection's credential reference.");
+            return Fail(token.Error.Message);
         }
 
-        var session = new Session(this, endpoint, token, cancellationToken);
+        var session = new Session(this, endpoint, token.Value, store.CredentialReference, cancellationToken);
         try
         {
             return await session.FetchAsync().ConfigureAwait(false);
@@ -275,10 +275,10 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             return Result.Failure(ErrorCode.Validation, "The Shopify connection account or API version is not valid.");
         }
 
-        string? token = _tokenProvider.GetAccessToken(store.CredentialReference);
-        if (token is null)
+        Result<string> token = await _tokenProvider.GetAccessTokenAsync(endpoint.Host, store.CredentialReference, cancellationToken).ConfigureAwait(false);
+        if (token.IsFailure)
         {
-            return Result.Failure(ErrorCode.Validation, "No Shopify access token is configured for the connection.");
+            return Result.Failure(token.Error);
         }
 
         const string mutation = """
@@ -308,8 +308,13 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             };
-            request.Headers.Add(TokenHeader, token);
+            request.Headers.Add(TokenHeader, token.Value);
             using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                _tokenProvider.Forget(endpoint.Host, store.CredentialReference);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 return Result.Failure(ErrorCode.ShopifySyncFailed, "Shopify did not confirm the update. Check Shopify before trying again.");
@@ -388,7 +393,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
     // Shopify refused the token or a scope the query needs, for example read_orders.
     private sealed class ShopifyAccessDeniedException(string message) : ShopifyReadException(message);
 
-    private sealed class Session(ShopifyGraphQlClient client, Uri endpoint, string token, CancellationToken cancellationToken)
+    private sealed class Session(ShopifyGraphQlClient client, Uri endpoint, string token, string credentialReference, CancellationToken cancellationToken)
     {
         public async Task<IReadOnlyList<ShopifyInventoryAtLocation>> ReadItemLevelsAsync(string itemId)
         {
@@ -665,6 +670,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
 
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
+                    client._tokenProvider.Forget(endpoint.Host, credentialReference);
                     throw new ShopifyAccessDeniedException("Shopify rejected the access token or its scopes.");
                 }
 
@@ -698,6 +704,12 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
                 {
                     string message = "Shopify reported an error: " + FirstErrorMessage(errors);
                     bool denied = HasErrorCode(errors, "ACCESS_DENIED");
+                    if (denied)
+                    {
+                        // A token issued before new scopes were approved lacks them; the next request gets a new one.
+                        client._tokenProvider.Forget(endpoint.Host, credentialReference);
+                    }
+
                     document.Dispose();
                     throw denied ? new ShopifyAccessDeniedException(message) : new ShopifyReadException(message);
                 }

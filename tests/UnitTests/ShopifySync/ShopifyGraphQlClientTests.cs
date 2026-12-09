@@ -220,6 +220,17 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
+    public async Task FindOrders_AccessDenied_ForgetsTheTokenSoANewOneIsRequestedAsync()
+    {
+        var tokens = new FixedTokenProvider();
+        var handler = new FakeShopify(_ => """{"errors":[{"message":"Access denied","extensions":{"code":"ACCESS_DENIED"}}]}""");
+
+        await CreateClient(handler, tokens: tokens).FindAsync(s_store, new("name:1 OR name:#1", null, "1"), CancellationToken.None);
+
+        Assert.Equal([("demo-shop.myshopify.com", "main")], tokens.Forgotten);
+    }
+
+    [Fact]
     public async Task FindOrders_Forbidden_NamesThePermissionAsync()
     {
         var handler = new FakeShopify(_ => "{}", HttpStatusCode.Forbidden);
@@ -265,18 +276,23 @@ public class ShopifyGraphQlClientTests
 
     private static string? HandlerCursor(string query) => query.Contains("\"cursor\":\"c1\"", StringComparison.Ordinal) ? "c1" : null;
 
-    private static ShopifyGraphQlClient CreateClient(FakeShopify handler, TimeProvider? clock = null)
+    private static ShopifyGraphQlClient CreateClient(FakeShopify handler, TimeProvider? clock = null, FixedTokenProvider? tokens = null)
     {
         return new ShopifyGraphQlClient(
             new HttpClient(handler),
-            new FixedTokenProvider(),
+            tokens ?? new FixedTokenProvider(),
             Options.Create(new ShopifyAdminOptions { MaxThrottleRetries = 2 }),
             clock ?? TimeProvider.System);
     }
 
     private sealed class FixedTokenProvider : IShopifyAccessTokenProvider
     {
-        public string? GetAccessToken(string credentialReference) => Token;
+        public List<(string Host, string Reference)> Forgotten { get; } = [];
+
+        public Task<Result<string>> GetAccessTokenAsync(string shopHost, string credentialReference, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(Token));
+
+        public void Forget(string shopHost, string credentialReference) => Forgotten.Add((shopHost, credentialReference));
     }
 
     private sealed record Seen(string Host, string Path, string? Token, string Body);
