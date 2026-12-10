@@ -26,7 +26,7 @@ public sealed record FaireOrderLineView(
     string? SkuVariantLabel = null,
     bool MatchVerified = false);
 
-/// <summary>An imported order and its lines, its Shopify link and whether it has shipped.</summary>
+/// <summary>An imported order and its lines, its Shopify link, whether it has shipped and its source ("Faire" or "Etsy").</summary>
 public sealed record FaireOrderView(
     Guid Id,
     string OrderNumber,
@@ -35,9 +35,10 @@ public sealed record FaireOrderView(
     IReadOnlyList<FaireOrderLineView> Lines,
     string ETag = "",
     string? ShopifyOrderReference = null,
-    DateTimeOffset? ShippedAtUtc = null);
+    DateTimeOffset? ShippedAtUtc = null,
+    string Source = "Faire");
 
-/// <summary>Persistence and parsing boundary for Faire packing slips.</summary>
+/// <summary>Persistence and parsing boundary for Faire and Etsy packing slips.</summary>
 public interface IFaireOrderCatalog
 {
     Task<IReadOnlyList<FaireOrderView>> ListAsync(CancellationToken cancellationToken);

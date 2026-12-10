@@ -22,8 +22,9 @@ public sealed record FaireOrderLineResponse(
     bool MatchVerified = false);
 
 /// <summary>
-/// An imported Faire order. <c>ETag</c> versions the order's own fields; <c>ShopifyOrderReference</c> is the Shopify order it
-/// was entered as; <c>ShippedAtUtc</c> is set once it has shipped, so an order without it is open.
+/// An imported Faire or Etsy order. <c>ETag</c> versions the order's own fields; <c>ShopifyOrderReference</c> is the Shopify
+/// order a Faire order was entered as (Etsy orders are never linked); <c>ShippedAtUtc</c> is set once it has shipped, so an
+/// order without it is open; <c>Source</c> is "Faire" or "Etsy".
 /// </summary>
 public sealed record FaireOrderResponse(
     Guid Id,
@@ -33,7 +34,8 @@ public sealed record FaireOrderResponse(
     IReadOnlyList<FaireOrderLineResponse> Lines,
     string ETag = "",
     string? ShopifyOrderReference = null,
-    DateTimeOffset? ShippedAtUtc = null);
+    DateTimeOffset? ShippedAtUtc = null,
+    string Source = "Faire");
 
 /// <summary>A reviewed product variant selection.</summary>
 public sealed record FaireLineMappingContract(Guid VariantId);

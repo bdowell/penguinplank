@@ -3591,6 +3591,36 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Wholesale.EtsyListingMatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ListingKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ListingKey")
+                        .IsUnique();
+
+                    b.HasIndex("VariantId");
+
+                    b.ToTable("EtsyListingMatches", (string)null);
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.Wholesale.FaireOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3624,12 +3654,15 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<int>("Source")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrderNumber")
+                    b.HasIndex("Source", "OrderNumber")
                         .IsUnique();
 
                     b.ToTable("FaireOrders", (string)null);
@@ -4490,6 +4523,15 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasOne("PenguinPlank.Domain.Sales.SaleReturn", null)
                         .WithMany()
                         .HasForeignKey("SaleReturnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Wholesale.EtsyListingMatch", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("VariantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
