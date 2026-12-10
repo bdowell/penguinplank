@@ -28,8 +28,8 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <!-- In-process API host (same pattern as IntegrationTests' AcceptanceApiFactory). Pinned to the 10.0.x servicing patch of the other Microsoft.* references. -->
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.12" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <!-- Browser automation, pinned. The browser binaries are installed separately (see the note above). -->
     <PackageReference Include="Microsoft.Playwright" Version="1.59.0" />

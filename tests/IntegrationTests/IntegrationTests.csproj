@@ -30,8 +30,8 @@
       field-level projection, public/private content). Pinned to the same 10.0.x servicing patch
       as the other Microsoft.* / ASP.NET Core references so the shared-framework assemblies unify.
     -->
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.12" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <!-- Security pin for the SqlClient transitive dependency; see PenguinPlank.Infrastructure.csproj. -->
