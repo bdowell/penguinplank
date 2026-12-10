@@ -195,6 +195,8 @@ public sealed class AcceptanceApiFactory : WebApplicationFactory<Program>, IAsyn
         builder.UseSetting("FileStore:RootPath", _mediaRootPath);
         builder.UseSetting("FileStore:ImageMaxBytes", "20971520");
         builder.UseSetting("FileStore:VideoMaxBytes", "209715200");
+        // A small attachment limit keeps the oversized-upload test fast.
+        builder.UseSetting("ProductionAttachments:MaxBytes", "65536");
 
         // The scenarios share one Owner account and call rate-limited (costly) routes such as the Event
         // reconciliation endpoints, so the production default of 30 requests per minute per user would throttle

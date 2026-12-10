@@ -96,6 +96,7 @@ app.MapInventoryEndpoints();
 // The thin /api/v1/production-workflows endpoints (task 6.3): Owner-only create and edit (Idempotency-Key on
 // create, If-Match on edit); reads expose the row version as an ETag.
 app.MapProductionWorkflowEndpoints();
+app.MapProductionAttachmentEndpoints();
 
 // The thin /api/v1/production-batches endpoint (task 6.4): Owner-only, idempotent batch creation.
 app.MapProductionBatchEndpoints();

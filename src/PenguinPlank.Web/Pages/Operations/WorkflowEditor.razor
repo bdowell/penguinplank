@@ -140,6 +140,12 @@
                 }
             </fieldset>
         </form>
+
+        @if (IsEdit && _loaded is not null)
+        {
+            <AttachmentManager @key="_loaded.WorkflowId" WorkflowId="_loaded.WorkflowId" IsOwner="Session.IsOwner"
+                               Stages="@([.. _loaded.Stages.OrderBy(stage => stage.SequenceOrder).Select(stage => new AttachmentStageChoice(stage.StageId, stage.Name))])" />
+        }
     }
 </OpsPage>
 

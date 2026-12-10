@@ -59,6 +59,15 @@ public static class MediaStorageServiceCollectionExtensions
         services.AddSingleton<IFileStore>(provider => provider.GetRequiredService<LocalFileStore>());
         services.AddSingleton<IStoredFileKeyEnumerator>(provider => provider.GetRequiredService<LocalFileStore>());
 
+        // Production attachments (CNC designs and SOPs) live in their own folder under the same root.
+        services
+            .AddOptions<PenguinPlank.Application.Production.ProductionAttachmentOptions>()
+            .Bind(configuration.GetSection(PenguinPlank.Application.Production.ProductionAttachmentOptions.SectionName))
+            .Validate(options => options.IsValid(), "ProductionAttachments:MaxBytes must be between 1 byte and 1 GB.")
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<PenguinPlank.Application.Production.ProductionAttachmentOptions>>().Value);
+        services.AddSingleton<PenguinPlank.Application.Production.IAttachmentFileStore, PenguinPlank.Infrastructure.Media.LocalAttachmentFileStore>();
+
         return services;
     }
 }

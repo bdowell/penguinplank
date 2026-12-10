@@ -90,6 +90,8 @@ public sealed record NewBatchRecord
     /// <summary>The customer order the batch is made for, if any.</summary>
     public PenguinPlank.Domain.Production.BatchSourceOrder? SourceOrder { get; init; }
 
+    /// <summary>Gets who created the batch, recorded on the attachment versions it is given.</summary>
+    public Guid? CreatedByUserId { get; init; }
     /// <summary>The Event a stock batch is prepared for, if any.</summary>
     public Guid? EventId { get; init; }
 

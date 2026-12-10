@@ -190,6 +190,7 @@ public sealed class PhaseBStaffExclusionAcceptanceTests
             ["/api/v1/production-batches/{id:guid}"] = $"/api/v1/production-batches/{seed.BatchId}",
             ["/api/v1/production-batches/{id:guid}/lines/{lineId:guid}/history"] =
                 $"/api/v1/production-batches/{seed.BatchId}/lines/{seed.BatchLineId}/history",
+            ["/api/v1/production-batches/{batchId:guid}/attachments"] = $"/api/v1/production-batches/{seed.BatchId}/attachments",
             ["/api/v1/production-workflows"] = "/api/v1/production-workflows",
             ["/api/v1/production-workflows/{id:guid}"] = $"/api/v1/production-workflows/{seed.WorkflowId}",
             ["/api/v1/sales/{id:guid}"] = $"{SalesRoute}/{seed.SaleId}",

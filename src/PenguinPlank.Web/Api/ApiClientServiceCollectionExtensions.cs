@@ -27,6 +27,7 @@ public static class ApiClientServiceCollectionExtensions
         services.AddScoped<IIntegrationConnectionsApiClient, IntegrationConnectionsApiClient>();
         services.AddScoped<IInventoryApiClient, InventoryApiClient>();
         services.AddScoped<IProductionApiClient, ProductionApiClient>();
+        services.AddScoped<IProductionAttachmentApiClient, ProductionAttachmentApiClient>();
         services.AddScoped<IMarketsApiClient, MarketsApiClient>();
         services.AddScoped<ISalesApiClient, SalesApiClient>();
         services.AddScoped<IReconciliationApiClient, ReconciliationApiClient>();

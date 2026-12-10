@@ -228,6 +228,15 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Tracked lines within a production batch (designed-only).</summary>
     public DbSet<ProductionBatchLine> ProductionBatchLines => Set<ProductionBatchLine>();
 
+    /// <summary>CNC design files and SOPs used in production.</summary>
+    public DbSet<ProductionAttachment> ProductionAttachments => Set<ProductionAttachment>();
+
+    /// <summary>The immutable uploaded files of production attachments.</summary>
+    public DbSet<ProductionAttachmentVersion> ProductionAttachmentVersions => Set<ProductionAttachmentVersion>();
+
+    /// <summary>The attachment versions given to each batch, with their history.</summary>
+    public DbSet<BatchAttachmentAssignment> BatchAttachmentAssignments => Set<BatchAttachmentAssignment>();
+
     /// <summary>Append-only stage-transition history for batch lines (designed-only).</summary>
     public DbSet<StageHistory> StageHistories => Set<StageHistory>();
 

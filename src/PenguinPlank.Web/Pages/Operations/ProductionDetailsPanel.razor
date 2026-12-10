@@ -35,6 +35,8 @@
             <ProductionLineActions @key="line.LineId" Row="Row" IsOwner="IsOwner" OnChanged="OnChanged" />
         </section>
 
+        <BatchAttachmentsPanel @key="batch.BatchId" BatchId="batch.BatchId" CurrentStageId="line.StageId" Stages="batch.Stages" IsOwner="IsOwner" />
+
         <section aria-labelledby="details-order-heading" class="mb-3">
             <h3 id="details-order-heading" class="h6 text-uppercase small text-body-secondary mb-1">Made for</h3>
             @if (batch.SourceOrderLabel is not null)

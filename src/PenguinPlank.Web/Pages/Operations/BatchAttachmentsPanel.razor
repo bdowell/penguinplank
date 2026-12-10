@@ -1,0 +1,200 @@
+@using System.Globalization
+@using PenguinPlank.Contracts.Production
+@inject IProductionAttachmentApiClient AttachmentApi
+@* A batch's CNC design files and SOPs. The whole-product SOP stays at the top throughout production, the current stage's
+   files come next, and every other stage can be opened. Each file shows the version assigned to this batch; owners can
+   move a batch to a newer version explicitly, and assign files to batches made before files were attached. *@
+<section id="details-attachments" aria-labelledby="details-attachments-heading" class="mb-3">
+    <h3 id="details-attachments-heading" class="h6 text-uppercase small text-body-secondary mb-1">Files and SOPs</h3>
+    @if (_error is not null)
+    {
+        <p class="small text-danger mb-1" role="alert" id="attachments-error">@_error</p>
+    }
+
+    @if (_batch is null)
+    {
+        @if (_error is null)
+        {
+            <p class="small text-body-secondary mb-0" role="status">Loading files…</p>
+        }
+    }
+    else
+    {
+        BatchAttachmentSections sections = AttachmentDisplay.Group(_batch, CurrentStageId, Stages);
+        int unassigned = _batch.Items.Count(item => item.AssignedVersion is null);
+        @if (!_batch.HasAssignments)
+        {
+            <p class="small text-warning-emphasis mb-1" id="attachments-none-assigned">
+                No file versions are assigned to this batch@(unassigned > 0 ? $"; {unassigned} current {(unassigned == 1 ? "file applies" : "files apply")} to its product and workflow" : string.Empty).
+            </p>
+        }
+        else if (unassigned > 0)
+        {
+            <p class="small text-warning-emphasis mb-1" id="attachments-some-unassigned">@unassigned current @(unassigned == 1 ? "file is" : "files are") not assigned to this batch.</p>
+        }
+
+        @if (IsOwner && unassigned > 0)
+        {
+            <button id="attachments-assign-current" type="button" class="btn btn-sm btn-outline-primary mb-2" disabled="@_busy" @onclick="AssignCurrentAsync">Assign current files to this batch</button>
+        }
+
+        @if (_batch.Items.Count == 0)
+        {
+            <p class="small text-body-secondary mb-0" id="attachments-empty">No CNC files or SOPs are attached to @_batch.ProductName or this workflow.</p>
+        }
+
+        @if (sections.ProductWide.Count > 0)
+        {
+            <div class="mb-2" id="attachments-product">
+                <div class="small fw-semibold">Product SOP</div>
+                @Items(sections.ProductWide)
+            </div>
+        }
+
+        @if (sections.Current is { } current)
+        {
+            <div class="mb-2 border rounded p-2 bg-body-tertiary" id="attachments-current">
+                <div class="small fw-semibold">At this stage: @current.StageName</div>
+                @if (current.Items.Count == 0)
+                {
+                    <p class="small text-body-secondary mb-0">No files for this stage.</p>
+                }
+                else
+                {
+                    @Items(current.Items)
+                }
+            </div>
+        }
+
+        @if (sections.OtherStages.Count > 0)
+        {
+            <details id="attachments-other">
+                <summary class="small">Files for other stages (@sections.OtherStages.Sum(stage => stage.Items.Count))</summary>
+                @foreach (StageAttachments stage in sections.OtherStages)
+                {
+                    <div class="mt-1" @key="stage.StageId">
+                        <div class="small fw-semibold">@stage.StageName</div>
+                        @Items(stage.Items)
+                    </div>
+                }
+            </details>
+        }
+    }
+</section>
+
+@code {
+    private BatchAttachmentsResponse? _batch;
+    private string? _error;
+    private bool _busy;
+    private Guid _loadedFor;
+
+    /// <summary>Gets or sets the batch.</summary>
+    [Parameter, EditorRequired]
+    public Guid BatchId { get; set; }
+
+    /// <summary>Gets or sets the stage of the line being viewed.</summary>
+    [Parameter]
+    public Guid? CurrentStageId { get; set; }
+
+    /// <summary>Gets or sets the batch's stages, in order.</summary>
+    [Parameter]
+    public IReadOnlyList<StageOption> Stages { get; set; } = [];
+
+    /// <summary>Gets or sets whether the session is an Owner session.</summary>
+    [Parameter]
+    public bool IsOwner { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor != BatchId)
+        {
+            _loadedFor = BatchId;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        ApiResult<BatchAttachmentsResponse> result = await AttachmentApi.GetBatchAsync(BatchId);
+        _batch = result.Value;
+        _error = result.Error is null ? null : "The batch's files could not be loaded. " + CatalogMessages.Describe(result.Error);
+    }
+
+    private async Task AssignCurrentAsync()
+    {
+        _busy = true;
+        ApiResult<AssignCurrentAttachmentsResponse> result = await AttachmentApi.AssignCurrentAsync(BatchId);
+        _busy = false;
+        _error = result.Error is null ? null : CatalogMessages.Describe(result.Error);
+        await LoadAsync();
+    }
+
+    private async Task AssignAsync(BatchAttachmentResponse item, Guid versionId)
+    {
+        _busy = true;
+        ApiResult result = await AttachmentApi.AssignAsync(BatchId, item.Attachment.AttachmentId, versionId);
+        _busy = false;
+        _error = result.Error is null ? null : CatalogMessages.Describe(result.Error);
+        await LoadAsync();
+    }
+
+    private RenderFragment Items(IReadOnlyList<BatchAttachmentResponse> items) => __builder =>
+    {
+        <ul class="list-unstyled small mb-0">
+            @foreach (BatchAttachmentResponse item in items)
+            {
+                AttachmentVersionResponse? shown = item.AssignedVersion ?? item.Attachment.Versions.FirstOrDefault();
+                AttachmentVersionResponse? newest = item.Attachment.Versions.FirstOrDefault();
+                <li @key="item.Attachment.AttachmentId" class="py-1 border-bottom attachment-item" id="@($"attachment-{item.Attachment.AttachmentId:N}")">
+                    <div>
+                        <span class="badge text-bg-light border me-1">@AttachmentDisplay.KindLabel(item.Attachment.Kind)</span>
+                        <strong>@item.Attachment.Title</strong>
+                        @if (item.Attachment.IsArchived)
+                        {
+                            <span class="badge text-bg-secondary ms-1">Archived</span>
+                        }
+                    </div>
+                    <div class="text-body-secondary">@AttachmentDisplay.ScopeLabel(item.Attachment)</div>
+                    @if (shown is not null)
+                    {
+                        <div class="attachment-version">
+                            @AttachmentDisplay.VersionLabel(shown)
+                            @if (shown.CanViewInline)
+                            {
+                                <a class="ms-1" href="@ProductionAttachmentApiClient.ViewHref(shown.VersionId)" target="_blank" rel="noopener noreferrer">View</a>
+                            }
+                            <a class="ms-1" href="@ProductionAttachmentApiClient.DownloadHref(shown.VersionId)" download>Download</a>
+                        </div>
+                    }
+
+                    @if (item.AssignedVersion is null)
+                    {
+                        <div class="text-warning-emphasis">Not assigned to this batch.</div>
+                        @if (IsOwner && newest is not null)
+                        {
+                            <button type="button" class="btn btn-link btn-sm p-0 attachment-assign" disabled="@_busy" @onclick="() => AssignAsync(item, newest.VersionId)">Assign v@(newest.VersionNumber) to this batch</button>
+                        }
+                    }
+                    else
+                    {
+                        <div class="text-body-secondary attachment-assigned">
+                            @(item.IsExplicit
+                                ? $"Assigned by an owner on {item.AssignedAtUtc?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture)}"
+                                : "Given to this batch when it was created")
+                        </div>
+                        @if (item.HasNewerVersion && newest is not null)
+                        {
+                            <div class="text-warning-emphasis attachment-newer">
+                                Newer v@(newest.VersionNumber) uploaded @newest.UploadedAtUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture); this batch uses v@(item.AssignedVersion.VersionNumber).
+                                @if (IsOwner)
+                                {
+                                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 attachment-update" disabled="@_busy" @onclick="() => AssignAsync(item, newest.VersionId)">Update this batch to v@(newest.VersionNumber)</button>
+                                }
+                            </div>
+                        }
+                    }
+                </li>
+            }
+        </ul>
+    };
+}

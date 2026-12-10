@@ -1,0 +1,34 @@
+@using PenguinPlank.Contracts.Common
+@using PenguinPlank.Contracts.Production
+@using PenguinPlank.Web.Operations
+@using PenguinPlank.Web.Pages.Operations
+@inject ICatalogApiClient CatalogApi
+@inject IProductionApiClient ProductionApi
+@inject AuthSession Session
+@* The product's CNC design files and SOPs, with the workflow stages and variants they can be attached to. *@
+@if (_ready)
+{
+    <AttachmentManager ProductId="ProductId" Stages="_stages" Variants="_variants" IsOwner="Session.IsOwner" />
+}
+
+@code {
+    private IReadOnlyList<AttachmentStageChoice> _stages = [];
+    private IReadOnlyList<AttachmentVariantChoice> _variants = [];
+    private bool _ready;
+
+    /// <summary>Gets or sets the product.</summary>
+    [Parameter, EditorRequired]
+    public Guid ProductId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        ApiResult<PagedResponse<WorkflowResponse>> workflows = await ProductionApi.ListWorkflowsAsync(paging: new PagingOptions(1, 200));
+        _stages = workflows.Value is { } page ? AttachmentDisplay.StageChoices(page.Items) : [];
+        ApiResult<PagedResponse<VariantResponse>> variants = await CatalogApi.ListVariantsAsync(
+            new VariantListQuery { ProductId = ProductId, IncludeArchived = false, Paging = new PagingOptions(1, 200) });
+        _variants = variants.Value is { } list
+            ? [.. list.Items.Select(variant => new AttachmentVariantChoice(variant.VariantId, string.IsNullOrWhiteSpace(variant.Name) ? variant.Sku : $"{variant.Sku} ({variant.Name})"))]
+            : [];
+        _ready = true;
+    }
+}

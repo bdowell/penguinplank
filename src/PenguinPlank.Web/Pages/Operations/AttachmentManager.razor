@@ -1,0 +1,376 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using PenguinPlank.Contracts.Production
+@inject IProductionAttachmentApiClient AttachmentApi
+@* Manages CNC design files and SOPs: a product's own (on the product screen, with the stage and optional variant chosen),
+   or a workflow's shared stage SOPs (on the workflow screen). Owners upload, replace, rename and archive; staff view and
+   download. Replacing keeps every earlier version, and batches keep the version they were given. *@
+<section id="attachments" aria-labelledby="attachments-heading" class="mt-4">
+    <h3 id="attachments-heading" class="h5">@(IsWorkflow ? "Shared stage SOPs" : "CNC files and SOPs")</h3>
+    <p class="form-text mt-0">
+        @if (IsWorkflow)
+        {
+            <text>SOPs here apply to every product made with this workflow. Product-specific files are added on the product screen.</text>
+        }
+        else
+        {
+            <text>Attach CNC design files to the stage they are cut at, optionally for one variant; a variant's file replaces the product's file with the same title. Attach SOPs to the whole product or to one stage. New batches get the current versions.</text>
+        }
+    </p>
+
+    @if (_message is not null)
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success") py-2" role="@(_isError ? "alert" : "status")" id="attachments-message">@_message</div>
+    }
+
+    @if (_list is null)
+    {
+        <p role="status" class="small text-body-secondary">Loading files…</p>
+    }
+    else
+    {
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="attachments-show-archived" checked="@_includeArchived" @onchange="ToggleArchivedAsync" />
+            <label class="form-check-label small" for="attachments-show-archived">Show archived</label>
+        </div>
+
+        @if (_list.Items.Count == 0)
+        {
+            <p class="small text-body-secondary" id="attachments-list-empty">No files yet.</p>
+        }
+        else
+        {
+            <ul class="list-group mb-3" id="attachments-list">
+                @foreach (AttachmentResponse item in _list.Items)
+                {
+                    AttachmentVersionResponse? current = item.Versions.FirstOrDefault();
+                    <li @key="item.AttachmentId" class="list-group-item attachment-row" id="@($"attachment-row-{item.AttachmentId:N}")">
+                        <div class="d-flex flex-wrap gap-2 align-items-baseline">
+                            <span class="badge text-bg-light border">@AttachmentDisplay.KindLabel(item.Kind)</span>
+                            <strong class="attachment-title">@item.Title</strong>
+                            @if (item.IsArchived)
+                            {
+                                <span class="badge text-bg-secondary">Archived</span>
+                            }
+                        </div>
+                        <div class="small text-body-secondary">
+                            @AttachmentDisplay.ScopeLabel(item)@(item.StageName is null ? " · all stages" : $" · {item.WorkflowName} › {item.StageName}")
+                        </div>
+                        @if (current is not null)
+                        {
+                            <div class="small">
+                                @AttachmentDisplay.VersionLabel(current)
+                                @if (current.CanViewInline)
+                                {
+                                    <a class="ms-1" href="@ProductionAttachmentApiClient.ViewHref(current.VersionId)" target="_blank" rel="noopener noreferrer">View</a>
+                                }
+                                <a class="ms-1" href="@ProductionAttachmentApiClient.DownloadHref(current.VersionId)" download>Download</a>
+                            </div>
+                        }
+
+                        @if (item.Versions.Count > 1)
+                        {
+                            <details class="small">
+                                <summary>Earlier versions (@(item.Versions.Count - 1))</summary>
+                                <ul class="list-unstyled mb-0">
+                                    @foreach (AttachmentVersionResponse version in item.Versions.Skip(1))
+                                    {
+                                        <li @key="version.VersionId">
+                                            @AttachmentDisplay.VersionLabel(version)
+                                            <a class="ms-1" href="@ProductionAttachmentApiClient.DownloadHref(version.VersionId)" download>Download</a>
+                                        </li>
+                                    }
+                                </ul>
+                            </details>
+                        }
+
+                        @if (IsOwner)
+                        {
+                            <div class="d-flex flex-wrap gap-2 mt-1 align-items-end">
+                                @if (_renaming == item.AttachmentId)
+                                {
+                                    <form class="d-flex gap-2 align-items-end" @onsubmit="() => RenameAsync(item)">
+                                        <label class="visually-hidden" for="@($"rename-{item.AttachmentId:N}")">New title</label>
+                                        <input id="@($"rename-{item.AttachmentId:N}")" class="form-control form-control-sm" maxlength="120" @bind="_renameText" />
+                                        <button type="submit" class="btn btn-sm btn-primary" disabled="@_busy">Save title</button>
+                                        <button type="button" class="btn btn-sm btn-link" @onclick="() => _renaming = null">Cancel</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary attachment-rename" disabled="@_busy" @onclick="() => StartRename(item)">Rename</button>
+                                }
+                                <label class="btn btn-sm btn-outline-secondary mb-0 attachment-replace">
+                                    Replace file
+                                    <InputFile class="visually-hidden" accept="@Accept(item.Kind)" disabled="@_busy" OnChange="args => ReplaceAsync(item, args)" />
+                                </label>
+                                <button type="button" class="btn btn-sm btn-outline-secondary attachment-archive" disabled="@_busy" @onclick="() => SetArchivedAsync(item, !item.IsArchived)">@(item.IsArchived ? "Restore" : "Archive")</button>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (IsOwner)
+        {
+            <form id="attachment-upload" class="border rounded p-3" @onsubmit="UploadAsync">
+                <fieldset disabled="@_busy">
+                    <legend class="h6">Add a file</legend>
+                    <div class="row g-2">
+                        @if (!IsWorkflow)
+                        {
+                            <div class="col-sm-4">
+                                <label class="form-label" for="attachment-kind">Type</label>
+                                <select id="attachment-kind" class="form-select" value="@_kind" @onchange="e => _kind = e.Value?.ToString() ?? DesignKind">
+                                    <option value="@DesignKind">CNC design file</option>
+                                    <option value="@SopKind">SOP</option>
+                                </select>
+                            </div>
+                        }
+                        <div class="col-sm-8">
+                            <label class="form-label" for="attachment-title">Title (required)</label>
+                            <input id="attachment-title" class="form-control" maxlength="120" placeholder="@(IsDesign ? "Body cutout" : "Glue-up instructions")" @bind="_title" />
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="attachment-stage">Workflow stage@(IsDesign || IsWorkflow ? " (required)" : string.Empty)</label>
+                            <select id="attachment-stage" class="form-select" value="@(_stageId?.ToString() ?? string.Empty)" @onchange="e => _stageId = Guid.TryParse(e.Value?.ToString(), out Guid id) ? id : null">
+                                <option value="">@(IsDesign || IsWorkflow ? "Choose a stage" : "Whole product (all stages)")</option>
+                                @foreach (AttachmentStageChoice stage in Stages)
+                                {
+                                    <option value="@stage.StageId">@stage.Label</option>
+                                }
+                            </select>
+                        </div>
+                        @if (IsDesign)
+                        {
+                            <div class="col-sm-6">
+                                <label class="form-label" for="attachment-variant">Variant</label>
+                                <select id="attachment-variant" class="form-select" value="@(_variantId?.ToString() ?? string.Empty)" @onchange="e => _variantId = Guid.TryParse(e.Value?.ToString(), out Guid id) ? id : null">
+                                    <option value="">All variants of this product</option>
+                                    @foreach (AttachmentVariantChoice variant in Variants)
+                                    {
+                                        <option value="@variant.VariantId">@variant.Label</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+                        <div class="col-12">
+                            <label class="form-label" for="attachment-file">File (required)</label>
+                            <InputFile @key="_fileKey" id="attachment-file" class="form-control" accept="@Accept(_kind)" OnChange="SelectFile" />
+                            <div class="form-text">@AllowedText(_kind) Up to @AttachmentDisplay.Size(_list.MaxUploadBytes).</div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary mt-2" id="attachment-upload-submit">Upload</button>
+                </fieldset>
+            </form>
+        }
+    }
+</section>
+
+@code {
+    private const string DesignKind = "Design";
+    private const string SopKind = "Sop";
+    private AttachmentListResponse? _list;
+    private bool _includeArchived;
+    private bool _busy;
+    private string? _message;
+    private bool _isError;
+    private string _kind = DesignKind;
+    private string? _title;
+    private Guid? _stageId;
+    private Guid? _variantId;
+    private IBrowserFile? _file;
+    private int _fileKey;
+    private Guid? _renaming;
+    private string? _renameText;
+
+    /// <summary>Gets or sets the product whose files are managed, on the product screen.</summary>
+    [Parameter]
+    public Guid? ProductId { get; set; }
+
+    /// <summary>Gets or sets the workflow whose shared stage SOPs are managed, on the workflow screen.</summary>
+    [Parameter]
+    public Guid? WorkflowId { get; set; }
+
+    /// <summary>Gets or sets the stages a file can be attached to.</summary>
+    [Parameter]
+    public IReadOnlyList<AttachmentStageChoice> Stages { get; set; } = [];
+
+    /// <summary>Gets or sets the product's variants, for design overrides.</summary>
+    [Parameter]
+    public IReadOnlyList<AttachmentVariantChoice> Variants { get; set; } = [];
+
+    /// <summary>Gets or sets whether the session is an Owner session.</summary>
+    [Parameter]
+    public bool IsOwner { get; set; }
+
+    private bool IsWorkflow => ProductId is null;
+
+    private bool IsDesign => !IsWorkflow && _kind == DesignKind;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IsWorkflow)
+        {
+            _kind = SopKind;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        ApiResult<AttachmentListResponse> result = ProductId is Guid product
+            ? await AttachmentApi.ListForProductAsync(product, _includeArchived)
+            : await AttachmentApi.ListForWorkflowAsync(WorkflowId ?? Guid.Empty, _includeArchived);
+        if (result.Value is { } list)
+        {
+            _list = list;
+        }
+        else
+        {
+            Show("The files could not be loaded. " + Describe(result.Error!), isError: true);
+            _list ??= new AttachmentListResponse([], 0, [], []);
+        }
+    }
+
+    private async Task ToggleArchivedAsync(ChangeEventArgs args)
+    {
+        _includeArchived = args.Value is true;
+        await LoadAsync();
+    }
+
+    private void SelectFile(InputFileChangeEventArgs args) => _file = args.File;
+
+    private async Task UploadAsync()
+    {
+        if (_file is null || string.IsNullOrWhiteSpace(_title))
+        {
+            Show("Enter a title and choose a file.", isError: true);
+            return;
+        }
+
+        if ((IsDesign || IsWorkflow) && _stageId is null)
+        {
+            Show("Choose the workflow stage the file is used at.", isError: true);
+            return;
+        }
+
+        byte[]? content = await ReadAsync(_file);
+        if (content is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        ApiResult<AttachmentCreatedResponse> result = await AttachmentApi.CreateAsync(
+            new NewAttachment(_kind, _title.Trim(), _file.Name, ProductId, IsDesign ? _variantId : null, _stageId), content);
+        _busy = false;
+        if (result.Error is not null)
+        {
+            Show(Describe(result.Error), isError: true);
+            return;
+        }
+
+        Show($"Added \"{_title.Trim()}\".", isError: false);
+        _title = null;
+        _file = null;
+        _fileKey++;
+        await LoadAsync();
+    }
+
+    private async Task ReplaceAsync(AttachmentResponse item, InputFileChangeEventArgs args)
+    {
+        byte[]? content = await ReadAsync(args.File);
+        if (content is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        ApiResult result = await AttachmentApi.AddVersionAsync(item.AttachmentId, args.File.Name, content, item.ETag);
+        _busy = false;
+        Show(result.Error is null ? $"Uploaded a new version of \"{item.Title}\". Batches already started keep their version." : Describe(result.Error), result.Error is not null);
+        await LoadAsync();
+    }
+
+    private void StartRename(AttachmentResponse item)
+    {
+        _renaming = item.AttachmentId;
+        _renameText = item.Title;
+    }
+
+    private async Task RenameAsync(AttachmentResponse item)
+    {
+        _busy = true;
+        ApiResult result = await AttachmentApi.UpdateAsync(item.AttachmentId, new UpdateAttachmentContract(_renameText, null), item.ETag);
+        _busy = false;
+        if (result.Error is null)
+        {
+            _renaming = null;
+        }
+
+        Show(result.Error is null ? "Renamed." : Describe(result.Error), result.Error is not null);
+        await LoadAsync();
+    }
+
+    private async Task SetArchivedAsync(AttachmentResponse item, bool archived)
+    {
+        _busy = true;
+        ApiResult result = await AttachmentApi.UpdateAsync(item.AttachmentId, new UpdateAttachmentContract(null, archived), item.ETag);
+        _busy = false;
+        Show(result.Error is null
+            ? archived ? $"Archived \"{item.Title}\". New batches will not get it; batches that use it still can." : $"Restored \"{item.Title}\"."
+            : Describe(result.Error), result.Error is not null);
+        await LoadAsync();
+    }
+
+    // Reads the chosen file, refusing one over the limit before anything is sent.
+    private async Task<byte[]?> ReadAsync(IBrowserFile file)
+    {
+        long limit = _list?.MaxUploadBytes ?? 0;
+        if (file.Size <= 0)
+        {
+            Show("The file is empty.", isError: true);
+            return null;
+        }
+
+        if (file.Size > limit)
+        {
+            Show($"The file is larger than the {AttachmentDisplay.Size(limit)} limit.", isError: true);
+            return null;
+        }
+
+        try
+        {
+            using var buffer = new MemoryStream();
+            await using Stream stream = file.OpenReadStream(limit);
+            await stream.CopyToAsync(buffer);
+            return buffer.ToArray();
+        }
+        catch (IOException)
+        {
+            Show("The file could not be read. Choose it again.", isError: true);
+            return null;
+        }
+    }
+
+    private string Accept(string kind) => string.Join(',', Extensions(kind));
+
+    private string AllowedText(string kind) => "Accepted: " + string.Join(", ", Extensions(kind)) + ".";
+
+    private IReadOnlyList<string> Extensions(string kind) =>
+        (string.Equals(kind, DesignKind, StringComparison.OrdinalIgnoreCase) ? _list?.DesignExtensions : _list?.SopExtensions) ?? [];
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _isError = isError;
+    }
+
+    // Upload and validation failures carry a reason the server marks safe to show, such as the accepted formats.
+    private static string Describe(ApiError error) =>
+        error.ErrorCode is "UploadRejected" or "Validation" && !string.IsNullOrWhiteSpace(error.Detail)
+            ? error.Detail
+            : CatalogMessages.Describe(error);
+}
