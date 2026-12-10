@@ -198,7 +198,9 @@
     private static string? OrderHref(BoardBatch batch) =>
         batch.SourceOrderId is Guid id && (string.Equals(batch.SourceOrderChannel, "Faire", StringComparison.OrdinalIgnoreCase) || string.Equals(batch.SourceOrderChannel, "Etsy", StringComparison.OrdinalIgnoreCase))
             ? $"order-planning/faire/{id:D}"
-            : null;
+            : batch.SourceOrderId is Guid shopifyId && string.Equals(batch.SourceOrderChannel, "Shopify", StringComparison.OrdinalIgnoreCase)
+                ? $"order-planning/shopify/{shopifyId:D}"
+                : null;
 
     private static string NextStepText(BoardLine line) =>
         line.NextStageName is null

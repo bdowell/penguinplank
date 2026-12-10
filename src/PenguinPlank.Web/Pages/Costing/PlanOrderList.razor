@@ -59,10 +59,48 @@
                     {
                         <button id="@($"order-{key}-batches")" type="button" class="btn btn-sm btn-outline-primary" disabled="@Busy"
                                 @onclick="() => OnCreateBatches.InvokeAsync(order)">Create batches</button>
-                        <button id="@($"order-{key}-shipped")" type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy"
-                                @onclick="() => OnSetShipped.InvokeAsync((order, true))">Mark shipped</button>
+                        @if (order.Channel != OrderChannel.Shopify)
+                        {
+                            <button id="@($"order-{key}-shipped")" type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy"
+                                    @onclick="() => OnSetShipped.InvokeAsync((order, true))">Mark shipped</button>
+                        }
                     }
                 </div>
+
+                @* Shopify orders are read-only here: they are fulfilled in Shopify and leave the plan at the next Refresh Shopify. *@
+                @if (order.Shopify is { } shopify)
+                {
+                    <div class="mt-1 small shopify-status" id="@($"order-{key}-shopify-status")">
+                        <span>Shopify status: <strong>@ShopifyText.Status(shopify.FulfillmentStatus)</strong></span>
+                        <span class="text-body-secondary">&middot; payment @ShopifyText.Status(shopify.FinancialStatus).ToLowerInvariant()</span>
+                        <span class="text-body-secondary">&middot; @(shopify.ShopifyShipBy is not null ? "deadline from Shopify" : shopify.PlanningShipBy is not null ? "planning date you entered" : "needs deadline")</span>
+                        @if (shopify.IsPaymentPending)
+                        {
+                            <span class="badge text-bg-warning ms-1">Payment pending</span>
+                        }
+                        @if (shopify.HoldReason is not null)
+                        {
+                            <span class="badge text-bg-warning ms-1">On hold</span>
+                        }
+                        @if (shopify.Location == "Unverified")
+                        {
+                            <span class="badge text-bg-warning ms-1">Location not verified</span>
+                        }
+                        @if (shopify.RemainingElsewhere > 0)
+                        {
+                            <span class="badge text-bg-light border ms-1">@shopify.RemainingElsewhere at another location, not planned</span>
+                        }
+                        @if (shopify.SuspectedDuplicate)
+                        {
+                            <span class="badge text-bg-warning ms-1">Check for a Faire duplicate</span>
+                        }
+                        <div class="text-body-secondary">Fulfill this order in Shopify. The plan drops it after the next Refresh Shopify; nothing here marks it shipped.</div>
+                        @foreach (string note in shopify.ProductionNotes)
+                        {
+                            <div class="text-warning-emphasis">@note</div>
+                        }
+                    </div>
+                }
 
                 @* Etsy orders are not entered in Shopify, so they have no Shopify link; only Faire orders can be linked. *@
                 @if (order.OrderId is not null && order.ETag is not null && order.Channel == OrderChannel.Faire)

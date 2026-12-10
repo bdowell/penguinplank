@@ -23,6 +23,7 @@
 @inject TimeProvider Clock
 @inject NavigationManager Navigation
 @inject IProductionApiClient ProductionApi
+@inject IShopifyOrderApiClient ShopifyOrdersApi
 @* Order planning answers three questions: what to pull from finished stock, what to make, and what lumber to buy. Finished
    stock is allocated once across every open order; the combined and single-order views read that one allocation. Opening,
    filtering and printing never change anything. *@
@@ -84,6 +85,7 @@
 
     <InventoryStatusRow LocationName="@LocationName" LastSync="_lastSync" Now="Clock.GetUtcNow()" Warning="@InventoryWarning"
                         Busy="_busy" Refreshing="_refreshing" OnRefresh="RefreshInventoryAsync" />
+    <ShopifyOrderStatusRow Snapshot="_shopifyOrders" LoadError="@_shopifyOrdersError" Now="Clock.GetUtcNow()" />
 
     @if (_ordersLoading)
     {
@@ -95,7 +97,7 @@
     }
     else if (_view is null || (_view.Orders.Count == 0 && !_filter.IsActive))
     {
-        <p id="no-faire-orders" class="text-body-secondary">No open orders yet. Use Import packing slip to add a Faire or Etsy order.</p>
+        <p id="no-faire-orders" class="text-body-secondary">No open orders yet. Use Import packing slip to add a Faire or Etsy order, or Refresh Shopify to read open Shopify orders.</p>
     }
     else
     {
@@ -157,7 +159,13 @@
                                    IsLoading="_loadingLumber" Error="@_lumberError" MissingRecipeLinks="MissingRecipeLinks"
                                    Inputs="Basket.LumberFor(ScopeKey)" OnInputsChanged="RebuildListAsync" />
 
-        <PlanProductTable Groups="view.Groups" IsCombined="!IsSingleOrder" Connections="_shopify" Busy="@(_busy || _refreshing)"
+        @if (_shopifyOrders is { IsConnected: true } snapshot)
+        {
+            <ShopifyOrderReview Snapshot="snapshot" View="view" FaireOrders="OpenOrders" ShownOrderId="ShopifyOrderId" Busy="@(_busy || _refreshing)"
+                                OrderHref="OrderHref" OnSetShipBy="SetShopifyShipByAsync" OnDecide="SetDuplicateDecisionAsync" OnLinkFaire="LinkFaireAsync" />
+        }
+
+        <PlanProductTable Groups="view.Groups" IsCombined="!IsSingleOrder" Connections="_shopify" Busy="@(_busy || _refreshing)" Reservations="ReservationDetails"
                           OnShopifyUpdated="ShopifyUpdatedAsync" OnUseSkuVariant="UseSkuVariantAsync" OnKeepMatch="KeepMatchAsync"
                           OnChangeMatch="OpenMatch" OrderHref="OrderHref" />
 
@@ -207,7 +215,7 @@
         </div>
     }
 
-    <p id="plan-readonly-note" class="small text-body-secondary no-print">Opening, filtering or printing a plan does not reserve or change stock. Shopify quantities change only when you update them from a product's Actions menu.</p>
+    <p id="plan-readonly-note" class="small text-body-secondary no-print">Opening, filtering or printing a plan does not reserve or change stock. Shopify quantities change only when you update them from a product's Actions menu. Refresh Shopify only reads Shopify orders; fulfill them in Shopify.</p>
     <div id="order-sources" class="small text-body-secondary no-print">
         <strong>Order sources:</strong>
         <ul class="mb-0">
@@ -236,7 +244,7 @@
     private DateTimeOffset? _lastSync;
     private CommandKeyTracker? _keys;
     private Guid? _matchingLineId;
-    private Guid? _shownOrderId;
+    private string? _shownOrderKey;
     private string? _message;
     private string? _refreshError;
     private string? _stockError;
@@ -256,6 +264,13 @@
     /// <summary>Gets or sets the imported (Faire or Etsy) order to show alone, or <see langword="null"/> for the combined view.</summary>
     [Parameter]
     public Guid? FaireOrderId { get; set; }
+
+    /// <summary>Gets or sets the Shopify order to show alone.</summary>
+    [Parameter]
+    public Guid? ShopifyOrderId { get; set; }
+
+    private ShopifyOrdersResponse? _shopifyOrders;
+    private string? _shopifyOrdersError;
 
     /// <summary>Gets or sets the filters the combined view starts with, for example from a dashboard link.</summary>
     [Parameter]
@@ -288,22 +303,28 @@
 
     private PlanOrder? ShownPlanOrder => _view?.Orders.FirstOrDefault(order => string.Equals(order.Key, OrderKey, StringComparison.Ordinal));
 
-    private string BatchReturnUrl => FaireOrderId is Guid id ? $"order-planning/faire/{id:D}?batches=open" : "order-planning";
+    private string BatchReturnUrl => ShownPlanOrder is { } order && OrderHref(order) is string href ? href + "?batches=open" : "order-planning";
 
     private void OpenBatches(PlanOrder order)
     {
-        if (order.OrderId is Guid id && FaireOrderId != id)
+        if (order.OrderId is Guid && !string.Equals(order.Key, OrderKey, StringComparison.Ordinal) && OrderHref(order) is string href)
         {
-            Navigation.NavigateTo($"order-planning/faire/{id:D}?batches=open");
+            Navigation.NavigateTo(href + "?batches=open");
             return;
         }
 
         _batchesOpen = true;
     }
 
-    private bool IsSingleOrder => FaireOrderId is not null;
+    private bool IsSingleOrder => FaireOrderId is not null || ShopifyOrderId is not null;
 
-    private string? OrderKey => FaireOrderId is Guid id ? OrderSources.FaireKey(id) : null;
+    private string? OrderKey => FaireOrderId is Guid id ? OrderSources.FaireKey(id) : ShopifyOrderId is Guid shopifyId ? OrderSources.ShopifyKey(shopifyId) : null;
+
+    private ShopifyOrderResponse? ShownShopifyOrder => ShopifyOrderId is Guid id ? _shopifyOrders?.Orders.FirstOrDefault(order => order.Id == id) : null;
+
+    // Shopify's workshop counts and the reserved units decided per variant, from the last Shopify order refresh.
+    private IReadOnlyDictionary<Guid, ShopifyVariantReservationResponse> ReservationDetails =>
+        (_shopifyOrders?.Variants ?? []).ToDictionary(item => item.VariantId);
 
     private string ScopeKey => OrderKey ?? AllScopeKey;
 
@@ -314,15 +335,21 @@
 
     private FaireOrderResponse? ShownOrder => FaireOrderId is Guid id ? _orders.FirstOrDefault(order => order.Id == id) : null;
 
-    private string Heading => ShownOrder is { } order ? PenguinPlank.Web.Operations.DashboardSummaryBuilder.OrderTitle(OrderSources.ChannelName(order), order.OrderNumber, order.RetailerName) : "Order planning";
+    private string Heading => ShownOrder is { } order
+        ? PenguinPlank.Web.Operations.DashboardSummaryBuilder.OrderTitle(OrderSources.ChannelName(order), order.OrderNumber, order.RetailerName)
+        : ShownShopifyOrder is { } shopify ? $"Shopify order {shopify.Name}" : "Order planning";
 
     private string SubHeading => ShownOrder is { } order
         ? $"Ships by {order.ShipDate.ToString("d", CultureInfo.CurrentCulture)}. Its share of stock comes from the plan of every open order."
-        : $"All open orders ({_view?.Orders.Count ?? 0}){(_filter.IsActive ? ", filtered" : string.Empty)}";
+        : ShownShopifyOrder is { } shopify
+            ? $"{ShopifyText.Deadline(shopify)}. Shopify status: {ShopifyText.Status(shopify.FulfillmentStatus)}. Its share of stock comes from the plan of every open order."
+            : $"All open orders ({_view?.Orders.Count ?? 0}){(_filter.IsActive ? ", filtered" : string.Empty)}";
 
     private string ScopeLabel => ShownOrder is { } order
         ? $"{OrderSources.ChannelName(order)} order {order.OrderNumber} (ships {order.ShipDate.ToString("d", CultureInfo.CurrentCulture)})"
-        : $"All open orders ({_view?.Orders.Count ?? 0}){FilterLabel}";
+        : ShownShopifyOrder is { } shopify
+            ? $"Shopify order {shopify.Name} ({ShopifyText.Deadline(shopify)})"
+            : $"All open orders ({_view?.Orders.Count ?? 0}){FilterLabel}";
 
     private string FilterLabel
     {
@@ -364,7 +391,9 @@
             : [.. _view.LumberItems.Where(item => _lumber.MissingRecipeVariantIds.Contains(item.VariantId) || _lumber.InvalidRecipeVariantIds.Contains(item.VariantId))
                 .Select(item => (item.VariantId, item.Title))];
 
-    private string? OrderHref(PlanOrder order) => order.OrderId is Guid id ? $"order-planning/faire/{id:D}" : null;
+    private string? OrderHref(PlanOrder order) => order.OrderId is Guid id
+        ? order.Channel == OrderChannel.Shopify ? $"order-planning/shopify/{id:D}" : $"order-planning/faire/{id:D}"
+        : null;
 
     public void Dispose()
     {
@@ -375,7 +404,7 @@
     protected override async Task OnInitializedAsync()
     {
         _keys = new CommandKeyTracker(KeyGenerator);
-        _shownOrderId = FaireOrderId;
+        _shownOrderKey = OrderKey;
         _batchesOpen = ShowBatches;
         if (InitialFilter is { IsActive: true } initial)
         {
@@ -385,16 +414,16 @@
             _filter = new PlanFilter(new HashSet<OrderChannel>(_channels), _shipBy, _shipFrom);
         }
 
-        // Opening the page only reads: it never runs a Shopify sync. Refresh inventory does that on request.
+        // Opening the page only reads: it never runs a Shopify sync. Refresh Shopify does that on request.
         await LoadConnectionsAsync();
         await LoadOrdersAsync();
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_shownOrderId != FaireOrderId && _plan is not null)
+        if (!string.Equals(_shownOrderKey, OrderKey, StringComparison.Ordinal) && _plan is not null)
         {
-            _shownOrderId = FaireOrderId;
+            _shownOrderKey = OrderKey;
             _batchesOpen = ShowBatches;
             await RebuildViewAsync();
         }
@@ -440,13 +469,23 @@
         }
 
         _orders = result.Value!;
+        await LoadShopifyOrdersAsync();
         await LoadInProgressBatchesAsync();
         await RecalculateAsync();
+    }
+
+    // Reads the local Shopify order snapshot; it never calls Shopify. A failed read plans without Shopify orders and says so.
+    private async Task LoadShopifyOrdersAsync()
+    {
+        ApiResult<ShopifyOrdersResponse> result = await ShopifyOrdersApi.GetAsync(_disposed.Token);
+        _shopifyOrders = result.Value;
+        _shopifyOrdersError = result.Error is null ? null : "Shopify orders could not be loaded, so they are not in the plan. " + CatalogMessages.DescribeLoad(result.Error);
     }
 
     private List<PlanOrder> BuildOrders()
     {
         List<PlanOrder> orders = [.. OpenOrders.Select(order => OrderSources.FromFaire(order, Basket.OrdersAlreadyInShopify.Contains(order.Id)))];
+        orders.AddRange((_shopifyOrders?.Orders ?? []).Where(order => order.IsPlanned).Select(OrderSources.FromShopify).Where(order => order.Lines.Count > 0));
         if (OrderSources.FromManual(Basket.Items) is { } manual)
         {
             orders.Add(manual);
@@ -465,7 +504,7 @@
         Dictionary<Guid, StockLookup> stock = [];
         if (_inventoryUncertain)
         {
-            _stockError = "A Shopify update or its local refresh could not be confirmed. Refresh inventory before relying on the plan.";
+            _stockError = "A Shopify update or its local refresh could not be confirmed. Refresh Shopify before relying on the plan.";
         }
         else if (variantIds.Length > 0)
         {
@@ -491,7 +530,7 @@
         _stock = stock;
         try
         {
-            _plan = OrderAllocator.Allocate(orders, _stock);
+            _plan = OrderAllocator.Allocate(orders, _stock, OrderSources.Reservations(_shopifyOrders));
         }
         catch (OverflowException)
         {
@@ -654,11 +693,23 @@
             return;
         }
 
-        if (await RunAsync(() => FaireApi.MapAsync(lineId, variantId, line.ETag)))
+        // A Shopify order line's match is stored with the Shopify snapshot and survives refreshes.
+        bool isShopifyLine = _shopifyOrders?.Orders.Any(order => order.Lines.Any(candidate => candidate.Id == lineId)) == true;
+        if (await RunAsync(() => isShopifyLine ? ShopifyOrdersApi.SetLineVariantAsync(lineId, variantId, line.ETag) : FaireApi.MapAsync(lineId, variantId, line.ETag)))
         {
             _matchingLineId = null;
         }
     }
+
+    private Task SetShopifyShipByAsync((ShopifyOrderResponse Order, DateOnly? ShipBy) change) =>
+        RunAsync(() => ShopifyOrdersApi.SetShipByAsync(change.Order.Id, change.ShipBy, change.Order.ETag));
+
+    private Task SetDuplicateDecisionAsync((ShopifyOrderResponse Order, string Decision) change) =>
+        RunAsync(() => ShopifyOrdersApi.SetDuplicateDecisionAsync(change.Order.Id, change.Decision, change.Order.ETag));
+
+    // Linking stores the Shopify order name on the Faire order, so the Shopify order is planned once, through the Faire order.
+    private Task LinkFaireAsync((ShopifyOrderResponse Order, FaireOrderResponse Faire) link) =>
+        RunAsync(() => FaireApi.LinkShopifyOrderAsync(link.Faire.Id, link.Order.Name, link.Faire.ETag));
 
     private async Task KeepMatchAsync(PlanLine line)
     {
@@ -800,13 +851,22 @@
             }
         }
 
-        _refreshError = failures.Count == 0 ? null : string.Join(" ", failures);
         if (failures.Count == 0)
         {
             _inventoryUncertain = false;
         }
 
+        // Orders are read after inventory, so reserved units are checked against the counts just synced. A failed order read
+        // keeps the last successful snapshot, which the status row shows as stale.
+        ApiResult<ShopifyOrderRefreshResponse> orders = await ShopifyOrdersApi.RefreshAsync(_disposed.Token);
+        if (orders.Error is not null)
+        {
+            failures.Add("Shopify orders: " + DescribeSyncFailure(orders.Error));
+        }
+
+        _refreshError = failures.Count == 0 ? null : string.Join(" ", failures);
         await LoadSyncTimeAsync();
+        await LoadShopifyOrdersAsync();
         _refreshing = false;
         await RecalculateAsync();
     }

@@ -145,7 +145,7 @@
 
             _message = result.Value!.LocalInventoryRefreshed
                 ? "Shopify inventory was updated and local inventory refreshed."
-                : "Shopify inventory was updated, but local inventory refresh failed. Use Refresh inventory before relying on the plan.";
+                : "Shopify inventory was updated, but local inventory refresh failed. Use Refresh Shopify before relying on the plan.";
             await OnUpdated.InvokeAsync(result.Value.LocalInventoryRefreshed);
         }
         finally { _busy = false; }

@@ -1,0 +1,56 @@
+@using PenguinPlank.Contracts.Fulfillment
+@using PenguinPlank.Web.Fulfillment
+@* How fresh the local Shopify order snapshot is. Refresh Shopify reads orders again; a failed read keeps the last snapshot. *@
+<div id="shopify-orders-status" class="d-flex flex-wrap align-items-center gap-2 small border rounded px-2 py-1 mb-3 no-print" role="group" aria-label="Shopify orders status">
+    <span><strong>Shopify orders:</strong></span>
+    @if (LoadError is not null)
+    {
+        <span id="shopify-orders-load-error" class="text-warning-emphasis">@LoadError</span>
+    }
+    else if (Snapshot is null)
+    {
+        <span>Loading...</span>
+    }
+    else if (!Snapshot.IsConnected)
+    {
+        <span id="shopify-orders-not-connected" class="text-body-secondary">@(Snapshot.ConnectionProblem ?? "Not connected.")</span>
+    }
+    else
+    {
+        <span>Last successful read: <span id="shopify-orders-last" class="@(IsStale ? "text-warning-emphasis fw-semibold" : string.Empty)">@PlanText.SyncTime(Snapshot.LastSuccessAtUtc)</span></span>
+        <span aria-hidden="true">&middot;</span>
+        <span id="shopify-orders-count">@Snapshot.Orders.Count(order => order.Closure == "Open") open</span>
+        @if (IsStale)
+        {
+            <span id="shopify-orders-stale" class="badge text-bg-warning">@(Snapshot.LastSuccessAtUtc is null ? "Never read" : "Stale")</span>
+        }
+    }
+</div>
+@if (Snapshot is { IsConnected: true, LastError: string error } && Snapshot.LastAttemptAtUtc > (Snapshot.LastSuccessAtUtc ?? DateTimeOffset.MinValue))
+{
+    <div id="shopify-orders-error" role="alert" class="alert alert-warning py-2 small no-print">
+        The last Shopify order read (@PlanText.SyncTime(Snapshot.LastAttemptAtUtc)) failed, so the plan uses the last successful read. @error
+    </div>
+}
+@if (Snapshot is { IsConnected: true, LastNote: string note })
+{
+    <div id="shopify-orders-note" class="alert alert-info py-2 small no-print">@note</div>
+}
+@code {
+    /// <summary>Gets or sets the local Shopify order snapshot, or <see langword="null"/> while loading or when it failed.</summary>
+    [Parameter]
+    public ShopifyOrdersResponse? Snapshot { get; set; }
+
+    /// <summary>Gets or sets why the snapshot could not be loaded.</summary>
+    [Parameter]
+    public string? LoadError { get; set; }
+
+    /// <summary>Gets or sets the current time, for the stale check.</summary>
+    [Parameter, EditorRequired]
+    public DateTimeOffset Now { get; set; }
+
+    private bool IsStale =>
+        Snapshot is not { LastSuccessAtUtc: DateTimeOffset last }
+        || Now - last > InventoryStatusRow.StaleAfter
+        || (Snapshot.LastAttemptAtUtc is DateTimeOffset attempt && attempt > last);
+}

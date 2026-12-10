@@ -7,7 +7,11 @@
             <div class="card-body py-2">
                 <h3 class="h6 text-body-secondary mb-1">Ready to pull</h3>
                 <p id="summary-pull" class="h3 mb-1">@Units(Summary.Pull)</p>
-                <p class="small mb-0">from finished stock in Shopify</p>
+                <p class="small mb-0">from available finished stock in Shopify</p>
+                @if (Summary.Reserved > 0)
+                {
+                    <p id="summary-reserved" class="small mb-0">Plus @Units(Summary.Reserved) reserved in Shopify for these orders</p>
+                }
                 @if (Summary.StockUnknown > 0)
                 {
                     <p id="summary-pull-unknown" class="small text-warning-emphasis mb-0">Plus @Units(Summary.StockUnknown) with Unknown stock</p>

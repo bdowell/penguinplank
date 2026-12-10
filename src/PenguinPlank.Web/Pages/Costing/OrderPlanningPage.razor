@@ -1,15 +1,20 @@
 @page "/order-planning"
 @page "/order-planning/faire/{FaireOrderId:guid}"
+@page "/order-planning/shopify/{ShopifyOrderId:guid}"
 @using System.Globalization
 @using PenguinPlank.Web.Fulfillment
 <PageTitle>Order Planning - Penguin Plank</PageTitle>
 <OwnerOnly>
-    <OrderPlanning FaireOrderId="FaireOrderId" ShowBatches="@string.Equals(Batches, "open", StringComparison.Ordinal)" InitialFilter="InitialFilter" />
+    <OrderPlanning FaireOrderId="FaireOrderId" ShopifyOrderId="ShopifyOrderId" ShowBatches="@string.Equals(Batches, "open", StringComparison.Ordinal)" InitialFilter="InitialFilter" />
 </OwnerOnly>
 @code {
     /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for every open order.</summary>
     [Parameter]
     public Guid? FaireOrderId { get; set; }
+
+    /// <summary>Gets or sets the Shopify order to show alone.</summary>
+    [Parameter]
+    public Guid? ShopifyOrderId { get; set; }
 
     /// <summary>Gets or sets "open" to open the order's batch panel, for example when coming back from the recipe editor.</summary>
     [SupplyParameterFromQuery(Name = "batches")]
@@ -28,7 +33,7 @@
     public string? ShipTo { get; set; }
 
     private PlanFilter? InitialFilter =>
-        FaireOrderId is not null
+        FaireOrderId is not null || ShopifyOrderId is not null
             ? null
             : new PlanFilter(
                 Enum.TryParse(Channel, ignoreCase: true, out OrderChannel channel) ? new HashSet<OrderChannel> { channel } : new HashSet<OrderChannel>(),

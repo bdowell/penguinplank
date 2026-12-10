@@ -32,7 +32,8 @@ public sealed record PlanFilter(IReadOnlySet<OrderChannel> Channels, DateOnly? S
 /// <param name="NeedsShopifyLink">Units on orders marked as entered in Shopify without a link.</param>
 /// <param name="Unmatched">Units not matched to a catalog variant.</param>
 /// <param name="MatchCheck">Units to make whose matched SKU differs from the source SKU and is not confirmed.</param>
-public sealed record PlanSummary(int Ordered, int Pull, int Make, int StockUnknown, int NeedsShopifyLink, int Unmatched, int MatchCheck)
+/// <param name="Reserved">The units ready to pull from stock Shopify reserves for the orders, counted apart from <paramref name="Pull"/>.</param>
+public sealed record PlanSummary(int Ordered, int Pull, int Make, int StockUnknown, int NeedsShopifyLink, int Unmatched, int MatchCheck, int Reserved = 0)
 {
     /// <summary>Gets every unit that is neither pull nor make.</summary>
     public int Unresolved => StockUnknown + NeedsShopifyLink + Unmatched;
@@ -50,6 +51,7 @@ public sealed record PlanSummary(int Ordered, int Pull, int Make, int StockUnkno
 /// <param name="ShipBy">The earliest ship-by date of its lines.</param>
 /// <param name="Available">The variant's Shopify available quantity, or <see langword="null"/> when unknown.</param>
 /// <param name="Lines">The order lines, in allocation order.</param>
+/// <param name="Reserved">The units to pull from stock Shopify reserves for the orders.</param>
 public sealed record PlanVariantGroup(
     Guid VariantId,
     string Title,
@@ -61,7 +63,8 @@ public sealed record PlanVariantGroup(
     int Unresolved,
     DateOnly? ShipBy,
     int? Available,
-    IReadOnlyList<LineAllocation> Lines)
+    IReadOnlyList<LineAllocation> Lines,
+    int Reserved = 0)
 {
     /// <summary>Gets a value indicating whether a line's source SKU differs from the matched SKU.</summary>
     public bool HasSkuDifference => Lines.Any(line => line.Line.SkuDiffers);
@@ -84,7 +87,12 @@ public sealed record PlanViewModel(
     PlanSummary Summary,
     IReadOnlyList<PlanVariantGroup> Groups,
     IReadOnlyList<LineAllocation> Unmatched,
-    IReadOnlyList<MakeItem> LumberItems);
+    IReadOnlyList<MakeItem> LumberItems)
+{
+    /// <summary>Gets the shown Shopify orders that have no deadline, oldest first. They plan after every dated order.</summary>
+    public IReadOnlyList<PlanOrder> NeedsDeadline =>
+        [.. Orders.Where(order => order.Shopify is { NeedsDeadline: true }).OrderBy(order => order.OrderedAtUtc ?? DateTimeOffset.MaxValue).ThenBy(order => order.Number, StringComparer.Ordinal)];
+}
 
 /// <summary>Builds a view from the one allocation of every open order.</summary>
 public static class PlanViewBuilder
@@ -112,7 +120,8 @@ public static class PlanViewBuilder
             UnitsIn(lines, AllocationState.StockUnknown),
             UnitsIn(lines, AllocationState.NeedsShopifyLink),
             UnitsIn(lines, AllocationState.Unmatched),
-            lines.Where(line => line.Line.MatchNeedsCheck).Sum(line => line.Make));
+            lines.Where(line => line.Line.MatchNeedsCheck).Sum(line => line.Make),
+            lines.Sum(line => line.Reserved));
         PlanVariantGroup[] groups =
         [
             .. lines.Where(line => line.Line.VariantId is not null)
@@ -128,7 +137,8 @@ public static class PlanViewBuilder
                     group.Sum(line => line.Unresolved),
                     group.Select(line => line.Order.ShipBy).Where(date => date is not null).Min(),
                     group.First().Available,
-                    [.. group]))
+                    [.. group],
+                    group.Sum(line => line.Reserved)))
                 .OrderByDescending(group => group.Make)
                 .ThenByDescending(group => group.Unresolved)
                 .ThenBy(group => group.ShipBy is null)

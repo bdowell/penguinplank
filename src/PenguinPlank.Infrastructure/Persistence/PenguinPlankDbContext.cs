@@ -168,6 +168,15 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
 
     public DbSet<ShopifyInventorySnapshot> ShopifyInventorySnapshots => Set<ShopifyInventorySnapshot>();
 
+    /// <summary>The local snapshot of Shopify orders read for planning.</summary>
+    public DbSet<ShopifyOrder> ShopifyOrders => Set<ShopifyOrder>();
+
+    /// <summary>The lines of the Shopify order snapshot.</summary>
+    public DbSet<ShopifyOrderLine> ShopifyOrderLines => Set<ShopifyOrderLine>();
+
+    /// <summary>The outcome of the last Shopify order read per connection.</summary>
+    public DbSet<ShopifyOrderSyncState> ShopifyOrderSyncStates => Set<ShopifyOrderSyncState>();
+
     /// <summary>Incremental sync cursors per connection + resource.</summary>
     public DbSet<SyncCheckpoint> SyncCheckpoints => Set<SyncCheckpoint>();
 

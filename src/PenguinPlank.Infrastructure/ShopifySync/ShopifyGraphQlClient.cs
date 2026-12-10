@@ -18,7 +18,7 @@ namespace PenguinPlank.Infrastructure.ShopifySync;
 /// The access token is resolved on the server, sent only in the <c>X-Shopify-Access-Token</c> header to the
 /// connection's <c>*.myshopify.com</c> host, and never appears in a returned error.
 /// </remarks>
-public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopifyInventoryWriter, IShopifyOrderReader
+public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopifyInventoryWriter, IShopifyOrderReader, IShopifyOpenOrderReader
 {
     private const string TokenHeader = "X-Shopify-Access-Token";
     private const int MaxPages = 10_000;
@@ -393,7 +393,7 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
     // Shopify refused the token or a scope the query needs, for example read_orders.
     private sealed class ShopifyAccessDeniedException(string message) : ShopifyReadException(message);
 
-    private sealed class Session(ShopifyGraphQlClient client, Uri endpoint, string token, string credentialReference, CancellationToken cancellationToken)
+    private sealed partial class Session(ShopifyGraphQlClient client, Uri endpoint, string token, string credentialReference, CancellationToken cancellationToken)
     {
         public async Task<IReadOnlyList<ShopifyInventoryAtLocation>> ReadItemLevelsAsync(string itemId)
         {

@@ -1,3 +1,4 @@
+using PenguinPlank.Contracts.Fulfillment;
 using PenguinPlank.Contracts.Wholesale;
 
 namespace PenguinPlank.Web.Fulfillment;
@@ -24,7 +25,7 @@ public static class OrderSources
     public static IReadOnlyList<OrderSourceStatus> Describe() =>
     [
         new(OrderChannel.Faire, true, "Imported from Faire packing slips."),
-        new(OrderChannel.Shopify, false, "Shopify orders are not read yet: the Shopify connection reads products, inventory and locations only. Link a Faire order to its Shopify order by number."),
+        new(OrderChannel.Shopify, true, "Read from Shopify with Refresh Shopify (read-only). A Shopify order linked to a Faire order is planned once, through the Faire order."),
         new(OrderChannel.Etsy, true, "Imported from Etsy packing slips. Etsy orders are not entered in Shopify."),
     ];
 
@@ -32,6 +33,84 @@ public static class OrderSources
     /// <param name="orderId">The stored order.</param>
     /// <returns>The key.</returns>
     public static string FaireKey(Guid orderId) => "faire:" + orderId.ToString("N");
+
+    /// <summary>Gets the plan key of a Shopify order.</summary>
+    /// <param name="orderId">The local Shopify order.</param>
+    /// <returns>The key.</returns>
+    public static string ShopifyKey(Guid orderId) => "shopify:" + orderId.ToString("N");
+
+    /// <summary>
+    /// Converts a Shopify order the server plans as Shopify demand: only its unfulfilled units assigned to the workshop are
+    /// planned. Its deadline is Shopify's fulfill-by date, else the owner's planning date; it is never taken from the order date.
+    /// </summary>
+    /// <param name="order">The order.</param>
+    /// <returns>The plan order.</returns>
+    public static PlanOrder FromShopify(ShopifyOrderResponse order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        ShopifyOrderLineResponse[] lines = [.. order.Lines.Where(line => line.RemainingAtWorkshop > 0)];
+        return new PlanOrder(
+            ShopifyKey(order.Id),
+            order.Id,
+            OrderChannel.Shopify,
+            order.Name,
+            order.ShopifyShipBy ?? order.PlanningShipBy,
+            null,
+            false,
+            [
+                .. lines.Select((line, position) => new PlanLine(
+                    position,
+                    line.Id,
+                    line.VariantId,
+                    line.VariantLabel ?? line.Title,
+                    null,
+                    line.MatchedSku,
+                    line.Sku,
+                    string.IsNullOrWhiteSpace(line.VariantTitle) ? line.Title : $"{line.Title} – {line.VariantTitle}",
+                    line.RemainingAtWorkshop,
+                    true,
+                    null,
+                    null,
+                    line.ETag)),
+            ],
+            order.ETag,
+            null,
+            order.OrderedAtUtc,
+            new ShopifyOrderInfo(
+                order.FulfillmentStatus,
+                order.FinancialStatus,
+                order.IsPaymentPending,
+                order.HoldReason,
+                order.Location,
+                order.ShopifyShipBy,
+                order.PlanningShipBy,
+                order.SuspectedDuplicate,
+                order.Lines.Sum(line => line.RemainingElsewhere),
+                order.ProductionNotes));
+    }
+
+    /// <summary>Gets the reserved units the server credited to each plan order and variant.</summary>
+    /// <param name="snapshot">The Shopify order snapshot.</param>
+    /// <returns>Reserved units per plan key and variant.</returns>
+    public static IReadOnlyDictionary<(string OrderKey, Guid VariantId), int> Reservations(ShopifyOrdersResponse? snapshot)
+    {
+        var units = new Dictionary<(string, Guid), int>();
+        foreach (ShopifyReservationResponse item in snapshot?.Reservations ?? [])
+        {
+            string? key = item.Channel switch
+            {
+                "Shopify" => ShopifyKey(item.OrderId),
+                "Faire" => FaireKey(item.OrderId),
+                _ => null,
+            };
+            if (key is not null && item.Units > 0)
+            {
+                units[(key, item.VariantId)] = units.GetValueOrDefault((key, item.VariantId)) + item.Units;
+            }
+        }
+
+        return units;
+    }
 
     /// <summary>Converts an open imported order: a Faire order, or an Etsy order, which is never linked to a Shopify order.</summary>
     /// <param name="order">The order.</param>
