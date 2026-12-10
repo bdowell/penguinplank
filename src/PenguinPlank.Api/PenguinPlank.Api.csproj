@@ -14,12 +14,13 @@
     <UserSecretsId>4a054033-bb8e-4187-a8c8-12692c79667f</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!--
       UseBlazorFrameworkFiles: hosts the PenguinPlank.Web WebAssembly client (task 17.6). Pinned to
-      10.0.14, the first patch fixing GHSA-qjpx-jqm5-h2c4 and GHSA-g27p-qf6j-c96c (10.0.12 fails NU1903).
+      10.0.16, the first patch fixing GHSA-qjpx-jqm5-h2c4, GHSA-g27p-qf6j-c96c, GHSA-rqwp-67g9-2w53 and
+      GHSA-47j5-f64q-w7xc (earlier patches fail NU1902/NU1903). The other ASP.NET Core and EF Core packages use the same patch.
     -->
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.14" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.16" />
     <!--
       The composition root registers the EF Core DbContext (AddDbContext / UseSqlServer),
       so it references the SqlServer provider directly. Pinned to the same EF Core 10
@@ -27,7 +28,7 @@
       (the ASP.NET Core shared framework otherwise pulls an older EF Core version,
       producing an MSB3277/CS1705 assembly-version conflict).
     -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <!-- Security pin for the SqlClient transitive dependency; see PenguinPlank.Infrastructure.csproj. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
   </ItemGroup>
