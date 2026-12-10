@@ -84,6 +84,8 @@ public sealed class EfProductionBatchStore : IProductionBatchStore
             SourceOrderChannel = record.SourceOrder?.Channel,
             SourceOrderId = record.SourceOrder?.OrderId,
             SourceOrderNumber = record.SourceOrder?.OrderNumber,
+            EventId = record.EventId,
+            TargetDateFromEvent = record.TargetDateFromEvent,
         });
 
         _dbContext.ProductionBatchLines.AddRange(record.Lines.Select(line => new ProductionBatchLine
@@ -100,6 +102,15 @@ public sealed class EfProductionBatchStore : IProductionBatchStore
         }));
 
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<BatchEventFacts?> GetEventAsync(Guid eventId, CancellationToken cancellationToken)
+    {
+        Dictionary<Guid, BatchEventFacts> facts = await BatchEventFactsQuery
+            .ReadAsync(_dbContext, [eventId], TimeZoneInfo.FindSystemTimeZoneById(PenguinPlank.Domain.Common.LocalDateConverter.BusinessTimeZoneId), cancellationToken)
+            .ConfigureAwait(false);
+        return facts.GetValueOrDefault(eventId);
     }
 
     /// <inheritdoc />

@@ -66,7 +66,8 @@ public static class OrderSources
                     line.SkuVariantLabel,
                     line.ETag)),
             ],
-            order.ETag);
+            order.ETag,
+            order.RetailerName);
     }
 
     /// <summary>Checks whether an imported order came from Etsy.</summary>

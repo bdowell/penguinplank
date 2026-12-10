@@ -21,6 +21,15 @@ public sealed class FaireOrder : VersionedEntity
 
     /// <summary>Gets or sets when the order was marked shipped; an order is open until then.</summary>
     public DateTimeOffset? ShippedAtUtc { get; set; }
+
+    /// <summary>Gets or sets the retailer (store) that placed the order, or <see langword="null"/> when unknown.</summary>
+    public string? RetailerName { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the owner entered or corrected <see cref="RetailerName"/> by hand, so a reimported packing slip
+    /// keeps it unless the owner asks to replace it.
+    /// </summary>
+    public bool RetailerNameSetManually { get; set; }
 }
 /// <summary>A slip line with an explicitly reviewed optional catalog mapping.</summary>
 public sealed class FaireOrderLine : VersionedEntity

@@ -28,6 +28,10 @@
                         {
                             <strong>@order.Number</strong>
                         }
+                        @if (order.RetailerName is string retailer)
+                        {
+                            <span class="ms-1">@retailer</span>
+                        }
                         <span class="text-body-secondary">&middot; ships @(order.ShipBy?.ToString("d", CultureInfo.CurrentCulture) ?? "no date") &middot; @order.Lines.Sum(line => line.Quantity) units</span>
                     </div>
                     @if (unmatched > 0)

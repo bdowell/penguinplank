@@ -36,6 +36,12 @@ public record ProductionBatchView
     /// <summary>The customer order the batch was made for, if any.</summary>
     public PenguinPlank.Domain.Production.BatchSourceOrder? SourceOrder { get; init; }
 
+    /// <summary>The Event this stock batch is prepared for, if any.</summary>
+    public PenguinPlank.Domain.Production.BatchEventFacts? Event { get; init; }
+
+    /// <summary>Whether the target date is the linked Event's date because no production deadline was entered.</summary>
+    public bool TargetDateFromEvent { get; init; }
+
     /// <summary>The variant the batch makes (its first line's variant).</summary>
     public Guid VariantId { get; init; }
 }

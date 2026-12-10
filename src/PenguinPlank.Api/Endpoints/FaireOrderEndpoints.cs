@@ -20,8 +20,19 @@ public static class FaireOrderEndpoints
                 [.. order.Lines.Select(line => new FaireOrderLineResponse(line.Id, line.Sku, line.Description, line.Quantity,
                     line.UnitPrice, line.VariantId, line.VariantLabel, line.ETag, line.ProductDescription,
                     line.MatchedSku, line.SkuVariantId, line.SkuVariantLabel, line.MatchVerified))],
-                order.ETag, order.ShopifyOrderReference, order.ShippedAtUtc, order.Source)));
+                order.ETag, order.ShopifyOrderReference, order.ShippedAtUtc, order.RetailerName, order.RetailerNameSetManually, order.Source)));
         });
+        group.MapPut("/{orderId:guid}/retailer", (
+            Guid orderId, FaireRetailerNameContract body, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
+            WithIfMatchAsync(context, antiforgery, eTag => catalog.SetRetailerNameAsync(orderId, body?.RetailerName, eTag, context.RequestAborted)))
+            .WithSummary("Set an order's retailer name by hand, or clear it with a blank name");
+
+        // Deadlines of open orders for every signed-in role: order number, retailer, ship-by date and units only.
+        routes.MapGet("/api/v1/order-deadlines", async (IFaireOrderCatalog catalog, HttpContext context) =>
+        {
+            IReadOnlyList<OrderDeadlineView> deadlines = await catalog.ListOpenDeadlinesAsync(context.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(deadlines.Select(item => new OrderDeadlineResponse(item.OrderId, item.Channel, item.OrderNumber, item.RetailerName, item.ShipDate, item.OrderedUnits)));
+        }).RequireAuthorization(AuthorizationPolicyNames.StaffOrOwner);
         group.MapPut("/lines/{lineId:guid}/verify-match", (Guid lineId, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
             WithIfMatchAsync(context, antiforgery, eTag => catalog.VerifyLineMatchAsync(lineId, eTag, context.RequestAborted)))
             .WithSummary("Confirm a match whose catalog SKU differs from the packing slip");
@@ -104,7 +115,12 @@ public static class FaireOrderEndpoints
             await buffer.WriteAsync(chunk.AsMemory(0, read), context.RequestAborted).ConfigureAwait(false);
         }
 
-        Result<Guid> result = await importer.ExecuteAsync(buffer.ToArray(), key, ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
-        return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.Ok(new FaireImportResponse(result.Value));
+        bool replace = string.Equals(context.Request.Query["replaceRetailerName"], "true", StringComparison.OrdinalIgnoreCase);
+        Result<FaireImportOutcome> result = await importer
+            .ExecuteAsync(buffer.ToArray(), replace, key, ActorContextResolver.Resolve(context.User), context.RequestAborted)
+            .ConfigureAwait(false);
+        return result.IsFailure
+            ? CatalogResults.Problem(result.Error, context)
+            : Results.Ok(new FaireImportResponse(result.Value.OrderId, result.Value.AlreadyCataloged, result.Value.RetailerNameUpdated));
     }
 }

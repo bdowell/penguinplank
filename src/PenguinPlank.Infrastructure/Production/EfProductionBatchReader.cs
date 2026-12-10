@@ -69,8 +69,13 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
                 batch.SourceOrderChannel,
                 batch.SourceOrderId,
                 batch.SourceOrderNumber,
+                batch.EventId,
+                batch.TargetDateFromEvent,
             })
             .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        Dictionary<Guid, BatchEventFacts> events = await BatchEventFactsQuery
+            .ReadAsync(_dbContext, [.. rows.Where(row => row.EventId != null).Select(row => row.EventId!.Value)], _businessTimeZone, cancellationToken)
             .ConfigureAwait(false);
 
         ProductionBatchView[] items =
@@ -81,7 +86,9 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
                 WorkflowId = row.ProductionWorkflowId,
                 Status = row.Status,
                 Priority = row.Priority,
-                TargetDate = ToLocalDate(row.TargetDate),
+                TargetDate = EffectiveTarget(row.TargetDate, row.TargetDateFromEvent, row.EventId, events),
+                Event = row.EventId is Guid rowEvent ? events.GetValueOrDefault(rowEvent) : null,
+                TargetDateFromEvent = row.TargetDateFromEvent,
                 PlannedQuantity = row.PlannedQuantity,
                 CompletedQuantity = row.CompletedQuantity,
                 CreatedAtUtc = row.CreatedAtUtc,
@@ -118,6 +125,8 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
                 candidate.SourceOrderChannel,
                 candidate.SourceOrderId,
                 candidate.SourceOrderNumber,
+                candidate.EventId,
+                candidate.TargetDateFromEvent,
             })
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -125,6 +134,10 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
         {
             return null;
         }
+
+        Dictionary<Guid, BatchEventFacts> batchEvents = batch.EventId is Guid linkedEvent
+            ? await BatchEventFactsQuery.ReadAsync(_dbContext, [linkedEvent], _businessTimeZone, cancellationToken).ConfigureAwait(false)
+            : [];
 
         var lines = await _dbContext.ProductionBatchLines
             .AsNoTracking()
@@ -158,7 +171,9 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
             WorkflowId = batch.ProductionWorkflowId,
             Status = batch.Status,
             Priority = batch.Priority,
-            TargetDate = ToLocalDate(batch.TargetDate),
+            TargetDate = EffectiveTarget(batch.TargetDate, batch.TargetDateFromEvent, batch.EventId, batchEvents),
+            Event = batch.EventId is Guid detailEvent ? batchEvents.GetValueOrDefault(detailEvent) : null,
+            TargetDateFromEvent = batch.TargetDateFromEvent,
             PlannedQuantity = batch.PlannedQuantity,
             CompletedQuantity = batch.CompletedQuantity,
             CreatedAtUtc = batch.CreatedAtUtc,
@@ -233,6 +248,10 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
         return entries;
     }
 
+    // A deadline taken from the Event follows the Event's current date; an entered deadline is used as stored.
+    private DateOnly? EffectiveTarget(DateTimeOffset? stored, bool fromEvent, Guid? eventId, Dictionary<Guid, BatchEventFacts> events) =>
+        fromEvent && eventId is Guid id && events.TryGetValue(id, out BatchEventFacts? facts) ? facts.LocalDate : ToLocalDate(stored);
+
     private static PenguinPlank.Domain.Production.BatchSourceOrder? Source(string? channel, Guid? orderId, string? number) =>
         channel is null || number is null ? null : new PenguinPlank.Domain.Production.BatchSourceOrder(channel, orderId, number);
 
@@ -268,6 +287,12 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
         if (query.SourceOrderId is Guid sourceOrderId)
         {
             batches = batches.Where(batch => batch.SourceOrderId == sourceOrderId);
+        }
+
+        if (query.OpenOnly)
+        {
+            string[] closedStatuses = [.. BatchSourceOrderPolicy.ClosedStatuses];
+            batches = batches.Where(batch => batch.Status == null || !closedStatuses.Contains(batch.Status));
         }
 
         if (query.InProgressForOrders)

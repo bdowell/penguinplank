@@ -10,6 +10,9 @@ namespace PenguinPlank.Api.Endpoints;
 /// </summary>
 public static class ProductionBatchContractMapper
 {
+    private static BatchEventContract? ToContract(PenguinPlank.Domain.Production.BatchEventFacts? facts) =>
+        facts is null ? null : new BatchEventContract { EventId = facts.EventId, Name = facts.Name, Date = facts.LocalDate };
+
     private static BatchSourceOrderContract? ToContract(PenguinPlank.Domain.Production.BatchSourceOrder? source) =>
         source is null ? null : new BatchSourceOrderContract { Channel = source.Channel, OrderId = source.OrderId, OrderNumber = source.OrderNumber };
 
@@ -33,6 +36,7 @@ public static class ProductionBatchContractMapper
             SourceOrder = contract.SourceOrder is { } source
                 ? new PenguinPlank.Domain.Production.BatchSourceOrder(source.Channel, source.OrderId, source.OrderNumber)
                 : null,
+            EventId = contract.EventId,
         };
     }
 
@@ -48,6 +52,7 @@ public static class ProductionBatchContractMapper
     /// <param name="desc">Whether to sort descending.</param>
     /// <param name="sourceOrderId">An optional filter: only batches made for this stored order.</param>
     /// <param name="inProgressForOrders">Whether to list only in-progress batches made for an order.</param>
+    /// <param name="openOnly">Whether to list only batches still in production.</param>
     /// <returns>The typed query. Paging is clamped later by the reader.</returns>
     /// <exception cref="CatalogContractFormatException">
     /// Thrown when the sort field is not recognized or <paramref name="targetFrom"/> is after <paramref name="targetTo"/>.
@@ -63,7 +68,8 @@ public static class ProductionBatchContractMapper
         string? sort,
         bool desc,
         Guid? sourceOrderId = null,
-        bool inProgressForOrders = false)
+        bool inProgressForOrders = false,
+        bool openOnly = false)
     {
         if (!ProductionBatchSorting.TryParse(sort, out ProductionBatchSortField sortField))
         {
@@ -85,6 +91,7 @@ public static class ProductionBatchContractMapper
             VariantId = variantId,
             SourceOrderId = sourceOrderId,
             InProgressForOrders = inProgressForOrders,
+            OpenOnly = openOnly,
             SortField = sortField,
             Descending = desc,
             Page = CatalogQueryBinder.BuildPageRequest(page, pageSize, sort: null, desc: false),
@@ -112,6 +119,8 @@ public static class ProductionBatchContractMapper
             ETag = view.ETagToken,
             VariantId = view.VariantId,
             SourceOrder = ToContract(view.SourceOrder),
+            Event = ToContract(view.Event),
+            TargetDateFromEvent = view.TargetDateFromEvent,
         };
     }
 
@@ -136,6 +145,8 @@ public static class ProductionBatchContractMapper
             ETag = view.ETagToken,
             VariantId = view.VariantId,
             SourceOrder = ToContract(view.SourceOrder),
+            Event = ToContract(view.Event),
+            TargetDateFromEvent = view.TargetDateFromEvent,
             CanDelete = view.CanDelete,
             CancelReason = view.CancelReason,
             CanceledAtUtc = view.CanceledAtUtc,

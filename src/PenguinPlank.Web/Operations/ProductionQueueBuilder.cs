@@ -54,7 +54,7 @@ public sealed record QueueRow(
     WaitStatus Wait)
 {
     /// <summary>Gets the order filter value of the row: the order label, or <see cref="ProductionQueueBuilder.StockOrderKey"/>.</summary>
-    public string OrderKey => Batch.SourceOrderLabel ?? ProductionQueueBuilder.StockOrderKey;
+    public string OrderKey => Batch.SourceOrderLabel ?? (Batch.Event is { } linked ? ProductionQueueBuilder.EventKey(linked.EventId) : ProductionQueueBuilder.StockOrderKey);
 }
 
 /// <summary>The filters of the production queue.</summary>
@@ -98,6 +98,14 @@ public static class ProductionQueueBuilder
 
     /// <summary>The label of work made for stock.</summary>
     public const string StockLabel = "Stock";
+
+    /// <summary>The prefix of the order filter value of work prepared for an Event.</summary>
+    public const string EventKeyPrefix = "event:";
+
+    /// <summary>Gets the order filter value of work prepared for an Event.</summary>
+    /// <param name="eventId">The Event.</param>
+    /// <returns>The filter value.</returns>
+    public static string EventKey(Guid eventId) => EventKeyPrefix + eventId.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Builds the rows.</summary>
     /// <param name="view">The workshop board.</param>
@@ -241,9 +249,15 @@ public static class ProductionQueueBuilder
                 .Order(StringComparer.CurrentCultureIgnoreCase)
                 .Select(label => new QueueOption(label, label)),
         ];
-        if (rows.Any(row => row.Batch.SourceOrderLabel is null))
+        options.AddRange(rows
+            .Where(row => row.Batch.SourceOrderLabel is null && row.Batch.Event is not null)
+            .Select(row => row.Batch.Event!)
+            .DistinctBy(linked => linked.EventId)
+            .OrderBy(linked => linked.Date)
+            .Select(linked => new QueueOption(EventKey(linked.EventId), "For " + linked.Name)));
+        if (rows.Any(row => row.Batch.SourceOrderLabel is null && row.Batch.Event is null))
         {
-            options.Add(new QueueOption(StockOrderKey, StockLabel + " (no order)"));
+            options.Add(new QueueOption(StockOrderKey, StockLabel + " (no order or event)"));
         }
 
         return options;
@@ -268,7 +282,7 @@ public static class ProductionQueueBuilder
 
     private static bool Matches(QueueRow row, string search)
     {
-        string?[] fields = [row.ProductName, row.VariantName, row.Sku, row.Line.VariantLabel, row.Batch.WorkflowName, row.Line.StageName, row.Batch.SourceOrderLabel ?? StockLabel];
+        string?[] fields = [row.ProductName, row.VariantName, row.Sku, row.Line.VariantLabel, row.Batch.WorkflowName, row.Line.StageName, row.Batch.SourceOrderLabel ?? row.Batch.Event?.Name ?? StockLabel];
         return fields.Any(field => field is not null && field.Contains(search, StringComparison.OrdinalIgnoreCase));
     }
 

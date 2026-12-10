@@ -73,4 +73,13 @@ public class ProductionBatch : VersionedEntity
 
     /// <summary>The order number the batch was made for, for example a Faire order number.</summary>
     public string? SourceOrderNumber { get; set; }
+
+    /// <summary>The Event (market) this stock batch is prepared for, or <see langword="null"/> when not linked.</summary>
+    public Guid? EventId { get; set; }
+
+    /// <summary>
+    /// Whether no production deadline was entered, so the target date follows the linked Event's date. The stored target is
+    /// then the Event date at the time it was set.
+    /// </summary>
+    public bool TargetDateFromEvent { get; set; }
 }

@@ -1,5 +1,4 @@
 using PenguinPlank.Contracts.Catalog;
-using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Dashboard;
 using PenguinPlank.Contracts.Production;
 using PenguinPlank.Web.Api;
@@ -12,6 +11,7 @@ namespace PenguinPlank.Web.Operations;
 /// <param name="Variants">The active variants a new batch can use.</param>
 /// <param name="Notice">A non-fatal problem to tell the user about, or <see langword="null"/>.</param>
 /// <param name="Products">The product name, variant name and SKU of each variant, or empty when unavailable.</param>
+/// <param name="IncompleteSources">The optional sources that could not be read, so figures that use them are incomplete.</param>
 /// <param name="NextEvent">The next upcoming market, which "due before the next market" refers to, or <see langword="null"/>.</param>
 public sealed record WorkshopBoardData(
     WorkshopBoardView View,
@@ -19,7 +19,8 @@ public sealed record WorkshopBoardData(
     IReadOnlyList<VariantOption> Variants,
     string? Notice,
     IReadOnlyDictionary<Guid, ProductInfo>? Products = null,
-    NextEventInfo? NextEvent = null);
+    NextEventInfo? NextEvent = null,
+    IReadOnlyList<string>? IncompleteSources = null);
 
 /// <summary>How a variant is named in the production queue.</summary>
 /// <param name="ProductName">The product name, or the SKU when the product is unknown.</param>
@@ -40,8 +41,6 @@ public sealed record NextEventInfo(string Name, DateTimeOffset StartInstant);
 /// </remarks>
 public sealed class WorkshopBoardLoader
 {
-    private const int PageSize = 200;
-
     private readonly IProductionApiClient _production;
     private readonly IDashboardApiClient _dashboard;
     private readonly ICatalogApiClient _catalog;
@@ -76,27 +75,28 @@ public sealed class WorkshopBoardLoader
     /// <returns>The board data, or the first required failure.</returns>
     public async Task<ApiResult<WorkshopBoardData>> LoadAsync(Task<ApiResult<DashboardResponse>>? dashboardRequest, CancellationToken cancellationToken = default)
     {
-        var paging = new PagingOptions(PageSize: PageSize);
-        Task<ApiResult<PagedResponse<WorkflowResponse>>> workflowsTask = _production.ListWorkflowsAsync(includeInactive: true, paging, cancellationToken);
-        Task<ApiResult<PagedResponse<ProductionBatchResponse>>> batchesTask = _production.ListBatchesAsync(new ProductionBatchListQuery { Paging = paging }, cancellationToken);
+        // Every page is read: the board, the dashboard and their counts must cover all open batches and every variant and
+        // product they reference, not just the first page of each list.
+        Task<ApiResult<IReadOnlyList<WorkflowResponse>>> workflowsTask = PageCollector.CollectAsync(paging => _production.ListWorkflowsAsync(includeInactive: true, paging, cancellationToken));
+        Task<ApiResult<IReadOnlyList<ProductionBatchResponse>>> batchesTask = PageCollector.CollectAsync(paging => _production.ListBatchesAsync(new ProductionBatchListQuery { OpenOnly = true, Paging = paging }, cancellationToken));
         Task<ApiResult<DashboardResponse>> dashboardTask = dashboardRequest ?? _dashboard.GetDashboardAsync(cancellationToken);
-        Task<ApiResult<PagedResponse<VariantResponse>>> variantsTask = _catalog.ListVariantsAsync(new VariantListQuery { Paging = paging }, cancellationToken);
-        Task<ApiResult<PagedResponse<ProductResponse>>> productsTask = _catalog.ListProductsAsync(new ProductListQuery { IncludeArchived = true, Paging = paging }, cancellationToken);
+        Task<ApiResult<IReadOnlyList<VariantResponse>>> variantsTask = PageCollector.CollectAsync(paging => _catalog.ListVariantsAsync(new VariantListQuery { IncludeArchived = true, Paging = paging }, cancellationToken));
+        Task<ApiResult<IReadOnlyList<ProductResponse>>> productsTask = PageCollector.CollectAsync(paging => _catalog.ListProductsAsync(new ProductListQuery { IncludeArchived = true, Paging = paging }, cancellationToken));
         await Task.WhenAll(workflowsTask, batchesTask, dashboardTask, variantsTask, productsTask).ConfigureAwait(false);
 
-        ApiResult<PagedResponse<WorkflowResponse>> workflows = workflowsTask.Result;
+        ApiResult<IReadOnlyList<WorkflowResponse>> workflows = workflowsTask.Result;
         if (!workflows.IsSuccess || workflows.Value is null)
         {
             return ApiResult.Failure<WorkshopBoardData>(workflows.Error!);
         }
 
-        ApiResult<PagedResponse<ProductionBatchResponse>> batches = batchesTask.Result;
+        ApiResult<IReadOnlyList<ProductionBatchResponse>> batches = batchesTask.Result;
         if (!batches.IsSuccess || batches.Value is null)
         {
             return ApiResult.Failure<WorkshopBoardData>(batches.Error!);
         }
 
-        IEnumerable<ProductionBatchResponse> open = batches.Value.Items.Where(WorkshopBoardBuilder.IsOpenBatch);
+        IEnumerable<ProductionBatchResponse> open = batches.Value.Where(WorkshopBoardBuilder.IsOpenBatch);
         ApiResult<ProductionBatchDetailResponse>[] details = await Task
             .WhenAll(open.Select(batch => _production.GetBatchAsync(batch.BatchId, cancellationToken)))
             .ConfigureAwait(false);
@@ -107,58 +107,58 @@ public sealed class WorkshopBoardLoader
         }
 
         var notices = new List<string>();
+        var incomplete = new List<string>();
         ApiResult<DashboardResponse> dashboard = dashboardTask.Result;
         IReadOnlyList<DashboardBatchResponse> deadlines = [];
-        NextEventInfo? nextEvent = null;
         if (dashboard.IsSuccess && dashboard.Value is not null)
         {
             deadlines = dashboard.Value.ProductionDeadlines;
-            nextEvent = dashboard.Value.NextEvents
-                .OrderBy(item => item.StartInstant)
-                .Select(item => new NextEventInfo(item.Name, item.StartInstant))
-                .FirstOrDefault();
         }
         else
         {
-            notices.Add("Overdue and due-before-next-market flags are unavailable right now.");
+            notices.Add("Overdue flags are unavailable right now.");
+            incomplete.Add("overdue flags");
         }
 
-        ApiResult<PagedResponse<VariantResponse>> variants = variantsTask.Result;
-        IReadOnlyList<VariantOption> variantOptions = [];
-        if (variants.IsSuccess && variants.Value is not null)
-        {
-            variantOptions = [.. variants.Value.Items.Select(ToOption)];
-        }
-        else
+        ApiResult<IReadOnlyList<VariantResponse>> variants = variantsTask.Result;
+        IReadOnlyList<VariantResponse> allVariants = variants.IsSuccess && variants.Value is not null ? variants.Value : [];
+        if (!variants.IsSuccess || variants.Value is null)
         {
             notices.Add("Variant names are unavailable right now.");
+            incomplete.Add("variant names");
         }
 
-        Dictionary<Guid, string> labels = variantOptions.ToDictionary(option => option.VariantId, option => option.Label);
-        ApiResult<PagedResponse<ProductResponse>> products = productsTask.Result;
+        ApiResult<IReadOnlyList<ProductResponse>> products = productsTask.Result;
         Dictionary<Guid, string> productNames = products.IsSuccess && products.Value is not null
-            ? products.Value.Items.ToDictionary(product => product.ProductId, product => product.Name)
+            ? products.Value.ToDictionary(product => product.ProductId, product => product.Name)
             : [];
-        Dictionary<Guid, ProductInfo> productInfo = variants.IsSuccess && variants.Value is not null
-            ? variants.Value.Items.ToDictionary(
-                variant => variant.VariantId,
-                variant => new ProductInfo(
-                    productNames.GetValueOrDefault(variant.ProductId) ?? variant.Name ?? variant.Sku,
-                    productNames.ContainsKey(variant.ProductId) ? variant.Name : null,
-                    variant.Sku))
-            : [];
+        if (!products.IsSuccess || products.Value is null)
+        {
+            notices.Add("Product names are unavailable right now.");
+            incomplete.Add("product names");
+        }
+
+        IReadOnlyList<VariantOption> variantOptions = [.. allVariants.Where(variant => variant.IsActive).Select(ToOption)];
+        Dictionary<Guid, string> labels = allVariants.ToDictionary(variant => variant.VariantId, variant => ToOption(variant).Label);
+        Dictionary<Guid, ProductInfo> productInfo = allVariants.ToDictionary(
+            variant => variant.VariantId,
+            variant => new ProductInfo(
+                productNames.GetValueOrDefault(variant.ProductId) ?? variant.Name ?? variant.Sku,
+                productNames.ContainsKey(variant.ProductId) ? variant.Name : null,
+                variant.Sku));
         WorkshopBoardView view = WorkshopBoardBuilder.Build(
-            workflows.Value.Items,
+            workflows.Value,
             [.. details.Select(detail => detail.Value!)],
             deadlines,
             labels);
         return ApiResult.Success(new WorkshopBoardData(
             view,
-            workflows.Value.Items,
+            workflows.Value,
             variantOptions,
             notices.Count == 0 ? null : string.Join(" ", notices),
             productInfo,
-            nextEvent));
+            null,
+            incomplete));
     }
 
     private static VariantOption ToOption(VariantResponse variant) =>

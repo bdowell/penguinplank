@@ -47,6 +47,12 @@ public static class ProductionServiceCollectionExtensions
         services.AddScoped<IBatchCompletionStore, EfBatchCompletionStore>();
         services.AddScoped<CompleteBatchUseCase>();
         services.AddScoped<IBatchRemovalStore, EfBatchRemovalStore>();
+        services.AddScoped<IBatchPlanStore>(provider => new EfBatchPlanStore(
+            provider.GetRequiredService<PenguinPlankDbContext>(),
+            provider.GetRequiredService<PenguinPlank.Application.Abstractions.Concurrency.IConcurrentUpdateExecutor>(),
+            provider.GetRequiredService<TimeProvider>(),
+            TimeZoneInfo.FindSystemTimeZoneById(LocalDateConverter.BusinessTimeZoneId)));
+        services.AddScoped<UpdateBatchPlanUseCase>();
         services.AddScoped<BatchRemovalUseCase>();
 
         return services;

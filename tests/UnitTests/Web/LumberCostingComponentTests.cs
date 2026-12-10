@@ -508,7 +508,13 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         public Guid? MappedVariant { get; private set; }
         public string? SubmittedETag { get; private set; }
         public Task<ApiResult<IReadOnlyList<FaireOrderResponse>>> ListAsync() => Task.FromResult(ApiResult.Success(Orders));
-        public Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key) => throw new NotSupportedException();
+        public Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key, bool replaceRetailerName = false) => throw new NotSupportedException();
+        public List<(Guid OrderId, string? Name, string ETag)> RetailerChanges { get; } = [];
+        public Task<ApiResult> SetRetailerNameAsync(Guid orderId, string? retailerName, string eTag)
+        {
+            RetailerChanges.Add((orderId, retailerName, eTag));
+            return Task.FromResult(ApiResult.Success());
+        }
         public List<Guid> VerifiedLines { get; } = [];
         public List<(Guid OrderId, string? Reference, string ETag)> Links { get; } = [];
         public List<(Guid OrderId, bool Shipped)> ShippedChanges { get; } = [];

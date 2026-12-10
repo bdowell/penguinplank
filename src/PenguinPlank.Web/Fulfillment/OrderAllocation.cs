@@ -71,6 +71,7 @@ public sealed record PlanLine(
 /// <param name="NeedsShopifyLink">Whether it was marked as entered in Shopify but has no saved link yet.</param>
 /// <param name="Lines">Its lines.</param>
 /// <param name="ETag">The stored order's version, for link and status changes.</param>
+/// <param name="RetailerName">The retailer that placed the order, when known.</param>
 public sealed record PlanOrder(
     string Key,
     Guid? OrderId,
@@ -80,7 +81,8 @@ public sealed record PlanOrder(
     string? ShopifyOrderReference,
     bool NeedsShopifyLink,
     IReadOnlyList<PlanLine> Lines,
-    string? ETag = null)
+    string? ETag = null,
+    string? RetailerName = null)
 {
     /// <summary>Gets a value indicating whether the order is linked to a Shopify order.</summary>
     public bool IsLinkedToShopify => !string.IsNullOrWhiteSpace(ShopifyOrderReference);

@@ -32,6 +32,9 @@ public sealed record CreateBatchContract
 
     /// <summary>The customer order the batch is made for, or omitted for stock work.</summary>
     public BatchSourceOrderContract? SourceOrder { get; init; }
+
+    /// <summary>Gets the Event a stock batch is prepared for. Without a target date, the Event's date is used.</summary>
+    public Guid? EventId { get; init; }
 }
 
 /// <summary>The customer order a batch is made for.</summary>

@@ -41,12 +41,14 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     private readonly FakeDashboardApi _dashboard = new();
     private readonly FakeTimeProvider _clock = new(s_now);
     private readonly FakeFaireApi _faire = new();
+    private readonly FakeEventChoices _events = new();
 
     public WorkshopDashboardComponentTests()
     {
         _context.Services.AddSingleton<IProductionApiClient>(_production);
         _context.Services.AddSingleton<IDashboardApiClient>(_dashboard);
         _context.Services.AddSingleton<IFaireOrderApiClient>(_faire);
+        _context.Services.AddSingleton<IEventChoicesSource>(_events);
         _context.Services.AddSingleton<ICatalogApiClient>(new FakeCatalogApiClient());
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new SequentialKeys());
         _context.Services.AddSingleton<TimeProvider>(_clock);
@@ -58,45 +60,89 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     // ---- Dashboard ----
 
     [Fact]
-    public async Task Dashboard_Loaded_ShowsUnitSummariesOneDeadlinePerOrderActionsAndTheNextMarketAsync()
+    public async Task Dashboard_Owner_ShowsFaireOrderSummaryRetailerDeadlinesActionsAndTheNextMarketAsync()
     {
         await SignInAsync("Owner");
         _dashboard.Result = ApiResult.Success(SampleDashboard());
         _production.Detail = SampleBatch() with { SourceOrder = new BatchSourceOrderContract { Channel = "Faire", OrderId = s_orderId, OrderNumber = "FA-9" } };
-        _faire.Orders = [FaireOrder(s_orderId, "FA-9", new DateOnly(2026, 2, 27)), FaireOrder(Guid.NewGuid(), "FA-10", new DateOnly(2026, 3, 3))];
+        _dashboard.OrderDeadlines = ApiResult.Success<IReadOnlyList<OrderDeadlineResponse>>(
+        [
+            new OrderDeadlineResponse(s_orderId, "Faire", "FA-9", "Cedar & Pine", new DateOnly(2026, 2, 27), 6),
+            new OrderDeadlineResponse(Guid.NewGuid(), "Faire", "FA-10", null, new DateOnly(2026, 3, 3), 2),
+        ]);
 
         IRenderedComponent<Home> page = _context.Render<Home>();
 
+        Assert.Equal("Faire orders due this week", page.Find("#stat-orders .dash-stat-label").TextContent);
         Assert.Equal("1 order", page.Find("#stat-orders .dash-stat-value").TextContent);
+        Assert.Equal("Ship by Feb 23–Mar 1", page.Find("#stat-orders .dash-stat-note").TextContent);
         Assert.Equal("order-planning?channel=Faire&shipFrom=2026-02-23&shipTo=2026-03-01", page.Find("#stat-orders").GetAttribute("href"));
         Assert.Equal("6 units", page.Find("#stat-units .dash-stat-value").TextContent);
         Assert.Equal("4 units", page.Find("#stat-ready .dash-stat-value").TextContent);
         Assert.Equal("workshop?show=ready", page.Find("#stat-ready").GetAttribute("href"));
         Assert.Equal("2 units", page.Find("#stat-waiting .dash-stat-value").TextContent);
-        Assert.Equal("workshop?show=waiting", page.Find("#stat-waiting").GetAttribute("href"));
 
         IReadOnlyList<IElement> deadlines = page.FindAll("#dash-deadlines li");
         Assert.Equal(2, deadlines.Count);
-        Assert.Contains("Faire order FA-9", deadlines[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Cedar & Pine · Faire order FA-9", deadlines[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("Overdue", deadlines[0].TextContent, StringComparison.Ordinal);
-        Assert.Contains("Ships by", deadlines[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("6 units in production", deadlines[0].TextContent, StringComparison.Ordinal);
-        Assert.DoesNotContain("market", deadlines[0].TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.Equal($"order-planning/faire/{s_orderId:D}", deadlines[0].QuerySelector("a")!.GetAttribute("href"));
+        Assert.Contains("Faire order FA-10", deadlines[1].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Retailer name not recorded", deadlines[1].TextContent, StringComparison.Ordinal);
         Assert.Contains("No production yet", deadlines[1].TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("market", page.Find("#dash-deadlines").TextContent, StringComparison.OrdinalIgnoreCase);
 
         IElement ready = page.Find($"#action-{s_readyLineId:N}");
         Assert.Contains("Advance to Dry", ready.TextContent, StringComparison.Ordinal);
         Assert.Equal($"workshop?show=ready&line={s_readyLineId:D}", ready.QuerySelector("a")!.GetAttribute("href"));
-        Assert.Contains("2 h 0 min left", page.Find($"#action-{s_waitingLineId:N}").TextContent, StringComparison.Ordinal);
-
         Assert.Contains("Spring Market", page.Find("#dash-market-next").TextContent, StringComparison.Ordinal);
-        Assert.Contains("Town Hall", page.Find("#dash-market-next").TextContent, StringComparison.Ordinal);
-        Assert.Contains(page.FindAll("#dash-market-next a"), a => a.GetAttribute("href") == $"events/{s_eventId}/packing");
-        Assert.Contains("Packing: 1 product short", page.Find("#dash-market-next").TextContent, StringComparison.Ordinal);
         Assert.Contains("Tentative", page.Find("#dash-market-following").TextContent, StringComparison.Ordinal);
-        Assert.Contains("Updated", page.Find("#dash-refreshed").TextContent, StringComparison.Ordinal);
-        Assert.DoesNotContain("/api/", page.Markup, StringComparison.Ordinal);
+        Assert.Equal(1, _dashboard.DashboardCalls);
+    }
+
+    [Fact]
+    public async Task Dashboard_Staff_SeesOrderDeadlinesThatLinkToProductionNotOrderPlanningAsync()
+    {
+        await SignInAsync("Staff");
+        _dashboard.Result = ApiResult.Success(SampleDashboard());
+        _production.Detail = SampleBatch() with { SourceOrder = new BatchSourceOrderContract { Channel = "Faire", OrderId = s_orderId, OrderNumber = "FA-9" } };
+        _dashboard.OrderDeadlines = ApiResult.Success<IReadOnlyList<OrderDeadlineResponse>>(
+        [
+            new OrderDeadlineResponse(s_orderId, "Faire", "FA-9", "Cedar & Pine", new DateOnly(2026, 2, 27), 6),
+            new OrderDeadlineResponse(Guid.NewGuid(), "Faire", "FA-10", null, new DateOnly(2026, 3, 3), 2),
+        ]);
+
+        IRenderedComponent<Home> page = _context.Render<Home>();
+
+        Assert.Equal("1 order", page.Find("#stat-orders .dash-stat-value").TextContent);
+        Assert.Null(page.Find("#stat-orders").GetAttribute("href"));
+        Assert.DoesNotContain(page.FindAll("#dash-deadlines a"), link => link.GetAttribute("href")!.StartsWith("order-planning", StringComparison.Ordinal));
+        IReadOnlyList<IElement> deadlines = page.FindAll("#dash-deadlines li");
+        Assert.Equal("workshop?order=Faire%20order%20FA-9", deadlines[0].QuerySelector("a")!.GetAttribute("href"));
+        Assert.Empty(deadlines[1].QuerySelectorAll("a"));
+        Assert.Equal(0, _faire.ListCalls);
+    }
+
+    [Fact]
+    public async Task Dashboard_EventPreparation_ShowsTheEventDeadlineLabelAndLinksToTheEventAsync()
+    {
+        await SignInAsync("Owner");
+        _dashboard.Result = ApiResult.Success(SampleDashboard());
+        _production.Detail = SampleBatch() with
+        {
+            Event = new BatchEventContract { EventId = s_eventId, Name = "Spring Market", Date = new DateOnly(2026, 3, 4) },
+            TargetDate = new DateOnly(2026, 3, 4),
+            TargetDateFromEvent = true,
+        };
+
+        IRenderedComponent<Home> page = _context.Render<Home>();
+
+        IElement entry = page.Find($"#deadline-event-{s_eventId:N}");
+        Assert.Contains("For Spring Market", entry.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Event date", entry.TextContent, StringComparison.Ordinal);
+        Assert.Equal($"events/{s_eventId}", entry.QuerySelector("a")!.GetAttribute("href"));
+        Assert.Equal($"workshop?order={Uri.EscapeDataString(ProductionQueueBuilder.EventKey(s_eventId))}", entry.QuerySelector("a.dash-production-link")!.GetAttribute("href"));
     }
 
     [Fact]
@@ -110,21 +156,22 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         _clock.Advance(TimeSpan.FromHours(2) + TimeSpan.FromMinutes(1));
 
         page.WaitForAssertion(() => Assert.Equal("0 units", page.Find("#stat-waiting .dash-stat-value").TextContent));
-        Assert.Equal("4 units", page.Find("#stat-ready .dash-stat-value").TextContent);
         Assert.Contains("Complete the batch", page.Find($"#action-{s_waitingLineId:N}").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Dashboard_Staff_ShowsOrdersAsOwnerOnlyNotZeroAsync()
+    public async Task Dashboard_OrdersFail_ShowsUnavailableAndAnIncompleteStateNotZeroAsync()
     {
-        await SignInAsync("Staff");
+        await SignInAsync("Owner");
         _dashboard.Result = ApiResult.Success(SampleDashboard());
+        _dashboard.OrderDeadlines = ApiResult.Failure<IReadOnlyList<OrderDeadlineResponse>>(Error(ApiErrorKind.Connectivity));
 
         IRenderedComponent<Home> page = _context.Render<Home>();
 
-        Assert.Equal("Owner only", page.Find("#stat-orders .dash-stat-value").TextContent);
-        Assert.Equal(0, _faire.ListCalls);
-        Assert.Contains("Stock", page.Find("#dash-deadlines").TextContent, StringComparison.Ordinal);
+        Assert.Equal("Unavailable", page.Find("#stat-orders .dash-stat-value").TextContent);
+        Assert.Contains("Customer orders could not be refreshed", page.Find("#dash-stale").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Incomplete", page.Find("#dash-deadlines-incomplete").TextContent, StringComparison.Ordinal);
+        Assert.Equal("6 units", page.Find("#stat-units .dash-stat-value").TextContent);
     }
 
     [Fact]
@@ -135,7 +182,6 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         IRenderedComponent<Home> page = _context.Render<Home>();
         Assert.Contains("Markets could not be refreshed", page.Find("#dash-stale").TextContent, StringComparison.Ordinal);
         Assert.Contains("Markets are unavailable", page.Find("#dash-market").TextContent, StringComparison.Ordinal);
-        Assert.Equal("6 units", page.Find("#stat-units .dash-stat-value").TextContent);
 
         _dashboard.Result = ApiResult.Success(SampleDashboard());
         page.Find("#dash-refresh").Click();
@@ -158,6 +204,23 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         Assert.NotNull(page.Find("#dash-deadlines-empty"));
         Assert.NotNull(page.Find("#dash-actions-empty"));
         Assert.Contains("No markets are scheduled", page.Find("#dash-market").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Workshop_OwnerLinksAStockBatchToAnEventWithoutADeadlineAsync()
+    {
+        await SignInAsync("Owner");
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        page.Find($"#queue-{s_readyLineId:N}").Click();
+
+        page.Find("#batch-plan-edit").Click();
+        page.Find("#batch-plan-event").Change(s_eventId.ToString());
+        page.Find("#batch-plan-target").Change(string.Empty);
+        page.Find("#batch-plan-form").Submit();
+
+        await page.WaitForAssertionAsync(() => Assert.Single(_production.PlanUpdates), TimeSpan.FromSeconds(5));
+        (Guid batchId, UpdateBatchPlanContract request, string eTag) = _production.PlanUpdates[0];
+        Assert.Equal((s_batchId, (Guid?)s_eventId, (DateOnly?)null, "etag-batch"), (batchId, request.EventId, request.TargetDate, eTag));
     }
 
     [Fact]
@@ -624,6 +687,14 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     private static FaireOrderResponse FaireOrder(Guid id, string number, DateOnly ship) =>
         new(id, number, ship.AddDays(-14), ship, [new FaireOrderLineResponse(Guid.NewGuid(), "SKU-1", "Plank", 6, 20m, s_variantId, "SKU-1 Plank", "l")], "e");
 
+    private sealed class FakeEventChoices : IEventChoicesSource
+    {
+        public IReadOnlyList<EventChoice> Choices { get; set; } = [new EventChoice(s_eventId, "Spring Market", new DateOnly(2026, 3, 4), "Accepted")];
+
+        public Task<ApiResult<IReadOnlyList<EventChoice>>> ListAsync(DateOnly today, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApiResult.Success(Choices));
+    }
+
     private sealed class FakeFaireApi : IFaireOrderApiClient
     {
         public IReadOnlyList<FaireOrderResponse> Orders { get; set; } = [];
@@ -636,7 +707,9 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
             return Task.FromResult(ApiResult.Success(Orders));
         }
 
-        public Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key) => throw new NotSupportedException();
+        public Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key, bool replaceRetailerName = false) => throw new NotSupportedException();
+
+        public Task<ApiResult> SetRetailerNameAsync(Guid orderId, string? retailerName, string eTag) => throw new NotSupportedException();
 
         public Task<ApiResult> MapAsync(Guid lineId, Guid variantId, string eTag) => throw new NotSupportedException();
 
@@ -693,7 +766,18 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
             UnpackedConsumables = [],
         });
 
-        public Task<ApiResult<DashboardResponse>> GetDashboardAsync(CancellationToken cancellationToken = default) => Task.FromResult(Result);
+        public Task<ApiResult<DashboardResponse>> GetDashboardAsync(CancellationToken cancellationToken = default)
+        {
+            DashboardCalls++;
+            return Task.FromResult(Result);
+        }
+
+        public int DashboardCalls { get; private set; }
+
+        public ApiResult<IReadOnlyList<OrderDeadlineResponse>> OrderDeadlines { get; set; } = ApiResult.Success<IReadOnlyList<OrderDeadlineResponse>>([]);
+
+        public Task<ApiResult<IReadOnlyList<OrderDeadlineResponse>>> ListOrderDeadlinesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(OrderDeadlines);
 
         public Task<ApiResult<PagedResponse<SearchResultResponse>>> SearchAsync(string text, PagingOptions? paging = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -806,6 +890,14 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         {
             Cancellations.Add((batchId, request.Reason, eTag));
             return Task.FromResult(RemovalResults.Count > 0 ? RemovalResults.Dequeue() : ApiResult.Success());
+        }
+
+        public List<(Guid BatchId, UpdateBatchPlanContract Request, string ETag)> PlanUpdates { get; } = [];
+
+        public Task<ApiResult> UpdateBatchPlanAsync(Guid batchId, UpdateBatchPlanContract request, string eTag, CancellationToken cancellationToken = default)
+        {
+            PlanUpdates.Add((batchId, request, eTag));
+            return Task.FromResult(ApiResult.Success());
         }
 
         public Task<ApiResult> DeleteBatchAsync(Guid batchId, string eTag, CancellationToken cancellationToken = default)

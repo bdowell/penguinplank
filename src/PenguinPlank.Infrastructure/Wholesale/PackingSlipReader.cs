@@ -9,7 +9,8 @@ namespace PenguinPlank.Infrastructure.Wholesale;
 /// <param name="OrderDate">The order date.</param>
 /// <param name="ShipDate">The ship-by date.</param>
 /// <param name="Lines">The lines: SKU when the slip has one, description, quantity and unit price.</param>
-public sealed record PackingSlip(OrderSource Source, string OrderNumber, DateOnly OrderDate, DateOnly ShipDate, IReadOnlyList<FaireSlipLine> Lines);
+/// <param name="RetailerName">The retailer, when provided by the slip.</param>
+public sealed record PackingSlip(OrderSource Source, string OrderNumber, DateOnly OrderDate, DateOnly ShipDate, IReadOnlyList<FaireSlipLine> Lines, string? RetailerName = null);
 
 /// <summary>Reads a Faire or Etsy packing slip, telling them apart by their text.</summary>
 public static class PackingSlipReader
@@ -46,6 +47,6 @@ public static class PackingSlipReader
         }
 
         FaireSlip faire = FairePackingSlipParser.Parse(bytes);
-        return new PackingSlip(OrderSource.Faire, faire.OrderNumber, faire.OrderDate, faire.ShipDate, faire.Lines);
+        return new PackingSlip(OrderSource.Faire, faire.OrderNumber, faire.OrderDate, faire.ShipDate, faire.Lines, faire.RetailerName);
     }
 }

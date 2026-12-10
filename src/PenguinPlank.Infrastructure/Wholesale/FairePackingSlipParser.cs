@@ -10,7 +10,12 @@ namespace PenguinPlank.Infrastructure.Wholesale;
 public sealed record FaireSlipLine(string? Sku, string Description, int Quantity, decimal UnitPrice);
 
 /// <summary>The order information present on a Faire packing slip.</summary>
-public sealed record FaireSlip(string OrderNumber, DateOnly OrderDate, DateOnly ShipDate, IReadOnlyList<FaireSlipLine> Lines);
+/// <param name="OrderNumber">The Faire order number.</param>
+/// <param name="OrderDate">The order date.</param>
+/// <param name="ShipDate">The ship-by date.</param>
+/// <param name="Lines">The item lines.</param>
+/// <param name="RetailerName">The retailer (store) the slip ships to, when the slip names one.</param>
+public sealed record FaireSlip(string OrderNumber, DateOnly OrderDate, DateOnly ShipDate, IReadOnlyList<FaireSlipLine> Lines, string? RetailerName = null);
 
 /// <summary>Extracts the order table from a text-based Faire packing slip.</summary>
 public static partial class FairePackingSlipParser
@@ -46,7 +51,22 @@ public static partial class FairePackingSlipParser
             throw new InvalidDataException("Expected one complete Faire item table in the packing slip.");
         }
 
-        return new FaireSlip(identity.Groups["number"].Value, orderDate, shipDate, ParseTable(tables[0]!));
+        return new FaireSlip(identity.Groups["number"].Value, orderDate, shipDate, ParseTable(tables[0]!), ReadRetailer(text));
+    }
+
+    // The retailer is the first line under the slip's "Ship To" (or "Retailer") heading. A slip without one, or with a value
+    // that is another heading, has no retailer name; the owner can enter it on the order.
+    private static string? ReadRetailer(string text)
+    {
+        Match match = RetailerPattern().Match(text);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        string name = match.Groups["name"].Value.Trim();
+        string[] headings = ["Order #", "Order Date", "Ship Date", "SKU", "PACKING SLIP"];
+        return name.Length is 0 or > 200 || headings.Any(heading => name.StartsWith(heading, StringComparison.OrdinalIgnoreCase)) ? null : name;
     }
 
     private static Table? FindTable(Page page)
@@ -133,6 +153,9 @@ public static partial class FairePackingSlipParser
 
     [GeneratedRegex(@"Order #\s*(?<number>[A-Za-z0-9-]{1,100})\s+Order Date\s*(?<orderDate>[^\r\n]+)\s+Ship Date\s*(?<shipDate>[^\r\n]+)", RegexOptions.CultureInvariant)]
     private static partial Regex IdentityPattern();
+
+    [GeneratedRegex(@"(?:^|\n)\s*(?:Ship\s+To|Retailer)\s*:?[ \t]*(?:\r?\n)?[ \t]*(?<name>[^\r\n]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex RetailerPattern();
 
     private sealed record Table(List<Word> Words, double HeaderY, double TotalY, double SkuX, double ItemX, double QuantityX, double PriceX, double SubtotalX);
 }

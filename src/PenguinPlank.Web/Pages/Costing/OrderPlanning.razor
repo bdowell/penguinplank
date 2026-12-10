@@ -35,6 +35,26 @@
             }
             <h2 id="order-heading" class="mb-0">@Heading</h2>
             <p id="plan-heading" class="text-body-secondary mb-0">@SubHeading</p>
+            @if (ShownOrder is { } retailerOrder)
+            {
+                <div id="order-retailer" class="small mt-1 no-print">
+                    @if (_editingRetailer)
+                    {
+                        <form class="d-flex flex-wrap align-items-center gap-2" aria-label="Retailer name" @onsubmit="() => SaveRetailerAsync(retailerOrder)" @onsubmit:preventDefault>
+                            <label class="visually-hidden" for="order-retailer-name">Retailer name</label>
+                            <input id="order-retailer-name" class="form-control form-control-sm w-auto" maxlength="200" value="@_retailerText" @onchange="e => _retailerText = e.Value?.ToString()" />
+                            <button id="order-retailer-save" type="submit" class="btn btn-sm btn-primary" disabled="@_busy">Save</button>
+                            <button type="button" class="btn btn-sm btn-link" @onclick="() => _editingRetailer = false">Cancel</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <span>Retailer: @(retailerOrder.RetailerName ?? "not recorded")@(retailerOrder.RetailerNameSetManually ? " (entered by hand)" : string.Empty)</span>
+                        <button id="order-retailer-edit" type="button" class="btn btn-sm btn-link p-0 ms-2 align-baseline"
+                                @onclick="() => { _retailerText = retailerOrder.RetailerName; _editingRetailer = true; }">@(retailerOrder.RetailerName is null ? "Add" : "Edit")</button>
+                    }
+                </div>
+            }
         </div>
         <div class="d-flex flex-wrap gap-2 no-print">
         @if (IsSingleOrder && ShownPlanOrder is { OrderId: not null } shown)
@@ -50,6 +70,11 @@
         <div id="faire-import-panel" class="border rounded p-3 mb-3 no-print">
             <label for="faire-upload" class="form-label">Faire or Etsy packing slip PDF (text-based, maximum 5 MB)</label>
             <InputFile @key="_uploadKey" id="faire-upload" class="form-control" OnChange="ImportAsync" accept="application/pdf" disabled="@_busy" />
+            <div class="form-check mt-2">
+                <input id="faire-replace-retailer" class="form-check-input" type="checkbox" checked="@_replaceRetailer" @onchange="e => _replaceRetailer = e.Value is true" />
+                <label class="form-check-label small" for="faire-replace-retailer">Replace retailer names I entered by hand with the name on the slip</label>
+            </div>
+            <div class="form-text">Importing a slip for an order that is already listed only updates its retailer name.</div>
         </div>
     }
     @if (_message is not null)
@@ -217,6 +242,9 @@
     private string? _stockError;
     private string? _lumberError;
     private bool _showImport;
+    private bool _replaceRetailer;
+    private bool _editingRetailer;
+    private string? _retailerText;
     private bool _busy;
     private bool _ordersLoading = true;
     private bool _loadingLumber;
@@ -286,7 +314,7 @@
 
     private FaireOrderResponse? ShownOrder => FaireOrderId is Guid id ? _orders.FirstOrDefault(order => order.Id == id) : null;
 
-    private string Heading => ShownOrder is { } order ? $"{OrderSources.ChannelName(order)} order {order.OrderNumber}" : "Order planning";
+    private string Heading => ShownOrder is { } order ? PenguinPlank.Web.Operations.DashboardSummaryBuilder.OrderTitle(OrderSources.ChannelName(order), order.OrderNumber, order.RetailerName) : "Order planning";
 
     private string SubHeading => ShownOrder is { } order
         ? $"Ships by {order.ShipDate.ToString("d", CultureInfo.CurrentCulture)}. Its share of stock comes from the plan of every open order."
@@ -708,7 +736,7 @@
         _uploadKey++;
         byte[] pdf = buffer.ToArray();
         string signature = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pdf));
-        ApiResult<FaireImportResponse> result = await FaireApi.ImportAsync(pdf, _keys!.KeyFor(signature));
+        ApiResult<FaireImportResponse> result = await FaireApi.ImportAsync(pdf, _keys!.KeyFor(signature + (_replaceRetailer ? "|replace" : string.Empty)), _replaceRetailer);
         _keys.Record(result.Error);
         _busy = false;
         if (result.Error is not null)
@@ -719,9 +747,21 @@
             return;
         }
 
-        _message = null;
+        _message = result.Value is { AlreadyCataloged: true } again
+            ? again.RetailerNameUpdated
+                ? "This order was already listed. Its retailer name was updated from the slip."
+                : "This order was already listed. Nothing changed; a retailer name entered by hand is kept unless you choose to replace it."
+            : null;
         _showImport = false;
         await LoadOrdersAsync();
+    }
+
+    private async Task SaveRetailerAsync(FaireOrderResponse order)
+    {
+        if (await RunAsync(() => FaireApi.SetRetailerNameAsync(order.Id, _retailerText, order.ETag)))
+        {
+            _editingRetailer = false;
+        }
     }
 
     // A failed Shopify sync carries a reason the server marks as safe to show (for example a missing access token), so

@@ -2780,6 +2780,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("IdempotencyCompletionToken")
                         .HasColumnType("uniqueidentifier");
 
@@ -2819,6 +2822,9 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("TargetDate")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("TargetDateFromEvent")
+                        .HasColumnType("bit");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -2830,6 +2836,8 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(4000)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventId");
 
                     b.HasIndex("ProductionWorkflowId");
 
@@ -3638,6 +3646,13 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("RetailerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("RetailerNameSetManually")
+                        .HasColumnType("bit");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -4414,6 +4429,11 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PenguinPlank.Domain.Production.ProductionBatch", b =>
                 {
+                    b.HasOne("PenguinPlank.Domain.Markets.Event", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PenguinPlank.Domain.Production.ProductionWorkflow", null)
                         .WithMany()
                         .HasForeignKey("ProductionWorkflowId")
