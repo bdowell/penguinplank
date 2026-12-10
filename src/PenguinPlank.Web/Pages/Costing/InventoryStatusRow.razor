@@ -4,8 +4,8 @@
     <span><strong>Inventory:</strong> Shopify available at <span id="stock-location">@(LocationName ?? "Unknown location")</span></span>
     <span aria-hidden="true">&middot;</span>
     <span>Last successful sync: <span id="last-sync" class="@(IsStale ? "text-warning-emphasis fw-semibold" : string.Empty)">@PlanText.SyncTime(LastSync)</span></span>
-    <button id="refresh-inventory" type="button" class="btn btn-sm btn-outline-primary" disabled="@(Busy || Refreshing)" @onclick="OnRefresh">
-        @(Refreshing ? "Refreshing..." : "Refresh inventory")
+    <button id="refresh-inventory" type="button" class="btn btn-sm btn-outline-primary" title="Reads Shopify inventory and open Shopify orders. Nothing is changed in Shopify." disabled="@(Busy || Refreshing)" @onclick="OnRefresh">
+        @(Refreshing ? "Refreshing..." : "Refresh Shopify")
     </button>
     @if (IsStale)
     {

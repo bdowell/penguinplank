@@ -46,6 +46,12 @@ public static class ShopifySyncServiceCollectionExtensions
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<PenguinPlank.Application.Fulfillment.IShopifyCommitmentContextStore, PenguinPlank.Infrastructure.Fulfillment.EfShopifyCommitmentContextStore>();
         services.AddScoped<PenguinPlank.Application.Fulfillment.ReadShopifyCommitmentsUseCase>();
+        services
+            .AddHttpClient<IShopifyOpenOrderReader, ShopifyGraphQlClient>((provider, client) =>
+                client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<ShopifyAdminOptions>>().Value.RequestTimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<IShopifyOrderStore, EfShopifyOrderStore>();
+        services.AddScoped<ShopifyOrderService>();
         services.AddScoped<IShopifySyncStore, EfShopifySyncStore>();
         services.AddScoped<IShopifyInventoryTargetStore, EfShopifyInventoryTargetStore>();
         services.AddScoped<IImportPreviewCreator, ImportPreviewCreator>();

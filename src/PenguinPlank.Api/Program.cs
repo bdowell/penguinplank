@@ -84,6 +84,7 @@ app.MapLumberCostingEndpoints();
 app.MapWoodTypeEndpoints();
 app.MapFaireOrderEndpoints();
 app.MapFulfillmentStockEndpoints();
+app.MapShopifyOrderEndpoints();
 app.MapExpenseEndpoints();
 app.MapReceiptEndpoints();
 

@@ -75,8 +75,15 @@ public sealed partial class LumberCostingComponentTests
     private static LumberPlanResponse Lumber(params (string Wood, decimal BoardFeet, decimal? Price)[] rows) =>
         new() { Rows = [.. rows.Select(row => new LumberPlanRowContract { Wood = row.Wood, BoardFeet = row.BoardFeet, PricePerBoardFoot = row.Price, PriceSource = row.Price is null ? "Missing" : "WoodType" })] };
 
+    // Ordered, pull from available, make and ship by; the reserved column is read with Reserved.
     private static string[] Cells(IRenderedComponent<OrderPlanning> page, Guid variant) =>
-        [.. page.Find($"#plan-row-{variant:N}").QuerySelectorAll("td").Take(4).Select(cell => cell.TextContent.Trim())];
+        [.. page.Find($"#plan-row-{variant:N}").QuerySelectorAll("td")
+            .Where(cell => cell.GetAttribute("data-label") != "Reserved in Shopify")
+            .Take(4)
+            .Select(cell => cell.TextContent.Trim())];
+
+    private static string Reserved(IRenderedComponent<OrderPlanning> page, Guid variant) =>
+        page.Find($"#plan-row-{variant:N} td[data-label='Reserved in Shopify']").TextContent.Trim();
 
     private static string Text(IRenderedComponent<OrderPlanning> page, string selector) => page.Find(selector).TextContent.Trim();
 
@@ -439,16 +446,16 @@ public sealed partial class LumberCostingComponentTests
     }
 
     [Fact]
-    public void Sources_ReportFaireSupportedAndShopifyAndEtsyNotConnected()
+    public void Sources_ReportFaireShopifyAndEtsySupported()
     {
         IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
 
         string sources = Text(page, "#order-sources");
         Assert.Contains("Faire: supported", sources, StringComparison.Ordinal);
-        Assert.Contains("Shopify: not connected", sources, StringComparison.Ordinal);
+        Assert.Contains("Shopify: supported", sources, StringComparison.Ordinal);
         Assert.Contains("Etsy: supported", sources, StringComparison.Ordinal);
         Assert.False(page.Find("#filter-channel-etsy").HasAttribute("disabled"));
-        Assert.True(page.Find("#filter-channel-shopify").HasAttribute("disabled"));
+        Assert.False(page.Find("#filter-channel-shopify").HasAttribute("disabled"));
     }
 
     private sealed class FulfillmentClient : IFulfillmentApiClient

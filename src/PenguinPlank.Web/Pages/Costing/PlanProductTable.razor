@@ -1,4 +1,5 @@
 @using System.Globalization
+@using PenguinPlank.Contracts.Fulfillment
 @using PenguinPlank.Contracts.Integrations
 @using PenguinPlank.Web.Fulfillment
 @* The products in the view, one row per variant. A row expands to the order lines behind it. *@
@@ -16,7 +17,8 @@
                     <tr>
                         <th scope="col">Product</th>
                         <th scope="col" class="text-end">Ordered</th>
-                        <th scope="col" class="text-end">Pull from stock</th>
+                        <th scope="col" class="text-end">Pull from available stock</th>
+                        <th scope="col" class="text-end">Reserved in Shopify</th>
                         <th scope="col" class="text-end">Need to make</th>
                         <th scope="col">Ship by</th>
                         <th scope="col"><span class="visually-hidden">Actions</span></th>
@@ -43,6 +45,17 @@
                                     </div>
                                 }
                                 <div class="small text-body-secondary stock-available">Shopify available: @(group.Available?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unknown")</div>
+                                @if (Reservations.TryGetValue(group.VariantId, out ShopifyVariantReservationResponse? reservation))
+                                {
+                                    <div class="small text-body-secondary stock-reserved" id="@($"{rowId}-reserved")">
+                                        At the workshop: on hand @Count(reservation.OnHand), reserved by Shopify orders @Count(reservation.Committed), available @Count(reservation.Available).
+                                        Reserved and on hand: @Count(reservation.Supported); open Shopify orders here need @reservation.Demand.
+                                    </div>
+                                    @foreach (string note in reservation.Notes)
+                                    {
+                                        <div class="small text-warning-emphasis stock-reserved-note">@note</div>
+                                    }
+                                }
                                 @if (expandable)
                                 {
                                     <button type="button" class="btn btn-link btn-sm p-0 no-print" aria-expanded="@(expanded ? "true" : "false")"
@@ -52,7 +65,8 @@
                                 }
                             </th>
                             <td data-label="Ordered" class="text-end">@group.Ordered</td>
-                            <td data-label="Pull from stock" class="text-end">@group.Pull</td>
+                            <td data-label="Pull from available stock" class="text-end">@group.Pull</td>
+                            <td data-label="Reserved in Shopify" class="text-end">@group.Reserved</td>
                             <td data-label="Need to make" class="text-end">
                                 <span class="@(group.Make > 0 ? "fw-semibold" : string.Empty)">@group.Make</span>
                                 @if (group.Unresolved > 0)
@@ -78,7 +92,7 @@
                         @if (expandable && expanded)
                         {
                             <tr id="@($"{rowId}-lines")" class="plan-lines">
-                                <td colspan="6" data-label="">
+                                <td colspan="7" data-label="">
                                     <ul class="list-unstyled small mb-0 ms-3">
                                         @foreach (LineAllocation line in group.Lines)
                                         {
@@ -96,7 +110,7 @@
                                                 &middot; ordered @line.Line.Quantity:
                                                 @if (line.State == AllocationState.Allocated)
                                                 {
-                                                    <span>pull @line.Pull, make @line.Make</span>
+                                                    <span>pull @line.Pull@(line.Reserved > 0 ? $", reserved in Shopify {line.Reserved}" : string.Empty), make @line.Make</span>
                                                 }
                                                 else
                                                 {
@@ -137,6 +151,10 @@
     [Parameter]
     public bool Busy { get; set; }
 
+    /// <summary>Gets or sets Shopify's workshop counts and reserved units per variant, from the last Shopify order refresh.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<Guid, ShopifyVariantReservationResponse> Reservations { get; set; } = new Dictionary<Guid, ShopifyVariantReservationResponse>();
+
     /// <summary>Gets or sets the callback after a Shopify quantity update; true when the local refresh succeeded.</summary>
     [Parameter]
     public EventCallback<bool> OnShopifyUpdated { get; set; }
@@ -158,6 +176,8 @@
     public Func<PlanOrder, string?> OrderHref { get; set; } = _ => null;
 
     private static string Slug(string key) => new([.. key.Where(char.IsLetterOrDigit)]);
+
+    private static string Count(int? value) => value?.ToString("N0", CultureInfo.CurrentCulture) ?? "unknown";
 
     private void Toggle(Guid variantId)
     {

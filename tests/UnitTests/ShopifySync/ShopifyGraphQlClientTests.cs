@@ -10,7 +10,7 @@ using PenguinPlank.Infrastructure.ShopifySync;
 namespace UnitTests.ShopifySync;
 
 /// <summary>The read-only Shopify GraphQL client against mocked Shopify responses.</summary>
-public class ShopifyGraphQlClientTests
+public partial class ShopifyGraphQlClientTests
 {
     private const string Token = "shpat_super_secret_token";
 

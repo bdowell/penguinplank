@@ -1,0 +1,37 @@
+@using System.Globalization
+@using PenguinPlank.Contracts.Fulfillment
+@* Enters the owner's planning ship-by date for a Shopify order. It is stored locally and never sent to Shopify. *@
+<form class="d-flex flex-wrap align-items-end gap-2" aria-label="@($"Planning ship-by date for order {Order.Name}")" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <div>
+        <label class="form-label small mb-0" for="@InputId">Planning ship-by</label>
+        <input id="@InputId" class="form-control form-control-sm" type="date" value="@(_text ?? Order.PlanningShipBy?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
+               @onchange="e => _text = e.Value?.ToString()" disabled="@Busy" />
+    </div>
+    <button id="@($"{InputId}-save")" type="submit" class="btn btn-sm btn-primary" disabled="@Busy">Set ship-by</button>
+</form>
+@code {
+    private string? _text;
+
+    /// <summary>Gets or sets the order.</summary>
+    [Parameter, EditorRequired]
+    public ShopifyOrderResponse Order { get; set; } = default!;
+
+    /// <summary>Gets or sets a value indicating whether a command is running.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets the command that saves the date.</summary>
+    [Parameter]
+    public EventCallback<(ShopifyOrderResponse Order, DateOnly? ShipBy)> OnSave { get; set; }
+
+    private string InputId => $"ship-by-{Order.Id:N}";
+
+    private async Task SaveAsync()
+    {
+        if (DateOnly.TryParseExact(_text ?? string.Empty, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        {
+            await OnSave.InvokeAsync((Order, date));
+            _text = null;
+        }
+    }
+}

@@ -1,0 +1,180 @@
+@using System.Globalization
+@using PenguinPlank.Contracts.Fulfillment
+@using PenguinPlank.Contracts.Wholesale
+@using PenguinPlank.Web.Fulfillment
+@* Shopify orders that need the owner: orders without a deadline, suspected Faire duplicates, and orders whose payment, holds,
+   location or production need a look. Every change here is local planning data; nothing is sent to Shopify. *@
+@if (NeedsDeadline.Count > 0 || Reviews.Count > 0 || Dated.Count > 0)
+{
+    <section id="shopify-review" aria-labelledby="shopify-review-heading" class="mb-3 no-print">
+        <h3 id="shopify-review-heading" class="h5">Shopify orders to review</h3>
+        @if (NeedsDeadline.Count > 0)
+        {
+            <div id="needs-deadline" class="border rounded p-2 mb-2">
+                <h4 class="h6 mb-1">Needs deadline (@NeedsDeadline.Count)</h4>
+                <p class="small text-body-secondary mb-2">Shopify gives no fulfill-by date for these orders. They plan after every dated order, oldest first, until you enter a planning ship-by date. The order date is not used as a deadline.</p>
+                <ul class="list-unstyled mb-0">
+                    @foreach (ShopifyOrderResponse order in NeedsDeadline)
+                    {
+                        string key = order.Id.ToString("N");
+                        <li @key="order.Id" id="@($"needs-deadline-{key}")" class="d-flex flex-wrap align-items-end gap-2 py-1 border-top">
+                            <div class="flex-grow-1 small">
+                                <strong>@Link(order)</strong>
+                                <span class="text-body-secondary">&middot; ordered @order.OrderedAtUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture) &middot; @order.Lines.Sum(line => line.RemainingAtWorkshop) units</span>
+                            </div>
+                            <ShipByInput Order="order" Busy="Busy" OnSave="OnSetShipBy" />
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+        @if (Reviews.Count > 0)
+        {
+            <ul id="shopify-review-list" class="list-group mb-2">
+                @foreach (ShopifyOrderResponse order in Reviews)
+                {
+                    string key = order.Id.ToString("N");
+                    FaireOrderResponse? faire = SuspectedFaire(order);
+                    <li @key="order.Id" id="@($"shopify-review-{key}")" class="list-group-item small">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge text-bg-light border">Shopify</span>
+                            <strong>@Link(order)</strong>
+                            <span class="text-body-secondary">Shopify status: @ShopifyText.Status(order.FulfillmentStatus)</span>
+                            @if (!order.IsPlanned && order.Closure == "Open")
+                            {
+                                <span class="badge text-bg-secondary">Not planned</span>
+                            }
+                        </div>
+                        @if (order.SuspectedDuplicate && order.DuplicateDecision != "Separate")
+                        {
+                            <div class="mt-1 text-warning-emphasis" id="@($"shopify-duplicate-{key}")">
+                                @if (order.SuspectedFaireOrderNumber is string number)
+                                {
+                                    <span>May be the same order as Faire order @number, so it is held out of the plan until you decide.</span>
+                                }
+                                else
+                                {
+                                    <span>Its tags or sales channel mention Faire. It is planned as Shopify demand; if a Faire order for it is imported, link them.</span>
+                                }
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 mt-1">
+                                @if (faire is not null)
+                                {
+                                    <button id="@($"shopify-link-{key}")" type="button" class="btn btn-sm btn-primary" disabled="@Busy"
+                                            @onclick="() => OnLinkFaire.InvokeAsync((order, faire))">Same order: link to Faire @faire.OrderNumber</button>
+                                }
+                                <button id="@($"shopify-separate-{key}")" type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy"
+                                        @onclick='() => OnDecide.InvokeAsync((order, "Separate"))'>Separate order: plan it as Shopify demand</button>
+                            </div>
+                        }
+                        else if (order.SuspectedDuplicate)
+                        {
+                            <div class="mt-1 text-body-secondary">
+                                You marked it as separate from Faire orders.
+                                <button id="@($"shopify-undo-separate-{key}")" type="button" class="btn btn-link btn-sm p-0 align-baseline" disabled="@Busy"
+                                        @onclick='() => OnDecide.InvokeAsync((order, "None"))'>Review again</button>
+                            </div>
+                        }
+                        @foreach (string item in ShopifyText.ReviewItems(order))
+                        {
+                            <div class="mt-1">@item</div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        @if (Dated.Count > 0)
+        {
+            <details id="planning-dates" class="small">
+                <summary>Planning ship-by dates you entered (@Dated.Count)</summary>
+                <ul class="list-unstyled mt-1 mb-0">
+                    @foreach (ShopifyOrderResponse order in Dated)
+                    {
+                        <li @key="order.Id" class="d-flex flex-wrap align-items-end gap-2 py-1">
+                            <span class="flex-grow-1"><strong>@Link(order)</strong> &middot; @ShopifyText.Deadline(order)</span>
+                            <ShipByInput Order="order" Busy="Busy" OnSave="OnSetShipBy" />
+                            <button type="button" class="btn btn-sm btn-link" disabled="@Busy" @onclick="() => OnSetShipBy.InvokeAsync((order, null))">Clear</button>
+                        </li>
+                    }
+                </ul>
+            </details>
+        }
+    </section>
+}
+@code {
+    /// <summary>Gets or sets the Shopify order snapshot.</summary>
+    [Parameter, EditorRequired]
+    public ShopifyOrdersResponse Snapshot { get; set; } = default!;
+
+    /// <summary>Gets or sets the plan view, whose scope and filters decide which undated orders are shown.</summary>
+    [Parameter, EditorRequired]
+    public PlanViewModel View { get; set; } = default!;
+
+    /// <summary>Gets or sets the open imported orders, used to link a suspected duplicate.</summary>
+    [Parameter]
+    public IReadOnlyList<FaireOrderResponse> FaireOrders { get; set; } = [];
+
+    /// <summary>Gets or sets the Shopify order shown alone, or <see langword="null"/>.</summary>
+    [Parameter]
+    public Guid? ShownOrderId { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a command is running.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets the link to an order's own plan.</summary>
+    [Parameter]
+    public Func<PlanOrder, string?> OrderHref { get; set; } = _ => null;
+
+    /// <summary>Gets or sets the command that sets or clears (null) a planning ship-by date.</summary>
+    [Parameter]
+    public EventCallback<(ShopifyOrderResponse Order, DateOnly? ShipBy)> OnSetShipBy { get; set; }
+
+    /// <summary>Gets or sets the command that records a duplicate decision: None or Separate.</summary>
+    [Parameter]
+    public EventCallback<(ShopifyOrderResponse Order, string Decision)> OnDecide { get; set; }
+
+    /// <summary>Gets or sets the command that links the Faire order to the Shopify order.</summary>
+    [Parameter]
+    public EventCallback<(ShopifyOrderResponse Order, FaireOrderResponse Faire)> OnLinkFaire { get; set; }
+
+    private IEnumerable<ShopifyOrderResponse> Scoped =>
+        Snapshot.Orders.Where(order => ShownOrderId is not Guid id || order.Id == id);
+
+    private IReadOnlyList<ShopifyOrderResponse> NeedsDeadline
+    {
+        get
+        {
+            HashSet<Guid> shown = [.. View.NeedsDeadline.Select(order => order.OrderId).OfType<Guid>()];
+            return [.. Scoped.Where(order => shown.Contains(order.Id)).OrderBy(order => order.OrderedAtUtc).ThenBy(order => order.Name, StringComparer.Ordinal)];
+        }
+    }
+
+    private IReadOnlyList<ShopifyOrderResponse> Reviews =>
+        [.. Scoped.Where(order => order.LinkedFaireOrderId is null && (order.SuspectedDuplicate || ShopifyText.ReviewItems(order).Count > 0))
+            .OrderBy(order => order.OrderedAtUtc)];
+
+    private IReadOnlyList<ShopifyOrderResponse> Dated =>
+        [.. Scoped.Where(order => order.Closure == "Open" && order.ShopifyShipBy is null && order.PlanningShipBy is not null).OrderBy(order => order.OrderedAtUtc)];
+
+    private FaireOrderResponse? SuspectedFaire(ShopifyOrderResponse order) =>
+        order.SuspectedFaireOrderNumber is string number
+            ? FaireOrders.FirstOrDefault(faire => !OrderSources.IsEtsy(faire) && string.Equals(faire.OrderNumber, number, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+    private RenderFragment Link(ShopifyOrderResponse order) => builder =>
+    {
+        PlanOrder planOrder = OrderSources.FromShopify(order);
+        if (order.IsPlanned && OrderHref(planOrder) is string href)
+        {
+            builder.OpenElement(0, "a");
+            builder.AddAttribute(1, "href", href);
+            builder.AddContent(2, "Order " + order.Name);
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.AddContent(3, "Order " + order.Name);
+        }
+    };
+}
