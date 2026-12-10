@@ -4,6 +4,7 @@ using PenguinPlank.Application.Integrations;
 using PenguinPlank.Application.ShopifySync;
 using PenguinPlank.Domain.Common;
 using PenguinPlank.Domain.Integrations;
+using PenguinPlank.Domain.Wholesale;
 using PenguinPlank.Infrastructure.Markets;
 using PenguinPlank.Infrastructure.Persistence;
 namespace PenguinPlank.Infrastructure.Fulfillment;
@@ -40,7 +41,7 @@ public sealed class EfShopifyCommitmentContextStore : IShopifyCommitmentContextS
             : (await _dbContext.FaireOrders
                 .AsNoTracking()
                 // A shipped order no longer holds Shopify stock in the plan.
-                .Where(order => ids.Contains(order.Id) && order.ShopifyOrderReference != null && order.ShippedAtUtc == null)
+                .Where(order => ids.Contains(order.Id) && order.ShopifyOrderReference != null && order.ShippedAtUtc == null && order.Source == OrderSource.Faire)
                 .Select(order => new { order.Id, order.ShopifyOrderReference, order.ShipDate, order.OrderNumber })
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false))

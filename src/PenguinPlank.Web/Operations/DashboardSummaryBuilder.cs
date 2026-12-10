@@ -245,7 +245,7 @@ public static class DashboardSummaryBuilder
         new(
             "order-" + order.Id.ToString("N"),
             DeadlineKind.CustomerOrder,
-            "Faire order " + order.OrderNumber,
+            PenguinPlank.Web.Fulfillment.OrderSources.ChannelName(order) + " order " + order.OrderNumber,
             string.IsNullOrWhiteSpace(order.ShopifyOrderReference) ? null : "Shopify order " + order.ShopifyOrderReference,
             ShipsByLabel,
             order.ShipDate,

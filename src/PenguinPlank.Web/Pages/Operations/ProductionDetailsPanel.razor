@@ -186,7 +186,7 @@
             .Stages.FirstOrDefault(stage => stage.StageId == stageId)?.ExpectedWaitHours;
 
     private static string? OrderHref(BoardBatch batch) =>
-        batch.SourceOrderId is Guid id && string.Equals(batch.SourceOrderChannel, "Faire", StringComparison.OrdinalIgnoreCase)
+        batch.SourceOrderId is Guid id && (string.Equals(batch.SourceOrderChannel, "Faire", StringComparison.OrdinalIgnoreCase) || string.Equals(batch.SourceOrderChannel, "Etsy", StringComparison.OrdinalIgnoreCase))
             ? $"order-planning/faire/{id:D}"
             : null;
 

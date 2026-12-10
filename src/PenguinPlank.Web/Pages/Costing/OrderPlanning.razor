@@ -42,13 +42,13 @@
             <button id="create-batches" type="button" class="btn btn-primary" @onclick="() => OpenBatches(shown)">Create batches</button>
         }
         <button id="import-faire-toggle" type="button" class="btn btn-outline-primary no-print" aria-expanded="@(_showImport ? "true" : "false")"
-                aria-controls="faire-import-panel" @onclick="() => _showImport = !_showImport">Import Faire packing slip</button>
+                aria-controls="faire-import-panel" @onclick="() => _showImport = !_showImport">Import packing slip</button>
         </div>
     </div>
     @if (_showImport)
     {
         <div id="faire-import-panel" class="border rounded p-3 mb-3 no-print">
-            <label for="faire-upload" class="form-label">Packing slip PDF (text-based, maximum 5 MB)</label>
+            <label for="faire-upload" class="form-label">Faire or Etsy packing slip PDF (text-based, maximum 5 MB)</label>
             <InputFile @key="_uploadKey" id="faire-upload" class="form-control" OnChange="ImportAsync" accept="application/pdf" disabled="@_busy" />
         </div>
     }
@@ -70,7 +70,7 @@
     }
     else if (_view is null || (_view.Orders.Count == 0 && !_filter.IsActive))
     {
-        <p id="no-faire-orders" class="text-body-secondary">No open orders yet. Use Import Faire packing slip to add one.</p>
+        <p id="no-faire-orders" class="text-body-secondary">No open orders yet. Use Import packing slip to add a Faire or Etsy order.</p>
     }
     else
     {
@@ -225,7 +225,7 @@
     private int _uploadKey;
     private int _version;
 
-    /// <summary>Gets or sets the Faire order to show alone, or <see langword="null"/> for the combined view.</summary>
+    /// <summary>Gets or sets the imported (Faire or Etsy) order to show alone, or <see langword="null"/> for the combined view.</summary>
     [Parameter]
     public Guid? FaireOrderId { get; set; }
 
@@ -286,14 +286,14 @@
 
     private FaireOrderResponse? ShownOrder => FaireOrderId is Guid id ? _orders.FirstOrDefault(order => order.Id == id) : null;
 
-    private string Heading => ShownOrder is { } order ? $"Faire order {order.OrderNumber}" : "Order planning";
+    private string Heading => ShownOrder is { } order ? $"{OrderSources.ChannelName(order)} order {order.OrderNumber}" : "Order planning";
 
     private string SubHeading => ShownOrder is { } order
         ? $"Ships by {order.ShipDate.ToString("d", CultureInfo.CurrentCulture)}. Its share of stock comes from the plan of every open order."
         : $"All open orders ({_view?.Orders.Count ?? 0}){(_filter.IsActive ? ", filtered" : string.Empty)}";
 
     private string ScopeLabel => ShownOrder is { } order
-        ? $"Faire order {order.OrderNumber} (ships {order.ShipDate.ToString("d", CultureInfo.CurrentCulture)})"
+        ? $"{OrderSources.ChannelName(order)} order {order.OrderNumber} (ships {order.ShipDate.ToString("d", CultureInfo.CurrentCulture)})"
         : $"All open orders ({_view?.Orders.Count ?? 0}){FilterLabel}";
 
     private string FilterLabel

@@ -7,7 +7,7 @@ using PenguinPlank.Domain.Common;
 
 namespace PenguinPlank.Api.Endpoints;
 
-/// <summary>Owner-only catalog and mapping endpoints for Faire packing slips.</summary>
+/// <summary>Owner-only catalog and mapping endpoints for Faire and Etsy packing slips. None of them read or write Shopify.</summary>
 public static class FaireOrderEndpoints
 {
     public static IEndpointRouteBuilder MapFaireOrderEndpoints(this IEndpointRouteBuilder routes)
@@ -20,7 +20,7 @@ public static class FaireOrderEndpoints
                 [.. order.Lines.Select(line => new FaireOrderLineResponse(line.Id, line.Sku, line.Description, line.Quantity,
                     line.UnitPrice, line.VariantId, line.VariantLabel, line.ETag, line.ProductDescription,
                     line.MatchedSku, line.SkuVariantId, line.SkuVariantLabel, line.MatchVerified))],
-                order.ETag, order.ShopifyOrderReference, order.ShippedAtUtc)));
+                order.ETag, order.ShopifyOrderReference, order.ShippedAtUtc, order.Source)));
         });
         group.MapPut("/lines/{lineId:guid}/verify-match", (Guid lineId, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
             WithIfMatchAsync(context, antiforgery, eTag => catalog.VerifyLineMatchAsync(lineId, eTag, context.RequestAborted)))
