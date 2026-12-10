@@ -223,7 +223,8 @@ public static class DashboardSummaryBuilder
                 order.ShipDate < today,
                 order.OrderedUnits,
                 ProgressOf(mine),
-                canOpenOrders && string.Equals(order.Channel, FaireChannel, StringComparison.OrdinalIgnoreCase) ? $"order-planning/faire/{order.OrderId:D}" : production,
+                canOpenOrders && (string.Equals(order.Channel, FaireChannel, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(order.Channel, "Etsy", StringComparison.OrdinalIgnoreCase)) ? $"order-planning/faire/{order.OrderId:D}" : production,
                 production));
         }
 

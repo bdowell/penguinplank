@@ -29,14 +29,13 @@ public sealed record PlanFilter(IReadOnlySet<OrderChannel> Channels, DateOnly? S
 /// <param name="Pull">The units ready to pull from finished stock.</param>
 /// <param name="Make">The units still to make.</param>
 /// <param name="StockUnknown">Units whose Shopify quantity is unknown.</param>
-/// <param name="CommitmentUnknown">Units on orders linked to Shopify whose committed stock cannot be verified.</param>
 /// <param name="NeedsShopifyLink">Units on orders marked as entered in Shopify without a link.</param>
 /// <param name="Unmatched">Units not matched to a catalog variant.</param>
 /// <param name="MatchCheck">Units to make whose matched SKU differs from the source SKU and is not confirmed.</param>
-public sealed record PlanSummary(int Ordered, int Pull, int Make, int StockUnknown, int CommitmentUnknown, int NeedsShopifyLink, int Unmatched, int MatchCheck)
+public sealed record PlanSummary(int Ordered, int Pull, int Make, int StockUnknown, int NeedsShopifyLink, int Unmatched, int MatchCheck)
 {
     /// <summary>Gets every unit that is neither pull nor make.</summary>
-    public int Unresolved => StockUnknown + CommitmentUnknown + NeedsShopifyLink + Unmatched;
+    public int Unresolved => StockUnknown + NeedsShopifyLink + Unmatched;
 }
 
 /// <summary>One product variant in a view, with the order lines behind it.</summary>
@@ -111,7 +110,6 @@ public static class PlanViewBuilder
             lines.Sum(line => line.Pull),
             lines.Sum(line => line.Make),
             UnitsIn(lines, AllocationState.StockUnknown),
-            UnitsIn(lines, AllocationState.CommitmentUnknown),
             UnitsIn(lines, AllocationState.NeedsShopifyLink),
             UnitsIn(lines, AllocationState.Unmatched),
             lines.Where(line => line.Line.MatchNeedsCheck).Sum(line => line.Make));

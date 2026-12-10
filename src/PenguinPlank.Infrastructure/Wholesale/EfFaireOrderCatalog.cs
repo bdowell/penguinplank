@@ -12,7 +12,7 @@ using UglyToad.PdfPig.Exceptions;
 
 namespace PenguinPlank.Infrastructure.Wholesale;
 
-/// <summary>Stores Faire packing-slip orders without changing stock.</summary>
+/// <summary>Stores Faire and Etsy packing-slip orders without changing stock or Shopify.</summary>
 public sealed class EfFaireOrderCatalog(
     PenguinPlankDbContext context, IIdentifierGenerator ids, TimeProvider clock, IConcurrentUpdateExecutor concurrency) : IFaireOrderCatalog
 {
@@ -53,10 +53,9 @@ public sealed class EfFaireOrderCatalog(
             order.ShopifyOrderReference,
             order.ShippedAtUtc,
             order.RetailerName,
-            order.RetailerNameSetManually))];
+            order.RetailerNameSetManually,
+            order.Source.ToString()))];
     }
-
-    private const string FaireChannel = "Faire";
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<OrderDeadlineView>> ListOpenDeadlinesAsync(CancellationToken cancellationToken)
@@ -69,12 +68,13 @@ public sealed class EfFaireOrderCatalog(
             {
                 order.Id,
                 order.OrderNumber,
+                order.Source,
                 order.RetailerName,
                 order.ShipDate,
                 Units = context.FaireOrderLines.Where(line => line.FaireOrderId == order.Id).Sum(line => (int?)line.Quantity) ?? 0,
             })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.Select(row => new OrderDeadlineView(row.Id, FaireChannel, row.OrderNumber, row.RetailerName, row.ShipDate, row.Units))];
+        return [.. rows.Select(row => new OrderDeadlineView(row.Id, row.Source.ToString(), row.OrderNumber, row.RetailerName, row.ShipDate, row.Units))];
     }
 
     /// <inheritdoc />
@@ -126,6 +126,13 @@ public sealed class EfFaireOrderCatalog(
         if (reference.IsFailure)
         {
             return Result.Failure(reference.Error);
+        }
+
+        OrderSource? source = await context.FaireOrders.AsNoTracking().Where(order => order.Id == orderId)
+            .Select(order => (OrderSource?)order.Source).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (source is OrderSource known && OrderSourcePolicy.CheckShopifyLink(known, reference.Value) is { IsFailure: true } refused)
+        {
+            return refused;
         }
 
         return await UpdateOrderAsync(orderId, eTag, order => order.ShopifyOrderReference = reference.Value, cancellationToken).ConfigureAwait(false);
@@ -209,10 +216,10 @@ public sealed class EfFaireOrderCatalog(
 
     public async Task<Result<FaireImportOutcome>> ImportAsync(byte[] pdf, bool replaceManualRetailerName, CancellationToken cancellationToken)
     {
-        FaireSlip slip;
+        PackingSlip slip;
         try
         {
-            slip = FairePackingSlipParser.Parse(pdf);
+            slip = PackingSlipReader.Read(pdf);
         }
         catch (InvalidDataException exception)
         {
@@ -229,9 +236,14 @@ public sealed class EfFaireOrderCatalog(
 
         string? slipRetailer = RetailerNamePolicy.Normalize(slip.RetailerName) is { IsSuccess: true } normalized ? normalized.Value : null;
         DateTimeOffset now = clock.GetUtcNow();
-        FaireOrder? existing = await context.FaireOrders.SingleOrDefaultAsync(order => order.OrderNumber == slip.OrderNumber, cancellationToken).ConfigureAwait(false);
+        FaireOrder? existing = await context.FaireOrders.SingleOrDefaultAsync(order => order.Source == slip.Source && order.OrderNumber == slip.OrderNumber, cancellationToken).ConfigureAwait(false);
         if (existing is not null)
         {
+            if (slip.Source == OrderSource.Etsy)
+            {
+                return Result.Failure<FaireImportOutcome>(ErrorCode.ImportAlreadyApplied, "This Etsy order is already cataloged.");
+            }
+
             // A reimport changes nothing but the retailer name, and keeps a name the owner corrected unless asked to replace it.
             if (!RetailerNamePolicy.ImportReplaces(slipRetailer, existing.RetailerName, existing.RetailerNameSetManually, replaceManualRetailerName))
             {
@@ -245,9 +257,15 @@ public sealed class EfFaireOrderCatalog(
             return Result.Success(new FaireImportOutcome(existing.Id, AlreadyCataloged: true, RetailerNameUpdated: true));
         }
 
+        // An Etsy slip has no SKU, so an Etsy line takes the catalog variant last chosen for the same listing and variations.
+        Dictionary<string, Guid> remembered = slip.Source == OrderSource.Etsy
+            ? await RememberedMatchesAsync(slip.Lines, cancellationToken).ConfigureAwait(false)
+            : new Dictionary<string, Guid>(StringComparer.Ordinal);
+
         var order = new FaireOrder
         {
             Id = ids.NewId(),
+            Source = slip.Source,
             OrderNumber = slip.OrderNumber,
             OrderDate = slip.OrderDate,
             ShipDate = slip.ShipDate,
@@ -268,6 +286,7 @@ public sealed class EfFaireOrderCatalog(
                 Description = line.Description,
                 Quantity = line.Quantity,
                 UnitPrice = line.UnitPrice,
+                VariantId = EtsyListingKey.From(line.Description) is string key && remembered.TryGetValue(key, out Guid variantId) ? variantId : null,
                 CreatedAtUtc = now,
                 UpdatedAtUtc = now,
             });
@@ -280,7 +299,7 @@ public sealed class EfFaireOrderCatalog(
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
             context.ChangeTracker.Clear();
-            return Result.Failure<FaireImportOutcome>(ErrorCode.ImportAlreadyApplied, "This Faire order was cataloged at the same time. Import it again to update it.");
+            return Result.Failure<FaireImportOutcome>(ErrorCode.ImportAlreadyApplied, $"This {slip.Source} order was cataloged at the same time.");
         }
 
         return Result.Success(new FaireImportOutcome(order.Id, AlreadyCataloged: false, RetailerNameUpdated: slipRetailer is not null));
@@ -307,11 +326,53 @@ public sealed class EfFaireOrderCatalog(
         }
 
         line.VariantId = variantId;
+        await RememberEtsyMatchAsync(line, variantId, cancellationToken).ConfigureAwait(false);
 
         // A new match has not been confirmed yet, so a SKU difference shows again until the owner checks it.
         line.MatchVerifiedAtUtc = null;
         line.UpdatedAtUtc = clock.GetUtcNow();
         context.Entry(line).Property(item => item.UpdatedAtUtc).IsModified = true;
         return await concurrency.ExecuteAsync(line, version, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The remembered variants of the slip's listings that are still active catalog variants.
+    private async Task<Dictionary<string, Guid>> RememberedMatchesAsync(IReadOnlyList<FaireSlipLine> lines, CancellationToken cancellationToken)
+    {
+        string[] keys = [.. lines.Select(line => EtsyListingKey.From(line.Description)).OfType<string>().Distinct(StringComparer.Ordinal)];
+        if (keys.Length == 0)
+        {
+            return new Dictionary<string, Guid>(StringComparer.Ordinal);
+        }
+
+        var rows = await (
+            from match in context.EtsyListingMatches.AsNoTracking()
+            join variant in context.ProductVariants.AsNoTracking() on match.VariantId equals variant.Id
+            where keys.Contains(match.ListingKey) && variant.ActiveFlag
+            select new { match.ListingKey, match.VariantId })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.ToDictionary(row => row.ListingKey, row => row.VariantId, StringComparer.Ordinal);
+    }
+
+    // Remembers an Etsy line's match for its listing, saved with the line, so later imports of the listing match on their own.
+    private async Task RememberEtsyMatchAsync(FaireOrderLine line, Guid variantId, CancellationToken cancellationToken)
+    {
+        bool isEtsy = await context.FaireOrders.AsNoTracking()
+            .AnyAsync(order => order.Id == line.FaireOrderId && order.Source == OrderSource.Etsy, cancellationToken).ConfigureAwait(false);
+        if (!isEtsy || EtsyListingKey.From(line.Description) is not string key)
+        {
+            return;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        EtsyListingMatch? match = await context.EtsyListingMatches.SingleOrDefaultAsync(item => item.ListingKey == key, cancellationToken).ConfigureAwait(false);
+        if (match is null)
+        {
+            context.EtsyListingMatches.Add(new EtsyListingMatch { Id = ids.NewId(), ListingKey = key, VariantId = variantId, CreatedAtUtc = now, UpdatedAtUtc = now });
+        }
+        else
+        {
+            match.VariantId = variantId;
+            match.UpdatedAtUtc = now;
+        }
     }
 }

@@ -1,8 +1,14 @@
 using PenguinPlank.Domain.Common;
 namespace PenguinPlank.Domain.Wholesale;
-/// <summary>An order cataloged from a Faire packing slip, without reserving inventory.</summary>
+/// <summary>
+/// An order cataloged from a marketplace packing slip (Faire or Etsy), without reserving inventory. Both channels share
+/// one order workflow; <see cref="Source"/> says where the order came from.
+/// </summary>
 public sealed class FaireOrder : VersionedEntity
 {
+    /// <summary>Gets or sets the marketplace the order came from. Order numbers are unique within a source.</summary>
+    public OrderSource Source { get; set; } = OrderSource.Faire;
+
     public string OrderNumber { get; set; } = string.Empty;
     public DateOnly OrderDate { get; set; }
     public DateOnly ShipDate { get; set; }

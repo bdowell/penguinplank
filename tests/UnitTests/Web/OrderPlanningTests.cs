@@ -285,7 +285,106 @@ public sealed partial class LumberCostingComponentTests
         Assert.Equal((order.Id, "#1042"), (_faire.Links[0].OrderId, _faire.Links[0].Reference));
         Assert.DoesNotContain(order.Id, basket.OrdersAlreadyInShopify);
         Assert.Contains("Linked to Shopify order #1042", Text(page, $"#order-{key}-shopify"), StringComparison.Ordinal);
-        Assert.Contains("Shopify commitment unverified", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
+        Assert.Equal("2 units", Text(page, "#summary-pull"));
+    }
+
+    [Fact]
+    public void EtsyOrder_SharesShopifyAvailableWithFaireOrdersByShipDate()
+    {
+        _fulfillment.Stock[_first] = 1;
+        FaireOrderResponse etsy = Order("4271113729", s_ship, (_first, 1)) with { Source = "Etsy" };
+        FaireOrderResponse faire = Order("FA-2", s_ship.AddDays(1), (_first, 1));
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(faire, etsy);
+
+        Assert.Equal(["2", "1", "1"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+        page.Find($"#plan-row-{_first:N} button").Click();
+        string[] lines = [.. page.FindAll($"#plan-row-{_first:N}-lines li.plan-line").Select(line => line.TextContent)];
+        Assert.Contains(lines, line => line.Contains("Etsy", StringComparison.Ordinal) && line.Contains("4271113729", StringComparison.Ordinal) && line.Contains("pull 1, make 0", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("FA-2", StringComparison.Ordinal) && line.Contains("pull 0, make 1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EtsyOrder_HasNoShopifyLinkControlsAndIsLabeledEtsy()
+    {
+        _fulfillment.Stock[_first] = 0;
+        FaireOrderResponse etsy = Order("4271113729", s_ship, (_first, 1)) with { Source = "Etsy" };
+        string key = new([.. OrderSources.FaireKey(etsy.Id).Where(char.IsLetterOrDigit)]);
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(etsy.Id, etsy);
+
+        Assert.Equal("Etsy order 4271113729", Text(page, "#order-heading"));
+        Assert.Empty(page.FindAll($"#order-{key}-shopify"));
+        Assert.DoesNotContain("Link to Shopify order", page.Markup, StringComparison.Ordinal);
+        Assert.Equal(["1", "0", "1"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+    }
+
+    [Fact]
+    public void FromFaire_EtsyOrder_IsNeverLinkedToShopify()
+    {
+        FaireOrderResponse etsy = Order("4271113729", s_ship, (_first, 1)) with { Source = "Etsy", ShopifyOrderReference = "#1042" };
+
+        PlanOrder order = OrderSources.FromFaire(etsy, markedInShopify: true);
+
+        Assert.Equal(OrderChannel.Etsy, order.Channel);
+        Assert.False(order.IsLinkedToShopify);
+        Assert.False(order.NeedsShopifyLink);
+    }
+
+    // Regression for BB-CH-01 and BB-WAL-01: ordered 1 on a linked order with Shopify available 0. Pull must be 0 and Make 1.
+    [Fact]
+    public void LinkedOrder_AvailableZero_PullsNoneAndMakesOne()
+    {
+        _fulfillment.Stock[_first] = 0;
+        _fulfillment.Stock[_second] = 0;
+        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1), (_second, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked.Id, linked);
+
+        Assert.Equal(["1", "0", "1"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal(["1", "0", "1"], Cells(page, _second).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Equal("2 units", Text(page, "#summary-make"));
+        Assert.Empty(page.FindAll("#summary-unresolved"));
+    }
+
+    [Fact]
+    public void LinkedOrder_PullsOnlyFromAvailableAndSharesItByShipDate()
+    {
+        _fulfillment.Stock[_first] = 2;
+        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
+        FaireOrderResponse other = Order("FA-2", s_ship.AddDays(1), (_first, 3));
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked, other);
+
+        Assert.Equal(["4", "2", "2"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal("2 units", Text(page, "#summary-pull"));
+    }
+
+    [Fact]
+    public void RefreshInventory_AvailableDropsFromOneToZero_RemovesTheEarlierPull()
+    {
+        _fulfillment.Stock[_first] = 1;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
+        Assert.Equal("1 unit", Text(page, "#summary-pull"));
+
+        _fulfillment.Stock[_first] = 0;
+        page.Find("#refresh-inventory").Click();
+
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Equal("1 unit", Text(page, "#summary-make"));
+    }
+
+    [Fact]
+    public void InventoryReadFails_PullsNothing()
+    {
+        _fulfillment.Stock[_first] = 2;
+        _fulfillment.Error = new ApiError(ApiErrorKind.Server, 500, null, "Failed", null, null);
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
+
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Contains("Unknown stock", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -347,8 +446,9 @@ public sealed partial class LumberCostingComponentTests
         string sources = Text(page, "#order-sources");
         Assert.Contains("Faire: supported", sources, StringComparison.Ordinal);
         Assert.Contains("Shopify: not connected", sources, StringComparison.Ordinal);
-        Assert.Contains("Etsy: not connected", sources, StringComparison.Ordinal);
-        Assert.True(page.Find("#filter-channel-etsy").HasAttribute("disabled"));
+        Assert.Contains("Etsy: supported", sources, StringComparison.Ordinal);
+        Assert.False(page.Find("#filter-channel-etsy").HasAttribute("disabled"));
+        Assert.True(page.Find("#filter-channel-shopify").HasAttribute("disabled"));
     }
 
     private sealed class FulfillmentClient : IFulfillmentApiClient

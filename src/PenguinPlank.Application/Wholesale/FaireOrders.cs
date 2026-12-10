@@ -26,7 +26,7 @@ public sealed record FaireOrderLineView(
     string? SkuVariantLabel = null,
     bool MatchVerified = false);
 
-/// <summary>An imported order and its lines, its Shopify link and whether it has shipped.</summary>
+/// <summary>An imported order and its lines, its Shopify link, whether it has shipped and its source ("Faire" or "Etsy").</summary>
 public sealed record FaireOrderView(
     Guid Id,
     string OrderNumber,
@@ -37,7 +37,8 @@ public sealed record FaireOrderView(
     string? ShopifyOrderReference = null,
     DateTimeOffset? ShippedAtUtc = null,
     string? RetailerName = null,
-    bool RetailerNameSetManually = false);
+    bool RetailerNameSetManually = false,
+    string Source = "Faire");
 
 /// <summary>
 /// The deadline facts of one open customer order that every signed-in role may see: no prices, line text or links that
@@ -57,7 +58,7 @@ public sealed record OrderDeadlineView(Guid OrderId, string Channel, string Orde
 /// <param name="RetailerNameUpdated">Whether the slip's retailer name was stored.</param>
 public sealed record FaireImportOutcome(Guid OrderId, bool AlreadyCataloged, bool RetailerNameUpdated);
 
-/// <summary>Persistence and parsing boundary for Faire packing slips.</summary>
+/// <summary>Persistence and parsing boundary for Faire and Etsy packing slips.</summary>
 public interface IFaireOrderCatalog
 {
     Task<IReadOnlyList<FaireOrderView>> ListAsync(CancellationToken cancellationToken);

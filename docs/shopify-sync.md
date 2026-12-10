@@ -41,12 +41,13 @@ Credentials stay on the server. The connection's credential reference names a to
     "DefaultApiVersion": "2025-01",
     "MaxThrottleRetries": 3,
     "RequestTimeoutSeconds": 60,
+    "ClientCredentials": { "<credentialReference>": { "ClientId": "<app client ID>", "ClientSecret": "<app client secret>" } },
     "AccessTokens": { "<credentialReference>": "<Admin API access token>" }
   }
 }
 ```
 
-Set tokens through user secrets or environment variables (`Shopify__AccessTokens__<credentialReference>`), never in source. Sync needs the `read_products`, `read_inventory`, and `read_locations` scopes; inventory updates additionally need `write_inventory`. The connection account must be a `*.myshopify.com` store.
+For a Dev Dashboard app, set `ClientCredentials`: the server requests an access token from the store with the client credentials grant, reuses it until five minutes before it expires (Shopify tokens last 24 hours), and requests a new one after Shopify refuses it (for example after new scopes are approved). A reference with client credentials ignores `AccessTokens`; use `AccessTokens` only for a fixed token, such as one from an admin-created custom app. Set these through user secrets or environment variables (`Shopify__ClientCredentials__<credentialReference>__ClientId`, `Shopify__ClientCredentials__<credentialReference>__ClientSecret`, `Shopify__AccessTokens__<credentialReference>`), never in source. Sync needs the `read_products`, `read_inventory`, and `read_locations` scopes; inventory updates additionally need `write_inventory`; Order Planning reads linked Shopify orders with `read_orders` (add `read_all_orders` for orders older than 60 days). The connection account must be a `*.myshopify.com` store.
 
 An Owner can register a connection on the **Integrations** page. Registration does not attach a credential or establish a connection; an administrator must associate the credential reference with the connection through the server-side credential store. The page does not accept or display tokens.
 

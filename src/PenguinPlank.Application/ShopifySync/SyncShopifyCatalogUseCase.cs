@@ -277,7 +277,7 @@ public sealed class SyncShopifyCatalogUseCase
                 [
                     .. snapshot.Levels
                         .Where(level => linkedItems.Contains(level.InventoryItemId))
-                        .Select(level => new InventorySnapshotRow(level.InventoryItemId, level.LocationId, snapshotLocationNames.GetValueOrDefault(level.LocationId) ?? level.LocationId, level.Available)),
+                        .Select(level => new InventorySnapshotRow(level.InventoryItemId, level.LocationId, snapshotLocationNames.GetValueOrDefault(level.LocationId) ?? level.LocationId, level.Available, level.Committed, level.OnHand)),
                 ],
                 _timeProvider.GetUtcNow(),
                 cancellationToken)

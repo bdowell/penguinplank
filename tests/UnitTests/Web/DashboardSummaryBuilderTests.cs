@@ -78,6 +78,20 @@ public sealed class DashboardSummaryBuilderTests
     }
 
     [Fact]
+    public void Build_EtsyDeadline_UsesItsChannelAndOwnerOnlyOrderLink()
+    {
+        var order = new OrderDeadlineResponse(Guid.NewGuid(), "Etsy", "123", null, s_today, 2);
+
+        DashboardSummary owner = DashboardSummaryBuilder.Build([], [order], s_today, canOpenOrders: true, s_now);
+        DashboardSummary staff = DashboardSummaryBuilder.Build([], [order], s_today, canOpenOrders: false, s_now);
+
+        Assert.Equal(["Etsy", "Faire"], owner.OrderChannels);
+        Assert.Equal("Etsy order 123", Assert.Single(owner.Deadlines).Title);
+        Assert.Equal($"order-planning/faire/{order.OrderId:D}", owner.Deadlines[0].Href);
+        Assert.Null(Assert.Single(staff.Deadlines).Href);
+    }
+
+    [Fact]
     public void Build_LinesFromSeveralBatchesOfOneOrder_MakeOneDeadlineWithTheRetailerName()
     {
         OrderDeadlineResponse order = Order("FA-1", new DateOnly(2026, 12, 11), units: 9, retailer: "Cedar & Pine");

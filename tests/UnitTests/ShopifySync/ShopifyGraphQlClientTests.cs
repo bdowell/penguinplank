@@ -106,7 +106,7 @@ public class ShopifyGraphQlClientTests
     public async Task ReadAvailable_PaginatesItemLocationsAsync()
     {
         var handler = new FakeShopify(body => HandlerCursor(body) is null
-            ? """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/1","name":"One"},"quantities":[{"name":"available","quantity":3}]}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}}"""
+            ? """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/1","name":"One"},"quantities":[{"name":"available","quantity":3},{"name":"committed","quantity":1},{"name":"on_hand","quantity":4}]}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}}"""
             : """{"data":{"inventoryItem":{"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/2","name":"Two"},"quantities":[{"name":"available","quantity":0}]}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}""");
 
         Result<IReadOnlyList<ShopifyInventoryAtLocation>> result =
@@ -114,6 +114,8 @@ public class ShopifyGraphQlClientTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal([3, 0], result.Value.Select(level => level.Available));
+        Assert.Equal(((int?)1, (int?)4), (result.Value[0].Committed, result.Value[0].OnHand));
+        Assert.Equal(((int?)null, (int?)null), (result.Value[1].Committed, result.Value[1].OnHand));
         Assert.Equal(2, handler.Requests.Count);
     }
 
@@ -176,6 +178,91 @@ public class ShopifyGraphQlClientTests
     }
 
     [Fact]
+    public async Task FindOrders_ReadsLinesAndSendsTheSearchAsTheOnlyVariableAsync()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"orders":{"nodes":[{"id":"gid://shopify/Order/1","name":"#HEY5K394NB","cancelledAt":null,"updatedAt":"2026-12-09T10:00:00Z","lineItems":{"pageInfo":{"hasNextPage":false},"nodes":[{"unfulfilledQuantity":2,"currentQuantity":3,"variant":{"id":"gid://shopify/ProductVariant/7"}},{"unfulfilledQuantity":1,"currentQuantity":1,"variant":null}]}}]}}}""");
+        var search = new PenguinPlank.Application.Fulfillment.ShopifyOrderSearch("name:HEY5K394NB OR name:#HEY5K394NB", null, "HEY5K394NB");
+
+        var result = await CreateClient(handler).FindAsync(s_store, search, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var order = Assert.Single(result.Value);
+        Assert.Equal(("gid://shopify/Order/1", "#HEY5K394NB", false), (order.Id, order.Name, order.IsCancelled));
+        Assert.Equal(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero), order.UpdatedAtUtc);
+        Assert.Equal(
+            [new PenguinPlank.Application.Fulfillment.ShopifyOrderLineRead("gid://shopify/ProductVariant/7", 2, 3), new PenguinPlank.Application.Fulfillment.ShopifyOrderLineRead(null, 1, 1)],
+            order.Lines);
+        using JsonDocument body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        JsonElement variables = body.RootElement.GetProperty("variables");
+        Assert.Equal("name:HEY5K394NB OR name:#HEY5K394NB", variables.GetProperty("query").GetString());
+        Assert.False(variables.TryGetProperty("cursor", out _));
+    }
+
+    [Fact]
+    public async Task FindOrders_CancelledOrder_IsMarkedCancelledAsync()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"orders":{"nodes":[{"id":"gid://shopify/Order/1","name":"#1","cancelledAt":"2026-12-08T10:00:00Z","updatedAt":"2026-12-08T10:00:00Z","lineItems":{"pageInfo":{"hasNextPage":false},"nodes":[]}}]}}}""");
+
+        var result = await CreateClient(handler).FindAsync(s_store, new("name:1 OR name:#1", null, "1"), CancellationToken.None);
+
+        Assert.True(Assert.Single(result.Value).IsCancelled);
+    }
+
+    [Fact]
+    public async Task FindOrders_MissingReadOrdersScope_NamesThePermissionAsync()
+    {
+        var handler = new FakeShopify(_ => """{"errors":[{"message":"Access denied for orders field. Required access: `read_orders` access scope.","extensions":{"code":"ACCESS_DENIED"}}]}""");
+
+        var result = await CreateClient(handler).FindAsync(s_store, new("name:1 OR name:#1", null, "1"), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorCode.ShopifySyncFailed, result.Error.Code);
+        Assert.Contains("read_orders", result.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindOrders_AccessDenied_ForgetsTheTokenSoANewOneIsRequestedAsync()
+    {
+        var tokens = new FixedTokenProvider();
+        var handler = new FakeShopify(_ => """{"errors":[{"message":"Access denied","extensions":{"code":"ACCESS_DENIED"}}]}""");
+
+        await CreateClient(handler, tokens: tokens).FindAsync(s_store, new("name:1 OR name:#1", null, "1"), CancellationToken.None);
+
+        Assert.Equal([("demo-shop.myshopify.com", "main")], tokens.Forgotten);
+    }
+
+    [Fact]
+    public async Task FindOrders_Forbidden_NamesThePermissionAsync()
+    {
+        var handler = new FakeShopify(_ => "{}", HttpStatusCode.Forbidden);
+
+        var result = await CreateClient(handler).FindAsync(s_store, new("name:1 OR name:#1", null, "1"), CancellationToken.None);
+
+        Assert.Contains("read_orders", result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindOrders_MoreLinesThanOnePage_FailsInsteadOfCountingPartlyAsync()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"orders":{"nodes":[{"id":"gid://shopify/Order/1","name":"#1","cancelledAt":null,"updatedAt":"2026-12-09T10:00:00Z","lineItems":{"pageInfo":{"hasNextPage":true},"nodes":[]}}]}}}""");
+
+        var result = await CreateClient(handler).FindAsync(s_store, new("name:1 OR name:#1", null, "1"), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+    }
+
+    [Fact]
+    public async Task FindOrders_LineWithoutQuantities_FailsAsync()
+    {
+        var handler = new FakeShopify(_ => """{"data":{"orders":{"nodes":[{"id":"gid://shopify/Order/1","name":"#1","cancelledAt":null,"updatedAt":"2026-12-09T10:00:00Z","lineItems":{"pageInfo":{"hasNextPage":false},"nodes":[{"variant":{"id":"v"}}]}}]}}}""");
+
+        var result = await CreateClient(handler).FindAsync(s_store, new("name:1 OR name:#1", null, "1"), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+    }
+
+    [Fact]
     public void CatalogCsv_UsesTheImportFlowVariantKey()
     {
         var variant = new ShopifyVariant("v1", "SKU-1", null, "10.00", ["M"], "i1");
@@ -191,18 +278,23 @@ public class ShopifyGraphQlClientTests
 
     private static string? HandlerCursor(string query) => query.Contains("\"cursor\":\"c1\"", StringComparison.Ordinal) ? "c1" : null;
 
-    private static ShopifyGraphQlClient CreateClient(FakeShopify handler, TimeProvider? clock = null)
+    private static ShopifyGraphQlClient CreateClient(FakeShopify handler, TimeProvider? clock = null, FixedTokenProvider? tokens = null)
     {
         return new ShopifyGraphQlClient(
             new HttpClient(handler),
-            new FixedTokenProvider(),
+            tokens ?? new FixedTokenProvider(),
             Options.Create(new ShopifyAdminOptions { MaxThrottleRetries = 2 }),
             clock ?? TimeProvider.System);
     }
 
     private sealed class FixedTokenProvider : IShopifyAccessTokenProvider
     {
-        public string? GetAccessToken(string credentialReference) => Token;
+        public List<(string Host, string Reference)> Forgotten { get; } = [];
+
+        public Task<Result<string>> GetAccessTokenAsync(string shopHost, string credentialReference, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(Token));
+
+        public void Forget(string shopHost, string credentialReference) => Forgotten.Add((shopHost, credentialReference));
     }
 
     private sealed record Seen(string Host, string Path, string? Token, string Body);

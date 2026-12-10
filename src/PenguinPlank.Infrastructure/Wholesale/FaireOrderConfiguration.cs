@@ -13,7 +13,19 @@ internal sealed class FaireOrderConfiguration : IEntityTypeConfiguration<FaireOr
         builder.Property(order => order.OrderNumber).HasMaxLength(100).IsRequired();
         builder.Property(order => order.ShopifyOrderReference).HasMaxLength(PenguinPlank.Domain.Wholesale.ShopifyOrderReferencePolicy.MaximumLength);
         builder.Property(order => order.RetailerName).HasMaxLength(RetailerNamePolicy.MaximumLength);
-        builder.HasIndex(order => order.OrderNumber).IsUnique();
+        // Faire and Etsy number their orders independently, so a number is unique within its source.
+        builder.HasIndex(order => new { order.Source, order.OrderNumber }).IsUnique();
+    }
+}
+
+internal sealed class EtsyListingMatchConfiguration : IEntityTypeConfiguration<EtsyListingMatch>
+{
+    public void Configure(EntityTypeBuilder<EtsyListingMatch> builder)
+    {
+        builder.ToTable("EtsyListingMatches");
+        builder.Property(match => match.ListingKey).HasMaxLength(EtsyListingKey.MaximumLength).IsRequired();
+        builder.HasIndex(match => match.ListingKey).IsUnique();
+        builder.HasOne<ProductVariant>().WithMany().HasForeignKey(match => match.VariantId).IsRequired();
     }
 }
 
