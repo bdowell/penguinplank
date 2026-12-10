@@ -66,7 +66,6 @@
                         @if (order.IsLinkedToShopify && _editingLink != order.Key)
                         {
                             <span>Linked to Shopify order <strong>@order.ShopifyOrderReference</strong>; counted as one customer demand.</span>
-                            <span class="text-warning-emphasis">Its stock committed in Shopify cannot be read yet, so its units stay Unknown.</span>
                             <button type="button" class="btn btn-link btn-sm p-0 ms-1" disabled="@Busy" @onclick="() => StartLink(order)">Change</button>
                             <button type="button" class="btn btn-link btn-sm p-0 ms-1" disabled="@Busy" @onclick="() => OnSaveShopifyLink.InvokeAsync((order, null))">Remove link</button>
                         }

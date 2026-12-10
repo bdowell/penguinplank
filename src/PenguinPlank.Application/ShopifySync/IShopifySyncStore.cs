@@ -31,7 +31,9 @@ public sealed record ShopifyVariantLinkRequest(Guid VariantId, string ShopifyVar
 /// <param name="ShopifyLocationId">The Shopify location global id.</param>
 /// <param name="LocationName">The Shopify location name.</param>
 /// <param name="Available">The available quantity Shopify reported.</param>
-public sealed record InventorySnapshotRow(string ShopifyInventoryItemId, string ShopifyLocationId, string LocationName, int Available);
+/// <param name="Committed">The units Shopify holds for unfulfilled orders at the location, or <see langword="null"/> when not read.</param>
+/// <param name="OnHand">The units Shopify counts on hand at the location, or <see langword="null"/> when not read.</param>
+public sealed record InventorySnapshotRow(string ShopifyInventoryItemId, string ShopifyLocationId, string LocationName, int Available, int? Committed = null, int? OnHand = null);
 /// <summary>Reads and writes the local records the Shopify sync owns.</summary>
 public interface IShopifySyncStore
 {

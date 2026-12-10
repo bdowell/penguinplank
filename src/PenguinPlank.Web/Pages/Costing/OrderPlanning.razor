@@ -463,7 +463,7 @@
         _stock = stock;
         try
         {
-            _plan = OrderAllocator.Allocate(orders, _stock, ShopifyCommitments.None);
+            _plan = OrderAllocator.Allocate(orders, _stock);
         }
         catch (OverflowException)
         {

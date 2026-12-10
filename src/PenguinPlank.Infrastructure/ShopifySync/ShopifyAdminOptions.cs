@@ -9,6 +9,12 @@ public sealed class ShopifyAdminOptions
     /// <summary>The configuration section that holds access tokens, keyed by credential reference.</summary>
     public const string AccessTokensSectionName = SectionName + ":AccessTokens";
 
+    /// <summary>
+    /// The configuration section that holds each credential reference's app <c>ClientId</c> and <c>ClientSecret</c>, used to
+    /// request short-lived access tokens. A reference with client credentials does not use a fixed access token.
+    /// </summary>
+    public const string ClientCredentialsSectionName = SectionName + ":ClientCredentials";
+
     /// <summary>Gets or sets the Admin API version used when a connection has none.</summary>
     public string DefaultApiVersion { get; set; } = "2025-01";
 

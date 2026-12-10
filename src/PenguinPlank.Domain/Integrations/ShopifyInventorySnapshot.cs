@@ -26,6 +26,15 @@ public class ShopifyInventorySnapshot : Entity
     /// <summary>The available quantity Shopify reported. It may be negative when Shopify oversold.</summary>
     public int Available { get; set; }
 
+    /// <summary>
+    /// The units Shopify holds for unfulfilled orders at the location, or <see langword="null"/> for a row read before this
+    /// was stored. Order planning counts a linked order's committed units only up to this.
+    /// </summary>
+    public int? Committed { get; set; }
+
+    /// <summary>The units Shopify counts on hand at the location, or <see langword="null"/> for a row read before this was stored.</summary>
+    public int? OnHand { get; set; }
+
     /// <summary>When the quantity was read from Shopify.</summary>
     public DateTimeOffset SyncedAtUtc { get; set; }
 }

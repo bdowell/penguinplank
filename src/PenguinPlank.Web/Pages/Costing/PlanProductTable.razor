@@ -42,7 +42,7 @@
                                         Source SKU @line.Line.SourceSku matched to @(group.Sku ?? "this variant")@(line.Line.MatchNeedsCheck ? ": check the match" : " (confirmed)")
                                     </div>
                                 }
-                                <div class="small text-body-secondary">Shopify available: @(group.Available?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unknown")</div>
+                                <div class="small text-body-secondary stock-available">Shopify available: @(group.Available?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unknown")</div>
                                 @if (expandable)
                                 {
                                     <button type="button" class="btn btn-link btn-sm p-0 no-print" aria-expanded="@(expanded ? "true" : "false")"
@@ -97,10 +97,6 @@
                                                 @if (line.State == AllocationState.Allocated)
                                                 {
                                                     <span>pull @line.Pull, make @line.Make</span>
-                                                    @if (line.FromCommitment > 0)
-                                                    {
-                                                        <span class="text-body-secondary">(@line.FromCommitment already committed in Shopify)</span>
-                                                    }
                                                 }
                                                 else
                                                 {
@@ -174,7 +170,6 @@
     private static string StateText(LineAllocation line) => line.State switch
     {
         AllocationState.StockUnknown => PlanText.UnknownReason(line.UnknownReason),
-        AllocationState.CommitmentUnknown => $"linked to Shopify order {line.Order.ShopifyOrderReference}; its committed stock cannot be read yet.",
         AllocationState.NeedsShopifyLink => "marked as entered in Shopify; link the Shopify order.",
         _ => "not matched to a catalog variant.",
     };

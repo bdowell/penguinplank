@@ -75,7 +75,7 @@ public sealed class UpdateShopifyInventoryUseCase(
             }
 
             await store.UpsertInventorySnapshotAsync(target.Value.Connection.Id,
-                new InventorySnapshotRow(target.Value.InventoryItemId, latest.LocationId, latest.LocationName, latest.Available),
+                new InventorySnapshotRow(target.Value.InventoryItemId, latest.LocationId, latest.LocationName, latest.Available, latest.Committed, latest.OnHand),
                 timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
 
             // Only the workshop's Shopify location is local stock. An update at another Shopify location is kept in the

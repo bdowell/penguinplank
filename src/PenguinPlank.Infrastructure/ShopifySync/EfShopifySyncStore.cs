@@ -311,6 +311,8 @@ public sealed class EfShopifySyncStore : IShopifySyncStore
             {
                 current.LocationName = name;
                 current.Available = row.Available;
+                current.Committed = row.Committed;
+                current.OnHand = row.OnHand;
                 current.SyncedAtUtc = syncedAtUtc;
                 current.UpdatedAtUtc = syncedAtUtc;
                 continue;
@@ -324,6 +326,8 @@ public sealed class EfShopifySyncStore : IShopifySyncStore
                 ShopifyLocationId = row.ShopifyLocationId,
                 LocationName = name,
                 Available = row.Available,
+                Committed = row.Committed,
+                OnHand = row.OnHand,
                 SyncedAtUtc = syncedAtUtc,
                 CreatedAtUtc = syncedAtUtc,
                 UpdatedAtUtc = syncedAtUtc,
@@ -361,6 +365,8 @@ public sealed class EfShopifySyncStore : IShopifySyncStore
                 ShopifyLocationId = row.ShopifyLocationId,
                 LocationName = name,
                 Available = row.Available,
+                Committed = row.Committed,
+                OnHand = row.OnHand,
                 SyncedAtUtc = syncedAtUtc,
                 CreatedAtUtc = syncedAtUtc,
                 UpdatedAtUtc = syncedAtUtc,
@@ -370,6 +376,8 @@ public sealed class EfShopifySyncStore : IShopifySyncStore
         {
             existing.LocationName = name;
             existing.Available = row.Available;
+            existing.Committed = row.Committed;
+            existing.OnHand = row.OnHand;
             existing.SyncedAtUtc = syncedAtUtc;
             existing.UpdatedAtUtc = syncedAtUtc;
         }

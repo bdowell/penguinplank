@@ -57,7 +57,7 @@
 @code {
     /// <summary>Gets or sets the counts of the current view.</summary>
     [Parameter, EditorRequired]
-    public PlanSummary Summary { get; set; } = new(0, 0, 0, 0, 0, 0, 0, 0);
+    public PlanSummary Summary { get; set; } = new(0, 0, 0, 0, 0, 0, 0);
 
     /// <summary>Gets or sets the shopping list, or <see langword="null"/> while it is loading or unavailable.</summary>
     [Parameter]
@@ -70,7 +70,6 @@
     private string UnresolvedText => string.Join(", ", new[]
     {
         Part(Summary.StockUnknown, "Unknown stock"),
-        Part(Summary.CommitmentUnknown, "Shopify commitment unverified"),
         Part(Summary.NeedsShopifyLink, "needs Shopify link"),
         Part(Summary.Unmatched, "not matched"),
     }.Where(text => text is not null)) + ".";

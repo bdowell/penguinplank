@@ -285,7 +285,63 @@ public sealed partial class LumberCostingComponentTests
         Assert.Equal((order.Id, "#1042"), (_faire.Links[0].OrderId, _faire.Links[0].Reference));
         Assert.DoesNotContain(order.Id, basket.OrdersAlreadyInShopify);
         Assert.Contains("Linked to Shopify order #1042", Text(page, $"#order-{key}-shopify"), StringComparison.Ordinal);
-        Assert.Contains("Shopify commitment unverified", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
+        Assert.Equal("2 units", Text(page, "#summary-pull"));
+    }
+
+    // Regression for BB-CH-01 and BB-WAL-01: ordered 1 on a linked order with Shopify available 0. Pull must be 0 and Make 1.
+    [Fact]
+    public void LinkedOrder_AvailableZero_PullsNoneAndMakesOne()
+    {
+        _fulfillment.Stock[_first] = 0;
+        _fulfillment.Stock[_second] = 0;
+        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1), (_second, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked.Id, linked);
+
+        Assert.Equal(["1", "0", "1"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal(["1", "0", "1"], Cells(page, _second).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Equal("2 units", Text(page, "#summary-make"));
+        Assert.Empty(page.FindAll("#summary-unresolved"));
+    }
+
+    [Fact]
+    public void LinkedOrder_PullsOnlyFromAvailableAndSharesItByShipDate()
+    {
+        _fulfillment.Stock[_first] = 2;
+        FaireOrderResponse linked = Order("HEY5K394NB", s_ship, (_first, 1)) with { ShopifyOrderReference = "#HEY5K394NB" };
+        FaireOrderResponse other = Order("FA-2", s_ship.AddDays(1), (_first, 3));
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(linked, other);
+
+        Assert.Equal(["4", "2", "2"], Cells(page, _first).Take(3).Select(cell => cell.Split(' ')[0]));
+        Assert.Equal("2 units", Text(page, "#summary-pull"));
+    }
+
+    [Fact]
+    public void RefreshInventory_AvailableDropsFromOneToZero_RemovesTheEarlierPull()
+    {
+        _fulfillment.Stock[_first] = 1;
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
+        Assert.Equal("1 unit", Text(page, "#summary-pull"));
+
+        _fulfillment.Stock[_first] = 0;
+        page.Find("#refresh-inventory").Click();
+
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Equal("1 unit", Text(page, "#summary-make"));
+    }
+
+    [Fact]
+    public void InventoryReadFails_PullsNothing()
+    {
+        _fulfillment.Stock[_first] = 2;
+        _fulfillment.Error = new ApiError(ApiErrorKind.Server, 500, null, "Failed", null, null);
+
+        IRenderedComponent<OrderPlanning> page = RenderPlanning(Order("FA-1", s_ship, (_first, 1)));
+
+        Assert.Equal("0 units", Text(page, "#summary-pull"));
+        Assert.Contains("Unknown stock", Text(page, "#summary-unresolved"), StringComparison.Ordinal);
     }
 
     [Fact]
