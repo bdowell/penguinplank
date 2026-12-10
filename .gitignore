@@ -482,3 +482,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Development file store (appsettings.Development.json FileStore:RootPath): uploaded media and attachments
+/pp-media-dev/

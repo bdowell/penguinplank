@@ -215,6 +215,65 @@ public sealed class CreateBatchUseCaseTests
     }
 
     [Fact]
+    public async Task CreateAsync_EventWithoutTargetDate_UsesTheEventDateAndMarksItAsync()
+    {
+        var harness = new Harness();
+        Guid eventId = Guid.NewGuid();
+        DateOnly eventDate = s_today.AddDays(20);
+        harness.Store.Events[eventId] = new BatchEventFacts(eventId, "Spring Market", eventDate, "Accepted");
+        CreateBatchRequest request = harness.ValidRequest() with { TargetDate = null, EventId = eventId };
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(request, Key, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        NewBatchRecord record = Assert.Single(harness.Store.Created);
+        Assert.Equal((eventId, true), (record.EventId, record.TargetDateFromEvent));
+        Assert.Equal(eventDate, LocalDateConverter.ToLocalDate(record.TargetDate, TimeZoneInfo.FindSystemTimeZoneById(LocalDateConverter.BusinessTimeZoneId)));
+    }
+
+    [Fact]
+    public async Task CreateAsync_EventWithAnEnteredTargetDate_KeepsTheEnteredDeadlineAsync()
+    {
+        var harness = new Harness();
+        Guid eventId = Guid.NewGuid();
+        harness.Store.Events[eventId] = new BatchEventFacts(eventId, "Spring Market", s_today.AddDays(20), "Planned");
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(harness.ValidRequest() with { EventId = eventId }, Key, s_owner, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(Assert.Single(harness.Store.Created).TargetDateFromEvent);
+    }
+
+    [Theory]
+    [InlineData("Canceled")]
+    [InlineData("Closed")]
+    public async Task CreateAsync_ClosedOrCanceledEvent_IsRefusedAsync(string status)
+    {
+        var harness = new Harness();
+        Guid eventId = Guid.NewGuid();
+        harness.Store.Events[eventId] = new BatchEventFacts(eventId, "Old Market", s_today, status);
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(harness.ValidRequest() with { EventId = eventId }, Key, s_owner, CancellationToken.None);
+
+        Assert.Equal(ErrorCode.Validation, result.Error.Code);
+        Assert.Empty(harness.Store.Created);
+    }
+
+    [Fact]
+    public async Task CreateAsync_EventAndCustomerOrder_IsRefusedAsync()
+    {
+        var harness = new Harness();
+        Guid eventId = Guid.NewGuid();
+        harness.Store.Events[eventId] = new BatchEventFacts(eventId, "Spring Market", s_today.AddDays(5), "Accepted");
+        CreateBatchRequest request = harness.ValidRequest() with { EventId = eventId, SourceOrder = new BatchSourceOrder("Faire", Guid.NewGuid(), "FA-1") };
+
+        Result<Guid> result = await harness.UseCase.CreateAsync(request, Key, s_owner, CancellationToken.None);
+
+        Assert.Equal(ErrorCode.Validation, result.Error.Code);
+        Assert.Empty(harness.Store.Created);
+    }
+
+    [Fact]
     public async Task CreateAsync_NoSourceOrder_TakesNoOrderLockAsync()
     {
         var harness = new Harness();
@@ -474,6 +533,11 @@ public sealed class CreateBatchUseCaseTests
             Created.Add(record);
             return Task.CompletedTask;
         }
+
+        public Dictionary<Guid, BatchEventFacts> Events { get; } = [];
+
+        public Task<BatchEventFacts?> GetEventAsync(Guid eventId, CancellationToken cancellationToken) =>
+            Task.FromResult(Events.GetValueOrDefault(eventId));
 
         public Dictionary<Guid, HashSet<Guid>> InProgressByOrder { get; } = [];
 

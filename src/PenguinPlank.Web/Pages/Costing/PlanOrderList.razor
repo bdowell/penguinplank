@@ -28,6 +28,10 @@
                         {
                             <strong>@order.Number</strong>
                         }
+                        @if (order.RetailerName is string retailer)
+                        {
+                            <span class="ms-1">@retailer</span>
+                        }
                         <span class="text-body-secondary">&middot; ships @(order.ShipBy?.ToString("d", CultureInfo.CurrentCulture) ?? "no date") &middot; @order.Lines.Sum(line => line.Quantity) units</span>
                     </div>
                     @if (unmatched > 0)
@@ -60,7 +64,8 @@
                     }
                 </div>
 
-                @if (order.OrderId is not null && order.ETag is not null)
+                @* Etsy orders are not entered in Shopify, so they have no Shopify link; only Faire orders can be linked. *@
+                @if (order.OrderId is not null && order.ETag is not null && order.Channel == OrderChannel.Faire)
                 {
                     <div class="mt-2 small shopify-link" id="@($"order-{key}-shopify")">
                         @if (order.IsLinkedToShopify && _editingLink != order.Key)

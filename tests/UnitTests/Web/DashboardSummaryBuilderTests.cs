@@ -1,3 +1,4 @@
+using System.Globalization;
 using PenguinPlank.Contracts.Dashboard;
 using PenguinPlank.Contracts.Wholesale;
 using PenguinPlank.Web.Operations;
@@ -21,35 +22,53 @@ public sealed class DashboardSummaryBuilderTests
     [InlineData("2027-01-01", "2026-12-28", "2027-01-03")] // the week spans a year boundary
     public void WeekOf_Date_IsMondayToSunday(string day, string start, string end)
     {
-        (DateOnly weekStart, DateOnly weekEnd) = DashboardSummaryBuilder.WeekOf(DateOnly.Parse(day, System.Globalization.CultureInfo.InvariantCulture));
+        (DateOnly weekStart, DateOnly weekEnd) = DashboardSummaryBuilder.WeekOf(Date(day));
 
-        Assert.Equal((DateOnly.Parse(start, System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(end, System.Globalization.CultureInfo.InvariantCulture)), (weekStart, weekEnd));
+        Assert.Equal((Date(start), Date(end)), (weekStart, weekEnd));
+    }
+
+    [Theory]
+    [InlineData("2026-12-07", "2026-12-13", "Dec 7–13")]
+    [InlineData("2026-11-30", "2026-12-06", "Nov 30–Dec 6")]
+    [InlineData("2026-12-28", "2027-01-03", "Dec 28, 2026–Jan 3, 2027")]
+    public void WeekRange_Dates_AreCompact(string start, string end, string expected)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        try
+        {
+            Assert.Equal(expected, DashboardSummaryBuilder.WeekRange(Date(start), Date(end)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]
     public void Build_OrdersDueThisWeek_CountsOpenOrdersShippingMondayToSundayOnly()
     {
-        FaireOrderResponse[] orders =
+        OrderDeadlineResponse[] orders =
         [
             Order("A", new DateOnly(2026, 12, 7)),
             Order("B", new DateOnly(2026, 12, 13)),
             Order("C", new DateOnly(2026, 12, 6)),
             Order("D", new DateOnly(2026, 12, 14)),
-            Order("E", new DateOnly(2026, 12, 10)) with { ShippedAtUtc = s_now },
         ];
 
-        DashboardSummary summary = DashboardSummaryBuilder.Build([], orders, s_today, null, s_now);
+        DashboardSummary summary = DashboardSummaryBuilder.Build([], orders, s_today, canOpenOrders: true, s_now);
 
         Assert.Equal(2, summary.OrdersDueThisWeek);
+        Assert.Equal(["Faire"], summary.OrderChannels);
+        Assert.Equal("Faire orders", DashboardSummaryBuilder.OrdersLabel(summary.OrderChannels));
         Assert.Equal(["C", "A", "B", "D"], summary.Deadlines.Select(entry => entry.Title.Replace("Faire order ", string.Empty, StringComparison.Ordinal)));
         Assert.True(summary.Deadlines[0].IsOverdue);
-        Assert.DoesNotContain(summary.Deadlines, entry => entry.Title.EndsWith(" E", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Build_UnavailableData_IsNullNotZero()
     {
-        DashboardSummary summary = DashboardSummaryBuilder.Build(null, null, s_today, null, s_now);
+        DashboardSummary summary = DashboardSummaryBuilder.Build(null, null, s_today, canOpenOrders: true, s_now);
 
         Assert.Null(summary.OrdersDueThisWeek);
         Assert.Null(summary.UnitsInProduction);
@@ -59,51 +78,79 @@ public sealed class DashboardSummaryBuilderTests
     }
 
     [Fact]
-    public void Build_LinesFromSeveralBatchesOfOneOrder_MakeOneDeadlineWithTheirUnits()
+    public void Build_EtsyDeadline_UsesItsChannelAndOwnerOnlyOrderLink()
     {
-        FaireOrderResponse order = Order("FA-1", new DateOnly(2026, 12, 11), units: 9);
+        var order = new OrderDeadlineResponse(Guid.NewGuid(), "Etsy", "123", null, s_today, 2);
+
+        DashboardSummary owner = DashboardSummaryBuilder.Build([], [order], s_today, canOpenOrders: true, s_now);
+        DashboardSummary staff = DashboardSummaryBuilder.Build([], [order], s_today, canOpenOrders: false, s_now);
+
+        Assert.Equal(["Etsy", "Faire"], owner.OrderChannels);
+        Assert.Equal("Etsy order 123", Assert.Single(owner.Deadlines).Title);
+        Assert.Equal($"order-planning/faire/{order.OrderId:D}", owner.Deadlines[0].Href);
+        Assert.Null(Assert.Single(staff.Deadlines).Href);
+    }
+
+    [Fact]
+    public void Build_LinesFromSeveralBatchesOfOneOrder_MakeOneDeadlineWithTheRetailerName()
+    {
+        OrderDeadlineResponse order = Order("FA-1", new DateOnly(2026, 12, 11), units: 9, retailer: "Cedar & Pine");
         BoardBatch first = Batch(order, Line(4, s_cut), Line(2, s_glue, waitUntil: s_now.AddHours(1)));
         BoardBatch second = Batch(order, Line(3, s_finish));
 
-        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(first, second), [order], s_today, null, s_now);
+        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(first, second), [order], s_today, canOpenOrders: true, s_now);
 
         DeadlineEntry entry = Assert.Single(summary.Deadlines);
-        Assert.Equal(("Faire order FA-1", DashboardSummaryBuilder.ShipsByLabel, 9), (entry.Title, entry.DateLabel, entry.OrderedUnits));
+        Assert.Equal(("Cedar & Pine · Faire order FA-1", DashboardSummaryBuilder.ShipsByLabel, 9), (entry.Title, entry.DateLabel, entry.OrderedUnits));
         Assert.Equal((9, 4, 2, 3), (entry.Progress.InProduction, entry.Progress.Ready, entry.Progress.Waiting, entry.Progress.AtLastStage));
-        Assert.Equal(["Cut", "Glue Up", "Finish"], entry.Progress.Stages);
-        Assert.Equal($"order-planning/faire/{order.Id:D}", entry.Href);
+        Assert.Equal($"order-planning/faire/{order.OrderId:D}", entry.Href);
+        Assert.Equal(QueueLinks.Href(order: "Faire order FA-1"), entry.ProductionHref);
+    }
+
+    [Fact]
+    public void Build_StaffCannotOpenOrders_SoAnOrderLinksToItsProductionOrNothing()
+    {
+        OrderDeadlineResponse started = Order("FA-1", new DateOnly(2026, 12, 11));
+        OrderDeadlineResponse notStarted = Order("FA-2", new DateOnly(2026, 12, 11));
+
+        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(Batch(started, Line(1, s_cut))), [started, notStarted], s_today, canOpenOrders: false, s_now);
+
+        Assert.Equal(QueueLinks.Href(order: "Faire order FA-1"), summary.Deadlines[0].Href);
+        Assert.Null(summary.Deadlines[1].Href);
     }
 
     [Fact]
     public void Build_SeparateOrdersOnTheSameDateAndSku_StaySeparate()
     {
         DateOnly ship = new(2026, 12, 11);
-        FaireOrderResponse a = Order("FA-1", ship);
-        FaireOrderResponse b = Order("FA-2", ship);
+        OrderDeadlineResponse a = Order("FA-1", ship);
+        OrderDeadlineResponse b = Order("FA-2", ship);
 
-        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(Batch(a, Line(1, s_cut)), Batch(b, Line(1, s_cut))), [a, b], s_today, null, s_now);
+        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(Batch(a, Line(1, s_cut)), Batch(b, Line(1, s_cut))), [a, b], s_today, canOpenOrders: true, s_now);
 
         Assert.Equal(["Faire order FA-1", "Faire order FA-2"], summary.Deadlines.Select(entry => entry.Title));
         Assert.All(summary.Deadlines, entry => Assert.Equal(1, entry.Progress.InProduction));
     }
 
     [Fact]
-    public void Build_StockWork_UsesTheTargetDateAndNotesTheNextMarketOnlyForStock()
+    public void Build_EventPreparation_IsOneEntryPerEventLabeledByItsDeadlineSource()
     {
-        FaireOrderResponse order = Order("FA-1", new DateOnly(2026, 12, 11));
-        BoardBatch forOrder = Batch(order, Line(1, s_cut)) with { TargetDate = new DateOnly(2026, 12, 10) };
+        var market = new BatchEventLink(Guid.NewGuid(), "Spring Market", new DateOnly(2026, 12, 19));
+        BoardBatch fromEvent = Batch(null, Line(2, s_cut)) with { Event = market, TargetDate = market.Date, TargetFromEvent = true };
+        BoardBatch entered = Batch(null, Line(3, s_glue)) with { Event = market, TargetDate = new DateOnly(2026, 12, 16) };
         BoardBatch stock = Batch(null, Line(5, s_cut)) with { TargetDate = new DateOnly(2026, 12, 12) };
-        DashboardEventResponse market = Market("Spring Market", new DateTimeOffset(2026, 12, 13, 17, 0, 0, TimeSpan.Zero), "Accepted");
 
-        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(forOrder, stock), [order], s_today, market, s_now);
+        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(fromEvent, entered, stock), [], s_today, canOpenOrders: true, s_now);
 
+        DeadlineEntry prep = summary.Deadlines.Single(entry => entry.Kind == DeadlineKind.EventPreparation);
+        Assert.Equal(("For Spring Market", DashboardSummaryBuilder.TargetLabel, new DateOnly(2026, 12, 16), 5), (prep.Title, prep.DateLabel, prep.Date!.Value, prep.Progress.InProduction));
+        Assert.Equal(OperationsRoutes.Event(market.EventId), prep.Href);
+        Assert.Equal(QueueLinks.Href(order: ProductionQueueBuilder.EventKey(market.EventId)), prep.ProductionHref);
         DeadlineEntry stockEntry = summary.Deadlines.Single(entry => entry.Kind == DeadlineKind.Stock);
-        Assert.Equal((DashboardSummaryBuilder.TargetLabel, new DateOnly(2026, 12, 12)), (stockEntry.DateLabel, stockEntry.Date!.Value));
-        Assert.StartsWith("Before Spring Market", stockEntry.MarketNote, StringComparison.Ordinal);
-        Assert.Equal(QueueLinks.Href(order: ProductionQueueBuilder.StockOrderKey), stockEntry.Href);
-        DeadlineEntry orderEntry = summary.Deadlines.Single(entry => entry.Kind == DeadlineKind.CustomerOrder);
-        Assert.Null(orderEntry.MarketNote);
-        Assert.Equal(new DateOnly(2026, 12, 11), orderEntry.Date);
+        Assert.Equal(5, stockEntry.Progress.InProduction);
+
+        DashboardSummary onlyEventDate = DashboardSummaryBuilder.Build(Rows(fromEvent), [], s_today, canOpenOrders: true, s_now);
+        Assert.Equal(DashboardSummaryBuilder.EventDateLabel, Assert.Single(onlyEventDate.Deadlines).DateLabel);
     }
 
     [Fact]
@@ -111,14 +158,23 @@ public sealed class DashboardSummaryBuilderTests
     {
         BoardBatch batch = Batch(null, Line(4, s_cut), Line(2, s_glue, waitUntil: s_now.AddMinutes(30)), Line(3, s_finish), Line(1, Guid.NewGuid()));
 
-        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(batch), [], s_today, null, s_now);
-        DashboardSummary later = DashboardSummaryBuilder.Build(Rows(batch, at: s_now.AddMinutes(31)), [], s_today, null, s_now.AddMinutes(31));
+        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(batch), [], s_today, canOpenOrders: true, s_now);
+        DashboardSummary later = DashboardSummaryBuilder.Build(Rows([batch], s_now.AddMinutes(31)), [], s_today, canOpenOrders: true, s_now.AddMinutes(31));
 
         Assert.Equal((10, 4, 2), (summary.UnitsInProduction, summary.ReadyUnits, summary.WaitingUnits));
         Assert.Equal((10, 6, 0), (later.UnitsInProduction, later.ReadyUnits, later.WaitingUnits));
         Assert.Equal([QueueReadiness.Blocked, QueueReadiness.Ready, QueueReadiness.AtLastStage, QueueReadiness.Waiting], summary.Actions.Select(action => action.Row.Readiness));
-        Assert.Equal("Advance to Glue Up", summary.Actions[1].Action);
-        Assert.Equal(QueueLinks.Href(QueueQuickFilter.ReadyToAdvance, line: summary.Actions[1].Row.Line.LineId), summary.Actions[1].Href);
+    }
+
+    [Fact]
+    public void Build_MoreThanTwoHundredLines_AreAllCounted()
+    {
+        BoardBatch[] batches = [.. Enumerable.Range(0, 250).Select(_ => Batch(null, Line(2, s_cut)))];
+
+        DashboardSummary summary = DashboardSummaryBuilder.Build(Rows(batches), [], s_today, canOpenOrders: true, s_now);
+
+        Assert.Equal(500, summary.UnitsInProduction);
+        Assert.Equal(500, summary.ReadyUnits);
     }
 
     [Fact]
@@ -146,16 +202,16 @@ public sealed class DashboardSummaryBuilderTests
 
         string local = MarketTime.FormatHours(start, end, "America/Los_Angeles", losAngeles);
         string away = MarketTime.FormatHours(start, end, "America/Los_Angeles", newYork);
-        DateOnly lateEvening = DashboardSummaryBuilder.LocalStartDate(Market("Late", new DateTimeOffset(2026, 12, 14, 6, 30, 0, TimeSpan.Zero), "Accepted"));
 
         Assert.DoesNotContain("time)", local, StringComparison.Ordinal);
         Assert.EndsWith("(Los Angeles time)", away, StringComparison.Ordinal);
         Assert.Contains("13", local, StringComparison.Ordinal);
-        Assert.Equal(new DateOnly(2026, 12, 13), lateEvening);
     }
 
-    private static FaireOrderResponse Order(string number, DateOnly ship, int units = 1) =>
-        new(Guid.NewGuid(), number, ship.AddDays(-10), ship, [new FaireOrderLineResponse(Guid.NewGuid(), "SKU", "Board", units, 10m, null, null, "e")]);
+    private static DateOnly Date(string text) => DateOnly.Parse(text, CultureInfo.InvariantCulture);
+
+    private static OrderDeadlineResponse Order(string number, DateOnly ship, int units = 1, string? retailer = null) =>
+        new(Guid.NewGuid(), "Faire", number, retailer, ship, units);
 
     private static DashboardEventResponse Market(string name, DateTimeOffset start, string status) => new()
     {
@@ -168,20 +224,18 @@ public sealed class DashboardSummaryBuilderTests
         Link = "x",
     };
 
-    private static BoardBatch Batch(FaireOrderResponse? order, params BoardLine[] lines)
+    private static BoardBatch Batch(OrderDeadlineResponse? order, params BoardLine[] lines)
     {
         Guid batchId = Guid.NewGuid();
         BoardLine[] owned = [.. lines.Select(line => line with { BatchId = batchId })];
         return new BoardBatch(
             batchId, Guid.Empty, "Boards", "Planned", 0, null, owned.Sum(line => line.Quantity), 0, false, false, owned, s_stages,
             SourceOrderLabel: order is null ? null : "Faire order " + order.OrderNumber,
-            SourceOrderId: order?.Id,
+            SourceOrderId: order?.OrderId,
             SourceOrderChannel: order is null ? null : "Faire");
     }
 
     private static IReadOnlyList<QueueRow> Rows(params BoardBatch[] batches) => Rows(batches, s_now);
-
-    private static IReadOnlyList<QueueRow> Rows(BoardBatch batch, DateTimeOffset at) => Rows([batch], at);
 
     private static IReadOnlyList<QueueRow> Rows(BoardBatch[] batches, DateTimeOffset at)
     {

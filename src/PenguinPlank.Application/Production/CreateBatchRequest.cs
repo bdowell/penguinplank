@@ -31,4 +31,10 @@ public sealed record CreateBatchRequest
 
     /// <summary>The customer order the batch is made for, or <see langword="null"/> for stock work.</summary>
     public PenguinPlank.Domain.Production.BatchSourceOrder? SourceOrder { get; init; }
+
+    /// <summary>The Event a stock batch is prepared for, or <see langword="null"/>.</summary>
+    public Guid? EventId { get; init; }
+
+    /// <summary>Whether the target date was taken from the Event because none was entered; set by the use case.</summary>
+    public bool TargetDateFromEvent { get; init; }
 }

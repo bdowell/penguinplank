@@ -114,6 +114,24 @@ public sealed class CreateBatchUseCase
                 $"An idempotency key of 1 to {IdempotencyKey.MaxLength} characters is required.");
         }
 
+        bool targetFromEvent = false;
+        if (request.EventId is Guid eventId)
+        {
+            // A stock batch prepared for an Event: without an entered deadline it takes the Event's date, marked as such.
+            BatchEventFacts? facts = await _batchStore.GetEventAsync(eventId, cancellationToken).ConfigureAwait(false);
+            Result link = BatchEventPolicy.CanLink(facts, request.SourceOrder is not null);
+            if (link.IsFailure)
+            {
+                return Result.Failure<Guid>(link.Error);
+            }
+
+            if (BatchEventPolicy.ResolveTarget(request.TargetDate, facts) is { } resolved)
+            {
+                targetFromEvent = resolved.FromEvent;
+                request = request with { TargetDate = resolved.Target, TargetDateFromEvent = resolved.FromEvent };
+            }
+        }
+
         DateOnly plannedStartDate = request.PlannedStartDate
             ?? LocalDateConverter.GetToday(_timeProvider, _businessTimeZone);
         Result validation = BatchCreationPolicy.Validate(
@@ -172,6 +190,8 @@ public sealed class CreateBatchUseCase
             lines = request.Lines!.Select(line => new { variantId = line!.VariantId, quantity = line.Quantity }),
             skippedStageIds = (request.SkippedStageIds ?? []).Distinct().Order(),
             sourceOrder = request.SourceOrder is { } order ? new { order.Channel, order.OrderId, order.OrderNumber } : null,
+            eventId = request.EventId,
+            targetDateFromEvent = request.TargetDateFromEvent,
         });
 
     private async Task<Result<Guid>> InsertAsync(CreateBatchRequest request, Guid actorId, CancellationToken cancellationToken)
@@ -254,6 +274,8 @@ public sealed class CreateBatchUseCase
             Lines = lines,
             SourceOrder = request.SourceOrder,
             CreatedByUserId = actorId,
+            EventId = request.EventId,
+            TargetDateFromEvent = request.TargetDateFromEvent,
         };
 
         await _batchStore.CreateBatchAsync(record, cancellationToken).ConfigureAwait(false);

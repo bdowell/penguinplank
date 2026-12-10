@@ -186,11 +186,14 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Stock reservations held against captured external orders.</summary>
     public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
 
-    /// <summary>Orders imported from Faire packing slips.</summary>
+    /// <summary>Orders imported from Faire and Etsy packing slips.</summary>
     public DbSet<FaireOrder> FaireOrders => Set<FaireOrder>();
 
-    /// <summary>Imported Faire order lines and their reviewed variant mappings.</summary>
+    /// <summary>Imported order lines and their reviewed variant mappings.</summary>
     public DbSet<FaireOrderLine> FaireOrderLines => Set<FaireOrderLine>();
+
+    /// <summary>Remembered matches from Etsy listings to catalog variants, applied to later Etsy imports.</summary>
+    public DbSet<EtsyListingMatch> EtsyListingMatches => Set<EtsyListingMatch>();
 
     // ---------------------------------------------------------------------
     // Identity / Administration (A2). This context derives from

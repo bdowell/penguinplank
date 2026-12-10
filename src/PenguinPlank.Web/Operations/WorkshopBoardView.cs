@@ -68,6 +68,8 @@ public sealed record BoardWorkflow(Guid WorkflowId, string Name, IReadOnlyList<B
 /// <param name="SourceOrderLabel">The customer order the batch is for, for example "Faire order PVS5XPKGAX", or null for stock work.</param>
 /// <param name="SourceOrderId">The stored order the batch is for, when the channel's orders are stored in the app.</param>
 /// <param name="SourceOrderChannel">The sales channel of the order, for example "Faire".</param>
+/// <param name="Event">The Event this stock batch is prepared for, or <see langword="null"/>.</param>
+/// <param name="TargetFromEvent">Whether the target date is the Event's date because no production deadline was entered.</param>
 public sealed record BoardBatch(
     Guid BatchId,
     Guid WorkflowId,
@@ -85,7 +87,15 @@ public sealed record BoardBatch(
     bool CanDelete = false,
     string? SourceOrderLabel = null,
     Guid? SourceOrderId = null,
-    string? SourceOrderChannel = null);
+    string? SourceOrderChannel = null,
+    BatchEventLink? Event = null,
+    bool TargetFromEvent = false);
+
+/// <summary>The Event a stock batch is prepared for.</summary>
+/// <param name="EventId">The Event.</param>
+/// <param name="Name">The Event name.</param>
+/// <param name="Date">The Event's start date in its own timezone.</param>
+public sealed record BatchEventLink(Guid EventId, string Name, DateOnly Date);
 
 /// <summary>The workshop board: open work grouped by workflow and stage.</summary>
 /// <param name="Workflows">The workflows with their stages.</param>

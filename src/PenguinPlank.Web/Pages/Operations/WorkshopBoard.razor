@@ -275,6 +275,11 @@
                     <span class="badge text-bg-light border me-1">@(row.Batch.SourceOrderChannel ?? "Order")</span>
                     <span class="small">@OrderNumber(row.Batch)</span>
                 }
+                else if (row.Batch.Event is { } linked)
+                {
+                    <span class="badge text-bg-light border me-1">Event</span>
+                    <span class="small">@linked.Name</span>
+                }
                 else
                 {
                     <span class="small text-body-secondary">Stock</span>
@@ -286,9 +291,9 @@
                 {
                     <span class="badge text-bg-danger ms-1">Overdue</span>
                 }
-                @if (line.IsDueBeforeNextEvent && row.Batch.SourceOrderLabel is null)
+                @if (row.Batch.TargetFromEvent)
                 {
-                    <div class="small text-warning-emphasis">@ProductionQueueText.BeforeMarket(_data?.NextEvent)</div>
+                    <div class="small text-body-secondary">Event date</div>
                 }
             </td>
             <td data-label="Next action" @onclick:stopPropagation="true">

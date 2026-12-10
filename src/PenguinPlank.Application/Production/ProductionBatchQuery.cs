@@ -23,6 +23,9 @@ public sealed record ProductionBatchQuery
     /// <summary>Only batches made for an order that are still in progress (not completed or canceled).</summary>
     public bool InProgressForOrders { get; init; }
 
+    /// <summary>Only batches that are still in production (not completed or canceled).</summary>
+    public bool OpenOnly { get; init; }
+
     /// <summary>The field to sort by. The batch identifier always breaks ties.</summary>
     public ProductionBatchSortField SortField { get; init; } = ProductionBatchSorting.DefaultField;
 

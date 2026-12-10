@@ -74,6 +74,14 @@ public interface IProductionApiClient
     /// <returns>The outcome.</returns>
     Task<ApiResult> DeleteBatchAsync(Guid batchId, string eTag, CancellationToken cancellationToken = default);
 
+    /// <summary>Links a stock batch to an Event and sets or clears its production deadline (Owner only).</summary>
+    /// <param name="batchId">The batch.</param>
+    /// <param name="request">The Event and deadline; a blank deadline uses the Event's date.</param>
+    /// <param name="eTag">The batch version that was read.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result.</returns>
+    Task<ApiResult> UpdateBatchPlanAsync(Guid batchId, UpdateBatchPlanContract request, string eTag, CancellationToken cancellationToken = default);
+
     /// <summary>Completes a batch, dispositioning each line.</summary>
     /// <param name="batchId">The batch id.</param>
     /// <param name="request">The line dispositions.</param>

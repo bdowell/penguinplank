@@ -1,5 +1,7 @@
 @inject IProductionApiClient ProductionApi
 @inject IIdempotencyKeyGenerator KeyGenerator
+@inject IEventChoicesSource EventChoices
+@inject TimeProvider Clock
 
 <section class="card card-body mb-3" aria-labelledby="batch-create-heading">
     <div class="d-flex flex-wrap align-items-center gap-2">
@@ -83,7 +85,24 @@
                     </fieldset>
                 }
                 <div class="mb-3">
-                    <label class="form-label" for="batch-target">Target date (required)</label>
+                    <label class="form-label" for="batch-event">Prepared for event</label>
+                    <select class="form-select" id="batch-event" aria-describedby="batch-event-help" value="@(_draft.EventId ?? string.Empty)" @onchange="e => _draft.EventId = e.Value?.ToString()">
+                        <option value="">No event (stock)</option>
+                        @foreach (EventChoice choice in _events)
+                        {
+                            <option value="@choice.EventId">@choice.Label</option>
+                        }
+                    </select>
+                    <div class="form-text" id="batch-event-help">
+                        Optional. Links this stock batch to a market so the dashboard shows it as that event's preparation.
+                        @if (_eventsError is not null)
+                        {
+                            <span class="text-warning-emphasis">@_eventsError</span>
+                        }
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="batch-target">Target date (required unless an event is chosen)</label>
                     <input class="form-control" id="batch-target" type="date" aria-required="true" value="@_draft.TargetDate" @onchange="e => _draft.TargetDate = e.Value?.ToString()" />
                     <div class="form-text" id="batch-target-help">When the batch should be finished. The queue sorts by this date, and batches past it show as overdue.</div>
                 </div>
@@ -159,7 +178,22 @@
     [Parameter]
     public EventCallback OnClose { get; set; }
 
-    protected override void OnInitialized() => _isOpen = Embedded;
+    private IReadOnlyList<EventChoice> _events = [];
+    private string? _eventsError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isOpen = Embedded;
+        ApiResult<IReadOnlyList<EventChoice>> events = await EventChoices.ListAsync(DateOnly.FromDateTime(Clock.GetLocalNow().DateTime));
+        if (events.IsSuccess && events.Value is not null)
+        {
+            _events = events.Value;
+        }
+        else
+        {
+            _eventsError = "Events could not be loaded, so none can be chosen right now.";
+        }
+    }
 
     /// <summary>Gets or sets the callback raised after the batch is created.</summary>
     [Parameter]

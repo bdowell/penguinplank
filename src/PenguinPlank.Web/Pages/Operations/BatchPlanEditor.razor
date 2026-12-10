@@ -1,0 +1,121 @@
+@using System.Globalization
+@inject IProductionApiClient ProductionApi
+@inject IEventChoicesSource EventChoices
+@inject TimeProvider Clock
+@* Owner-only: links a stock batch to an event and sets or clears its production deadline. *@
+<div class="mt-2">
+    @if (!_isOpen)
+    {
+        <button id="batch-plan-edit" type="button" class="btn btn-sm btn-secondary" @onclick="OpenAsync">Change event or deadline</button>
+    }
+    else
+    {
+        <form id="batch-plan-form" novalidate class="border rounded p-2" aria-label="Change event or deadline" @onsubmit="SaveAsync">
+            <label class="form-label small mb-0" for="batch-plan-event">Prepared for event</label>
+            <select id="batch-plan-event" class="form-select form-select-sm mb-2" value="@(_eventId ?? string.Empty)" disabled="@_isBusy" @onchange="e => _eventId = e.Value?.ToString()">
+                <option value="">No event (stock)</option>
+                @foreach (EventChoice choice in Choices)
+                {
+                    <option value="@choice.EventId">@choice.Label</option>
+                }
+            </select>
+            <label class="form-label small mb-0" for="batch-plan-target">Production deadline</label>
+            <input id="batch-plan-target" class="form-control form-control-sm" type="date" value="@_target" disabled="@_isBusy" aria-describedby="batch-plan-help"
+                   @onchange="e => _target = e.Value?.ToString()" />
+            <div id="batch-plan-help" class="form-text mb-2">Leave blank to use the event date. The event date and the production deadline are kept separately.</div>
+            @if (_message is not null)
+            {
+                <div class="small text-danger mb-2" role="alert">@_message</div>
+            }
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary" disabled="@_isBusy">@(_isBusy ? "Saving..." : "Save")</button>
+                <button type="button" class="btn btn-sm btn-secondary" disabled="@_isBusy" @onclick="() => _isOpen = false">Cancel</button>
+            </div>
+        </form>
+    }
+</div>
+@code {
+    private IReadOnlyList<EventChoice> _events = [];
+    private string? _eventId;
+    private string? _target;
+    private string? _message;
+    private bool _isOpen;
+    private bool _isBusy;
+
+    /// <summary>Gets or sets the batch.</summary>
+    [Parameter, EditorRequired]
+    public BoardBatch Batch { get; set; } = default!;
+
+    /// <summary>Gets or sets the callback raised after a save; the argument is a success message or <see langword="null"/>.</summary>
+    [Parameter]
+    public EventCallback<string?> OnChanged { get; set; }
+
+    // The linked event stays choosable even when it is no longer upcoming.
+    private IEnumerable<EventChoice> Choices =>
+        Batch.Event is { } linked && _events.All(choice => choice.EventId != linked.EventId)
+            ? _events.Prepend(new EventChoice(linked.EventId, linked.Name, linked.Date, string.Empty))
+            : _events;
+
+    private async Task OpenAsync()
+    {
+        _isOpen = true;
+        _message = null;
+        _eventId = Batch.Event?.EventId.ToString();
+        _target = Batch.TargetFromEvent ? null : Batch.TargetDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        ApiResult<IReadOnlyList<EventChoice>> events = await EventChoices.ListAsync(DateOnly.FromDateTime(Clock.GetLocalNow().DateTime));
+        if (events.IsSuccess && events.Value is not null)
+        {
+            _events = events.Value;
+        }
+        else
+        {
+            _message = "Events could not be loaded. The deadline can still be changed.";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        DateOnly? target = null;
+        if (!string.IsNullOrWhiteSpace(_target))
+        {
+            if (!DateOnly.TryParseExact(_target, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed))
+            {
+                _message = "Enter the deadline as a valid date.";
+                return;
+            }
+
+            target = parsed;
+        }
+
+        Guid? eventId = Guid.TryParse(_eventId, out Guid linked) ? linked : null;
+        if (target is null && eventId is null)
+        {
+            _message = "Enter a production deadline, or choose an event to use its date.";
+            return;
+        }
+
+        _isBusy = true;
+        _message = null;
+        try
+        {
+            ApiResult result = await ProductionApi.UpdateBatchPlanAsync(Batch.BatchId, new UpdateBatchPlanContract { EventId = eventId, TargetDate = target }, Batch.ETag);
+            if (result.IsSuccess)
+            {
+                _isOpen = false;
+                await OnChanged.InvokeAsync("Batch event and deadline saved.");
+                return;
+            }
+
+            _message = CatalogMessages.Describe(result.Error!);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

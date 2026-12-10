@@ -22,8 +22,9 @@ public sealed record FaireOrderLineResponse(
     bool MatchVerified = false);
 
 /// <summary>
-/// An imported Faire order. <c>ETag</c> versions the order's own fields; <c>ShopifyOrderReference</c> is the Shopify order it
-/// was entered as; <c>ShippedAtUtc</c> is set once it has shipped, so an order without it is open.
+/// An imported Faire or Etsy order. <c>ETag</c> versions the order's own fields; <c>ShopifyOrderReference</c> is the Shopify
+/// order a Faire order was entered as (Etsy orders are never linked); <c>ShippedAtUtc</c> is set once it has shipped, so an
+/// order without it is open; <c>Source</c> is "Faire" or "Etsy".
 /// </summary>
 public sealed record FaireOrderResponse(
     Guid Id,
@@ -33,13 +34,30 @@ public sealed record FaireOrderResponse(
     IReadOnlyList<FaireOrderLineResponse> Lines,
     string ETag = "",
     string? ShopifyOrderReference = null,
-    DateTimeOffset? ShippedAtUtc = null);
+    DateTimeOffset? ShippedAtUtc = null,
+    string? RetailerName = null,
+    bool RetailerNameSetManually = false,
+    string Source = "Faire");
+
+/// <summary>Sets the retailer name of an order by hand; a blank name clears it so a later import can fill it.</summary>
+public sealed record FaireRetailerNameContract(string? RetailerName);
+
+/// <summary>
+/// The deadline of one open customer order, visible to every signed-in role: no prices, lines or Owner-only links.
+/// </summary>
+/// <param name="OrderId">The stored order.</param>
+/// <param name="Channel">The sales channel, for example "Faire".</param>
+/// <param name="OrderNumber">The channel's order number.</param>
+/// <param name="RetailerName">The retailer, or <see langword="null"/> when unknown.</param>
+/// <param name="ShipDate">The ship-by date.</param>
+/// <param name="OrderedUnits">The units ordered.</param>
+public sealed record OrderDeadlineResponse(Guid OrderId, string Channel, string OrderNumber, string? RetailerName, DateOnly ShipDate, int OrderedUnits);
 
 /// <summary>A reviewed product variant selection.</summary>
 public sealed record FaireLineMappingContract(Guid VariantId);
 
 /// <summary>An imported order identity.</summary>
-public sealed record FaireImportResponse(Guid Id);
+public sealed record FaireImportResponse(Guid Id, bool AlreadyCataloged = false, bool RetailerNameUpdated = false);
 
 /// <summary>The Shopify order a Faire order was entered as, for example "#1042"; blank removes the link.</summary>
 public sealed record FaireShopifyLinkContract(string? ShopifyOrderReference);

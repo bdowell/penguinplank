@@ -44,5 +44,11 @@ internal sealed class ProductionBatchConfiguration : IEntityTypeConfiguration<Pr
         builder.Property(batch => batch.SourceOrderChannel).HasMaxLength(PenguinPlank.Domain.Production.BatchSourceOrderPolicy.MaximumChannelLength);
         builder.Property(batch => batch.SourceOrderNumber).HasMaxLength(PenguinPlank.Domain.Production.BatchSourceOrderPolicy.MaximumOrderNumberLength);
         builder.HasIndex(batch => batch.SourceOrderId);
+
+        // The Event a stock batch is prepared for. Deleting an Event is not cascaded; the link must be removed first.
+        builder.HasOne<PenguinPlank.Domain.Markets.Event>()
+            .WithMany()
+            .HasForeignKey(batch => batch.EventId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

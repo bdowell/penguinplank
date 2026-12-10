@@ -25,7 +25,7 @@ public static class OrderSources
     [
         new(OrderChannel.Faire, true, "Imported from Faire packing slips."),
         new(OrderChannel.Shopify, false, "Shopify orders are not read yet: the Shopify connection reads products, inventory and locations only. Link a Faire order to its Shopify order by number."),
-        new(OrderChannel.Etsy, false, "No Etsy connection yet."),
+        new(OrderChannel.Etsy, true, "Imported from Etsy packing slips. Etsy orders are not entered in Shopify."),
     ];
 
     /// <summary>Gets the plan key of a Faire order.</summary>
@@ -33,21 +33,23 @@ public static class OrderSources
     /// <returns>The key.</returns>
     public static string FaireKey(Guid orderId) => "faire:" + orderId.ToString("N");
 
-    /// <summary>Converts an open Faire order.</summary>
+    /// <summary>Converts an open imported order: a Faire order, or an Etsy order, which is never linked to a Shopify order.</summary>
     /// <param name="order">The order.</param>
     /// <param name="markedInShopify">Whether the session's legacy "already entered in Shopify" tick is set for it.</param>
     /// <returns>The plan order.</returns>
     public static PlanOrder FromFaire(FaireOrderResponse order, bool markedInShopify)
     {
         ArgumentNullException.ThrowIfNull(order);
+        bool isEtsy = IsEtsy(order);
+        string? shopifyOrder = isEtsy ? null : order.ShopifyOrderReference;
         return new PlanOrder(
             FaireKey(order.Id),
             order.Id,
-            OrderChannel.Faire,
+            isEtsy ? OrderChannel.Etsy : OrderChannel.Faire,
             order.OrderNumber,
             order.ShipDate,
-            order.ShopifyOrderReference,
-            markedInShopify && string.IsNullOrWhiteSpace(order.ShopifyOrderReference),
+            shopifyOrder,
+            !isEtsy && markedInShopify && string.IsNullOrWhiteSpace(shopifyOrder),
             [
                 .. order.Lines.Select((line, position) => new PlanLine(
                     position,
@@ -64,8 +66,23 @@ public static class OrderSources
                     line.SkuVariantLabel,
                     line.ETag)),
             ],
-            order.ETag);
+            order.ETag,
+            order.RetailerName);
     }
+
+    /// <summary>Checks whether an imported order came from Etsy.</summary>
+    /// <param name="order">The order.</param>
+    /// <returns>Whether its source is Etsy.</returns>
+    public static bool IsEtsy(FaireOrderResponse order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return string.Equals(order.Source, "Etsy", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Gets the channel name of an imported order, for labels such as "Etsy order 4271113729".</summary>
+    /// <param name="order">The order.</param>
+    /// <returns>"Etsy" or "Faire".</returns>
+    public static string ChannelName(FaireOrderResponse order) => IsEtsy(order) ? "Etsy" : "Faire";
 
     /// <summary>Converts the manual items into one undated order, planned after every dated order.</summary>
     /// <param name="items">The items.</param>

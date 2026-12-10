@@ -25,6 +25,10 @@ public sealed class DashboardApiClient : IDashboardApiClient
         _sender.GetAsync<DashboardResponse>(Dashboard, cancellationToken);
 
     /// <inheritdoc />
+    public Task<ApiResult<IReadOnlyList<PenguinPlank.Contracts.Wholesale.OrderDeadlineResponse>>> ListOrderDeadlinesAsync(CancellationToken cancellationToken = default) =>
+        _sender.GetAsync<IReadOnlyList<PenguinPlank.Contracts.Wholesale.OrderDeadlineResponse>>("api/v1/order-deadlines", cancellationToken);
+
+    /// <inheritdoc />
     public Task<ApiResult<PagedResponse<SearchResultResponse>>> SearchAsync(string text, PagingOptions? paging = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);

@@ -23,6 +23,21 @@ public sealed class FairePackingSlipParserTests
     }
 
     [Fact]
+    public void Parse_ShipToBlock_ReadsTheRetailerName()
+    {
+        FaireSlip slip = FairePackingSlipParser.Parse(Slip(3, retailer: "Cedar & Pine Goods"));
+
+        Assert.Equal("Cedar & Pine Goods", slip.RetailerName);
+        Assert.Equal("TEST123", slip.OrderNumber);
+    }
+
+    [Fact]
+    public void Parse_NoShipToBlock_HasNoRetailerName()
+    {
+        Assert.Null(FairePackingSlipParser.Parse(Slip(3)).RetailerName);
+    }
+
+    [Fact]
     public void Parse_QuantityDoesNotMatchTotal_RejectsEntireSlip()
     {
         Assert.Throws<InvalidDataException>(() => FairePackingSlipParser.Parse(Slip(4)));
@@ -34,7 +49,7 @@ public sealed class FairePackingSlipParserTests
         Assert.Throws<InvalidDataException>(() => FairePackingSlipParser.Parse(Slip(3, "$20.00")));
     }
 
-    private static byte[] Slip(int totalQuantity, string subtotal = "$21.00")
+    private static byte[] Slip(int totalQuantity, string subtotal = "$21.00", string? retailer = null)
     {
         var pdf = new PdfDocumentBuilder();
         var font = pdf.AddStandard14Font(Standard14Font.Helvetica);
@@ -48,6 +63,12 @@ public sealed class FairePackingSlipParserTests
         Text("Dec 2, 2026", 80, 640);
         Text("Ship Date", 80, 620);
         Text("Dec 10, 2026", 80, 600);
+        if (retailer is not null)
+        {
+            Text("Ship To", 300, 700);
+            Text(retailer, 300, 680);
+            Text("12 Main St", 300, 660);
+        }
         Text("SKU", 80, 550);
         Text("Item", 150, 550);
         Text("Qty.", 350, 550);

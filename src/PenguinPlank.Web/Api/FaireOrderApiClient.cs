@@ -4,7 +4,10 @@ namespace PenguinPlank.Web.Api;
 public interface IFaireOrderApiClient
 {
     Task<ApiResult<IReadOnlyList<FaireOrderResponse>>> ListAsync();
-    Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key);
+    Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key, bool replaceRetailerName = false);
+
+    /// <summary>Sets an order's retailer name by hand; a blank name clears it so a later import can fill it.</summary>
+    Task<ApiResult> SetRetailerNameAsync(Guid orderId, string? retailerName, string eTag);
     Task<ApiResult> MapAsync(Guid lineId, Guid variantId, string eTag);
 
     /// <summary>Confirms a line's match whose catalog SKU differs from the packing slip.</summary>
@@ -21,8 +24,14 @@ public sealed class FaireOrderApiClient(ApiRequestSender sender) : IFaireOrderAp
 {
     public Task<ApiResult<IReadOnlyList<FaireOrderResponse>>> ListAsync() =>
         sender.GetAsync<IReadOnlyList<FaireOrderResponse>>("api/v1/faire-orders", CancellationToken.None);
-    public Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key) =>
-        sender.SendBytesAsync<FaireImportResponse>(HttpMethod.Post, "api/v1/faire-orders", pdf, "application/pdf", key, CancellationToken.None);
+    public Task<ApiResult<FaireImportResponse>> ImportAsync(byte[] pdf, string key, bool replaceRetailerName = false) =>
+        sender.SendBytesAsync<FaireImportResponse>(
+            HttpMethod.Post, replaceRetailerName ? "api/v1/faire-orders?replaceRetailerName=true" : "api/v1/faire-orders", pdf, "application/pdf", key, CancellationToken.None);
+
+    /// <inheritdoc />
+    public Task<ApiResult> SetRetailerNameAsync(Guid orderId, string? retailerName, string eTag) =>
+        sender.SendAsync(HttpMethod.Put, $"api/v1/faire-orders/{orderId:D}/retailer",
+            new FaireRetailerNameContract(retailerName), eTag, null, CancellationToken.None);
     public Task<ApiResult> MapAsync(Guid lineId, Guid variantId, string eTag) =>
         sender.SendAsync(HttpMethod.Put, $"api/v1/faire-orders/lines/{lineId:D}",
             new FaireLineMappingContract(variantId), eTag, null, CancellationToken.None);

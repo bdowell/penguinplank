@@ -37,6 +37,12 @@ public interface IProductionBatchStore
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The variants on batches for the order whose status is not completed or canceled.</returns>
     Task<IReadOnlySet<Guid>> LockAndReadInProgressOrderVariantsAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>Reads an Event a stock batch can be prepared for.</summary>
+    /// <param name="eventId">The Event.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The Event, or <see langword="null"/> when it does not exist.</returns>
+    Task<BatchEventFacts?> GetEventAsync(Guid eventId, CancellationToken cancellationToken);
 }
 
 /// <summary>A workflow template with all of its stages, retired ones included.</summary>
@@ -86,6 +92,11 @@ public sealed record NewBatchRecord
 
     /// <summary>Gets who created the batch, recorded on the attachment versions it is given.</summary>
     public Guid? CreatedByUserId { get; init; }
+    /// <summary>The Event a stock batch is prepared for, if any.</summary>
+    public Guid? EventId { get; init; }
+
+    /// <summary>Whether the target date is the Event's date because no deadline was entered.</summary>
+    public bool TargetDateFromEvent { get; init; }
 }
 
 /// <summary>One decided line of a new batch.</summary>

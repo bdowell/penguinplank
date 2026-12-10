@@ -52,9 +52,17 @@
                     }
                 </p>
             }
+            else if (batch.Event is { } linked)
+            {
+                <p class="mb-0" id="details-order">Preparation for <a href="@OperationsRoutes.Event(linked.EventId)">@linked.Name</a>, @linked.Date.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture)</p>
+            }
             else
             {
-                <p class="mb-0" id="details-order">Stock (not linked to an order)</p>
+                <p class="mb-0" id="details-order">Stock (not linked to an order or event)</p>
+            }
+            @if (IsOwner && batch.SourceOrderLabel is null)
+            {
+                <BatchPlanEditor @key="batch.BatchId" Batch="batch" OnChanged="OnChanged" />
             }
         </section>
 
@@ -70,9 +78,9 @@
                     {
                         <span class="badge text-bg-danger ms-1">Overdue</span>
                     }
-                    @if (batch.IsDueBeforeNextEvent && batch.SourceOrderLabel is null)
+                    @if (batch.TargetFromEvent)
                     {
-                        <div class="text-warning-emphasis">@ProductionQueueText.BeforeMarket(NextEvent)</div>
+                        <div class="text-body-secondary">The event date; no production deadline was entered.</div>
                     }
                 </dd>
                 <dt class="col-5">Priority</dt>
@@ -188,7 +196,7 @@
             .Stages.FirstOrDefault(stage => stage.StageId == stageId)?.ExpectedWaitHours;
 
     private static string? OrderHref(BoardBatch batch) =>
-        batch.SourceOrderId is Guid id && string.Equals(batch.SourceOrderChannel, "Faire", StringComparison.OrdinalIgnoreCase)
+        batch.SourceOrderId is Guid id && (string.Equals(batch.SourceOrderChannel, "Faire", StringComparison.OrdinalIgnoreCase) || string.Equals(batch.SourceOrderChannel, "Etsy", StringComparison.OrdinalIgnoreCase))
             ? $"order-planning/faire/{id:D}"
             : null;
 
