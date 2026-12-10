@@ -17,7 +17,7 @@ namespace IntegrationTests.Acceptance;
 /// validation.
 /// </summary>
 [Collection(AcceptanceApiTestGroup.Name)]
-public sealed class ProductionAttachmentApiTests(AcceptanceApiFactory factory)
+public sealed partial class ProductionAttachmentApiTests(AcceptanceApiFactory factory)
 {
     private const string Route = "/api/v1/production-attachments";
     private const string BatchRoute = "/api/v1/production-batches";
@@ -28,7 +28,7 @@ public sealed class ProductionAttachmentApiTests(AcceptanceApiFactory factory)
     private static readonly byte[] s_markdown = Encoding.UTF8.GetBytes("# Glue-up\nClamp for one hour.");
 
     [Fact]
-    public async Task NewBatches_TwoProductsSharingAWorkflowGetTheirOwnDesignsAndAVariantOverrideWinsAsync()
+    public async Task NewBatches_TwoProductsSharingAWorkflowGetTheirOwnDesignsAndAVariantSetReplacesTheProductSetAsync()
     {
         using HttpClient owner = await AcceptanceApiSession.AuthenticateOwnerAsync(factory);
         Setup setup = await SeedAsync(products: 2, variants: 2);
@@ -42,7 +42,8 @@ public sealed class ProductionAttachmentApiTests(AcceptanceApiFactory factory)
         Guid trayBatch = await CreateBatchAsync(owner, setup.WorkflowId, setup.Products[1].Variants[0]);
 
         Assert.Equal([boardBody, boardTop], await AssignedIdsAsync(owner, cherryBatch));
-        Assert.Equal([walnutBody, boardTop], await AssignedIdsAsync(owner, walnutBatch));
+        // The variant has its own file at CNC cutout, so the product's files there do not apply to it.
+        Assert.Equal([walnutBody], await AssignedIdsAsync(owner, walnutBatch));
         Assert.Equal([trayBody], await AssignedIdsAsync(owner, trayBatch));
         JsonElement walnut = await GetJsonAsync(owner, $"{BatchRoute}/{walnutBatch}/attachments");
         JsonElement overrideItem = Item(walnut, walnutBody);

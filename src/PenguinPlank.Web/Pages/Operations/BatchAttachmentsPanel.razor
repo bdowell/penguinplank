@@ -154,7 +154,17 @@
                             <span class="badge text-bg-secondary ms-1">Archived</span>
                         }
                     </div>
-                    <div class="text-body-secondary">@AttachmentDisplay.ScopeLabel(item.Attachment)</div>
+                    <div class="text-body-secondary attachment-source">
+                        @if (AttachmentDisplay.SourceLabel(item) is string source)
+                        {
+                            <span class="fw-semibold">@source:</span>
+                        }
+                        @AttachmentDisplay.ScopeLabel(item.Attachment)
+                    </div>
+                    @if (!item.Applies)
+                    {
+                        <div class="text-body-secondary attachment-superseded">Kept for this batch; new batches no longer get it.</div>
+                    }
                     @if (shown is not null)
                     {
                         <div class="attachment-version">

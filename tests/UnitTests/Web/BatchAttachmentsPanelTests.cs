@@ -94,6 +94,27 @@ public sealed class BatchAttachmentsPanelTests : IDisposable
         Assert.Empty(staff.FindAll("button"));
     }
 
+    [Fact]
+    public void Panel_LabelsTheSourceOfEachDesignAndKeptFilesNewBatchesNoLongerGet()
+    {
+        BatchAttachmentResponse shared = Item("Design", "Top cutout", "SharedStage", s_cnc, assigned: 1, versions: 1, fileName: "top.crv") with { Applies = false };
+        BatchAttachmentResponse product = Item("Design", "Body cutout", "ProductStage", s_cnc, assigned: 1, versions: 1, fileName: "body.crv3d");
+        BatchAttachmentResponse variant = Item("Design", "Walnut body", "VariantStage", s_glue, assigned: 1, versions: 1, fileName: "walnut.c2d");
+        BatchAttachmentResponse sop = Item("Sop", "Clamp safety", "SharedStage", s_cnc, assigned: 1, versions: 1, fileName: "clamps.pdf");
+        _api.Batch = new BatchAttachmentsResponse(s_batch, "Bread Board", "BB-CH-01", true, [shared, product, variant, sop]);
+
+        IRenderedComponent<BatchAttachmentsPanel> panel = Render(isOwner: false, currentStage: s_cnc);
+
+        string Source(BatchAttachmentResponse item) => panel.Find($"#attachment-{item.Attachment.AttachmentId:N} .attachment-source").TextContent;
+        Assert.Contains("Shared workflow file:", Source(shared), StringComparison.Ordinal);
+        Assert.Contains("Product file:", Source(product), StringComparison.Ordinal);
+        Assert.Contains("Variant override:", Source(variant), StringComparison.Ordinal);
+        Assert.DoesNotContain(":", Source(sop).Split("Shared by")[0], StringComparison.Ordinal);
+        Assert.Contains("new batches no longer get it", panel.Find($"#attachment-{shared.Attachment.AttachmentId:N}").TextContent, StringComparison.Ordinal);
+        Assert.Empty(panel.FindAll($"#attachment-{product.Attachment.AttachmentId:N} .attachment-superseded"));
+        Assert.Contains("v1 · top.crv", panel.Find($"#attachment-{shared.Attachment.AttachmentId:N}").TextContent, StringComparison.Ordinal);
+    }
+
     private IRenderedComponent<BatchAttachmentsPanel> Render(bool isOwner, Guid currentStage) =>
         _context.Render<BatchAttachmentsPanel>(parameters => parameters
             .Add(panel => panel.BatchId, s_batch)

@@ -35,7 +35,9 @@ public sealed record UpdateAttachmentContract(string? Title, bool? Archived);
 
 /// <summary>
 /// An attachment of a batch. <c>AssignedVersion</c> is the version the batch uses, or null when none is assigned.
-/// <c>IsExplicit</c> is true when an owner assigned it, false when it was given at batch creation.
+/// <c>IsExplicit</c> is true when an owner assigned it, false when it was given at batch creation. <c>Applies</c> is false
+/// when the batch keeps an assigned file that new batches no longer get, for example a shared design after a product
+/// override was added, or an archived file.
 /// </summary>
 public sealed record BatchAttachmentResponse(
     AttachmentResponse Attachment,
@@ -44,7 +46,8 @@ public sealed record BatchAttachmentResponse(
     Guid? AssignedByUserId,
     bool IsExplicit,
     string Scope,
-    bool HasNewerVersion);
+    bool HasNewerVersion,
+    bool Applies = true);
 
 /// <summary>A batch's attachments.</summary>
 public sealed record BatchAttachmentsResponse(Guid BatchId, string ProductName, string VariantLabel, bool HasAssignments, IReadOnlyList<BatchAttachmentResponse> Items);

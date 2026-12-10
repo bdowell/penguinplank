@@ -177,7 +177,8 @@ public static class ProductionAttachmentEndpoints
                     item.AssignedByUserId,
                     item.IsExplicit,
                     item.Scope.ToString(),
-                    item.HasNewerVersion))]));
+                    item.HasNewerVersion,
+                    item.Applies))]));
     }
 
     private static async Task<IResult> AssignAsync(HttpContext context, IAntiforgery antiforgery, ProductionAttachmentService service, Guid batchId, Guid attachmentId, AssignBatchAttachmentContract body)

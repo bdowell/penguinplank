@@ -2,18 +2,18 @@
 @using PenguinPlank.Contracts.Production
 @inject IProductionAttachmentApiClient AttachmentApi
 @* Manages CNC design files and SOPs: a product's own (on the product screen, with the stage and optional variant chosen),
-   or a workflow's shared stage SOPs (on the workflow screen). Owners upload, replace, rename and archive; staff view and
+   or a workflow's shared stage SOPs and CNC design files (on the workflow screen). Owners upload, replace, rename and archive; staff view and
    download. Replacing keeps every earlier version, and batches keep the version they were given. *@
 <section id="attachments" aria-labelledby="attachments-heading" class="mt-4">
-    <h3 id="attachments-heading" class="h5">@(IsWorkflow ? "Shared stage SOPs" : "CNC files and SOPs")</h3>
-    <p class="form-text mt-0">
+    <h3 id="attachments-heading" class="h5">@(IsWorkflow ? "Shared stage files" : "CNC files and SOPs")</h3>
+    <p class="form-text mt-0" id="attachments-help">
         @if (IsWorkflow)
         {
-            <text>SOPs here apply to every product made with this workflow. Product-specific files are added on the product screen.</text>
+            <text>SOPs here apply to every product made with this workflow. CNC design files here are optional and apply to products using this workflow unless the product or variant has its own CNC files for that stage. A stage can have several named design files. Product and variant files are added on the product screen. New batches get the current versions.</text>
         }
         else
         {
-            <text>Attach CNC design files to the stage they are cut at, optionally for one variant; a variant's file replaces the product's file with the same title. Attach SOPs to the whole product or to one stage. New batches get the current versions.</text>
+            <text>Attach CNC design files to the stage they are cut at, optionally for one variant. At each stage, a variant's CNC files replace the product's, and the product's replace the files the workflow shares. Attach SOPs to the whole product or to one stage. New batches get the current versions.</text>
         }
     </p>
 
@@ -117,16 +117,21 @@
                 <fieldset disabled="@_busy">
                     <legend class="h6">Add a file</legend>
                     <div class="row g-2">
-                        @if (!IsWorkflow)
-                        {
-                            <div class="col-sm-4">
-                                <label class="form-label" for="attachment-kind">Type</label>
-                                <select id="attachment-kind" class="form-select" value="@_kind" @onchange="e => _kind = e.Value?.ToString() ?? DesignKind">
+                        <div class="col-sm-4">
+                            <label class="form-label" for="attachment-kind">Type</label>
+                            <select id="attachment-kind" class="form-select" value="@_kind" @onchange="e => _kind = e.Value?.ToString() ?? DesignKind">
+                                @if (IsWorkflow)
+                                {
+                                    <option value="@SopKind">SOP</option>
+                                    <option value="@DesignKind">CNC design file</option>
+                                }
+                                else
+                                {
                                     <option value="@DesignKind">CNC design file</option>
                                     <option value="@SopKind">SOP</option>
-                                </select>
-                            </div>
-                        }
+                                }
+                            </select>
+                        </div>
                         <div class="col-sm-8">
                             <label class="form-label" for="attachment-title">Title (required)</label>
                             <input id="attachment-title" class="form-control" maxlength="120" placeholder="@(IsDesign ? "Body cutout" : "Glue-up instructions")" @bind="_title" />
@@ -141,7 +146,7 @@
                                 }
                             </select>
                         </div>
-                        @if (IsDesign)
+                        @if (IsDesign && !IsWorkflow)
                         {
                             <div class="col-sm-6">
                                 <label class="form-label" for="attachment-variant">Variant</label>
@@ -206,7 +211,7 @@
 
     private bool IsWorkflow => ProductId is null;
 
-    private bool IsDesign => !IsWorkflow && _kind == DesignKind;
+    private bool IsDesign => _kind == DesignKind;
 
     protected override async Task OnInitializedAsync()
     {
@@ -264,7 +269,7 @@
 
         _busy = true;
         ApiResult<AttachmentCreatedResponse> result = await AttachmentApi.CreateAsync(
-            new NewAttachment(_kind, _title.Trim(), _file.Name, ProductId, IsDesign ? _variantId : null, _stageId), content);
+            new NewAttachment(_kind, _title.Trim(), _file.Name, ProductId, IsDesign && !IsWorkflow ? _variantId : null, _stageId), content);
         _busy = false;
         if (result.Error is not null)
         {
