@@ -144,7 +144,7 @@ public sealed class CreateBatchUseCase
                 async token =>
                 {
                     Result<Guid> result = await _transactionRunner
-                        .RunAsync(workToken => InsertAsync(request, workToken), token)
+                        .RunAsync(workToken => InsertAsync(request, actor.UserId, workToken), token)
                         .ConfigureAwait(false);
                     ResultRef reference = result.IsSuccess
                         ? new ResultRef(result.Value.ToString("D", CultureInfo.InvariantCulture))
@@ -174,7 +174,7 @@ public sealed class CreateBatchUseCase
             sourceOrder = request.SourceOrder is { } order ? new { order.Channel, order.OrderId, order.OrderNumber } : null,
         });
 
-    private async Task<Result<Guid>> InsertAsync(CreateBatchRequest request, CancellationToken cancellationToken)
+    private async Task<Result<Guid>> InsertAsync(CreateBatchRequest request, Guid actorId, CancellationToken cancellationToken)
     {
         WorkflowForStart? workflow = await _batchStore
             .GetWorkflowForStartAsync(request.WorkflowId!.Value, cancellationToken)
@@ -253,6 +253,7 @@ public sealed class CreateBatchUseCase
             CreatedAtUtc = createdAtUtc,
             Lines = lines,
             SourceOrder = request.SourceOrder,
+            CreatedByUserId = actorId,
         };
 
         await _batchStore.CreateBatchAsync(record, cancellationToken).ConfigureAwait(false);

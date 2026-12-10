@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Production;
 using PenguinPlank.Domain.Production;
 using PenguinPlank.Infrastructure.Persistence;
@@ -17,6 +18,7 @@ namespace PenguinPlank.Infrastructure.Production;
 public sealed class EfProductionBatchStore : IProductionBatchStore
 {
     private readonly PenguinPlankDbContext _dbContext;
+    private readonly IIdentifierGenerator _ids;
 
     /// <summary>Creates the store over the scoped context.</summary>
     /// <param name="dbContext">The scoped EF Core context.</param>
@@ -25,6 +27,17 @@ public sealed class EfProductionBatchStore : IProductionBatchStore
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         _dbContext = dbContext;
+        _ids = new GuidIdentifierGenerator();
+    }
+
+    /// <summary>Creates the store with an identifier generator for the attachment versions given to new batches.</summary>
+    /// <param name="dbContext">The context.</param>
+    /// <param name="ids">Creates identifiers.</param>
+    public EfProductionBatchStore(PenguinPlankDbContext dbContext, IIdentifierGenerator ids)
+        : this(dbContext)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        _ids = ids;
     }
 
     /// <inheritdoc />
@@ -99,6 +112,10 @@ public sealed class EfProductionBatchStore : IProductionBatchStore
             UpdatedAtUtc = record.CreatedAtUtc,
         }));
 
+        // The batch is given the current version of every attachment that applies to it, in the same save.
+        await EfProductionAttachmentStore.AddForNewBatchAsync(
+            _dbContext, _ids, record.BatchId, record.RepresentativeVariantId, record.WorkflowId, record.CreatedByUserId, record.CreatedAtUtc, cancellationToken)
+            .ConfigureAwait(false);
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 

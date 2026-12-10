@@ -28,7 +28,8 @@ public static class ProductionServiceCollectionExtensions
         services.AddScoped<IWorkflowReader, EfWorkflowReader>();
         services.AddScoped<IWorkflowStore, EfWorkflowStore>();
         services.AddScoped<WorkflowTemplateUseCase>();
-        services.AddScoped<IProductionBatchStore, EfProductionBatchStore>();
+        services.AddScoped<IProductionBatchStore>(provider => new EfProductionBatchStore(
+            provider.GetRequiredService<PenguinPlankDbContext>(), provider.GetRequiredService<IIdentifierGenerator>()));
         services.AddScoped(provider => new CreateBatchUseCase(
             provider.GetRequiredService<IProductionBatchStore>(),
             provider.GetRequiredService<IdempotencyPipeline>(),
@@ -48,6 +49,8 @@ public static class ProductionServiceCollectionExtensions
         services.AddScoped<CompleteBatchUseCase>();
         services.AddScoped<IBatchRemovalStore, EfBatchRemovalStore>();
         services.AddScoped<BatchRemovalUseCase>();
+        services.AddScoped<IProductionAttachmentStore, EfProductionAttachmentStore>();
+        services.AddScoped<ProductionAttachmentService>();
 
         return services;
     }

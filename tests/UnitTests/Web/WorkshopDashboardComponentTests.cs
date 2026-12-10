@@ -38,6 +38,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
     private readonly BunitContext _context = new();
     private readonly FakeProductionApi _production = new();
+    private readonly FakeProductionAttachmentClient _attachments = new();
     private readonly FakeDashboardApi _dashboard = new();
     private readonly FakeTimeProvider _clock = new(s_now);
     private readonly FakeFaireApi _faire = new();
@@ -45,6 +46,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     public WorkshopDashboardComponentTests()
     {
         _context.Services.AddSingleton<IProductionApiClient>(_production);
+        _context.Services.AddSingleton<IProductionAttachmentApiClient>(_attachments);
         _context.Services.AddSingleton<IDashboardApiClient>(_dashboard);
         _context.Services.AddSingleton<IFaireOrderApiClient>(_faire);
         _context.Services.AddSingleton<ICatalogApiClient>(new FakeCatalogApiClient());

@@ -133,6 +133,31 @@ public sealed class ApiRequestSender
         return ReadBody<TResponse>(raw);
     }
 
+    /// <summary>Sends raw bytes, such as an uploaded file, with an optional <c>If-Match</c> version.</summary>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The relative path, including any query string.</param>
+    /// <param name="body">The bytes.</param>
+    /// <param name="contentType">The content type of the bytes.</param>
+    /// <param name="ifMatch">The version the edit is based on, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Success or the mapped error.</returns>
+    public async Task<ApiResult> SendBytesAsync(
+        HttpMethod method,
+        string path,
+        byte[] body,
+        string contentType,
+        string? ifMatch,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+        RawResponse raw = await ExecuteAsync(method, path, content, ifMatch, idempotencyKey: null, cancellationToken)
+            .ConfigureAwait(false);
+        return raw.Error is null ? ApiResult.Success() : ApiResult.Failure(raw.Error);
+    }
+
     /// <summary>Sends a mutating request with a JSON body and no response body.</summary>
     /// <typeparam name="TBody">The request DTO type.</typeparam>
     /// <param name="method">The HTTP method.</param>

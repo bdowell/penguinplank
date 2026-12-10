@@ -17,7 +17,7 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -2758,6 +2758,167 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.ToTable("VariantMedia", (string)null);
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Production.BatchAttachmentAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AssignedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsExplicit")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("ProductionAttachmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductionAttachmentVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductionBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ReplacedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductionAttachmentId");
+
+                    b.HasIndex("ProductionAttachmentVersionId");
+
+                    b.HasIndex("ProductionBatchId", "ProductionAttachmentId")
+                        .IsUnique()
+                        .HasFilter("[ReplacedAtUtc] IS NULL");
+
+                    b.ToTable("BatchAttachmentAssignments", (string)null);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Production.ProductionAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ArchivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ArchivedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ProductionWorkflowId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("WorkflowStageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VariantId");
+
+                    b.HasIndex("WorkflowStageId");
+
+                    b.HasIndex("ProductId", "WorkflowStageId");
+
+                    b.HasIndex("ProductionWorkflowId", "WorkflowStageId");
+
+                    b.ToTable("ProductionAttachments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionAttachments_Scope", "([ProductId] IS NOT NULL OR [WorkflowStageId] IS NOT NULL) AND ([VariantId] IS NULL OR ([ProductId] IS NOT NULL AND [WorkflowStageId] IS NOT NULL AND [Kind] = 0))");
+                        });
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Production.ProductionAttachmentVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Checksum")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<Guid>("ProductionAttachmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UploadedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.HasIndex("ProductionAttachmentId", "VersionNumber")
+                        .IsUnique();
+
+                    b.ToTable("ProductionAttachmentVersions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionAttachmentVersions_Number", "[VersionNumber] > 0 AND [SizeBytes] > 0");
+                        });
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.Production.ProductionBatch", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4375,6 +4536,59 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Production.BatchAttachmentAssignment", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Production.ProductionAttachment", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionAttachmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PenguinPlank.Domain.Production.ProductionAttachmentVersion", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionAttachmentVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PenguinPlank.Domain.Production.ProductionBatch", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionBatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Production.ProductionAttachment", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PenguinPlank.Domain.Production.ProductionWorkflow", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionWorkflowId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PenguinPlank.Domain.Production.WorkflowStage", null)
+                        .WithMany()
+                        .HasForeignKey("WorkflowStageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Production.ProductionAttachmentVersion", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Production.ProductionAttachment", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionAttachmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

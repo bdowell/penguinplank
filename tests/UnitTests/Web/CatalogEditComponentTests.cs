@@ -22,10 +22,13 @@ public sealed class CatalogEditComponentTests : IDisposable
 
     private readonly BunitContext _context = new();
     private readonly FakeCatalogApiClient _api = new();
+    private readonly FakeProductionAttachmentClient _attachments = new();
 
     public CatalogEditComponentTests()
     {
         _context.Services.AddSingleton<ICatalogApiClient>(_api);
+        _context.Services.AddSingleton<IProductionAttachmentApiClient>(_attachments);
+        _context.Services.AddSingleton<IProductionApiClient>(new FakeWorkflowListClient());
         _context.Services.AddSingleton<IFulfillmentApiClient>(_stock);
         _context.Services.AddSingleton<ICostingApiClient>(new RecipeLookupCostingClient());
         _context.Services.AddSingleton(new AuthSession(new FixedRoleAuthClient("Staff")));
@@ -115,9 +118,9 @@ public sealed class CatalogEditComponentTests : IDisposable
         IRenderedComponent<ProductEdit> page = RenderProductEdit();
 
         await page.WaitForAssertionAsync(() => Assert.Equal(2, page.FindAll("table[aria-label='Variants of this product'] tbody tr").Count), TimeSpan.FromSeconds(5));
-        VariantListQuery query = Assert.Single(_api.VariantQueries);
+        // The variants table asks for archived variants too; the attachments section asks separately for current ones.
+        VariantListQuery query = Assert.Single(_api.VariantQueries, item => item.IncludeArchived);
         Assert.Equal(s_productId, query.ProductId);
-        Assert.True(query.IncludeArchived);
         string[][] rows = [.. page.FindAll("table[aria-label='Variants of this product'] tbody tr")
             .Select(row => row.QuerySelectorAll("th, td").Select(cell => cell.TextContent.Trim()).ToArray())];
         Assert.Equal("PLANK-M", rows[0][0]);
