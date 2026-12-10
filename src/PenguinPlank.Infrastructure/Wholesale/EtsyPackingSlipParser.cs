@@ -62,6 +62,7 @@ public static partial class EtsyPackingSlipParser
                 : "The Etsy order number or dates could not be read.");
         }
 
+        // Pages without a section are filtered out before Item2! is read.
         List<(Page Page, Section Section)> sections = [.. pages.Select(page => (page, FindSection(page))).Where(item => item.Item2 is not null).Select(item => (item.page, item.Item2!))];
         if (sections.Count != 1)
         {

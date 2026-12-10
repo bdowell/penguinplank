@@ -379,7 +379,7 @@ public static class ProductionBatchEndpoints
 
         ActorContext actor = ActorContextResolver.Resolve(httpContext.User);
         actorAccessor.SetCurrent(actor);
-        return await execute(expectedVersion!, actor).ConfigureAwait(false);
+        return await execute(expectedVersion, actor).ConfigureAwait(false);
     }
 
     private static IResult ToProgressResult(HttpContext httpContext, Result<LineProgressResult> result)

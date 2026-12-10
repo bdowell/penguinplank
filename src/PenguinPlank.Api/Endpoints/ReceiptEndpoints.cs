@@ -71,9 +71,10 @@ public static class ReceiptEndpoints
                 await buffer.WriteAsync(chunk.AsMemory(0, count), context.RequestAborted).ConfigureAwait(false);
             }
 
-            Result result = await service.SaveAsync(expenseId, receiptId, context.Request.ContentType ?? "",
+            string contentType = context.Request.ContentType ?? "";
+            Result result = await service.SaveAsync(expenseId, receiptId, contentType,
                 buffer.ToArray(), ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
-            return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.Ok(new ReceiptRecord(receiptId, context.Request.ContentType!));
+            return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.Ok(new ReceiptRecord(receiptId, contentType));
         }).RequireRateLimiting(PenguinPlank.Api.Composition.RateLimitingOptions.CostlyPolicyName);
 
         return routes;

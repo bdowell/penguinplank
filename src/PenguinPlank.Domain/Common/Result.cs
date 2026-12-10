@@ -69,6 +69,7 @@ public sealed class Result
     /// <summary>Creates a failed value-carrying result from an existing <see cref="BusinessError"/>.</summary>
     /// <typeparam name="T">The type the operation would have produced on success.</typeparam>
     /// <param name="error">The business error describing the failure.</param>
+    // A failure has no value; Result<T>.Value throws on a failure, so the default is never read.
     public static Result<T> Failure<T>(BusinessError error) => new(false, default!, error);
 
     /// <summary>Creates a failed value-carrying result from a stable code and caller-safe message.</summary>
@@ -76,5 +77,6 @@ public sealed class Result
     /// <param name="code">The stable business error code. Must not be <see cref="ErrorCode.None"/>.</param>
     /// <param name="message">A non-empty, caller-safe description of the failure.</param>
     public static Result<T> Failure<T>(ErrorCode code, string message) =>
+        // A failure has no value; Result<T>.Value throws on a failure, so the default is never read.
         new(false, default!, new BusinessError(code, message));
 }

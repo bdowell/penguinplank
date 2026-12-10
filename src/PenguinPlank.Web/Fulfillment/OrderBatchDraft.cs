@@ -247,6 +247,7 @@ public static class OrderBatchLinks
         ArgumentNullException.ThrowIfNull(batches);
         return batches
             .Where(batch => batch.SourceOrder?.OrderId is not null && IsInProgress(batch.Status))
+            // The Where above keeps only batches for a listed order.
             .GroupBy(batch => batch.SourceOrder!.OrderId!.Value)
             .ToDictionary(group => group.Key, group => group.Count());
     }

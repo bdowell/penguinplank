@@ -276,7 +276,7 @@ public class WorkItemProcessorTests
     [Fact]
     public async Task ProcessBatchAsync_DispatchOutlastsTimeout_CancelsItAndReschedulesWithTimeoutCauseAsync()
     {
-        var clock = new FakeTimeProvider(s_start);
+        var clock = new TimerObservingTimeProvider(s_start);
         LeasedWorkItem item = Item(WorkItemKind.Outbox, attemptNumber: 1);
         var store = new RecordingWorkLeaseStore([item]);
         var log = new RecordingWorkerEventLog();
@@ -293,11 +293,8 @@ public class WorkItemProcessorTests
 
         Task<WorkBatchResult> run = processor.ProcessBatchAsync(Owner, CancellationToken.None);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        while (!run.IsCompleted)
-        {
-            clock.Advance(s_options.EffectiveDispatchTimeout);
-            await Task.Delay(10);
-        }
+        await clock.TimerCreated.WaitAsync(TimeSpan.FromSeconds(10));
+        clock.Advance(s_options.EffectiveDispatchTimeout);
 
         WorkBatchResult result = await run.WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -482,6 +479,21 @@ public class WorkItemProcessorTests
             eventLog ?? new RecordingWorkerEventLog(),
             clock,
             options ?? s_options);
+    }
+
+    /// <summary>A fake clock that reports when the code under test has created a timer, so a test advances time only once the timeout it exercises is registered.</summary>
+    private sealed class TimerObservingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private readonly TaskCompletionSource _timerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task TimerCreated => _timerCreated.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ITimer timer = base.CreateTimer(callback, state, dueTime, period);
+            _timerCreated.TrySetResult();
+            return timer;
+        }
     }
 
     private sealed class ThrowingReporter : IAbandonedWorkReporter

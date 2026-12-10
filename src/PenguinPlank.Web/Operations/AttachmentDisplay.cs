@@ -53,6 +53,7 @@ public static class AttachmentDisplay
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(stages);
         BatchAttachmentResponse[] productWide = [.. batch.Items.Where(item => item.Attachment.StageId is null)];
+        // Filtered to stage attachments in the same expression.
         ILookup<Guid, BatchAttachmentResponse> byStage = batch.Items.Where(item => item.Attachment.StageId is not null).ToLookup(item => item.Attachment.StageId!.Value);
         var ordered = stages.Select(stage => new StageAttachments(stage.StageId, stage.Name, [.. Order(byStage[stage.StageId])])).ToList();
         ordered.AddRange(byStage.Where(group => stages.All(stage => stage.StageId != group.Key))

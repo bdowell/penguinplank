@@ -231,6 +231,7 @@ public static class DashboardSummaryBuilder
         // Production for an order that is not open (shipped, or orders unavailable) is still shown, by its label.
         foreach (IGrouping<string, QueueRow> group in rows
             .Where(row => row.Batch.SourceOrderLabel is not null && !(row.Batch.SourceOrderId is Guid id && listed.Contains(id)))
+            // The Where above keeps only rows with an order label.
             .GroupBy(row => row.Batch.SourceOrderId?.ToString("N") ?? row.Batch.SourceOrderLabel!, StringComparer.Ordinal))
         {
             QueueRow first = group.First();
@@ -239,6 +240,7 @@ public static class DashboardSummaryBuilder
             entries.Add(new DeadlineEntry(
                 "order-" + group.Key,
                 DeadlineKind.CustomerOrder,
+                // Every row in the group has an order label (see the Where above).
                 first.Batch.SourceOrderLabel!,
                 orders is null ? "Ship-by date unavailable" : "Order is no longer open",
                 TargetLabel,
@@ -254,8 +256,10 @@ public static class DashboardSummaryBuilder
         // the Event date (labeled as such) when none was entered.
         foreach (IGrouping<Guid, QueueRow> group in rows
             .Where(row => row.Batch.SourceOrderLabel is null && row.Batch.Event is not null)
+            // The Where above keeps only rows with an Event.
             .GroupBy(row => row.Batch.Event!.EventId))
         {
+            // Every row in the group has an Event (see the Where above).
             BatchEventLink linked = group.First().Batch.Event!;
             QueueRow earliest = group.OrderBy(row => row.Line.TargetDate ?? DateOnly.MaxValue).First();
             DateOnly? target = earliest.Line.TargetDate;

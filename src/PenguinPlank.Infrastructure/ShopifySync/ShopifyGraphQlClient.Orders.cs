@@ -223,6 +223,7 @@ public sealed partial class ShopifyGraphQlClient
                     Count(line, "unfulfilledQuantity", $"order {name} line")));
             }
 
+            // GetString is non-null for a JSON string, the only kind kept.
             string[] tags = [.. Items(node, "tags").Where(tag => tag.ValueKind == JsonValueKind.String).Select(tag => tag.GetString()!)];
             return new ShopifyFeedOrder(
                 id,

@@ -189,6 +189,7 @@ public sealed class EfShopifyOrderStore : IShopifyOrderStore
         ShopifyOrderSyncState? state = await _dbContext.ShopifyOrderSyncStates.AsNoTracking()
             .SingleOrDefaultAsync(row => row.ConnectionId == connectionId, cancellationToken).ConfigureAwait(false);
         Guid[] withProduction = [.. await _dbContext.ProductionBatches.AsNoTracking()
+            // SQL translation: Status! only satisfies the compiler, a null status is simply not in the list. SourceOrderId is filtered to non-null.
             .Where(batch => batch.SourceOrderChannel == ShopifyChannel && batch.SourceOrderId != null && !BatchSourceOrderPolicy.ClosedStatuses.Contains(batch.Status!))
             .Select(batch => batch.SourceOrderId!.Value)
             .Distinct()
@@ -212,6 +213,7 @@ public sealed class EfShopifyOrderStore : IShopifyOrderStore
             .ConfigureAwait(false);
         var production = (await _dbContext.ProductionBatches.AsNoTracking()
             .Where(batch => batch.SourceOrderChannel == ShopifyChannel && batch.SourceOrderId != null && orderIds.Contains(batch.SourceOrderId!.Value)
+                // SQL translation: Status! only satisfies the compiler, a null status is simply not in the list. SourceOrderId is filtered to non-null.
                 && !BatchSourceOrderPolicy.ClosedStatuses.Contains(batch.Status!))
             .Select(batch => new { OrderId = batch.SourceOrderId!.Value, batch.VariantId, batch.PlannedQuantity })
             .ToListAsync(cancellationToken)
@@ -237,10 +239,12 @@ public sealed class EfShopifyOrderStore : IShopifyOrderStore
                 string key = linked is null ? ShopifyKey(order.Id) : FaireKey(linked.Id);
                 DateOnly? shipBy = linked?.ShipDate ?? shopifyShipBy ?? order.PlanningShipBy;
                 demands.AddRange(orderLines
+                    // Lines without a variant are filtered out before VariantId! is read.
                     .Where(line => line.VariantId is not null && line.RemainingAtWorkshop > 0)
                     .Select(line => new ReservationDemand(key, line.VariantId!.Value, line.RemainingAtWorkshop, shipBy, order.OrderedAtUtc, order.Name)));
             }
 
+            // Lines without a variant are filtered out before VariantId! is read.
             Dictionary<Guid, int> remaining = orderLines.Where(line => line.VariantId is not null)
                 .GroupBy(line => line.VariantId!.Value)
                 .ToDictionary(group => group.Key, group => group.Sum(line => line.RemainingAtWorkshop));

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.Time.Testing;
 using PenguinPlank.Contracts.Authentication;
 using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Common;
@@ -15,7 +16,7 @@ public sealed class MobileSessionTests
     [Fact]
     public async Task SignIn_NonHttpsOrigin_RejectsAddressAsync()
     {
-        using var session = new MobileSession();
+        using var session = new MobileSession(TimeProvider.System);
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SignInAsync("http://example.test", "staff@example.test", "password"));
         Assert.Null(session.Actor);
     }
@@ -24,7 +25,7 @@ public sealed class MobileSessionTests
     public async Task Events_MultiplePages_ReturnsOnlyUpcomingNonCanceledEventsAsync()
     {
         var handler = new FakeHandler();
-        using var session = new MobileSession(() => handler);
+        using var session = new MobileSession(() => handler, TimeProvider.System);
         await session.SignInAsync("https://example.test", "staff@example.test", "password");
 
         IReadOnlyList<EventResponse> events = await session.EventsAsync();
@@ -36,11 +37,23 @@ public sealed class MobileSessionTests
             x => Assert.Equal(HttpMethod.Get, x.Method));
     }
 
+    [Theory]
+    [InlineData(0, new[] { "Soon", "Later" })]
+    [InlineData(1, new[] { "Later" })]
+    public async Task Events_ClockAtOrPastEventStart_FiltersByInjectedTimeAsync(int secondsAfterSoonStart, string[] expected)
+    {
+        var handler = new FakeHandler();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2098, 1, 1, 0, 0, 0, TimeSpan.Zero).AddSeconds(secondsAfterSoonStart));
+        using var session = new MobileSession(() => handler, clock);
+        await session.SignInAsync("https://example.test", "staff@example.test", "password");
+        IReadOnlyList<EventResponse> events = await session.EventsAsync();
+        Assert.Equal(expected, events.Select(e => e.Name));
+    }
     [Fact]
     public async Task Workshop_OpenBatch_ShowsLinesWithoutFetchingClosedDetailsAsync()
     {
         var handler = new FakeHandler();
-        using var session = new MobileSession(() => handler);
+        using var session = new MobileSession(() => handler, TimeProvider.System);
         await session.SignInAsync("https://example.test", "staff@example.test", "password");
 
         var board = await session.WorkshopAsync();

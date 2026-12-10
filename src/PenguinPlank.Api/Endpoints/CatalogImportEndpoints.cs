@@ -266,7 +266,7 @@ public static class CatalogImportEndpoints
 
         Result<ImportRunRecord> result = await useCase
             .ExecuteAsync(
-                new ApplyImportPreviewRequest(id, key!, body.ExpectedCreateRows, body.ExpectedUpdateRows),
+                new ApplyImportPreviewRequest(id, key, body.ExpectedCreateRows, body.ExpectedUpdateRows),
                 ResolveActor(httpContext),
                 httpContext.RequestAborted)
             .ConfigureAwait(false);

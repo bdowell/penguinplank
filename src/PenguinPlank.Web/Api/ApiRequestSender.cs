@@ -290,6 +290,7 @@ public sealed class ApiRequestSender
                 return RawResponse.Failed(csrf.Error);
             }
 
+            // Every success this sender produces carries a value (ReadBody rejects an empty body).
             AntiforgeryTokenResponse token = csrf.Value!;
             request.Headers.TryAddWithoutValidation(token.HeaderName, token.RequestToken);
             request.Headers.TryAddWithoutValidation(IdempotencyKeyHeader, idempotencyKey ?? _idempotencyKeys.NewKey());

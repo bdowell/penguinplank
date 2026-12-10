@@ -160,6 +160,7 @@ public static class RecipeChecks
 
             if (countOk && widthOk)
             {
+                // widthOk means IsDimension accepted the width, which requires a value.
                 total += strip.Count * strip.WidthInches!.Value;
             }
         }
@@ -175,6 +176,7 @@ public static class RecipeChecks
         }
 
         return total < target
+            // A null target added a need above and returned Incomplete, so target is set here.
             ? new WidthCheck(WidthState.Under, total, target, target!.Value - total, [])
             : new WidthCheck(WidthState.Over, total, target, total - target!.Value, []);
     }

@@ -77,7 +77,7 @@ public static class ImportPlanner
             BuildTypeTable(rows),
             CountOutcomes(rows),
             CountSeverities(rows),
-            states.Where(state => state.IsArchivedSkip).Select(state => state.Product!.Handle).Distinct(StringComparer.Ordinal).Count(),
+            states.Where(state => state.IsArchivedSkip).Select(state => state.PlannedProduct.Handle).Distinct(StringComparer.Ordinal).Count(),
             states.Count(state => state.IsArchivedSkip),
             candidates.ImageOnlyRecordCount,
             candidates.NotImportedColumns);
@@ -164,6 +164,7 @@ public static class ImportPlanner
             return state;
         }
 
+        // A row with a variant always has its product: both come from the same parsed record.
         if (variant.ExternalKey.Length > ImportKeyBuilder.MaxLength || product!.ExternalKey.Length > ImportKeyBuilder.MaxLength)
         {
             Fail(state, ImportMessageCodes.ExternalKeyTooLong, null, "The external key exceeds the 200-character external identifier limit.");
@@ -255,7 +256,7 @@ public static class ImportPlanner
     {
         List<List<RowState>> handles = states
             .Where(state => state.Product is not null)
-            .GroupBy(state => state.Product!.FirstRecordNumber)
+            .GroupBy(state => state.PlannedProduct.FirstRecordNumber)
             .Select(group => group.ToList())
             .ToList();
 
@@ -287,10 +288,10 @@ public static class ImportPlanner
 
         List<Guid> matchedProducts = live
             .Where(state => state.MatchedVariantId is not null)
-            .Select(state => state.MatchedProductId!.Value)
+            .Select(state => state.RequiredMatchedProductId)
             .Distinct()
             .ToList();
-        Guid? mappedProduct = catalog.FindMappedProduct(live[0].Product!.ExternalKey);
+        Guid? mappedProduct = catalog.FindMappedProduct(live[0].PlannedProduct.ExternalKey);
 
         bool spans = matchedProducts.Count > 1
             || (mappedProduct is Guid mapped && matchedProducts.Any(id => id != mapped));
@@ -321,7 +322,7 @@ public static class ImportPlanner
         }
 
         bool variantArchived = catalog.VariantsById[variantId].IsArchived;
-        bool productArchived = catalog.ProductsById.TryGetValue(state.MatchedProductId!.Value, out ExistingProductFact? product) && product.IsArchived;
+        bool productArchived = catalog.ProductsById.TryGetValue(state.RequiredMatchedProductId, out ExistingProductFact? product) && product.IsArchived;
         if (variantArchived || productArchived)
         {
             state.Outcome = ImportRowOutcome.Skipped;
@@ -332,16 +333,17 @@ public static class ImportPlanner
 
     private static void ApplyBarcodeRule(List<RowState> states, CatalogIndex catalog)
     {
-        List<RowState> live = states.Where(state => state.IsLive && state.Variant!.Barcode is not null).ToList();
+        // Only rows with a barcode are kept, so the Barcode! reads below are safe.
+        List<RowState> live = states.Where(state => state.IsLive && state.PlannedVariant.Barcode is not null).ToList();
         HashSet<string> repeatedInFile = live
-            .GroupBy(state => state.Variant!.Barcode!, StringComparer.Ordinal)
+            .GroupBy(state => state.PlannedVariant.Barcode!, StringComparer.Ordinal)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.Ordinal);
 
         foreach (RowState state in live)
         {
-            string barcode = state.Variant!.Barcode!;
+            string barcode = state.PlannedVariant.Barcode!;
             bool duplicatesExisting = catalog.Variants.Any(existing =>
                 string.Equals(existing.Barcode, barcode, StringComparison.Ordinal) && existing.VariantId != state.MatchedVariantId);
 
@@ -360,7 +362,7 @@ public static class ImportPlanner
             return;
         }
 
-        ProductCandidate product = live[0].Product!;
+        ProductCandidate product = live[0].PlannedProduct;
         Guid? mappedProduct = catalog.FindMappedProduct(product.ExternalKey);
         Guid? matchedProduct = live.Where(state => state.MatchedProductId is not null).Select(state => state.MatchedProductId).FirstOrDefault();
         Guid? resolvedProduct = matchedProduct ?? mappedProduct;
@@ -406,7 +408,7 @@ public static class ImportPlanner
     // Returns false when the row failed the divergence rule.
     private static bool ApplyVariantReferenceRules(RowState state, CatalogIndex catalog)
     {
-        VariantCandidate variant = state.Variant!;
+        VariantCandidate variant = state.PlannedVariant;
         List<ExistingExternalRefFact> keyRefs = catalog.FindRefs(VariantOwnerType, variant.ExternalKey);
 
         bool diverges = state.IsMapped
@@ -471,13 +473,13 @@ public static class ImportPlanner
 
     private static void ApplyDifferences(RowState state, CatalogIndex catalog)
     {
-        ExistingVariantFact existingVariant = catalog.VariantsById[state.MatchedVariantId!.Value];
-        state.VariantDiffs = DiffVariant(state.Variant!, existingVariant);
+        ExistingVariantFact existingVariant = catalog.VariantsById[state.RequiredMatchedVariantId];
+        state.VariantDiffs = DiffVariant(state.PlannedVariant, existingVariant);
 
-        if (state.RecordNumber == state.Product!.FirstRecordNumber
-            && catalog.ProductsById.TryGetValue(state.MatchedProductId!.Value, out ExistingProductFact? existingProduct))
+        if (state.RecordNumber == state.PlannedProduct.FirstRecordNumber
+            && catalog.ProductsById.TryGetValue(state.RequiredMatchedProductId, out ExistingProductFact? existingProduct))
         {
-            state.ProductDiffs = DiffProduct(state.Product, existingProduct);
+            state.ProductDiffs = DiffProduct(state.PlannedProduct, existingProduct);
         }
 
         state.Outcome = state.VariantDiffs.Count > 0 || state.ProductDiffs.Count > 0
@@ -656,6 +658,17 @@ public static class ImportPlanner
         public Guid? MatchedProductId { get; set; }
 
         public Guid? MatchedVariantId { get; set; }
+
+        // A row that is live, an archived skip, or matched has passed record parsing, so it carries a product and a variant
+        // candidate, and a matched variant always comes with its matched product. These accessors state that expectation
+        // and fail with a clear message (not a null dereference) if the planning order ever breaks it.
+        public ProductCandidate PlannedProduct => Product ?? throw new InvalidOperationException("The row has no product candidate.");
+
+        public VariantCandidate PlannedVariant => Variant ?? throw new InvalidOperationException("The row has no variant candidate.");
+
+        public Guid RequiredMatchedProductId => MatchedProductId ?? throw new InvalidOperationException("The row has no matched product.");
+
+        public Guid RequiredMatchedVariantId => MatchedVariantId ?? throw new InvalidOperationException("The row has no matched variant.");
 
         public SkuSuggestion? Suggestion { get; set; }
 

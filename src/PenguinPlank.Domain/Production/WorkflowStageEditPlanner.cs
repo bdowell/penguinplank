@@ -44,6 +44,7 @@ public static class WorkflowStageEditPlanner
 
             stages.Add(new PlannedWorkflowStage(
                 draft.StageId,
+                // The drafts are already validated (see Plan's contract), so each name is present.
                 draft.Name!.Trim(),
                 index,
                 draft.ExpectedWaitHours ?? 0,

@@ -325,6 +325,7 @@ public sealed class CompleteBatchUseCase
                 .ReceiveAsync(
                     new ReceiveStockRequest
                     {
+                        // Receipt lines exist only for accepted output, and the Workshop Location was required above when any output is accepted.
                         LocationId = workshopLocationId!.Value,
                         Lines = receiptLines,
                         Reason = $"Production batch {batchId:D} completed",
@@ -386,6 +387,7 @@ public sealed class CompleteBatchUseCase
                 Scrap = disposition.Scrap,
                 ScrapReason = disposition.Scrap > 0 ? disposition.ScrapReason : null,
                 PriorStageId = line.CurrentStageId,
+                // LineDispositionDraft requires a rework stage whenever Rework is above zero.
                 ReworkReturn = disposition.Rework > 0 ? PlanReworkReturn(snapshot, disposition.ReworkStageId!.Value, now) : null,
             });
 

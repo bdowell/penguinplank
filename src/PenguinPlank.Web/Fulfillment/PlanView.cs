@@ -125,6 +125,7 @@ public static class PlanViewBuilder
         PlanVariantGroup[] groups =
         [
             .. lines.Where(line => line.Line.VariantId is not null)
+                // The Where above keeps only lines with a variant.
                 .GroupBy(line => line.Line.VariantId!.Value)
                 .Select(group => new PlanVariantGroup(
                     group.Key,
@@ -149,6 +150,7 @@ public static class PlanViewBuilder
         MakeItem[] lumber =
         [
             .. lines.Where(line => line.State == AllocationState.Allocated && line.Make > 0 && !line.Line.MatchNeedsCheck)
+                // The Where above keeps only lines with a variant.
                 .GroupBy(line => line.Line.VariantId!.Value)
                 .Select(group => new MakeItem(group.Key, group.First().Line.Title, group.Sum(line => line.Make))),
         ];

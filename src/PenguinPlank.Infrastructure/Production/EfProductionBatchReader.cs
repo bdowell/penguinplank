@@ -75,6 +75,7 @@ public sealed class EfProductionBatchReader : IProductionBatchReader
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         Dictionary<Guid, BatchEventFacts> events = await BatchEventFactsQuery
+            // Filtered to rows with an Event in the same expression.
             .ReadAsync(_dbContext, [.. rows.Where(row => row.EventId != null).Select(row => row.EventId!.Value)], _businessTimeZone, cancellationToken)
             .ConfigureAwait(false);
 

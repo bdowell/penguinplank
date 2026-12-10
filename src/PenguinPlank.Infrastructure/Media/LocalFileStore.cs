@@ -244,6 +244,7 @@ public sealed class LocalFileStore : IFileStore, IStoredFileKeyEnumerator
         }
 
         hasher.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        // TransformFinalBlock has run, so the hash is computed.
         string checksum = Convert.ToHexStringLower(hasher.Hash!);
         return (total, checksum);
     }

@@ -251,6 +251,7 @@ public static class ProductionQueueBuilder
         ];
         options.AddRange(rows
             .Where(row => row.Batch.SourceOrderLabel is null && row.Batch.Event is not null)
+            // The Where above keeps only rows with an Event.
             .Select(row => row.Batch.Event!)
             .DistinctBy(linked => linked.EventId)
             .OrderBy(linked => linked.Date)

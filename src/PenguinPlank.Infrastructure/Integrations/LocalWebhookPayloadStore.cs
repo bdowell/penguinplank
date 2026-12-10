@@ -44,6 +44,7 @@ public sealed class LocalWebhookPayloadStore : IWebhookPayloadStore
         CancellationToken cancellationToken)
     {
         string path = ResolvePath(reference);
+        // ResolvePath returns a file path under the store root, so it always has a directory.
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
         try

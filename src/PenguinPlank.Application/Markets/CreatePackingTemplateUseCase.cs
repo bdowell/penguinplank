@@ -136,6 +136,7 @@ public sealed class CreatePackingTemplateUseCase
     }
 
     private static Guid[] ReferencesOf(PackingTemplateDetails details, PackingItemKind kind) =>
+        // Items without a reference were filtered out in the same expression.
         [.. details.Items.Where(item => item.Kind == kind && item.ReferenceId is not null).Select(item => item.ReferenceId!.Value)];
 
     // The items are ordered so the same template listed in another order hashes the same.

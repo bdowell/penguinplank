@@ -58,6 +58,7 @@ public sealed class EfCatalogVariantStore : ICatalogVariantStore
             .AsNoTracking()
             .Where(variant => (excludeVariantId == null || variant.Id != excludeVariantId)
                 && variant.Barcode != null)
+            // The query keeps only variants with a barcode.
             .Select(variant => variant.Barcode!)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

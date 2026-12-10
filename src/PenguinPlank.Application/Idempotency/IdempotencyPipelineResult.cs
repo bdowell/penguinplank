@@ -102,6 +102,7 @@ public static class IdempotencyPipelineResult
     /// <param name="storedResult">The prior result reference to replay, or <see langword="null"/>.</param>
     /// <returns>A replayed pipeline result.</returns>
     public static IdempotencyPipelineResult<TValue> Replayed<TValue>(ResultRef? storedResult) =>
+        // No value exists on a replay; Value throws unless WasExecuted, so the default is never read.
         new(IdempotencyOutcomeKind.Replay, value: default!, storedResult, conflict: null);
 
     /// <summary>Creates a conflict result carrying the stable idempotency-conflict error.</summary>
@@ -109,5 +110,6 @@ public static class IdempotencyPipelineResult
     /// <param name="error">The conflict business error (code <see cref="ErrorCode.IdempotencyConflict"/>).</param>
     /// <returns>A conflict pipeline result.</returns>
     public static IdempotencyPipelineResult<TValue> ConflictWith<TValue>(BusinessError error) =>
+        // No value exists on a conflict; Value throws unless WasExecuted, so the default is never read.
         new(IdempotencyOutcomeKind.Conflict, value: default!, storedResult: null, conflict: error);
 }

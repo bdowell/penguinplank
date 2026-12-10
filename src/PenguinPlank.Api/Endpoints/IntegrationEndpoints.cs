@@ -400,7 +400,7 @@ public static class IntegrationEndpoints
 
         IdempotencyPipelineResult<Result<TValue>> outcome = await idempotency
             .ExecuteAsync(
-                new IdempotencyKey(key!),
+                new IdempotencyKey(key),
                 Caller.FromActor(actor),
                 new Operation(operation),
                 PayloadHasher.Compute(System.Text.Json.JsonSerializer.Serialize(payload)),
@@ -413,9 +413,9 @@ public static class IntegrationEndpoints
                 httpContext.RequestAborted)
             .ConfigureAwait(false);
 
-        if (outcome.WasConflict)
+        if (outcome.Conflict is { } conflict)
         {
-            return CatalogResults.Problem(outcome.Conflict!.Value, httpContext);
+            return CatalogResults.Problem(conflict, httpContext);
         }
 
         if (outcome.WasReplayed)

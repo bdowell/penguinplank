@@ -38,6 +38,7 @@ public sealed class ImportFileResult<T>
 
     /// <summary>Gets the value. Throws when the result is a failure.</summary>
     public T Value => _error is null
+        // A success is created with its value, so the value is set whenever there is no error.
         ? _value!
         : throw new InvalidOperationException("A failed result has no value.");
 

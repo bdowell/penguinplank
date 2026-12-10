@@ -71,6 +71,7 @@ public static class LumberOrderEstimator
                             strip.WoodName,
                             strip.Strip.Count,
                             strip.Strip.WidthInches,
+                            // A strip without a price was rejected above, so every price is present here.
                             strip.Strip.PricePerBoardFoot!.Value))]));
                 }
             }

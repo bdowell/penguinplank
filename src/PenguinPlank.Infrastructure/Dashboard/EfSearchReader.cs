@@ -75,6 +75,7 @@ public sealed class EfSearchReader : ISearchReader
             {
                 KindOrder = (int)SearchResultKind.Piece,
                 Id = piece.Id,
+                // The query keeps only pieces with a code.
                 Title = piece.PieceCode!,
                 Subtitle = variant.Sku,
             };

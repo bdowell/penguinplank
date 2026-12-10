@@ -27,6 +27,7 @@ public static class PageCollector
             ApiResult<PagedResponse<T>> result = await fetch(new PagingOptions(Page: page, PageSize: PageSize)).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
+                // ApiRequestSender never returns a success without a value, so this branch is a failure with an error.
                 return ApiResult.Failure<IReadOnlyList<T>>(result.Error!);
             }
 

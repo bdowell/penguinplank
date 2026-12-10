@@ -29,6 +29,7 @@ public sealed class EfFaireOrderCatalog(
             orderby line.Position
             select new { Line = line, Variant = variant, ProductName = product == null ? null : product.Name })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Filtered to rows with a variant (and, below, to non-blank SKUs) before the ! reads.
         Guid[] variantIds = [.. lines.Where(row => row.Variant is not null).Select(row => row.Variant!.Id).Distinct()];
         (ILookup<Guid, string> variantWoods, ILookup<Guid, string> recipeWoods) = await LoadWoodsAsync(variantIds, cancellationToken).ConfigureAwait(false);
         Dictionary<string, (Guid Id, string Label)> bySku = await LoadVariantsBySkuAsync(
