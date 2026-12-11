@@ -12,9 +12,9 @@
             {
                 <span id="@($"part-{Index}-problems")" class="badge text-bg-danger">@ProblemText</span>
             }
-            <span id="@($"part-{Index}-summary")" class="text-body-secondary small ms-md-auto">
+            <span id="@($"part-{Index}-summary")" class="text-body-secondary small">
                 @PiecesText &middot; @(Part.Grain) grain &middot; @DimensionsText &middot;
-                <span id="@($"part-{Index}-board-feet")" class="text-body">@BoardFeetText</span>
+                <span id="@($"part-{Index}-board-feet")" class="badge text-bg-light border">@BoardFeetBadgeText</span>
             </span>
         </button>
     </h3>
@@ -28,7 +28,7 @@
             </div>
             <div class="col-6 col-md-2">
                 <label for="@($"part-{Index}-quantity")" class="form-label">Pieces</label>
-                <input id="@($"part-{Index}-quantity")" class="form-control" type="number" min="1" max="100" step="1" required disabled="@Disabled" @ref="Part.QuantityRef"
+                <input id="@($"part-{Index}-quantity")" class="form-control recipe-number" type="number" min="1" max="100" step="1" required disabled="@Disabled" @ref="Part.QuantityRef"
                        @bind="Part.Quantity" @bind:after="NotifyAsync" />
                 @Problem(RecipeField.Pieces)
             </div>
@@ -43,7 +43,7 @@
             </div>
             <div class="col-12 col-md-2">
                 <label for="@($"part-{Index}-waste")" class="form-label">Waste (%)</label>
-                <input id="@($"part-{Index}-waste")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.WasteRef"
+                <input id="@($"part-{Index}-waste")" class="form-control recipe-number" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.WasteRef"
                        @bind="Part.WastePercent" @bind:after="NotifyAsync" />
                 @Problem(RecipeField.Waste)
             </div>
@@ -53,17 +53,17 @@
             <div class="row g-2">
                 <div class="col-4 col-md-3 col-lg-2">
                     <label for="@($"part-{Index}-length")" class="form-label small mb-1">Length</label>
-                    <input id="@($"part-{Index}-length")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.LengthRef"
+                    <input id="@($"part-{Index}-length")" class="form-control recipe-number" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.LengthRef"
                            @bind="Part.LengthInches" @bind:after="NotifyAsync" />
                 </div>
                 <div class="col-4 col-md-3 col-lg-2">
                     <label for="@($"part-{Index}-width")" class="form-label small mb-1">Width</label>
-                    <input id="@($"part-{Index}-width")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.WidthRef"
+                    <input id="@($"part-{Index}-width")" class="form-control recipe-number" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.WidthRef"
                            @bind="Part.WidthInches" @bind:after="NotifyAsync" />
                 </div>
                 <div class="col-4 col-md-3 col-lg-2">
                     <label for="@($"part-{Index}-thickness")" class="form-label small mb-1">Thickness</label>
-                    <input id="@($"part-{Index}-thickness")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.ThicknessRef"
+                    <input id="@($"part-{Index}-thickness")" class="form-control recipe-number" type="number" min="0" step="any" required disabled="@Disabled" @ref="Part.ThicknessRef"
                            @bind="Part.ThicknessInches" @bind:after="NotifyAsync" />
                 </div>
             </div>
@@ -104,12 +104,12 @@
                 </div>
                 <div class="col-4 col-md-2">
                     <span class="small text-body-secondary d-md-none" aria-hidden="true">Strip count</span>
-                    <input id="@($"{prefix}-count")" class="form-control" type="number" min="1" step="1" required disabled="@Disabled" aria-label="@($"Strip count, {group}")" @ref="strip.CountRef"
+                    <input id="@($"{prefix}-count")" class="form-control recipe-number" type="number" min="1" step="1" required disabled="@Disabled" aria-label="@($"Strip count, {group}")" @ref="strip.CountRef"
                            @bind="strip.Count" @bind:after="NotifyAsync" />
                 </div>
                 <div class="col-4 col-md-2">
                     <span class="small text-body-secondary d-md-none" aria-hidden="true">Strip width (in)</span>
-                    <input id="@($"{prefix}-width")" class="form-control" type="number" min="0" step="any" required disabled="@Disabled" aria-label="@($"Finished strip width in inches, {group}")" @ref="strip.WidthRef"
+                    <input id="@($"{prefix}-width")" class="form-control recipe-number" type="number" min="0" step="any" required disabled="@Disabled" aria-label="@($"Finished strip width in inches, {group}")" @ref="strip.WidthRef"
                            @bind="strip.WidthInches" @bind:after="NotifyAsync" />
                 </div>
                 <div class="col-4 col-md-2">
@@ -118,7 +118,7 @@
                 </div>
                 <div class="col-8 col-md-2">
                     <span class="small text-body-secondary d-md-none" aria-hidden="true">Price ($/bf)</span>
-                    <input id="@($"{prefix}-price")" class="form-control" type="number" min="0" step="any" disabled="@Disabled" aria-label="@($"Price per board foot in dollars, {group}")" @ref="strip.PriceRef"
+                    <input id="@($"{prefix}-price")" class="form-control recipe-number" type="number" min="0" step="any" disabled="@Disabled" aria-label="@($"Price per board foot in dollars, {group}")" @ref="strip.PriceRef"
                            aria-describedby="@(strip.PricePerBoardFoot is null ? $"{prefix}-price-help" : null)" @bind="strip.PricePerBoardFoot" @bind:after="NotifyAsync" />
                     @if (strip.PricePerBoardFoot is null)
                     {
@@ -190,6 +190,13 @@
     [Parameter]
     public EventCallback<PartEdit> OnRemove { get; set; }
 
+    /// <summary>
+    /// Gets or sets the recipe's total board feet, used to show this part's share in the header. Null when the total is
+    /// unknown, in which case no share is shown.
+    /// </summary>
+    [Parameter]
+    public decimal? TotalBoardFeet { get; set; }
+
     private string PartLabel => string.IsNullOrWhiteSpace(Part.Name) ? $"part {Index + 1}" : Part.Name.Trim();
 
     private bool HasWidthMismatch => WidthCheck.State is WidthState.Under or WidthState.Over;
@@ -205,6 +212,10 @@
     private string DimensionsText => $"{DecimalText.Format(Part.LengthInches)} \u00D7 {DecimalText.Format(Part.WidthInches)} \u00D7 {DecimalText.Format(Part.ThicknessInches)} in";
 
     private string BoardFeetText => Part.BoardFeet() is decimal boardFeet ? $"{boardFeet:N3} bf" : "bf \u2014";
+
+    private string BoardFeetBadgeText => RecipeShares.ForPart(Part.BoardFeet(), TotalBoardFeet) is int share
+        ? $"{BoardFeetText} \u00B7 {share}%"
+        : BoardFeetText;
 
     private string WidthCheckClass => WidthCheck.State switch
     {

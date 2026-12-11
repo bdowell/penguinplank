@@ -1,0 +1,6 @@
+/* Number inputs size to their content from 768 px up; below that the stacked layout is kept. */
+@media (min-width: 768px) {
+    .recipe-number {
+        max-width: 9rem;
+    }
+}

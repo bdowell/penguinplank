@@ -1,0 +1,90 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Add the part share function": [
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021135403
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021142517
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021497429
+      }
+    ],
+    "2. Capture before screenshots": [
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021135505
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021150357
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021498418
+      }
+    ],
+    "3. Update the recipe page (`LumberCosting.razor`)": [
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021135589
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021534146
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021869890
+      }
+    ],
+    "4. Update the part editor (`RecipePartEditor.razor`)": [
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021135666
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021520320
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021870876
+      }
+    ],
+    "5. Final checkpoint": [
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021135714
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797021884496
+      },
+      {
+        "executionId": "7d21fe58-6b58-4621-978c-e96c8bfc3419",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797022424779
+      }
+    ]
+  }
+}

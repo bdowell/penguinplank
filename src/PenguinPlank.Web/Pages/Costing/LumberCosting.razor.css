@@ -1,0 +1,9 @@
+/* Keep the recipe editor to a readable width, aligned to the left of the content area. */
+.recipe-editor {
+    max-width: 72rem;
+}
+
+/* The result tiles reuse the Dashboard tile look but are not links, so they get no hover background. */
+.recipe-result:hover {
+    background: var(--bs-card-bg);
+}
