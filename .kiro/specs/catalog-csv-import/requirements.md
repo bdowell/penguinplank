@@ -1,4 +1,4 @@
-# Requirements Document
+﻿# Requirements Document
 
 ## Introduction
 
@@ -45,7 +45,7 @@ The numeric limits and retention period below were chosen to fit the planning en
 | Maximum field length | 65,536 characters |
 | Preview retention | 24 hours from creation |
 | Unit of measure for new variants | "each", chosen at upload |
-| Tracking mode for new variants | Chosen per Shopify Type in the Type_Tracking_Table; suggestion Serialized when the Type ends with "Board" or equals "Charcuterie" (case-insensitive), otherwise Quantity |
+| Tracking mode for new variants | Always Quantity; the import never asks |
 | Archived Shopify products | Skipped by default; the Owner may include them (Owner decision) |
 | Product public description maximum length | 4,000 characters (existing Phase A Product.PublicDescription column) |
 | Variant name maximum length | 200 characters |
@@ -86,7 +86,6 @@ Existing Phase A maximum lengths used by this spec: Product name 200, Product ca
 - **Import_Page**: The Browser_Client page that hosts upload, preview, confirmation, and result for the import.
 - **Variant_Name**: The new optional human-readable name of a ProductVariant, at most 200 characters.
 - **Shopify_Type**: The trimmed value of the Shopify "Type" column of a product, compared case-insensitively. A product with a blank Type belongs to the Shopify_Type "(no type)".
-- **Type_Tracking_Table**: The table in the Import_Preview that lists each distinct Shopify_Type found in the rows that would be imported, the number of variants under it, a suggested tracking mode, and the tracking mode the Owner confirmed (Serialized or Quantity).
 - **Retained_Columns**: The columns the import reads: Handle, Title, Body (HTML), Type, Status, Option1 Name to Option3 Name, Option1 Value to Option3 Value, Variant SKU, Variant Price, Variant Barcodes, and the image columns needed to recognize image-only records. All other columns, including Cost per item, are discarded at parse time.
 - **Image_Only_Record**: A record that has a Handle, a blank Title, a blank Variant SKU, blank option values, a blank Variant Price, blank Variant Barcodes, and a value in Image Src.
 - **Product_External_Ref**: The existing ProductExternalRef record (Platform, ExternalId) owned by a Product.
@@ -129,7 +128,7 @@ Mappings use the existing Entity_Mapping_Store with owner types "Product" and "P
 | Handle | Required. Grouping key and Product External_Key source. |
 | Title | Required column. Required on the first record of a Handle. Maps to Product name. Never used for matching. |
 | Body (HTML) | Maps to Product public description after conversion to plain text (Requirement 4). |
-| Type | Maps to Product category and selects the row in the Type_Tracking_Table. |
+| Type | Maps to Product category. |
 | Variant SKU | Required column. Required on every variant record. Maps to ProductVariant SKU. A blank value is a row error. |
 | Variant Price | Maps to ProductVariant retail price. |
 | Variant Barcodes (plural) | Maps to ProductVariant barcode. Treated as text. A single leading apostrophe is removed. A blank or quoted-empty cell is absent. |
@@ -224,7 +223,7 @@ Header names are matched after trimming and ignoring case. A header of the form 
 8. IF a converted Body (HTML) value exceeds 4,000 characters, THEN THE Import_Mapper SHALL mark every record of that Handle as an Error naming the column, the converted length, and the 4,000-character maximum, and SHALL NOT truncate the value.
 9. IF a Variant Barcodes value is present on a record and equals the barcode of an existing ProductVariant other than the matched variant, or equals the barcode of another imported candidate in the file, THEN THE Import_Planner SHALL mark that record as an Error naming the duplicate barcode, comparing barcodes as case-sensitive text.
 10. THE Import_Mapper SHALL treat every Variant Barcodes value as text, SHALL preserve leading zeros (for example "04991072"), and SHALL NOT convert it to a number.
-11. THE Import_Mapper SHALL give every new variant candidate the unit of measure that the Owner chose for the preview and the tracking mode that the Owner confirmed in the Type_Tracking_Table for the candidate's Shopify_Type, and SHALL NOT infer either value from any other column.
+11. THE Import_Mapper SHALL give every new variant candidate the unit of measure that the Owner chose for the preview and the tracking mode Quantity, and SHALL NOT infer the unit of measure from any other column.
 12. WHEN a candidate has a Variant Price, THE Import_Mapper SHALL carry it only as the retail price and SHALL NOT populate the wholesale price.
 13. THE Import_Mapper SHALL derive the Variant_Name of a variant candidate by joining its non-empty option values with " / " in option order, SHALL derive an empty Variant_Name WHEN the only option value is "Default Title" (compared ignoring case), and SHALL mark the record as an Error IF the Variant_Name exceeds 200 characters.
 14. THE Import_Mapper SHALL NOT import Variant Grams, Variant Weight Unit, or any dimension metafield column.
@@ -275,9 +274,9 @@ Header names are matched after trimming and ignoring case. A header of the form 
 
 1. WHEN an Owner submits a file with a Shopify_Connection identifier, a unit of measure for new variants, the Archived_Inclusion_Option value, and an Idempotency_Key, THE API SHALL parse and plan the file and store an Import_Preview, and SHALL NOT change the catalog or mappings.
 2. THE API SHALL return the preview identifier, the file name, the SHA-256 hash of the uploaded bytes, the creation and expiry timestamps, the counts per Row_Outcome, the counts per message severity, the count of skipped archived Handles and records, and the count of Image_Only_Records.
-3. THE API SHALL return the Type_Tracking_Table containing each distinct Shopify_Type among the rows that would be imported, the number of variants under it, the suggested tracking mode, and the confirmed tracking mode, which is empty until the Owner confirms it.
-4. THE API SHALL suggest Serialized for a Shopify_Type that ends with "Board" or equals "Charcuterie", compared ignoring case, and SHALL suggest Quantity for every other Shopify_Type including "(no type)".
-5. THE API SHALL accept the Owner's tracking mode decision for each Shopify_Type, SHALL NOT treat a suggestion as a confirmation, and SHALL recompute the preview without a new upload WHEN the decisions or the Archived_Inclusion_Option change.
+3. Removed (quantity-only, d82e011).
+4. Removed (quantity-only, d82e011).
+5. THE API SHALL recompute the preview without a new upload WHEN the Archived_Inclusion_Option changes.
 6. THE API SHALL return the preview rows in file order, filterable by Row_Outcome and severity, and paged with the standard page size default of 50, a maximum of 200, and a total count.
 7. THE API SHALL include for each preview row the Record_Number, Line_Number, Handle, SKU, Row_Outcome, the matched internal record where one exists, the SKU_Suggestion where one exists, the Shopify_Type, the derived Variant_Name, the field differences, and the Row_Messages.
 8. THE API SHALL list the names of all columns that are not imported and SHALL state that stock quantities cannot be imported from this file.
@@ -308,9 +307,9 @@ Header names are matched after trimming and ignoring case. A header of the form 
 10. WHEN apply succeeds, THE API SHALL return the Import_Run identifier, the counts of products and variants created, updated, and unchanged, the mappings created, and the rows not selected.
 11. WHILE a preview is being applied, THE System SHALL reject a second apply of the same preview with a conflict response, using database uniqueness so that two concurrent applies cannot both proceed.
 12. THE API SHALL accept an apply only from an Owner, and WHEN a different Owner than the creator of the preview applies it, THE System SHALL record both Actors in the Import_Run audit entry.
-13. IF any Shopify_Type in the Type_Tracking_Table of the selected Create rows has no confirmed tracking mode, THEN THE API SHALL reject the apply with a validation error naming each unconfirmed Shopify_Type and change nothing.
-14. WHEN a selected row is a Create, THE System SHALL create each ProductVariant with the Variant_Name derived from the file, the confirmed tracking mode of its Shopify_Type, and the unit of measure chosen for the preview, and SHALL create no ProductPiece and no stock or inventory record.
-15. WHEN apply begins, THE System SHALL include the confirmed tracking modes and the Archived_Inclusion_Option in the recomputed plan, so that a changed decision is detected as a stale preview.
+13. Removed (quantity-only, d82e011).
+14. WHEN a selected row is a Create, THE System SHALL create each ProductVariant with the Variant_Name derived from the file, the tracking mode Quantity, and the unit of measure chosen for the preview, and SHALL create no ProductPiece and no stock or inventory record.
+15. WHEN apply begins, THE System SHALL include the Archived_Inclusion_Option in the recomputed plan, so that a changed decision is detected as a stale preview.
 16. THE System SHALL create each variant through the existing catalog write path, so that TrackingModeChangePolicy and the other variant rules apply as for manual creation, and THE System SHALL NOT change the tracking mode of any existing variant.
 
 ### Requirement 9: Idempotency and duplicate prevention
@@ -451,7 +450,7 @@ Header names are matched after trimming and ignoring case. A header of the form 
 12. IF the apply is rejected as stale, expired, or with failing rows, THEN THE Import_Page SHALL show the reason, list the affected rows, and offer to create a new preview.
 13. WHEN an apply succeeds, THE Import_Page SHALL show the Import_Run result with counts and a link to the product list.
 14. THE Import_Page SHALL show the Variant_Name that each Create row would receive.
-15. THE Import_Page SHALL show the Type_Tracking_Table with each Shopify_Type, its variant count, its suggested tracking mode, and a Serialized or Quantity choice that the Owner must confirm for every row before the apply action is enabled, and SHALL NOT preselect a confirmation from the suggestion.
+15. Removed (quantity-only, d82e011).
 16. THE Import_Page SHALL show the count of skipped archived Handles, the count of Image_Only_Records, and a statement that stock quantities are not in the file and are entered later.
 
 ### Requirement 18: Import documentation
@@ -463,7 +462,7 @@ Header names are matched after trimming and ignoring case. A header of the form 
 1. THE System SHALL provide a guide at `docs/catalog-csv-import.md` that states how to produce the Shopify export, the limits, the supported encoding, the column mapping table, how multi-record products map to Product and ProductVariant, how External_Keys are derived, which data is never overwritten, and how to read the error report.
 2. THE System SHALL document in the guide that the import does not import stock, images, costs, weights, dimensions, or orders and does not publish anything.
 3. THE System SHALL document in the OpenAPI description the import endpoints, request and response shapes, permissions, error codes, and examples.
-4. THE System SHALL document in the guide the Handle-based keys, the per-Type tracking table, the archived-product default, the HTML-to-text conversion, the blank-SKU row error, and the 250-column limit.
+4. THE System SHALL document in the guide the Handle-based keys, the archived-product default, the HTML-to-text conversion, the blank-SKU row error, and the 250-column limit.
 
 ### Requirement 19: Verification
 
@@ -479,7 +478,7 @@ Header names are matched after trimming and ignoring case. A header of the form 
 6. THE System SHALL include a small Playwright flow in which an Owner uploads a sample Shopify_Export_File, reviews the preview, applies it, and finds the created Draft products in the catalog list, and in which an Owner creates a product, a variant, and a piece through the Create_Forms.
 7. THE System SHALL include a committed sample Shopify_Export_File containing a two-option product, a default single-variant product, an image-only record, a quoted multi-line description with HTML and entities, a duplicate SKU, an archived product, a blank-SKU record whose Variant Barcodes cell holds a SKU-like value, two products with equal Titles, a barcode with a leading zero, non-ASCII characters, more than 100 columns including metafield columns, and a populated Cost per item column. The fixture is a synthetic, anonymized file, and the real export is not committed.
 8. THE System SHALL include tests showing that the Cost per item value never appears in the stored preview content, any Row_Message, the error report, any AuditEntry, or any log output.
-9. THE System SHALL include tests for the Type_Tracking_Table suggestion rule (including "Bread Board", "Charcuterie", "Tray", and a blank Type), the HTML-to-text conversion (including entities, lists, and attributes), the Variant_Name derivation, the 4,000-character description limit without truncation, the Variant_Name API and form behavior, and the external reference and mapping consistency rules.
+9. THE System SHALL include tests for the HTML-to-text conversion (including entities, lists, and attributes), the Variant_Name derivation, the 4,000-character description limit without truncation, the Variant_Name API and form behavior, and the external reference and mapping consistency rules.
 10. THE System SHALL run formatting, build with warnings as errors, and these tests in the existing CI workflow.
 
 ### Requirement 20: Variant name

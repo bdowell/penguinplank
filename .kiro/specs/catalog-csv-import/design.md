@@ -6,7 +6,7 @@ This document is the design for the **Catalog CSV Import and Catalog Create Form
 
 The spec closes three gaps:
 
-1. **CSV import (Requirements 1 to 13, 18, 21).** An Owner uploads a standard Shopify product export, reviews a stored preview (create, update, unchanged, skipped, error, with field differences and a per-Type tracking table), confirms, and applies atomically. The apply is idempotent, audited, and never touches internal-only data.
+1. **CSV import (Requirements 1 to 13, 18, 21).** An Owner uploads a standard Shopify product export, reviews a stored preview (create, update, unchanged, skipped, error, with field differences), confirms, and applies atomically. The apply is idempotent, audited, and never touches internal-only data.
 2. **Create forms (Requirements 14 to 16).** Blazor forms for Product, ProductVariant, and ProductPiece that call the existing typed client create methods.
 3. **Variant name (Requirement 20).** One additive nullable `ProductVariants.Name` column carried through Application, Contracts, API, and the forms.
 
@@ -253,13 +253,6 @@ public static class VariantNameBuilder
     public const int MaxLength = 200;
     public static string? Build(IReadOnlyList<string?> optionValues);          // null for the single "Default Title"
 }
-
-public static class TypeTrackingSuggestion
-{
-    public const string NoTypeLabel = "(no type)";
-    public static string TypeKey(string? shopifyType);                          // trimmed, lowercased; blank -> "(no type)"
-    public static TrackingMode Suggest(string? shopifyType);                    // Serialized if ends with "board" or equals "charcuterie"
-}
 ```
 
 `ImportKeyBuilder` escapes `\` as `\\` and `|` as `\|` inside each part before joining, so two different option tuples can never produce one key. A variant's `Default Title` value is kept as a normal part, so a key stays stable whether or not the Variant_Name is empty. A Shopify identifier column, when present, bypasses derivation: the key is `p:id:{value}` or `v:id:{value}` (Requirement 11.6).
@@ -297,7 +290,6 @@ public sealed record ImportOptions(string Platform, string Account, string UnitO
 
 public sealed record ImportDecisions(
     bool IncludeArchived,
-    IReadOnlyDictionary<string, TrackingMode> TypeTracking,          // key = TypeTrackingSuggestion.TypeKey
     IReadOnlySet<int> AcceptedSuggestions,                            // Record_Numbers
     IReadOnlySet<int> DeclinedSuggestions,
     IReadOnlyDictionary<int, bool> SelectionOverrides);               // Record_Number -> selected (overrides the default)
@@ -328,7 +320,7 @@ public static class ImportPlanVerifier
 public static class ImportApplyPreconditions
 {
     public static Result Check(ImportPlan plan, ImportDecisions decisions, ApplyExpectation expected);
-    // Unconfirmed Types of selected Creates, count mismatch, nothing selected.
+    // Count mismatch, nothing selected.
 }
 
 public static class ImportSelection
@@ -378,7 +370,7 @@ For each record in file order, the planner applies the first matching rule. Prod
 | 15 | Matched, Channel_Owned_Fields differ | Update with `FieldDiff` list | `EXTERNAL_REF_MISSING` (Warning) or `EXTERNAL_REF_KEY_DIFFERS` (Warning) when applicable |
 | 16 | Matched, no difference | Unchanged | same warnings as above |
 
-Rules 11 to 14 are evaluated after matching and may overwrite the preliminary outcome from rules 7 to 10, so the planner works in two passes: **match**, then **validate and diff**. The Type_Tracking_Table is built from the Shopify_Types of rows whose outcome is Create. The default selection is every Create row; Update rows are unselected (Requirement 7.10).
+Rules 11 to 14 are evaluated after matching and may overwrite the preliminary outcome from rules 7 to 10, so the planner works in two passes: **match**, then **validate and diff**. The default selection is every Create row; Update rows are unselected (Requirement 7.10).
 
 Matching never reads a Title. Title feeds only the Product-name difference on an already matched product (Requirement 6.15).
 
@@ -401,18 +393,16 @@ public sealed record ImportPlanRow(
     bool NeedsExternalRef,
     IReadOnlyList<ImportMessage> Messages);
 
-public sealed record TypeTrackingRow(string TypeKey, string DisplayType, int VariantCount, TrackingMode Suggested);
 
 public sealed record ImportPlan(
     IReadOnlyList<ImportPlanRow> Rows,
-    IReadOnlyList<TypeTrackingRow> TypeTable,
     IReadOnlyDictionary<ImportRowOutcome, int> OutcomeCounts,
     IReadOnlyDictionary<ImportSeverity, int> SeverityCounts,
     int SkippedArchivedHandles, int SkippedArchivedRecords, int ImageOnlyRecords,
     IReadOnlyList<string> NotImportedColumns);
 ```
 
-`ShopifyType` for each row feeds the Type_Tracking_Table. `ConfirmedTracking` is not part of the plan; it is an `ImportDecisions` input, so a change of decision recomputes the plan and is detected as stale at apply (Requirement 8.15).
+A change of decision (the Archived_Inclusion_Option) recomputes the plan and is detected as stale at apply (Requirement 8.15). Every created variant has tracking mode Quantity; no tracking decision exists.
 
 ### Message code catalog
 
@@ -519,7 +509,7 @@ All boundaries are narrow, take a `CancellationToken`, and return typed results 
 `ApplyImportPreviewUseCase` executes selected rows grouped by Handle in file order:
 
 1. **Product.** If the first selected Create row of the Handle has `ProductDisposition = CreateNew`, call `ICatalogWriter.CreateProductAsync` with name, category, and public description, and empty internal notes. Create the Product mapping and `ProductExternalRef` with `ProductKey`. If the disposition is `UseExisting`, reuse the matched product id.
-2. **Variant create.** Call `ICatalogWriter.CreateVariantAsync(CreateVariantRequest)` with `ProductId`, `Sku`, the confirmed `TrackingMode` for the row's Type, the chosen `UnitOfMeasure`, `Barcode`, `RetailPrice`, and `Name`. Leave wholesale price, case pack, finish, dimensions, care profile, and wood composition empty. Create the variant mapping and `VariantExternalRef`.
+2. **Variant create.** Call `ICatalogWriter.CreateVariantAsync(CreateVariantRequest)` with `ProductId`, `Sku`, `TrackingMode.Quantity`, the chosen `UnitOfMeasure`, `Barcode`, `RetailPrice`, and `Name`. Leave wholesale price, case pack, finish, dimensions, care profile, and wood composition empty. Create the variant mapping and `VariantExternalRef`.
 3. **Update.** Read the current record through `ICatalogReader`, build `UpdateVariantRequest` or `UpdateProductRequest` with **all current values** and the changed Channel_Owned_Fields, pass the read `ETagToken` as `ExpectedVersion`, and leave `Name` as `null` (unchanged). A concurrent edit between the read and the write produces `StaleVersion`, which rolls the apply back.
 4. **Accepted SKU suggestions.** Create the Product mapping (if absent) and variant mapping with the same external reference rules. Requirement 11.2.
 5. **Missing external reference** (Requirement 21.4). Create the reference without touching the mapping.
@@ -564,11 +554,11 @@ Mappings go through `IEntityMappingStore.MapAsync` so the platform, account, and
 | Method and route | Purpose | Success | Notable failures |
 |---|---|---|---|
 | `POST /previews?connectionId&unitOfMeasure&includeArchived&fileName` | Create a preview from a raw `text/csv` body. Requires `Idempotency-Key`. | 201 `ImportPreviewResponse`, `ETag`, `Location` | 400 validation or `ImportFileRejected`, 413 `UploadRejected`, 409 idempotency conflict |
-| `GET /previews/{id}` | Summary, Type_Tracking_Table, decisions, expiry | 200 `ImportPreviewResponse`, `ETag` | 404 `ImportPreviewNotFound` |
+| `GET /previews/{id}` | Summary, decisions, expiry | 200 `ImportPreviewResponse`, `ETag` | 404 `ImportPreviewNotFound` |
 | `GET /previews/{id}/rows?outcome&severity&page&pageSize` | Filtered, paged rows in file order | 200 `PagedResponse<ImportPreviewRowResponse>` | 404 |
 | `PUT /previews/{id}/decisions` | Replace decisions, recompute. Requires `If-Match` and `Idempotency-Key`. | 200 `ImportPreviewResponse`, new `ETag` | 412 `StaleVersion`, 404 |
 | `GET /previews/{id}/report` | Error report CSV (`text/csv`, formulas neutralized) | 200 | 404 |
-| `POST /previews/{id}/apply` | Apply selected rows. Requires `Idempotency-Key`. | 200 `ImportRunResponse` | 400 counts or unconfirmed Types, 404, 409 `ImportStalePreview`, `ImportApplyRejected`, `ImportAlreadyApplied`, idempotency conflict |
+| `POST /previews/{id}/apply` | Apply selected rows. Requires `Idempotency-Key`. | 200 `ImportRunResponse` | 400 counts, 404, 409 `ImportStalePreview`, `ImportApplyRejected`, `ImportAlreadyApplied`, idempotency conflict |
 | `GET /runs/{id}` | Read an Import_Run (used by the client after a lost connection) | 200 `ImportRunResponse` | 404 |
 
 `ImportUploadReader` (API layer, no business logic) reads the body:
@@ -589,7 +579,7 @@ New `ErrorCode` members (never renumbered, per the enum's rule), mapped in `Erro
 | `ImportApplyRejected` | 16 | 409 | A selected row failed a catalog rule at apply (8.6). |
 | `ImportAlreadyApplied` | 17 | 409 | Preview already applied under another key, or concurrent apply (8.11, 9.4). Carries the original run id. |
 
-The oversize file (Requirement 1.1) reuses `ErrorCode.UploadRejected`, which already maps to 413. Unconfirmed Types, count mismatch, missing key, unknown connection, and non-Shopify connection use `ErrorCode.Validation` (400).
+The oversize file (Requirement 1.1) reuses `ErrorCode.UploadRejected`, which already maps to 413. Count mismatch, missing key, unknown connection, and non-Shopify connection use `ErrorCode.Validation` (400).
 
 ### Contracts (`PenguinPlank.Contracts`)
 
@@ -601,7 +591,7 @@ Existing contracts change only by adding optional members, so older clients keep
 | `UpdateVariantContract` | `string? Name { get; init; }` (omitted or `null` means unchanged, blank means clear) |
 | `VariantResponse` | `string? Name { get; init; }` |
 
-New contracts in `PenguinPlank.Contracts.CatalogImport`: `ImportPreviewResponse` (id, fileName, fileSha256, createdAtUtc, expiresAtUtc, connectionId, unitOfMeasure, includeArchived, outcome counts, severity counts, skipped archived handle and record counts, image-only count, `TypeTrackingRowResponse[]`, `NotImportedColumns`, `stockNotImported` statement, `ETag`, `AlreadyAppliedOn`), `ImportPreviewRowResponse` (recordNumber, lineNumber, handle, sku, outcome, shopifyType, variantName, matched ids, `SkuSuggestionResponse?`, `FieldDiffResponse[]`, `ImportMessageResponse[]`, `isSelected`), `ImportDecisionsContract` (includeArchived, `TypeTrackingDecision[]`, accepted and declined suggestion record numbers, selection overrides), `ApplyImportContract` (expected create rows, expected update rows), and `ImportRunResponse` (runId, previewId, counts of products and variants created, updated, unchanged, mappings created, rows not selected, `AppliedAtUtc`). Enum-like values are stable strings, matching the existing contracts.
+New contracts in `PenguinPlank.Contracts.CatalogImport`: `ImportPreviewResponse` (id, fileName, fileSha256, createdAtUtc, expiresAtUtc, connectionId, unitOfMeasure, includeArchived, outcome counts, severity counts, skipped archived handle and record counts, image-only count, `NotImportedColumns`, `stockNotImported` statement, `ETag`, `AlreadyAppliedOn`), `ImportPreviewRowResponse` (recordNumber, lineNumber, handle, sku, outcome, shopifyType, variantName, matched ids, `SkuSuggestionResponse?`, `FieldDiffResponse[]`, `ImportMessageResponse[]`, `isSelected`), `ImportDecisionsContract` (includeArchived, accepted and declined suggestion record numbers, selection overrides), `ApplyImportContract` (expected create rows, expected update rows), and `ImportRunResponse` (runId, previewId, counts of products and variants created, updated, unchanged, mappings created, rows not selected, `AppliedAtUtc`). Enum-like values are stable strings, matching the existing contracts.
 
 ### Browser client (`PenguinPlank.Web`)
 
@@ -626,7 +616,6 @@ Entry points: an "Add product" button in `ProductList`, an "Add variant" button 
 | `ImportPage.razor` at `/catalog/import` wrapped in the existing `OwnerOnly` component | State machine: `Idle`, `Uploading`, `Reviewing`, `Confirming`, `Applying`, `Applied`, `ApplyUnknown`, `ApplyRejected`. Staff direct navigation shows the existing "Owner access required" message. |
 | `ImportUploadPanel.razor` | Connection selector (from `GET /integrations/connections`, Shopify only), unit of measure (initial "each"), archived checkbox, `InputFile` limited to 10 MiB, limits text. Blocks a larger file client-side with the limit shown and no request. |
 | `ImportSummaryPanel.razor` | Counts per outcome and severity, archived and image-only counts, not-imported columns, the statement that stock is not in the file. |
-| `ImportTypeTable.razor` | One row per Shopify_Type with count, suggestion, and a radio pair Serialized/Quantity. Nothing is preselected. Apply stays disabled until every row has a choice. |
 | `ImportRowList.razor` | Table at wide widths, one card per row at narrow widths, with filters, selection checkboxes (Creates on, Updates off), field-difference view (before and after), Variant_Name per Create row, and accept/decline for suggestions. |
 | `ImportConfirmDialog.razor` | States products and variants to create, to update, mappings to create, and that nothing is published. |
 | `ImportResultPanel.razor` | Run counts and a link to `catalog/products`. |
@@ -861,9 +850,9 @@ These properties come from the acceptance-criteria prework and were consolidated
 
 **Validates: Requirements 4.12, 6.9, 6.10, 8.9**
 
-### Property 16: Type tracking table and apply preconditions
+### Property 16: Apply selection and preconditions
 
-*For any* Shopify_Type string, `Suggest` returns Serialized if and only if the trimmed, lowercased value ends with `board` or equals `charcuterie`, and a blank Type maps to the label `(no type)` with Quantity. *For any* plan, the table lists exactly the distinct Type keys of rows with outcome Create with their variant counts and never carries a confirmed mode on its own. `ImportSelection.Resolve` selects Create rows and not Update rows by default and applies overrides. `ImportApplyPreconditions.Check` rejects an apply if and only if a selected Create row has a Type with no confirmed decision (naming each such Type), or the expected counts differ from the resolved selection. Recomputing with changed decisions equals planning from scratch with those decisions. A Create request built from a row uses the confirmed mode of its Type and the chosen unit of measure and nothing inferred from other columns.
+*For any* plan, `ImportSelection.Resolve` selects Create rows and not Update rows by default and applies overrides. `ImportApplyPreconditions.Check` rejects an apply if and only if the expected counts differ from the resolved selection or the selection is empty. Recomputing with a changed Archived_Inclusion_Option equals planning from scratch with it. A Create request built from a row uses tracking mode Quantity and the chosen unit of measure and nothing inferred from other columns.
 
 **Validates: Requirements 4.11, 7.3, 7.4, 7.5, 7.9, 7.10, 8.2, 8.13, 8.14**
 
@@ -905,7 +894,7 @@ These properties come from the acceptance-criteria prework and were consolidated
 
 ### Property 23: Stale-row detection
 
-*For any* two plans and any selected set, `ImportPlanVerifier.FindStaleRows` returns exactly the selected rows whose outcome, field differences, or error messages differ between the plans (matched by Record_Number), returns no row when the plans are equal, and treats a plan recomputed under changed decisions (confirmed tracking modes, archived inclusion) as different.
+*For any* two plans and any selected set, `ImportPlanVerifier.FindStaleRows` returns exactly the selected rows whose outcome, field differences, or error messages differ between the plans (matched by Record_Number), returns no row when the plans are equal, and treats a plan recomputed under changed decisions (archived inclusion) as different.
 
 **Validates: Requirements 8.5, 8.15**
 
@@ -959,7 +948,7 @@ Error handling follows coding-standards §6 and the Phase A conventions. Expecte
 | Rate limit exceeded | `costly` policy | 429 | No work |
 | Unknown or expired preview | Use cases via `ImportPreviewLifetime` | `ImportPreviewNotFound`, 404 | None |
 | Stale decisions edit | `If-Match` on the preview row version | `StaleVersion`, 412 | Decisions unchanged |
-| Count mismatch or unconfirmed Type at apply | `ImportApplyPreconditions` | `Validation`, 400, names the Types | Nothing changes |
+| Count mismatch at apply | `ImportApplyPreconditions` | `Validation`, 400 | Nothing changes |
 | Recomputed rows differ | `ImportPlanVerifier` | `ImportStalePreview`, 409, `rows` extension | Transaction rolled back |
 | Catalog rule fails at apply (SKU, barcode, mapping, archived, stale variant) | Existing writers and `IEntityMappingStore` | `ImportApplyRejected`, 409, `rows` extension | Transaction rolled back |
 | Second apply of one preview | Claim statement and unique index on `ImportRuns.PreviewId` | `ImportAlreadyApplied`, 409, original run id | Nothing repeated |

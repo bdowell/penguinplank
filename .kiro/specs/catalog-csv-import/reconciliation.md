@@ -32,13 +32,14 @@ Spot-checks of already-checked tasks that held up: 2.2 and 2.4 (`CatalogCsrfAcce
 
 No unchecked required task remains. The items below are required by the requirements or by the checked tasks' own descriptions, but are not met by the current code, docs or spec.
 
-**2.1 Spec and docs conflict with implemented behavior: per-Type tracking confirmation.**
-Commit `d82e011` ("Track inventory by quantity per variant, matching Shopify") made every imported variant quantity-tracked. `ImportApplyPreconditions.Check` no longer rejects unconfirmed Shopify_Types, and `ApplyImportPreviewUseCase` sets `TrackingMode.Quantity` (line 657). The browser test was renamed to "...WithoutTrackingChoice". The spec and docs were not updated:
-- `requirements.md` still requires the Type_Tracking_Table, the Serialized suggestion and apply rejection for unconfirmed Types: 4.11, 7.3, 7.4, 7.5, 7.9, 8.2, 8.13, 8.14, 17.15 and the 19.9 suggestion-rule test. Glossary and the mapping table (line 48) also describe it.
-- `design.md` and `tasks.md` (tasks 7.2, 7.3, 7.10, 9.5, 16.2) describe it.
-- `docs/catalog-csv-import.md` lines 105, 211 to 221 and 373 tell the Owner to choose Serialized or Quantity per type and that "You cannot apply until every type has a choice". That is now wrong (Requirement 18).
+**2.1 Resolved: owner chose Option A (quantity-only).**
+Commit `d82e011` ("Track inventory by quantity per variant, matching Shopify") made every imported variant quantity-tracked, and the per-Type tracking confirmation is permanently gone. The owner chose to formalize that. Every imported variant is always Quantity; the import never asks and never changes an existing variant's tracking mode. Amended, with requirement numbers kept stable (removed text reads "Removed (quantity-only, d82e011)"):
+- `requirements.md`: the mapping table row for tracking mode and the Type row (category only); the glossary entry for the tracking table deleted; 4.11, 7.5, 8.14, 8.15, 18.4 and 19.9 reworded; 7.3, 7.4, 8.13 and 17.15 marked removed. 7.9 and 8.2 do not mention tracking and were not changed.
+- `design.md`: overview, the suggestion helper, the decisions record, the type row and table in the plan, the plan note, the variant create step, the preview endpoint row, the contracts list, the type table component row, Property 16 (kept only the selection, count and empty-selection part) and the stale-plan property.
+- `tasks.md`: tasks 6.2, 7.1, 7.3, 9.5 and 14.11 stay checked with the note "(type-tracking part removed, quantity-only)". Text in 7.1 to 7.3, optional 7.10 (Property 16, still optional), 9.5, the contracts task, optional 16.2 and 16.9 and the docs task was edited. No task was unchecked and every optional marker is kept.
+- `docs/catalog-csv-import.md` (review step, section 6.8, the Type row, the "hard to undo" caveat, stock text) and `docs/shopify-sync.md` (step 2).
+- Not changed: the unused type-table code and its tests. Removing it is an optional follow-up. Requirements 15 and 16 are undecided (see "Open owner decisions").
 
-Needs an owner decision: amend the requirements to "all imported variants are Quantity", or restore the confirmation. Either way the docs need a fix. Not changed in this track because it is a product decision.
 
 **2.2 Requirement 19 verification is not met by existing tests** (the owner marked the matching tasks optional, so the checklist is silent, but the requirement text says "SHALL"):
 - 19.3: no integration test runs the apply use case against real SQL Server. Missing: atomic rollback on a failing row, apply replay with the same key, concurrent applies, concurrent same-SKU creation, mapping uniqueness, audit in the same transaction, internal-data unchanged. Apply is only tested with fakes (`ApplyImportPreviewUseCaseTests`, 3 tests) and the in-memory model (`InMemoryImportCatalogTests`). `EfImportRunStore`, `EfExternalReferenceStore` and the apply path of `EfImportCatalogFactsReader` have no direct tests. This is the highest-risk gap: the transactional claim, rollback and unique-index mapping are verified only in pieces (`EfImportPreviewStoreTests`, `EfTransactionRunnerTests`).
@@ -66,7 +67,16 @@ None of these has a test in the repository; none was checked.
 
 All required tasks are checked. The import cannot yet be declared complete against its requirements, because:
 
-1. Requirements 4.11, 7.3, 7.4, 7.5, 7.9, 8.2, 8.13, 8.14, 17.15 and 19.9 (and the matching docs, Requirement 18) describe the per-Type tracking confirmation that commit `d82e011` removed. This needs an owner decision and a spec or docs update.
-2. Requirement 19 (19.2 to 19.6, 19.8) is not met. The most important part is real-SQL-Server verification of the apply path (19.3, covering 8.4, 8.6, 8.11, 9.2, 9.4, 9.6, 9.7, 12.3). Either write those tests or record an explicit waiver of the optional tasks.
+1. Requirement 19 (19.2 to 19.6, 19.8) is not met. The most important part is real-SQL-Server verification of the apply path (19.3, covering 8.4, 8.6, 8.11, 9.2, 9.4, 9.6, 9.7, 12.3). Either write those tests or record an explicit waiver of the optional tasks.
 
 Everything else the checklist lists as required is implemented and passes the tests that exist.
+
+The per-Type tracking confirmation is no longer an open item (section 2.1, resolved).
+
+## Open owner decisions
+
+These are not decided and were deliberately left unedited:
+
+- **Requirement 15 (variant create form):** 15.2 (a tracking mode field), 15.4 (a "missing tracking mode" validation) and 15.8 (the statement that tracking mode cannot change after stock history exists). With quantity-only, the form could drop the field or keep it.
+- **Requirement 16 (piece create form):** 16.1 and 16.2 (the "Add piece" action and the serialized-variant selector). The piece screens exist in code without routes. The matching lines in `design.md` (the `VariantCreate.razor` and `PieceCreate.razor` rows, the entry points paragraph, the draft validation property and the create-form test and walkthrough text) and in `tasks.md` (the draft, variant form, piece form, entry point, form test and browser flow tasks) are also unchanged. The owner must choose to mark them "Deferred: pieces hidden" or delete them.
+- **Planner idempotency (Requirement 6.13 and the Requirement 19.2 property test):** Requirement 6.13 says that applying a plan and then planning the same file again produces no Create or Update row. A Create row that adds a new variant to an existing product leaves that product's own differences (description, category, name) for the next plan, which then shows an Update. One more apply settles the catalog. The owner must choose whether to relax that rule or change the planner to fold the product differences into the Create. See PR #44 and `.agents/tasks/catalog-import-sql/requirements-table.md`. That table calls the rule "8.13"; in `requirements.md` 8.13 was the per-Type apply precondition removed here, and the planning rule is in Requirement 6.
