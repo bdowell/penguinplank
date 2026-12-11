@@ -1,9 +1,11 @@
 @page "/catalog/products"
+@using PenguinPlank.Web.Operations
+@using PenguinPlank.Web.Pages.Operations
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject AuthSession Session
 
-<CatalogPage Title="Products" Description="Everything you sell, grouped by product. A product holds the shared details such as its name and description. Each size, wood or style is a variant under it.">
+<CatalogPage Title="Products" Description="Everything you sell. Each product holds its variants, such as sizes or woods.">
     <p class="d-flex flex-wrap gap-2">
         <a class="btn btn-primary" href="catalog/products/new">Add product</a>
         @if (Session.IsOwner)
@@ -34,6 +36,12 @@
         </Actions>
     </CatalogBanner>
 
+    <CatalogBanner Message="@_variantNotice" Tone="warning">
+        <Actions>
+            <button type="button" class="btn btn-secondary" disabled="@_isVariantLoading" @onclick="RetryVariantsAsync">Try again</button>
+        </Actions>
+    </CatalogBanner>
+
     <div aria-busy="@(_list.IsLoading ? "true" : "false")">
         @if (_list.IsLoading && !_list.HasLoaded)
         {
@@ -51,21 +59,41 @@
                         <tr>
                             <th scope="col">Name</th>
                             <th scope="col">Category</th>
-                            <th scope="col">Publication</th>
+                            <th scope="col">Variants</th>
                             <th scope="col">Status</th>
-                            <th scope="col"><span class="visually-hidden">Actions</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach (ProductResponse product in _list.Items)
                         {
+                            ProductDetail? detail = DetailFor(product);
+                            string? muted = MutedClass(product);
                             <tr>
-                                <th scope="row" id="product-@product.ProductId">@product.Name</th>
-                                <td data-label="Category">@(product.Category ?? "None")</td>
-                                <td data-label="Publication">@product.PublicationState</td>
-                                <td data-label="Status">@(product.IsActive ? "Active" : "Archived")</td>
-                                <td data-label="" class="text-end">
-                                    <a class="btn btn-primary" href="catalog/products/@product.ProductId" aria-label="Edit product @product.Name">Edit</a>
+                                <th scope="row" id="product-@product.ProductId" class="@muted">
+                                    <a class="@LinkClass(product)" href="catalog/products/@product.ProductId">@product.Name</a>
+                                    @if (detail is not null)
+                                    {
+                                        <div><WoodBadges Badges="detail.Wood" /></div>
+                                    }
+                                </th>
+                                <td data-label="Category" class="@muted">
+                                    @if (string.IsNullOrWhiteSpace(product.Category))
+                                    {
+                                        <span class="text-body-secondary">@ProductCategoryOptions.Uncategorized</span>
+                                    }
+                                    else
+                                    {
+                                        @product.Category
+                                    }
+                                </td>
+                                <td data-label="Variants" class="@VariantsClass(product)">@detail?.VariantSummary</td>
+                                <td data-label="Status" class="@muted">
+                                    <span class="d-inline-flex flex-wrap gap-1">
+                                        @foreach (StatusBadgeModel badge in ProductStatusTone.For(product))
+                                        {
+                                            <StatusBadge Model="badge" />
+                                        }
+                                    </span>
                                 </td>
                             </tr>
                         }
@@ -81,13 +109,33 @@
 </CatalogPage>
 
 @code {
+    /// <summary>The notice shown when the variants cannot be read (requirement 3.5).</summary>
+    public const string VariantsUnavailableMessage = "Variant details are unavailable right now.";
+
+    private const string MutedTextClass = "text-body-secondary";
+
     private readonly CancellationTokenSource _cts = new();
     private readonly CatalogListModel<ProductResponse> _list = new();
     private string? _search;
     private string? _appliedSearch;
     private bool _includeArchived;
 
-    protected override Task OnInitializedAsync() => LoadPageAsync(1);
+    // The variants and species are read once per page load; the details are rebuilt from them when the shown list
+    // switches between active-only and including archived products.
+    private IReadOnlyList<VariantResponse> _variants = [];
+    private IReadOnlyDictionary<Guid, WoodSpeciesName> _species = new Dictionary<Guid, WoodSpeciesName>();
+    private IReadOnlyDictionary<Guid, ProductDetail> _details = new Dictionary<Guid, ProductDetail>();
+    private bool _hasVariants;
+    private bool _isVariantLoading;
+    private string? _variantNotice;
+    private bool _listIncludeArchived;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Task products = LoadPageAsync(1);
+        Task details = LoadDetailsAsync();
+        await Task.WhenAll(products, details);
+    }
 
     public void Dispose()
     {
@@ -105,11 +153,12 @@
 
     private async Task LoadPageAsync(int pageNumber)
     {
+        bool includeArchived = _includeArchived;
         try
         {
             await _list.LoadAsync(
                 (paging, ct) => CatalogApi.ListProductsAsync(
-                    new ProductListQuery { Search = _appliedSearch, IncludeArchived = _includeArchived, Paging = paging },
+                    new ProductListQuery { Search = _appliedSearch, IncludeArchived = includeArchived, Paging = paging },
                     ct),
                 pageNumber,
                 _cts.Token);
@@ -117,6 +166,94 @@
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {
             // The page was left; nothing to show.
+            return;
+        }
+
+        if (includeArchived != _listIncludeArchived)
+        {
+            _listIncludeArchived = includeArchived;
+            RebuildDetails();
         }
     }
+
+    private async Task LoadDetailsAsync()
+    {
+        Task species = LoadSpeciesAsync();
+        Task variants = LoadVariantsAsync();
+        await Task.WhenAll(species, variants);
+        RebuildDetails();
+    }
+
+    private async Task RetryVariantsAsync()
+    {
+        await LoadVariantsAsync();
+        RebuildDetails();
+    }
+
+    // Reads every variant, archived ones included, so the details can count either set without another read.
+    private async Task LoadVariantsAsync()
+    {
+        _isVariantLoading = true;
+        try
+        {
+            ApiResult<IReadOnlyList<VariantResponse>> result = await PageCollector.CollectAsync(
+                paging => CatalogApi.ListVariantsAsync(new VariantListQuery { IncludeArchived = true, Paging = paging }, _cts.Token));
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _variants = result.Value;
+                _hasVariants = true;
+                _variantNotice = null;
+            }
+            else
+            {
+                _variants = [];
+                _hasVariants = false;
+                _variantNotice = VariantsUnavailableMessage;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isVariantLoading = false;
+        }
+    }
+
+    // A failed lookup keeps no names; the wood pills then use the name fallback words only (requirement 4.4).
+    private async Task LoadSpeciesAsync()
+    {
+        try
+        {
+            ApiResult<IReadOnlyList<WoodSpeciesNameResponse>> result = await CatalogApi.ListWoodSpeciesAsync(_cts.Token);
+            _species = result.IsSuccess && result.Value is not null
+                ? result.Value
+                    .GroupBy(species => species.Id)
+                    .ToDictionary(group => group.Key, group => new WoodSpeciesName(group.Key, group.First().Name, group.First().IsArchived))
+                : new Dictionary<Guid, WoodSpeciesName>();
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+
+    private void RebuildDetails() =>
+        _details = _hasVariants
+            ? ProductDetails.Build(_variants, _species, _listIncludeArchived)
+            : new Dictionary<Guid, ProductDetail>();
+
+    // Null while the variants are unknown, so the row shows no summary and no pills.
+    private ProductDetail? DetailFor(ProductResponse product) =>
+        !_hasVariants ? null : _details.GetValueOrDefault(product.ProductId) ?? ProductDetails.NoVariants;
+
+    // Null leaves the class attribute out for active rows. Each cell is muted because Bootstrap tables color cells, not rows.
+    private static string? MutedClass(ProductResponse product) => product.IsActive ? null : MutedTextClass;
+
+    private static string LinkClass(ProductResponse product) =>
+        product.IsActive ? "product-link" : "product-link " + MutedTextClass;
+
+    private static string VariantsClass(ProductResponse product) =>
+        product.IsActive ? "small" : "small " + MutedTextClass;
 }

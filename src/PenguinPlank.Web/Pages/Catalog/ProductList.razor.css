@@ -1,0 +1,8 @@
+/* The product name opens the product, so it needs a 44 px touch target (requirement 1.3). The focus ring comes from
+   the shared catalog rule for links in CatalogPage.razor.css. */
+.product-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+}

@@ -62,8 +62,8 @@ public sealed class ImportApplyFlowTests
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Search" }).ClickAsync();
         ILocator row = page.Locator("table[aria-label='Products'] tbody tr").Filter(new LocatorFilterOptions { HasText = "Maple Cheese Board" });
         await Assertions.Expect(row).ToHaveCountAsync(1);
-        await Assertions.Expect(row.Locator("td[data-label='Publication']")).ToHaveTextAsync("Draft");
-        await Assertions.Expect(row.Locator("td[data-label='Status']")).ToHaveTextAsync("Active");
+        // One Status column: a Draft badge, and no Archived badge for an active product.
+        await Assertions.Expect(row.Locator("td[data-label='Status']")).ToHaveTextAsync("Draft");
 
         // The archived product of the export was not imported.
         await page.Locator("#product-search").FillAsync("Oak Serving Tray");
@@ -116,7 +116,7 @@ public sealed class ImportApplyFlowTests
         await page.GotoAsync($"{_fixture.BaseUrl}/catalog/products");
         await page.Locator("#product-search").FillAsync(name);
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Search" }).ClickAsync();
-        await Assertions.Expect(page.Locator($"#product-{productId}")).ToHaveTextAsync(name);
+        await Assertions.Expect(page.Locator($"#product-{productId} a.product-link")).ToHaveTextAsync(name);
     }
 
     private PenguinPlankDbContext CreateContext()

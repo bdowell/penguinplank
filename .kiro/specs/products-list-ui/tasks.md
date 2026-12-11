@@ -14,7 +14,7 @@ Browser-only change to the Products page. Pure helpers and before screenshots fi
   - With a throwaway Playwright test (not committed), open the Products page as the Owner with seeded products in several categories (Draft, published and archived, with variants of different prices and woods) and save full-page screenshots at 1280 and 600 px to `%TEMP%\products-before-*.png`.
   - _Requirements: 8.4_
 
-- [~] 3. Rebuild the product rows and layout
+- [x] 3. Rebuild the product rows and layout
   - Name as link, no Edit button, one Status column, Variants column, wood pills, archived rows muted, variant and species reads once per load with the failure notice, shorter intro, and the `CatalogPage` alignment change. Update tests that relied on the Edit button or the old columns; add bUnit tests.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 3.1, 3.4, 3.5, 4.1, 4.4, 7.1, 7.2, 7.3, 8.2, 8.3_
 
