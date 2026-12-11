@@ -12,8 +12,7 @@ namespace PenguinPlank.Web.Api;
 /// resubmitting a request after a <see cref="ApiErrorKind.Connectivity"/> failure so a request that
 /// did reach the server is not applied twice; omit it and a new key is generated. Edit methods take
 /// the <c>ETag</c> from the record last read and surface a changed record as
-/// <see cref="ApiErrorKind.StaleVersion"/>. No operation is queued for later replay. Wood species
-/// have no standalone endpoint in Phase A and so have no method here.
+/// <see cref="ApiErrorKind.StaleVersion"/>. No operation is queued for later replay.
 /// </remarks>
 public interface ICatalogApiClient
 {
@@ -91,6 +90,11 @@ public interface ICatalogApiClient
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The id of the created piece.</returns>
     Task<ApiResult<CreatedResource>> CreatePieceAsync(CreatePieceContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Lists the wood species names (id, name and archived state only; no cost data).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The wood species names.</returns>
+    Task<ApiResult<IReadOnlyList<WoodSpeciesNameResponse>>> ListWoodSpeciesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Lists the versions of a care profile.</summary>
     /// <param name="careProfileId">The care profile id.</param>

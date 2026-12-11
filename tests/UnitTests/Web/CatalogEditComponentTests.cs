@@ -501,6 +501,11 @@ public sealed class CatalogEditComponentTests : IDisposable
         public Task<ApiResult<CreatedResource>> CreatePieceAsync(CreatePieceContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<ApiResult<IReadOnlyList<WoodSpeciesNameResponse>>> ListWoodSpeciesAsync(CancellationToken cancellationToken = default) =>
+
+            Task.FromResult(ApiResult.Success<IReadOnlyList<WoodSpeciesNameResponse>>([]));
+
+
         public Task<ApiResult<IReadOnlyList<CareProfileVersionResponse>>> GetCareProfileVersionsAsync(Guid careProfileId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

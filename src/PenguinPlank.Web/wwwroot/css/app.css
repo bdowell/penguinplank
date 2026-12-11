@@ -232,3 +232,60 @@ code {
     body:has(.print-shopping-list) .print-shopping-list * { visibility: visible; }
     body:has(.print-shopping-list) .print-shopping-list { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; }
 }
+
+/* Shop-floor UI: named wood tints (WCAG AA contrast is asserted by WoodTintContrastTests). */
+:root {
+    --pp-wood-cherry-bg: #f6e3df; --pp-wood-cherry-fg: #7a2e22;
+    --pp-wood-walnut-bg: #e6dcd3; --pp-wood-walnut-fg: #4a3326;
+    --pp-wood-maple-bg: #fbefd2; --pp-wood-maple-fg: #6b4a0b;
+}
+.wood-badge { display: inline-block; padding: .15rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 600; line-height: 1.3; white-space: nowrap; background: var(--bs-secondary-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color); }
+.wood-neutral { background: var(--bs-secondary-bg); color: var(--bs-body-color); }
+.wood-cherry { background: var(--pp-wood-cherry-bg); color: var(--pp-wood-cherry-fg); }
+.wood-walnut { background: var(--pp-wood-walnut-bg); color: var(--pp-wood-walnut-fg); }
+.wood-maple { background: var(--pp-wood-maple-bg); color: var(--pp-wood-maple-fg); }
+.touch-target { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.touch-target-check { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; margin: 0; cursor: pointer; }
+.touch-target-check > input[type="checkbox"] { width: 1.5rem; height: 1.5rem; margin: 0; }
+/* "Group by workflow and stage" switch: the whole row, input plus label, is at least 44px tall. */
+.touch-target-switch { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding-left: 0; }
+.touch-target-switch > .form-check-input { float: none; margin: 0; flex: 0 0 auto; }
+.touch-target-label { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin: 0; cursor: pointer; }
+/* Touch screens: the compact filter controls grow to a 44px target. */
+@media (pointer: coarse) {
+    #queue-toolbar .btn, #queue-toolbar .form-control, #queue-toolbar .form-select { min-height: 44px; }
+}
+/* Live region that is read out but never shown. */
+.live-region { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* Segmented stage progress; becomes one continuous bar above ten stages. */
+.stage-progress { display: flex; align-items: center; gap: .5rem; }
+.stage-progress-segments { display: flex; flex: 1 1 auto; gap: 2px; min-width: 4rem; }
+.stage-progress-segment { flex: 1 1 0; height: .5rem; border-radius: 2px; background: var(--bs-secondary-bg); border: 1px solid var(--bs-border-color); }
+.stage-progress-segment.is-filled { background: var(--bs-primary); border-color: var(--bs-primary); }
+.stage-progress.is-continuous .stage-progress-segments { display: block; position: relative; height: .5rem; border-radius: 999px; background: var(--bs-secondary-bg); border: 1px solid var(--bs-border-color); overflow: hidden; }
+.stage-progress-fill { display: block; height: 100%; background: var(--bs-primary); }
+.stage-progress-text { font-size: .75rem; color: var(--bs-secondary-color); white-space: nowrap; }
+
+/* Workflow stage stepper. */
+.stage-stepper { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; list-style: none; margin: 0; padding: 0; }
+.stage-stepper > li { display: inline-flex; align-items: center; gap: .35rem; }
+.stage-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .6rem; border: 1px solid var(--bs-border-color); border-radius: 999px; background: var(--bs-body-bg); color: var(--bs-body-color); font-size: .875rem; }
+.stage-pill.is-optional { border-style: dashed; border-color: var(--bs-secondary); }
+.stage-pill.is-optional .stage-pill-label { color: var(--bs-secondary-color); }
+.stage-arrow { color: var(--bs-secondary-color); }
+
+/* Queue board: columns side by side from 768px (scrolling sideways when needed), stacked below. */
+.queue-board { display: flex; flex-direction: column; gap: .75rem; }
+.queue-board-column { display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding: .5rem; border-radius: var(--bs-border-radius); background: var(--bs-tertiary-bg); }
+.queue-board-column-header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-weight: 600; }
+.line-card { padding: .6rem .75rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); background: var(--bs-body-bg); cursor: pointer; }
+.line-card:hover { border-color: var(--bs-primary); }
+.line-card.is-overdue { border-left: 3px solid var(--bs-danger); }
+@media (min-width: 768px) {
+    .queue-board { flex-direction: row; align-items: flex-start; overflow-x: auto; padding-bottom: .5rem; }
+    .queue-board-column { flex: 0 0 18rem; }
+}
+
+/* Sticky bulk action bar. */
+.bulk-bar { position: sticky; bottom: 0; z-index: 1030; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .6rem .75rem; margin-top: .75rem; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); box-shadow: 0 -.25rem .75rem rgba(0, 0, 0, .1); }

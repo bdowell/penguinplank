@@ -1,3 +1,5 @@
+using PenguinPlank.Contracts.Catalog;
+
 namespace PenguinPlank.Web.Operations;
 
 /// <summary>What can happen next to a production line, following the existing stage and wait rules.</summary>
@@ -42,6 +44,7 @@ public enum QueueQuickFilter
 /// <param name="StageCount">The number of stages the batch follows.</param>
 /// <param name="Readiness">What can happen next.</param>
 /// <param name="Wait">The wait state at the instant the queue was built.</param>
+/// <param name="Wood">The variant's recorded wood composition, or empty when none is recorded.</param>
 public sealed record QueueRow(
     BoardLine Line,
     BoardBatch Batch,
@@ -51,8 +54,12 @@ public sealed record QueueRow(
     int StageNumber,
     int StageCount,
     QueueReadiness Readiness,
-    WaitStatus Wait)
+    WaitStatus Wait,
+    IReadOnlyList<WoodComponentContract>? Wood = null)
 {
+    /// <summary>Gets the variant's recorded wood composition; empty when none is recorded.</summary>
+    public IReadOnlyList<WoodComponentContract> Wood { get; init; } = Wood ?? [];
+
     /// <summary>Gets the order filter value of the row: the order label, or <see cref="ProductionQueueBuilder.StockOrderKey"/>.</summary>
     public string OrderKey => Batch.SourceOrderLabel ?? (Batch.Event is { } linked ? ProductionQueueBuilder.EventKey(linked.EventId) : ProductionQueueBuilder.StockOrderKey);
 }
@@ -297,11 +304,13 @@ public static class ProductionQueueBuilder
         string productName = line.VariantLabel;
         string? variantName = null;
         string? sku = null;
+        IReadOnlyList<WoodComponentContract> wood = [];
         if (products.TryGetValue(line.VariantId, out ProductInfo? product))
         {
             productName = product.ProductName;
             variantName = product.VariantName;
             sku = product.Sku;
+            wood = product.Wood;
         }
 
         return new QueueRow(
@@ -313,7 +322,8 @@ public static class ProductionQueueBuilder
             index + 1,
             batch.Stages.Count,
             line.StageId is not null && index < 0 && batch.Stages.Count > 0 ? QueueReadiness.Blocked : ReadinessOf(line, now),
-            WaitDisplay.Describe(line.WaitUntilUtc, now));
+            WaitDisplay.Describe(line.WaitUntilUtc, now),
+            wood);
     }
 
     private static int IndexOf(IReadOnlyList<StageOption> stages, Guid stageId)

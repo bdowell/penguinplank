@@ -1,0 +1,44 @@
+@using System.Globalization
+@* Segmented progress bar with "stage X of Y" text. Segments show the stage position; above ten stages one continuous bar is drawn. *@
+@{
+    StageProgress progress = StageProgressBuilder.Build(StageNumber, StageCount);
+    string rootClass = progress.IsContinuous ? "stage-progress is-continuous" : "stage-progress";
+}
+<div class="@rootClass">
+    <span class="stage-progress-segments" role="img" aria-label="@progress.AccessibleText">
+        @if (progress.IsContinuous)
+        {
+            <span class="stage-progress-fill" style="@FillStyle(progress)"></span>
+        }
+        else
+        {
+            @for (int index = 1; index <= progress.Total; index++)
+            {
+                <span class="@SegmentClass(index, progress.Filled)"></span>
+            }
+        }
+    </span>
+    @if (progress.Text is not null)
+    {
+        <span class="stage-progress-text">@progress.Text</span>
+    }
+</div>
+
+@code {
+    /// <summary>Gets or sets the 1-based number of the current stage, or 0 when unknown.</summary>
+    [Parameter]
+    public int StageNumber { get; set; }
+
+    /// <summary>Gets or sets the number of stages in the workflow.</summary>
+    [Parameter]
+    public int StageCount { get; set; }
+
+    private static string SegmentClass(int index, int filled) =>
+        index <= filled ? "stage-progress-segment is-filled" : "stage-progress-segment";
+
+    private static string FillStyle(StageProgress progress)
+    {
+        double percent = progress.Total == 0 ? 0 : 100.0 * progress.Filled / progress.Total;
+        return string.Create(CultureInfo.InvariantCulture, $"width: {percent:0.##}%");
+    }
+}

@@ -1,0 +1,42 @@
+@* The Board view of the Workshop queue: the shown lines in one column per stage. It is presentational; the page owns the
+   rows, the filters and the details panel. *@
+<div id="queue-board" class="queue-board" aria-label="Production board">
+    @foreach (BoardColumn column in BoardColumnBuilder.Build(Rows))
+    {
+        <section @key="column.StageName" class="queue-board-column" aria-label="@ColumnLabel(column)">
+            <header class="queue-board-column-header">
+                <span class="queue-board-column-name">@column.StageName</span>
+                <span class="text-body-secondary small queue-board-column-units">@ProductionQueueText.Units(column.Units)</span>
+            </header>
+            @foreach (QueueRow row in column.Rows)
+            {
+                <LineCard @key="row.Line.LineId" Row="row" Badges="WoodBadgesFor(row)" IsSelected="row.Line.LineId == SelectedLineId"
+                          OnSelect="OnSelect" OnAdvanced="OnAdvanced" />
+            }
+        </section>
+    }
+</div>
+
+@code {
+    /// <summary>Gets or sets the shown rows, in queue order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<QueueRow> Rows { get; set; } = [];
+
+    /// <summary>Gets or sets the line whose details are open, or <see langword="null"/>.</summary>
+    [Parameter]
+    public Guid? SelectedLineId { get; set; }
+
+    /// <summary>Gets or sets the function that gives the wood badges of a row.</summary>
+    [Parameter, EditorRequired]
+    public Func<QueueRow, WoodBadgeSet> WoodBadgesFor { get; set; } = default!;
+
+    /// <summary>Gets or sets the callback raised with a line id when a card asks for the line's details.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnSelect { get; set; }
+
+    /// <summary>Gets or sets the callback raised with the message after a card advanced its line.</summary>
+    [Parameter]
+    public EventCallback<string?> OnAdvanced { get; set; }
+
+    private static string ColumnLabel(BoardColumn column) => $"{column.StageName}, {ProductionQueueText.Units(column.Units)}";
+}

@@ -1,0 +1,21 @@
+@* Segmented "Table | Board" choice for the Workshop queue. The page owns the view; this control only reports a choice. *@
+<div class="btn-group btn-group-sm" role="group" aria-label="View">
+    <button id="view-table" type="button" class="@ButtonClass(QueueView.Table)" aria-pressed="@Pressed(QueueView.Table)"
+            @onclick="() => OnChanged.InvokeAsync(QueueView.Table)">Table</button>
+    <button id="view-board" type="button" class="@ButtonClass(QueueView.Board)" aria-pressed="@Pressed(QueueView.Board)"
+            @onclick="() => OnChanged.InvokeAsync(QueueView.Board)">Board</button>
+</div>
+
+@code {
+    /// <summary>Gets or sets the view that is showing.</summary>
+    [Parameter]
+    public QueueView Value { get; set; }
+
+    /// <summary>Gets or sets the callback raised with the view the user chose.</summary>
+    [Parameter]
+    public EventCallback<QueueView> OnChanged { get; set; }
+
+    private string ButtonClass(QueueView view) => Value == view ? "btn btn-dark touch-target" : "btn btn-outline-secondary touch-target";
+
+    private string Pressed(QueueView view) => Value == view ? "true" : "false";
+}

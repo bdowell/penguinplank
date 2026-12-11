@@ -1,4 +1,5 @@
 @inject IProductionApiClient ProductionApi
+@inject ILineAdvanceService LineAdvance
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject TimeProvider Clock
 @* The actions for one production line. In a queue row it shows the advance action or the remaining wait; in the details
@@ -13,7 +14,7 @@
         @if (Row.Readiness == QueueReadiness.Blocked)
         {
             <span class="text-danger small fw-semibold"><span class="badge text-bg-danger me-1">Blocked</span>Stage no longer in this batch's workflow</span>
-            <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" @onclick="OnOpenDetails"
+            <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline touch-target" @onclick="OnOpenDetails"
                     aria-label="@($"Fix the stage of {line.VariantLabel}")">@(IsOwner ? "Correct stage" : "Details")</button>
         }
         else if (wait.IsWaiting)
@@ -21,20 +22,20 @@
             <span class="queue-wait" id="@Id("wait")"><span class="badge text-bg-secondary me-1">Waiting</span>@WaitDisplay.FormatRemaining(line.WaitUntilUtc!.Value - Clock.GetUtcNow()) left</span>
             @if (IsOwner && line.NextStageId is not null)
             {
-                <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" @onclick="OnOpenDetails"
+                <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline touch-target" @onclick="OnOpenDetails"
                         aria-label="@($"Override the wait for {line.VariantLabel}")">Override</button>
             }
         }
         else if (line.NextStageId is not null)
         {
-            <button type="button" class="btn btn-primary btn-sm text-nowrap" disabled="@_isBusy"
+            <button type="button" class="btn btn-primary btn-sm text-nowrap touch-target" disabled="@_isBusy"
                     aria-label="@($"Advance {line.VariantLabel} to {line.NextStageName}")" @onclick="AdvanceClickedAsync">
                 @(_isBusy ? "Advancing..." : $"Advance to {line.NextStageName}")
             </button>
         }
         else
         {
-            <button type="button" class="btn btn-outline-success btn-sm" @onclick="OnOpenCompletion"
+            <button type="button" class="btn btn-outline-success btn-sm touch-target" @onclick="OnOpenCompletion"
                     aria-label="@($"Last stage. Complete the batch of {line.VariantLabel}")">Last stage &middot; Complete batch</button>
         }
         @ErrorBlock
@@ -157,11 +158,11 @@ else
                 @_message
                 @if (_stale.IsStale)
                 {
-                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @onclick="RefreshAsync">Refresh queue</button>
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline touch-target" @onclick="RefreshAsync">Refresh queue</button>
                 }
                 else if (_canRetry)
                 {
-                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @onclick="RetryAsync">Try again</button>
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline touch-target" @onclick="RetryAsync">Try again</button>
                 }
             </div>
         }
@@ -262,15 +263,12 @@ else
     private async Task AdvanceAsync()
     {
         BoardLine line = Row.Line;
-        var request = new StageTransitionContract
-        {
-            TargetStageId = line.NextStageId,
-            Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim(),
-            WaitOverrideReason = IsOwner && !string.IsNullOrWhiteSpace(_overrideReason) ? _overrideReason.Trim() : null,
-        };
-        ApiResult<LineProgressResponse> result = await ProductionApi.TransitionLineAsync(
-            line.BatchId, line.LineId, request, line.ETag, CommandKey.KeyFor($"advance|{request.TargetStageId}|{request.Note}|{request.WaitOverrideReason}"));
-        await FinishAsync(result.Error, $"Advanced {line.Quantity} {Units(line.Quantity)} of {Row.ProductName} to {line.NextStageName}.");
+        string? note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim();
+        string? overrideReason = IsOwner && !string.IsNullOrWhiteSpace(_overrideReason) ? _overrideReason.Trim() : null;
+        AdvanceOutcome outcome = await LineAdvance.AdvanceAsync(
+            new AdvanceRequest(line, CommandKey.KeyFor($"advance|{line.NextStageId}|{note}|{overrideReason}"), overrideReason, note),
+            CancellationToken.None);
+        await FinishAsync(outcome.Error, $"Advanced {line.Quantity} {Units(line.Quantity)} of {Row.ProductName} to {line.NextStageName}.");
     }
 
     private async Task SplitAsync(IReadOnlyList<int> quantities)

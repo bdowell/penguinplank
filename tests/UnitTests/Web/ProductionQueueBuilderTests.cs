@@ -1,3 +1,4 @@
+using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Web.Operations;
 
 namespace PenguinPlank.UnitTests.Web;
@@ -35,6 +36,20 @@ public sealed class ProductionQueueBuilderTests
         Assert.Equal((2, 3), (row.StageNumber, row.StageCount));
         Assert.Equal(batch.BatchId, row.Batch.BatchId);
         Assert.Equal("Faire order FA-1", row.OrderKey);
+    }
+
+    [Fact]
+    public void Build_VariantWood_IsCarriedOntoTheRowAndIsEmptyWhenUnknown()
+    {
+        BoardLine known = Line("SKU-1 Walnut", 3, s_sand);
+        BoardLine unknown = Line("SKU-2 Plain", 1, s_sand);
+        var component = new WoodComponentContract { WoodSpeciesId = Guid.NewGuid(), Proportion = 100m };
+        var products = new Dictionary<Guid, ProductInfo> { [known.VariantId] = new("Bread Board", "Walnut", "SKU-1", [component]) };
+
+        IReadOnlyList<QueueRow> rows = ProductionQueueBuilder.Build(Board(Batch("A", null, known, unknown)), products, s_now);
+
+        Assert.Same(component, Assert.Single(rows.Single(row => row.Line.LineId == known.LineId).Wood));
+        Assert.Empty(rows.Single(row => row.Line.LineId == unknown.LineId).Wood);
     }
 
     [Theory]

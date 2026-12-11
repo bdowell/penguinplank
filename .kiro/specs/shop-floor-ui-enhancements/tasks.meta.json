@@ -1,0 +1,590 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add the design tokens and shared styles to `wwwroot/css/app.css`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999188276
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999205956
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000717769
+      }
+    ],
+    "1.2 Create the `ClockIcon` component as an inline SVG": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999188399
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999211252
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000718049
+      }
+    ],
+    "2.1 Implement `StageProgressBuilder` and `StageProgress`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999188483
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999217240
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000719148
+      }
+    ],
+    "2.3 Implement `WoodTint`, `WoodBadgeBuilder` and the wood types": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999188568
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999223948
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000719750
+      }
+    ],
+    "2.6 Implement `BulkAdvancePlanner` and `QueueSelection`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999188677
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999230479
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000720075
+      }
+    ],
+    "2.9 Implement `BoardColumnBuilder`, `BoardColumn`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999188788
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000730107
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797001375996
+      }
+    ],
+    "2.11 Implement `QueueView` and `QueueViewLinks`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999188872
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000735727
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797001376982
+      }
+    ],
+    "2.13 Implement `StageStepperBuilder` and `StagePill`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189230
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000741739
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797001377323
+      }
+    ],
+    "2.15 Implement `BoardViewPatcher`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189319
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000748097
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797001378083
+      }
+    ],
+    "3. Checkpoint - pure logic": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189407
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003429282
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003917417
+      }
+    ],
+    "4.1 Add the lookup contract, Application boundary and Infrastructure reader": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189483
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000755569
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797001378494
+      }
+    ],
+    "4.2 Replace the reserved placeholder route and add the Web client method": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189568
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797002513353
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003405943
+      }
+    ],
+    "4.3 Write API integration tests against real SQL Server": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189643
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003436090
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003917964
+      }
+    ],
+    "5.1 Extract `ILineAdvanceService` and `LineAdvanceService`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189727
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797001395699
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797002491841
+      }
+    ],
+    "5.2 Implement `BulkAdvanceRunner` and `BulkRunResult`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189822
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797002524042
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003407550
+      }
+    ],
+    "5.4 Create the `StageAdvanceButton` component": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189907
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797002534314
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003408982
+      }
+    ],
+    "6.1 Carry wood data to the queue and read the species lookup once per page load": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999189979
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003934164
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797004306506
+      }
+    ],
+    "6.2 Add `StageProgressIndicator` and `WoodBadges` to the table rows": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190046
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797004320139
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797004591116
+      }
+    ],
+    "6.3 Add selection and the Bulk_Action_Bar": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190136
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797004609374
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797005089847
+      }
+    ],
+    "6.4 Add the View_Switcher and the Board view": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190206
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797005108044
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797005470793
+      }
+    ],
+    "6.5 Apply touch-target sizing and the live region to the Workshop page": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190278
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797005483701
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797005863117
+      }
+    ],
+    "7. Checkpoint - Workshop": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190346
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797005873551
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797006330678
+      }
+    ],
+    "8.1 Add `StageStepper` and the Total stages column to `WorkflowList.razor`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190418
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797002544211
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003409643
+      }
+    ],
+    "9.1 Rebuild the grid below the summary cards": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190488
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003941302
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797004305742
+      }
+    ],
+    "9.2 Make next actions advanceable": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190559
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797004331911
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797004591902
+      }
+    ],
+    "10.1 Create `UserArea` and restructure the sidebar": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190633
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797001404783
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797002492359
+      }
+    ],
+    "10.2 Update tests that depended on the old shell markup": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190714
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797002552974
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003410585
+      }
+    ],
+    "11.1 Add Playwright flows for the Workshop": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190799
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797006355858
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797006827420
+      }
+    ],
+    "11.2 Add Playwright flows and layout checks for the Dashboard and shell": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999190955
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797006843922
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797007758292
+      }
+    ],
+    "12. Final checkpoint": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1796999191056
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797007770876
+      },
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797008264651
+      }
+    ],
+    "1. Shared styles and icon": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797000718108
+      }
+    ],
+    "2. Pure logic in `PenguinPlank.Web.Operations`": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797001378150
+      }
+    ],
+    "5. Shared advance service and button": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003409309
+      }
+    ],
+    "8. Workflows page": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003410101
+      }
+    ],
+    "10. App shell": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003410748
+      }
+    ],
+    "4. Wood species lookup": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797003918057
+      }
+    ],
+    "9. Dashboard page": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797004592133
+      }
+    ],
+    "6. Workshop page": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797005863261
+      }
+    ],
+    "11. Browser tests": [
+      {
+        "executionId": "07220812-bb36-4a55-b6cf-7eb27db4f54f",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797007758397
+      }
+    ],
+    "13. Wood badge fallback from the variant name": [
+      {
+        "executionId": "c8207f35-e378-4be4-b8a1-f1c92f3199c2",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797009691176
+      },
+      {
+        "executionId": "c8207f35-e378-4be4-b8a1-f1c92f3199c2",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797010037870
+      }
+    ]
+  }
+}

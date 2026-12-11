@@ -13,6 +13,8 @@ public static class OperationsServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<WorkshopBoardLoader>();
+        services.AddScoped<ILineAdvanceService, LineAdvanceService>();
+        services.AddScoped<BulkAdvanceRunner>();
         services.AddScoped<IEventChoicesSource, MarketsEventChoicesSource>();
         return services;
     }

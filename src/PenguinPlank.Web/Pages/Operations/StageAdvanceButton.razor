@@ -1,0 +1,101 @@
+@inject ILineAdvanceService LineAdvance
+@inject IIdempotencyKeyGenerator KeyGenerator
+@* The "Advance to next stage" command of one production line. It renders only for a line that can advance now, so the
+   caller decides what to show for a waiting, blocked or last-stage line. The stage and wait rules are the server's. *@
+@if (CanAdvance)
+{
+    BoardLine line = Row.Line;
+    <span class="stage-advance" aria-busy="@(_isBusy ? "true" : "false")">
+        <button type="button" class="@ButtonCssClass" disabled="@_isBusy"
+                aria-label="@($"Advance {line.VariantLabel} to {line.NextStageName}")" @onclick="AdvanceClickedAsync">
+            @(_isBusy ? "Advancing..." : $"Advance to {line.NextStageName}")
+        </button>
+        @if (_message is not null)
+        {
+            <span class="d-block small text-danger mt-1" role="alert">
+                @_message
+                @if (_stale.IsStale)
+                {
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline touch-target" @onclick="RefreshAsync">Refresh</button>
+                }
+                else if (_canRetry)
+                {
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline touch-target" @onclick="AdvanceClickedAsync">Try again</button>
+                }
+            </span>
+        }
+    </span>
+}
+@code {
+    private readonly StaleEditState _stale = new();
+    private CommandKeyTracker? _commandKey;
+    private bool _isBusy;
+    private bool _canRetry;
+    private string? _message;
+
+    /// <summary>Gets or sets the queue row of the line to advance.</summary>
+    [Parameter, EditorRequired]
+    public QueueRow Row { get; set; } = default!;
+
+    /// <summary>Gets or sets the CSS classes of the button.</summary>
+    [Parameter]
+    public string ButtonClass { get; set; } = "btn btn-primary btn-sm";
+
+    /// <summary>Gets or sets the callback raised after the line advanced.</summary>
+    [Parameter]
+    public EventCallback<AdvanceOutcome> OnAdvanced { get; set; }
+
+    /// <summary>Gets or sets the callback raised when the user asks to reload after a stale version.</summary>
+    [Parameter]
+    public EventCallback OnRefresh { get; set; }
+
+    private bool CanAdvance => Row.Readiness == QueueReadiness.Ready && Row.Line.NextStageId is not null;
+
+    private string ButtonCssClass => $"{ButtonClass} text-nowrap touch-target";
+
+    private CommandKeyTracker CommandKey => _commandKey ??= new CommandKeyTracker(KeyGenerator);
+
+    private Task RefreshAsync() => OnRefresh.InvokeAsync();
+
+    // One request at a time: a second click while one runs does nothing, and a retry reuses the same idempotency key,
+    // so the server applies the advance at most once.
+    private async Task AdvanceClickedAsync()
+    {
+        if (_isBusy || !CanAdvance)
+        {
+            return;
+        }
+
+        BoardLine line = Row.Line;
+        _isBusy = true;
+        _message = null;
+        _canRetry = false;
+        _stale.Clear();
+        AdvanceOutcome outcome;
+        try
+        {
+            outcome = await LineAdvance.AdvanceAsync(
+                new AdvanceRequest(line, CommandKey.KeyFor($"advance|{line.NextStageId}"), null),
+                CancellationToken.None);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+
+        CommandKey.Record(outcome.Error);
+        if (outcome.IsSuccess)
+        {
+            await OnAdvanced.InvokeAsync(outcome);
+            return;
+        }
+
+        _stale.Record(outcome.Error);
+        _message = outcome.Error is null ? "The line could not be advanced." : CatalogMessages.Describe(outcome.Error);
+        _canRetry = outcome.Error?.IsConnectivityLoss == true;
+        if (outcome.Error is null)
+        {
+            CommandKey.Discard();
+        }
+    }
+}

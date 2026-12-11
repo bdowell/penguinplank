@@ -1,6 +1,7 @@
 using Microsoft.Net.Http.Headers;
 using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Catalog;
+using PenguinPlank.Application.Catalog.Persistence;
 using PenguinPlank.Application.Catalog.Projection;
 using PenguinPlank.Application.Catalog.UseCases;
 using PenguinPlank.Application.Common;
@@ -402,17 +403,19 @@ public static class CatalogEndpoints
 
     private static void MapWoodSpeciesEndpoints(RouteGroupBuilder group)
     {
-        // Wood species are referenced by a variant's/piece's wood composition
-        // (WoodComponent.WoodSpeciesId). Phase A's Application surface exposes no standalone
-        // wood-species read/write use case — the catalog reader/writer and care-profile store are
-        // the only catalog boundaries task 8 defined. Rather than put business logic in the API
-        // layer (coding-standards §3), the wood-species route group is reserved here and returns a
-        // clear 404 until a later task adds the Application operations that back it. No endpoint
-        // invents wood-species CRUD at the boundary.
-        group.MapGet("/wood-species", (HttpContext httpContext) =>
-            CatalogResults.NotFound(
-                httpContext,
-                "Wood species are managed through a variant's or piece's wood composition in Phase A; no standalone wood-species resource is exposed yet."));
+        // Read-only name lookup so Staff screens can label wood composition ids. The use case
+        // projects only id, name and archived state, so no price, cost or supplier data can reach
+        // the response. It runs under the group's StaffOrOwner policy.
+        group.MapGet("/wood-species", async (HttpContext httpContext, ListWoodSpeciesNamesUseCase useCase) =>
+        {
+            IReadOnlyList<WoodSpeciesNameView> views = await useCase
+                .ListAsync(httpContext.RequestAborted)
+                .ConfigureAwait(false);
+
+            IReadOnlyList<WoodSpeciesNameResponse> response =
+                [.. views.Select(CatalogContractMapper.ToResponse)];
+            return Microsoft.AspNetCore.Http.Results.Ok(response);
+        });
     }
 
     private static void MapCareProfileEndpoints(RouteGroupBuilder group)

@@ -43,6 +43,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     private readonly FakeTimeProvider _clock = new(s_now);
     private readonly FakeFaireApi _faire = new();
     private readonly FakeEventChoices _events = new();
+    private readonly FakeCatalogApiClient _catalog = new();
 
     public WorkshopDashboardComponentTests()
     {
@@ -51,10 +52,12 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         _context.Services.AddSingleton<IDashboardApiClient>(_dashboard);
         _context.Services.AddSingleton<IFaireOrderApiClient>(_faire);
         _context.Services.AddSingleton<IEventChoicesSource>(_events);
-        _context.Services.AddSingleton<ICatalogApiClient>(new FakeCatalogApiClient());
+        _context.Services.AddSingleton<ICatalogApiClient>(_catalog);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new SequentialKeys());
         _context.Services.AddSingleton<TimeProvider>(_clock);
         _context.Services.AddScoped<WorkshopBoardLoader>();
+        _context.Services.AddScoped<ILineAdvanceService, LineAdvanceService>();
+        _context.Services.AddScoped<BulkAdvanceRunner>();
     }
 
     public void Dispose() => _context.Dispose();
@@ -101,6 +104,35 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         Assert.Contains("Spring Market", page.Find("#dash-market-next").TextContent, StringComparison.Ordinal);
         Assert.Contains("Tentative", page.Find("#dash-market-following").TextContent, StringComparison.Ordinal);
         Assert.Equal(1, _dashboard.DashboardCalls);
+    }
+
+    [Fact]
+    public async Task Dashboard_WithData_ShowsThreeEqualHeightSectionsInOneBalancedRowAsync()
+    {
+        await SignInAsync("Owner");
+        _dashboard.Result = ApiResult.Success(SampleDashboard());
+
+        IRenderedComponent<Home> page = _context.Render<Home>();
+
+        foreach (string id in new[] { "#stat-orders", "#stat-units", "#stat-ready", "#stat-waiting" })
+        {
+            Assert.NotNull(page.Find(id));
+        }
+
+        IElement row = page.Find("#dash-deadlines").ParentElement!.ParentElement!;
+        Assert.Contains("row", row.ClassList);
+        Assert.Contains("g-3", row.ClassList);
+        string[] sectionIds = ["dash-deadlines", "dash-actions", "dash-market"];
+        string[] expectedColumns = ["col-12 col-md-6 col-xl-4", "col-12 col-md-6 col-xl-4", "col-12 col-xl-4"];
+        Assert.Equal(sectionIds.Length, row.Children.Length);
+        for (int index = 0; index < sectionIds.Length; index++)
+        {
+            IElement column = row.Children[index];
+            Assert.Equal(expectedColumns[index], column.GetAttribute("class"));
+            IElement section = Assert.Single(column.Children);
+            Assert.Equal(sectionIds[index], section.Id);
+            Assert.Contains("h-100", section.ClassList);
+        }
     }
 
     [Fact]
@@ -158,7 +190,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         _clock.Advance(TimeSpan.FromHours(2) + TimeSpan.FromMinutes(1));
 
         page.WaitForAssertion(() => Assert.Equal("0 units", page.Find("#stat-waiting .dash-stat-value").TextContent));
-        Assert.Contains("Complete the batch", page.Find($"#action-{s_waitingLineId:N}").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Complete batch", page.Find($"#action-{s_waitingLineId:N}").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -419,6 +451,147 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         Assert.Equal("key-1", call.Key);
         Assert.Equal(2, _production.BatchListCalls);
         Assert.Empty(page.FindAll("#production-details"));
+    }
+
+    [Fact]
+    public async Task Loader_VariantWithWoodComposition_CarriesItOnProductInfoAsync()
+    {
+        Guid cherry = Guid.NewGuid();
+        _catalog.VariantWood = [new WoodComponentContract { WoodSpeciesId = cherry, Proportion = 60m }];
+        WorkshopBoardLoader loader = _context.Services.GetRequiredService<WorkshopBoardLoader>();
+
+        ApiResult<WorkshopBoardData> result = await loader.LoadAsync();
+
+        Assert.True(result.IsSuccess);
+        ProductInfo info = result.Value!.Products![s_variantId];
+        WoodComponentContract component = Assert.Single(info.Wood);
+        Assert.Equal((cherry, 60m), (component.WoodSpeciesId, component.Proportion));
+    }
+
+    [Fact]
+    public async Task Workshop_Reload_ReadsTheWoodLookupOnlyOnceAsync()
+    {
+        await SignInAsync("Staff");
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        _production.TransitionResults.Enqueue(ApiResult.Success(new LineProgressResponse { LineId = s_readyLineId, CurrentStageId = s_dry, ETag = "new" }));
+
+        page.Find("button[aria-label='Advance SKU-1 Plank to Dry']").Click();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal(2, _production.BatchListCalls), TimeSpan.FromSeconds(5));
+        Assert.Equal(1, _catalog.WoodCalls);
+        Assert.Empty(page.FindAll("#wood-lookup-retry"));
+    }
+
+    [Fact]
+    public async Task Workshop_WoodLookupFails_ShowsNoticeAndStillShowsTheQueueAsync()
+    {
+        await SignInAsync("Staff");
+        _catalog.WoodResults.Enqueue(ApiResult.Failure<IReadOnlyList<WoodSpeciesNameResponse>>(Error(ApiErrorKind.Connectivity)));
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Contains("Wood badges are unavailable right now.", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        Assert.NotNull(page.Find($"#queue-{s_readyLineId:N}"));
+        Assert.Contains("6 units in production", page.Find("#production-total").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Workshop_WoodLookupTryAgain_ReadsOnlyTheLookupAndClearsTheNoticeAsync()
+    {
+        await SignInAsync("Staff");
+        _catalog.WoodResults.Enqueue(ApiResult.Failure<IReadOnlyList<WoodSpeciesNameResponse>>(Error(ApiErrorKind.Connectivity)));
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+        await page.WaitForAssertionAsync(() => Assert.NotNull(page.Find("#wood-lookup-retry")), TimeSpan.FromSeconds(5));
+
+        page.Find("#wood-lookup-retry").Click();
+
+        await page.WaitForAssertionAsync(() => Assert.Empty(page.FindAll("#wood-lookup-retry")), TimeSpan.FromSeconds(5));
+        Assert.Equal(2, _catalog.WoodCalls);
+        Assert.Equal(1, _production.BatchListCalls);
+        Assert.DoesNotContain("Wood badges are unavailable", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Workshop_RowWithRecordedWood_ShowsBadgesNextToTheVariantAndAStageProgressIndicatorAsync()
+    {
+        await SignInAsync("Staff");
+        Guid cherry = Guid.NewGuid();
+        _catalog.VariantWood = [new WoodComponentContract { WoodSpeciesId = cherry, Proportion = 100m }];
+        _catalog.WoodResults.Enqueue(ApiResult.Success<IReadOnlyList<WoodSpeciesNameResponse>>([new WoodSpeciesNameResponse { Id = cherry, Name = "Cherry", IsArchived = false }]));
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Cherry", Assert.Single(page.Find($"#queue-{s_readyLineId:N}").QuerySelectorAll(".wood-badge.wood-cherry")).TextContent), TimeSpan.FromSeconds(5));
+        IElement row = page.Find($"#queue-{s_readyLineId:N}");
+        Assert.Equal("stage 1 of 2", row.QuerySelector(".stage-progress-text")!.TextContent);
+        Assert.Equal(2, row.QuerySelectorAll(".stage-progress-segment").Length);
+        Assert.DoesNotContain("cost", page.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Workshop_RowWithNoRecordedWood_ShowsNoBadgesAsync()
+    {
+        await SignInAsync("Staff");
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        Assert.Empty(page.FindAll(".wood-badge"));
+        Assert.NotNull(page.Find($"#queue-{s_readyLineId:N} .stage-progress"));
+    }
+
+    [Fact]
+    public async Task Workshop_NoRecordedWoodAndSpeciesInName_ShowsTheNameDerivedBadgeInTableAndBoardAsync()
+    {
+        await SignInAsync("Staff");
+        _catalog.VariantName = "Small / Cherry";
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Cherry", Assert.Single(page.Find($"#queue-{s_readyLineId:N}").QuerySelectorAll(".wood-badge.wood-cherry")).TextContent), TimeSpan.FromSeconds(5));
+        page.Find("#view-board").Click();
+        Assert.Equal("Cherry", Assert.Single(page.Find($"#card-{s_readyLineId:N}").QuerySelectorAll(".wood-badge.wood-cherry")).TextContent);
+    }
+
+    [Fact]
+    public async Task Workshop_RecordedWoodAndSpeciesInName_ShowsOnlyTheCompositionBadgesAsync()
+    {
+        await SignInAsync("Staff");
+        Guid walnut = Guid.NewGuid();
+        _catalog.VariantName = "Small / Cherry";
+        _catalog.VariantWood = [new WoodComponentContract { WoodSpeciesId = walnut, Proportion = 100m }];
+        _catalog.WoodResults.Enqueue(ApiResult.Success<IReadOnlyList<WoodSpeciesNameResponse>>([new WoodSpeciesNameResponse { Id = walnut, Name = "Walnut", IsArchived = false }]));
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Walnut", Assert.Single(page.Find($"#queue-{s_readyLineId:N}").QuerySelectorAll(".wood-badge")).TextContent), TimeSpan.FromSeconds(5));
+        Assert.Empty(page.FindAll(".wood-cherry"));
+    }
+
+    [Fact]
+    public async Task Workshop_LookupFailsButNameHasSpeciesWord_ShowsTheBadgeAndTheNoticeAsync()
+    {
+        await SignInAsync("Staff");
+        _catalog.VariantName = "Small / Cherry";
+        _catalog.WoodResults.Enqueue(ApiResult.Failure<IReadOnlyList<WoodSpeciesNameResponse>>(Error(ApiErrorKind.Connectivity)));
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Contains("Wood badges are unavailable right now.", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        Assert.Single(page.Find($"#queue-{s_readyLineId:N}").QuerySelectorAll(".wood-badge.wood-cherry"));
+    }
+
+    [Fact]
+    public async Task Workshop_WoodLookupFails_ShowsNoBadgesButKeepsTheProgressIndicatorAsync()
+    {
+        await SignInAsync("Staff");
+        _catalog.VariantWood = [new WoodComponentContract { WoodSpeciesId = Guid.NewGuid(), Proportion = 100m }];
+        _catalog.WoodResults.Enqueue(ApiResult.Failure<IReadOnlyList<WoodSpeciesNameResponse>>(Error(ApiErrorKind.Connectivity)));
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Contains("Wood badges are unavailable right now.", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        Assert.Empty(page.FindAll(".wood-badge"));
+        Assert.Equal("stage 1 of 2", page.Find($"#queue-{s_readyLineId:N} .stage-progress-text").TextContent);
     }
 
     [Fact]
@@ -798,6 +971,14 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
     private sealed class FakeCatalogApiClient : ICatalogApiClient
     {
+        public IReadOnlyList<WoodComponentContract> VariantWood { get; set; } = [];
+
+        public string? VariantName { get; set; } = "Plank";
+
+        public Queue<ApiResult<IReadOnlyList<WoodSpeciesNameResponse>>> WoodResults { get; } = new();
+
+        public int WoodCalls { get; private set; }
+
         public Task<ApiResult<PagedResponse<VariantResponse>>> ListVariantsAsync(VariantListQuery query, CancellationToken cancellationToken = default) =>
             Task.FromResult(ApiResult.Success(new PagedResponse<VariantResponse>
             {
@@ -808,12 +989,13 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
                         VariantId = s_variantId,
                         ProductId = s_productId,
                         Sku = "SKU-1",
-                        Name = "Plank",
+                        Name = VariantName,
                         TrackingMode = "Quantity",
                         UnitOfMeasure = "each",
                         Currency = "USD",
                         IsActive = true,
                         ETag = "v",
+                        WoodComposition = VariantWood,
                     },
                 ],
                 TotalCount = 1,
@@ -859,6 +1041,13 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         public Task<ApiResult<PieceResponse>> GetPieceAsync(Guid pieceId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<ApiResult<CreatedResource>> CreatePieceAsync(CreatePieceContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<ApiResult<IReadOnlyList<WoodSpeciesNameResponse>>> ListWoodSpeciesAsync(CancellationToken cancellationToken = default)
+        {
+            WoodCalls++;
+            return Task.FromResult(WoodResults.Count > 0 ? WoodResults.Dequeue() : ApiResult.Success<IReadOnlyList<WoodSpeciesNameResponse>>([]));
+        }
+
 
         public Task<ApiResult<IReadOnlyList<CareProfileVersionResponse>>> GetCareProfileVersionsAsync(Guid careProfileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

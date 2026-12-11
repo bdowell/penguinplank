@@ -54,6 +54,7 @@ public static class CatalogPersistenceServiceCollectionExtensions
         services.AddScoped<ICatalogWoodStore, EfCatalogWoodStore>();
         services.AddScoped<IChannelListingStore, EfChannelListingStore>();
         services.AddScoped<ICareProfileVersionStore, EfCareProfileVersionStore>();
+        services.AddScoped<IWoodSpeciesNameReader, EfWoodSpeciesNameReader>();
 
         // Catalog use cases (task 8.2). Plain orchestration classes resolved by constructor
         // injection; scoped because they depend on the scoped stores.
@@ -64,6 +65,7 @@ public static class CatalogPersistenceServiceCollectionExtensions
         services.AddScoped<ArchiveVariantUseCase>();
         services.AddScoped<RecordChannelListingUseCase>();
         services.AddScoped<AddCareVersionUseCase>();
+        services.AddScoped<ListWoodSpeciesNamesUseCase>();
 
         // Coarse Application boundaries (task 8.1) bound to the Infrastructure adapters that
         // compose the stores/use cases.

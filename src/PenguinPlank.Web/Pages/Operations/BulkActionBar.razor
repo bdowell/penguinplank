@@ -1,0 +1,121 @@
+@* The sticky bar of the Workshop table while lines are selected. It is presentational: the page owns the selection and
+   the run, and this bar shows what a bulk advance would do, its progress, and the lines that failed. *@
+<div id="bulk-bar" class="bulk-bar" role="region" aria-label="Bulk actions">
+    <div class="me-auto">
+        <div id="bulk-summary">
+            <strong>@SelectedCount @(SelectedCount == 1 ? "line" : "lines") selected</strong>
+            <span class="text-body-secondary">&middot; @ProductionQueueText.Units(Plan.SelectedUnits)</span>
+        </div>
+        @if (IsRunning)
+        {
+            <div id="bulk-progress" class="small">Advancing @CurrentLine of @TotalLines</div>
+        }
+        else
+        {
+            <div id="bulk-plan" class="small">@Plan.Advance.Count will advance, @Plan.Skipped.Count skipped</div>
+            @if (Plan.Skipped.Count > 0)
+            {
+                <details id="bulk-skipped" class="small">
+                    <summary>@SkipSummary</summary>
+                    <ul class="mb-0 ps-3">
+                        @foreach (SkippedLine skipped in Plan.Skipped)
+                        {
+                            <li @key="skipped.Row.Line.LineId">@LineName(skipped.Row): @SkipText(skipped.Reason)</li>
+                        }
+                    </ul>
+                </details>
+            }
+        }
+    </div>
+    <button id="bulk-advance" type="button" class="btn btn-primary touch-target" disabled="@(IsRunning || Plan.Advance.Count == 0)" @onclick="OnAdvance">
+        @AdvanceLabel
+    </button>
+    <button id="bulk-clear" type="button" class="btn btn-outline-secondary touch-target" disabled="@IsRunning" @onclick="OnClear">Clear selection</button>
+    @if (!IsRunning && LastRun is not null && (LastRun.Failed.Count > 0 || LastRun.Stale.Count > 0))
+    {
+        <div id="bulk-failures" class="w-100 small">
+            <ul class="mb-1 ps-3">
+                @foreach (LineRunResult failed in LastRun.Failed)
+                {
+                    <li @key="failed.LineId" class="text-danger">@LineName(failed.Row): @FailureText(failed)</li>
+                }
+                @foreach (LineRunResult stale in LastRun.Stale)
+                {
+                    <li @key="stale.LineId" class="text-danger">@LineName(stale.Row): @StaleText</li>
+                }
+            </ul>
+            @if (LastRun.Failed.Count > 0)
+            {
+                <button id="bulk-retry" type="button" class="btn btn-secondary btn-sm touch-target" @onclick="OnRetry">Try failed again</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private const string StaleText = "Changed by someone else, so it was not advanced. The queue was refreshed.";
+
+    /// <summary>Gets or sets the plan for the current selection.</summary>
+    [Parameter, EditorRequired]
+    public BulkAdvancePlan Plan { get; set; } = default!;
+
+    /// <summary>Gets or sets the progress of a running bulk advance.</summary>
+    [Parameter]
+    public BulkProgress? Progress { get; set; }
+
+    /// <summary>Gets or sets whether a bulk advance is running.</summary>
+    [Parameter]
+    public bool IsRunning { get; set; }
+
+    /// <summary>Gets or sets the outcome of the last run, whose failed lines are listed.</summary>
+    [Parameter]
+    public BulkRunResult? LastRun { get; set; }
+
+    /// <summary>Gets or sets the callback raised by "Advance".</summary>
+    [Parameter]
+    public EventCallback OnAdvance { get; set; }
+
+    /// <summary>Gets or sets the callback raised by "Clear selection".</summary>
+    [Parameter]
+    public EventCallback OnClear { get; set; }
+
+    /// <summary>Gets or sets the callback raised by "Try failed again".</summary>
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    private int SelectedCount => Plan.Advance.Count + Plan.Skipped.Count;
+
+    private int TotalLines => Progress?.Total ?? Plan.Advance.Count;
+
+    private int CurrentLine => Math.Min((Progress?.Completed ?? 0) + 1, Math.Max(TotalLines, 1));
+
+    private string AdvanceLabel
+    {
+        get
+        {
+            int lines = Plan.Advance.Count;
+            int units = Plan.Advance.Sum(row => row.Line.Quantity);
+            return $"Advance {lines} {(lines == 1 ? "line" : "lines")} ({ProductionQueueText.Units(units)})";
+        }
+    }
+
+    // "2 waiting, 1 blocked, 1 at last stage": one part per kind that occurs.
+    private string SkipSummary =>
+        string.Join(", ", new[] { SkipReason.Waiting, SkipReason.Blocked, SkipReason.LastStage }
+            .Select(reason => (Reason: reason, Count: Plan.Skipped.Count(skipped => skipped.Reason == reason)))
+            .Where(part => part.Count > 0)
+            .Select(part => $"{part.Count} {SkipText(part.Reason)}"));
+
+    private static string SkipText(SkipReason reason) => reason switch
+    {
+        SkipReason.Waiting => "waiting",
+        SkipReason.Blocked => "blocked",
+        _ => "at last stage",
+    };
+
+    private static string LineName(QueueRow row) =>
+        string.IsNullOrWhiteSpace(row.VariantName) ? row.ProductName : $"{row.ProductName} {row.VariantName}";
+
+    private static string FailureText(LineRunResult result) =>
+        result.Outcome.Error is null ? "The line could not be advanced." : CatalogMessages.Describe(result.Outcome.Error);
+}

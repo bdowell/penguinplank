@@ -1,0 +1,24 @@
+@* Wood species pills for a variant, plus a "+N" pill when more species exist than are shown. Renders nothing for an empty set. *@
+@if (Badges is { } set && (set.Visible.Count > 0 || set.OverflowCount > 0))
+{
+    <span class="wood-badges d-inline-flex flex-wrap gap-1 align-middle">
+        @foreach (WoodBadge badge in set.Visible)
+        {
+            <span class="@BadgeClass(badge)">@badge.Name</span>
+        }
+        @if (set.OverflowCount > 0)
+        {
+            <span class="wood-badge wood-neutral" role="img" aria-label="@OverflowLabel(set.OverflowCount)">+@set.OverflowCount</span>
+        }
+    </span>
+}
+
+@code {
+    /// <summary>Gets or sets the badges to show.</summary>
+    [Parameter]
+    public WoodBadgeSet? Badges { get; set; }
+
+    private static string BadgeClass(WoodBadge badge) => "wood-badge wood-" + badge.Tint.ToString().ToLowerInvariant();
+
+    private static string OverflowLabel(int count) => count == 1 ? "and 1 more species" : $"and {count} more species";
+}

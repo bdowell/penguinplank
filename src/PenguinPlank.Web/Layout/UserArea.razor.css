@@ -1,0 +1,22 @@
+.user-area {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.signed-in-as {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.user-area .btn-link {
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+    .user-area .btn-link:hover {
+        text-decoration: underline;
+    }

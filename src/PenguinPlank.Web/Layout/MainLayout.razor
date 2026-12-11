@@ -10,12 +10,14 @@
     <div class="page">
         <div class="sidebar">
             <NavMenu Sections="NavigationCatalog.GetSections(Session.Actor.Role)" />
+            <div class="sidebar-user">
+                <UserArea IdPrefix="sidebar" Email="@Session.Actor.Email" Role="@Session.Actor.Role" IsSigningOut="signingOut" OnSignOut="SignOutAsync" />
+            </div>
         </div>
 
         <main>
             <div class="top-row px-4">
-                <span class="signed-in-as">@Session.Actor.Email (@Session.Actor.Role)</span>
-                <button type="button" class="btn btn-link" disabled="@signingOut" @onclick="SignOutAsync">Sign out</button>
+                <UserArea IdPrefix="topbar" Email="@Session.Actor.Email" Role="@Session.Actor.Role" IsSigningOut="signingOut" OnSignOut="SignOutAsync" />
             </div>
 
             @if (signOutError is not null)

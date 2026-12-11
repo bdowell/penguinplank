@@ -10,6 +10,7 @@ public sealed class CatalogApiClient : ICatalogApiClient, IPieceEditApiClient
     private const string Variants = "api/v1/variants";
     private const string Pieces = "api/v1/pieces";
     private const string CareProfiles = "api/v1/care-profiles";
+    private const string WoodSpecies = "api/v1/wood-species";
 
     private readonly ApiRequestSender _sender;
 
@@ -99,6 +100,10 @@ public sealed class CatalogApiClient : ICatalogApiClient, IPieceEditApiClient
         ArgumentException.ThrowIfNullOrWhiteSpace(eTag);
         return _sender.SendAsync(HttpMethod.Patch, $"{Pieces}/{pieceId:D}", request, eTag, idempotencyKey, cancellationToken);
     }
+
+    /// <inheritdoc />
+    public Task<ApiResult<IReadOnlyList<WoodSpeciesNameResponse>>> ListWoodSpeciesAsync(CancellationToken cancellationToken = default) =>
+        _sender.GetAsync<IReadOnlyList<WoodSpeciesNameResponse>>(WoodSpecies, cancellationToken);
 
     /// <inheritdoc />
     public Task<ApiResult<IReadOnlyList<CareProfileVersionResponse>>> GetCareProfileVersionsAsync(Guid careProfileId, CancellationToken cancellationToken = default) =>
