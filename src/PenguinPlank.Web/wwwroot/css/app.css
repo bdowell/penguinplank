@@ -291,6 +291,9 @@ code {
 .bulk-bar { position: sticky; bottom: 0; z-index: 1030; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .6rem .75rem; margin-top: .75rem; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); box-shadow: 0 -.25rem .75rem rgba(0, 0, 0, .1); }
 /* Aligned digits for numeric columns. */
 .tabular-nums { font-variant-numeric: tabular-nums; }
+/* A thin bar keeps the packing section progress visible without crowding the item cards.
+   Shared by the Event details packing block and the packing list page (Requirement 3.7). */
+.progress.packing-progress { height: 0.5rem; }
 /* Flatly paints .table-warning solid orange with white text, which hides row buttons.
    Rows that need review get a subtle tint with body-coloured text instead (Requirement 4.1). */
 .table > :not(caption) > tr.table-warning > * {

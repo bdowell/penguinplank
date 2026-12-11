@@ -39,6 +39,10 @@ Shared tone vocabulary first, then the four pages, then verification with before
     - Status badges on both pages and the Upcoming_Badge on the list with an injected `TimeProvider`. Add bUnit tests with a fixed time.
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 6.2_
 
+- [x] 5. Packing list page emphasis
+  - Apply the packing emphasis to `Pages/Markets/EventPacking.razor`, whose cards use `PackingListLineResponse`: add `PackingTone` and `PackingProgress` overloads for that type (tests included), a progress block per section, quantity and checklist badges per card (removing the duplicate Checklist row), and problem badges for shortage, missing equipment and unfinished product. Keep the existing problem text, controls and ids; update tests that assert the old Checklist row.
+  - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 6.2_
+
 - [~] 4. Final checkpoint
   - Format check, warnings-as-errors build, whole UnitTests project and the BrowserTests for Markets, Events, Expenses and the smoke suite; capture the after screenshots to `%TEMP%\emphasis-after-*.png` with the same throwaway test. Ask the user if questions arise.
   - _Requirements: 6.3, 6.4_
@@ -57,7 +61,8 @@ Shared tone vocabulary first, then the four pages, then verification with before
     { "id": 1, "tasks": ["1.2"] },
     { "id": 2, "tasks": ["1.3", "1.4"] },
     { "id": 3, "tasks": ["3.1", "3.2", "3.3", "3.4"] },
-    { "id": 4, "tasks": ["4"] }
+    { "id": 4, "tasks": ["5"] },
+    { "id": 5, "tasks": ["4"] }
   ]
 }
 ```

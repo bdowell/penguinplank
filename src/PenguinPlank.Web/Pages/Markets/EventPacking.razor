@@ -1,5 +1,6 @@
 @page "/events/{EventId:guid}/packing"
 @implements IDisposable
+@using System.Globalization
 @using Microsoft.JSInterop
 @using PenguinPlank.Web.Operations
 @inject IMarketsApiClient MarketsApi
@@ -65,15 +66,15 @@
 
             <section aria-labelledby="packing-products-heading">
                 <h2 id="packing-products-heading">Products</h2>
-                @RenderGroup(_list.Products, "Products")
+                @RenderGroup(_list.Products, "Products", "products")
             </section>
             <section aria-labelledby="packing-consumables-heading">
                 <h2 id="packing-consumables-heading">Consumables</h2>
-                @RenderGroup(_list.Consumables, "Consumables")
+                @RenderGroup(_list.Consumables, "Consumables", "consumables")
             </section>
             <section aria-labelledby="packing-equipment-heading">
                 <h2 id="packing-equipment-heading">Equipment</h2>
-                @RenderGroup(_list.Equipment, "Equipment")
+                @RenderGroup(_list.Equipment, "Equipment", "equipment")
             </section>
         </div>
 
@@ -146,13 +147,17 @@
         await LoadAllAsync();
     }
 
-    private RenderFragment RenderGroup(IReadOnlyList<PackingListLineResponse> group, string label) => @<text>
+    private static string ProgressBarClass(Tone tone) =>
+        tone == Tone.Success ? "progress-bar bg-success" : "progress-bar bg-info";
+
+    private RenderFragment RenderGroup(IReadOnlyList<PackingListLineResponse> group, string label, string key) => @<text>
         @if (group.Count == 0)
         {
             <p>None.</p>
         }
         else
         {
+            @SectionProgress(PackingProgress.For(group), key)
             <ul class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 list-unstyled packing-cards" aria-label="@label">
                 @foreach (PackingListLineResponse line in group)
                 {
@@ -162,9 +167,38 @@
         }
     </text>;
 
+    private RenderFragment SectionProgress(PackingProgressModel progress, string key) => @<div class="d-flex align-items-center gap-2 mb-2" id="@("packing-list-progress-" + key)">
+        <div class="progress packing-progress flex-grow-1" role="progressbar"
+             aria-valuenow="@progress.Checked" aria-valuemin="0" aria-valuemax="@progress.Total" aria-label="@progress.Text">
+            <div class="@ProgressBarClass(progress.Tone)" style="@("width: " + progress.Percent.ToString(CultureInfo.InvariantCulture) + "%")"></div>
+        </div>
+        <span class="small text-body-secondary text-nowrap tabular-nums">@progress.Text</span>
+    </div>;
+
     private RenderFragment LineCard(PackingListLineResponse line) => @<article class="card card-body packing-card @(PackingListView.DescribeProblems(line).Count > 0 ? "border-danger border-2" : null)"
                                                                              aria-labelledby="@("pl-item-" + line.ItemId)">
         <h3 id="@("pl-item-" + line.ItemId)">@(line.Label ?? line.Kind)</h3>
+        @{
+            StatusBadgeModel? quantityBadge = PackingTone.ForQuantity(line);
+        }
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2 packing-badges">
+            @if (quantityBadge is not null)
+            {
+                <StatusBadge Model="quantityBadge" />
+            }
+            @foreach (StatusBadgeModel problemBadge in PackingTone.ForProblems(line))
+            {
+                <StatusBadge Model="problemBadge" />
+            }
+            @if (line.IsChecked)
+            {
+                <StatusBadge Text="Checked off" Tone="Tone.Success" />
+            }
+            else
+            {
+                <span class="text-body-secondary small">Not checked off</span>
+            }
+        </div>
         <dl class="mb-2">
             <dt class="fw-semibold">Planned</dt>
             <dd class="mb-1">@line.PlannedQuantity</dd>
@@ -175,8 +209,6 @@
                 <dt class="fw-semibold">Packed</dt>
                 <dd class="mb-1">@line.PackedQuantity</dd>
             }
-            <dt class="fw-semibold">Checklist</dt>
-            <dd class="mb-1">@(line.IsChecked ? "Checked off" : "Not checked off")</dd>
             @if (!string.IsNullOrWhiteSpace(line.Instructions))
             {
                 <dt class="fw-semibold">Instructions</dt>

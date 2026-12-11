@@ -63,6 +63,8 @@ Verified in code on `main` (`e993baa`):
 3. THE Packing_Page SHALL show, at the top of each packing section, a progress bar and the text "N of M checked off", with an accessible label that states the same.
 4. WHEN every Packing_Item in a section is checked off, THE Packing_Page SHALL show that section's progress in the Success Tone.
 5. THE Packing_Page SHALL keep every existing control, the checklist-only wording and the existing packing behavior.
+6. WHERE a line on the packing list page (`EventPacking.razor`) has a shortage, missing equipment or an unfinished product, THE Packing_Page SHALL show each problem as a Status_Badge (Danger for a shortage or missing equipment, Warning for an unfinished product) in addition to the existing problem text.
+7. THE Packing_Page SHALL apply criteria 1 to 4 to both the dedicated packing list page (`EventPacking.razor`) and the packing block on Event_Details (`PackingSection.razor`).
 
 ### Requirement 4: Expenses emphasis
 

@@ -46,13 +46,132 @@ public sealed class EventPackingComponentTests : IDisposable
 
         Assert.Equal(["Products", "Consumables", "Equipment"], page.FindAll(".packing-screen section h2").Select(h => h.TextContent));
         IElement product = page.Find("ul[aria-label='Products'] article");
-        Assert.Equal(["Planned", "Allocated", "Packed", "Checklist"], product.QuerySelectorAll("dt").Select(dt => dt.TextContent));
-        Assert.Equal(["10", "6", "2", "Not checked off"], product.QuerySelectorAll("dd").Select(dd => dd.TextContent.Trim()));
+        Assert.Equal(["Planned", "Allocated", "Packed"], product.QuerySelectorAll("dt").Select(dt => dt.TextContent));
+        Assert.Equal(["10", "6", "2"], product.QuerySelectorAll("dd").Select(dd => dd.TextContent.Trim()));
+        Assert.Equal("Not checked off", product.QuerySelector(".packing-badges span.text-body-secondary.small")!.TextContent);
         Assert.Contains("Unfinished: packed 2 of 10", product.TextContent, StringComparison.Ordinal);
         Assert.Contains("Missing equipment: not checked off", page.Find("ul[aria-label='Equipment'] article").TextContent, StringComparison.Ordinal);
         Assert.Contains("1 shortages, 1 missing equipment, 1 unfinished products.", page.Markup, StringComparison.Ordinal);
         Assert.Empty(page.FindAll(".packing-screen table"));
         Assert.DoesNotContain("fee", page.Find(".packing-screen").TextContent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task PackingView_SectionProgress_ShowsCheckedCountWithAccessibleBarAsync()
+    {
+        _markets.List = List(equipmentChecked: false) with
+        {
+            Products =
+            [
+                Line(s_productItemId, "Product", "Plank", 10, 2, isChecked: true),
+                Line(Guid.NewGuid(), "Product", "Shelf", 4, 0),
+            ],
+        };
+        IRenderedComponent<EventPacking> page = RenderPage();
+        await WaitForTextAsync(page, "Tent");
+
+        IElement products = page.Find("#packing-list-progress-products");
+        IElement progress = products.QuerySelector(".progress")!;
+        Assert.Equal("progressbar", progress.GetAttribute("role"));
+        Assert.Equal("1", progress.GetAttribute("aria-valuenow"));
+        Assert.Equal("0", progress.GetAttribute("aria-valuemin"));
+        Assert.Equal("2", progress.GetAttribute("aria-valuemax"));
+        Assert.Equal("1 of 2 checked off", progress.GetAttribute("aria-label"));
+        Assert.Equal("progress-bar bg-info", products.QuerySelector(".progress-bar")!.GetAttribute("class"));
+        Assert.Equal("width: 50%", products.QuerySelector(".progress-bar")!.GetAttribute("style"));
+        Assert.Contains("1 of 2 checked off", products.TextContent, StringComparison.Ordinal);
+
+        IElement consumables = page.Find("#packing-list-progress-consumables");
+        Assert.Equal("1 of 1 checked off", consumables.QuerySelector(".progress")!.GetAttribute("aria-label"));
+        Assert.Equal("progress-bar bg-success", consumables.QuerySelector(".progress-bar")!.GetAttribute("class"));
+        Assert.Equal("0 of 1 checked off", page.Find("#packing-list-progress-equipment .progress").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public async Task PackingView_EmptySection_ShowsNoneWithoutProgressBarAsync()
+    {
+        _markets.List = List(equipmentChecked: true) with { Equipment = [] };
+        IRenderedComponent<EventPacking> page = RenderPage();
+        await WaitForTextAsync(page, "Bags");
+
+        Assert.Empty(page.FindAll("#packing-list-progress-equipment"));
+        IElement equipmentSection = page.Find("section[aria-labelledby='packing-equipment-heading']");
+        Assert.Contains("None.", equipmentSection.TextContent, StringComparison.Ordinal);
+        Assert.Empty(equipmentSection.QuerySelectorAll(".progress"));
+    }
+
+    [Fact]
+    public async Task PackingView_Cards_ShowQuantityBadgeForProductsAndConsumablesOnlyAsync()
+    {
+        IRenderedComponent<EventPacking> page = RenderPage();
+        await WaitForTextAsync(page, "Tent");
+
+        IElement productBadge = page.Find("ul[aria-label='Products'] article .packing-badges span.badge");
+        Assert.Equal("8 left to pack", productBadge.TextContent);
+        Assert.Equal("badge text-bg-warning", productBadge.GetAttribute("class"));
+        Assert.Contains(
+            page.FindAll("ul[aria-label='Consumables'] article .packing-badges span.badge"),
+            badge => badge.TextContent == "Fully packed" && badge.GetAttribute("class") == "badge text-bg-success");
+        Assert.DoesNotContain(
+            page.FindAll("ul[aria-label='Equipment'] article .packing-badges span.badge"),
+            badge => badge.TextContent.Contains("pack", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task PackingView_Cards_ShowProblemBadgesAndKeepProblemTextAndBorderAsync()
+    {
+        IRenderedComponent<EventPacking> page = RenderPage();
+        await WaitForTextAsync(page, "Tent");
+
+        IElement product = page.Find("ul[aria-label='Products'] article");
+        Assert.Equal(
+            ["8 left to pack | badge text-bg-warning", "Short 4 | badge text-bg-danger", "Unfinished | badge text-bg-warning"],
+            product.QuerySelectorAll(".packing-badges span.badge").Select(b => b.TextContent + " | " + b.GetAttribute("class")));
+        Assert.Equal(
+            ["Shortage: short by 4", "Unfinished: packed 2 of 10"],
+            product.QuerySelectorAll("p.packing-problem").Select(p => p.TextContent));
+        Assert.Contains("border-danger", product.GetAttribute("class"), StringComparison.Ordinal);
+
+        IElement equipment = page.Find("ul[aria-label='Equipment'] article");
+        IElement missing = Assert.Single(equipment.QuerySelectorAll(".packing-badges span.badge"));
+        Assert.Equal("Missing equipment", missing.TextContent);
+        Assert.Equal("badge text-bg-danger", missing.GetAttribute("class"));
+        Assert.Contains("Missing equipment: not checked off", equipment.TextContent, StringComparison.Ordinal);
+
+        IElement consumable = page.Find("ul[aria-label='Consumables'] article");
+        Assert.Empty(consumable.QuerySelectorAll("p.packing-problem"));
+        Assert.DoesNotContain("border-danger", consumable.GetAttribute("class"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PackingView_Cards_ShowChecklistIndicatorWithoutChecklistRowAsync()
+    {
+        IRenderedComponent<EventPacking> page = RenderPage();
+        await WaitForTextAsync(page, "Tent");
+
+        IElement consumable = page.Find("ul[aria-label='Consumables'] article");
+        Assert.Contains(
+            consumable.QuerySelectorAll(".packing-badges span.badge"),
+            badge => badge.TextContent == "Checked off" && badge.GetAttribute("class") == "badge text-bg-success");
+        Assert.Empty(consumable.QuerySelectorAll(".packing-badges span.text-body-secondary"));
+
+        IElement product = page.Find("ul[aria-label='Products'] article");
+        IElement muted = Assert.Single(product.QuerySelectorAll(".packing-badges span.text-body-secondary.small"));
+        Assert.Equal("Not checked off", muted.TextContent);
+        Assert.DoesNotContain(product.QuerySelectorAll(".packing-badges span.badge"), badge => badge.TextContent == "Checked off");
+
+        Assert.DoesNotContain(page.FindAll(".packing-screen dt"), dt => dt.TextContent == "Checklist");
+        Assert.NotNull(page.Find($"#pl-check-{s_productItemId}"));
+        Assert.NotNull(page.Find($"label[for='pl-check-{s_productItemId}']"));
+    }
+
+    [Fact]
+    public async Task PackingView_StaffMarkup_NeverMentionsCostAsync()
+    {
+        IRenderedComponent<EventPacking> page = RenderPage();
+        await WaitForTextAsync(page, "Tent");
+
+        Assert.DoesNotContain("cost", page.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -11,25 +11,39 @@ namespace PenguinPlank.Web.Emphasis;
 /// <param name="Text">The progress text, for example <c>2 of 5 checked off</c>.</param>
 public sealed record PackingProgressModel(int Checked, int Total, int Percent, Tone Tone, string Text);
 
-/// <summary>Works out the checklist progress of a packing section (requirements 3.3 and 3.4).</summary>
+/// <summary>Works out the checklist progress of a packing section (requirements 3.3, 3.4 and 3.7).</summary>
 public static class PackingProgress
 {
     private const int FullPercent = 100;
 
-    /// <summary>Returns the progress of <paramref name="items"/>.</summary>
+    /// <summary>Returns the progress of <paramref name="items"/> on the Event details packing block.</summary>
     /// <param name="items">The section's packing lines.</param>
     /// <returns>The progress; an empty section is 0 percent in the Info tone.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="items"/> is <see langword="null"/>.</exception>
     public static PackingProgressModel For(IEnumerable<EventPackingItemResponse> items)
     {
         ArgumentNullException.ThrowIfNull(items);
+        return FromCheckedStates(items.Select(item => item.IsChecked));
+    }
 
+    /// <summary>Returns the progress of <paramref name="lines"/> on the packing list page.</summary>
+    /// <param name="lines">The section's Packing_List lines.</param>
+    /// <returns>The progress; an empty section is 0 percent in the Info tone.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="lines"/> is <see langword="null"/>.</exception>
+    public static PackingProgressModel For(IEnumerable<PackingListLineResponse> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        return FromCheckedStates(lines.Select(line => line.IsChecked));
+    }
+
+    private static PackingProgressModel FromCheckedStates(IEnumerable<bool> checkedStates)
+    {
         int checkedCount = 0;
         int total = 0;
-        foreach (EventPackingItemResponse item in items)
+        foreach (bool isChecked in checkedStates)
         {
             total++;
-            if (item.IsChecked)
+            if (isChecked)
             {
                 checkedCount++;
             }
