@@ -277,6 +277,75 @@ public sealed class WorkshopBulkAdvanceComponentTests : IDisposable
         Assert.Empty(_advance.Calls);
     }
 
+    [Fact]
+    public async Task Table_Loaded_GivesEveryTouchControlTheTouchTargetClassAsync()
+    {
+        IRenderedComponent<WorkshopBoard> page = await RenderBoardAsync("Owner");
+
+        Assert.Contains("touch-target-check", page.Find("#queue-select-all").ParentElement!.ClassList);
+        Assert.All(page.FindAll("tr.queue-row td.queue-select label"), label => Assert.Contains("touch-target-check", label.ClassList));
+        Assert.Contains("touch-target", page.Find("#view-table").ClassList);
+        Assert.Contains("touch-target", page.Find("#view-board").ClassList);
+        Assert.Contains("touch-target-switch", page.Find("#queue-grouped").ParentElement!.ClassList);
+        Assert.Contains("touch-target-label", page.Find("label[for=queue-grouped]").ClassList);
+        Assert.Contains("touch-target", page.Find($"#queue-{s_lineA:N} button.btn-primary").ClassList);
+        IElement overrideButton = page.Find($"#queue-{s_lineC:N} .queue-action button");
+        Assert.Contains("Override", overrideButton.TextContent, StringComparison.Ordinal);
+        Assert.Contains("touch-target", overrideButton.ClassList);
+        IElement lastStage = page.Find($"#queue-{s_lineD:N} .queue-action button");
+        Assert.Contains("Complete batch", lastStage.TextContent, StringComparison.Ordinal);
+        Assert.Contains("touch-target", lastStage.ClassList);
+    }
+
+    [Fact]
+    public async Task Bar_Selected_GivesEveryBarButtonTheTouchTargetClassAsync()
+    {
+        IRenderedComponent<WorkshopBoard> page = await RenderBoardAsync();
+
+        Select(page, s_lineA);
+
+        Assert.Contains("touch-target", page.Find("#bulk-advance").ClassList);
+        Assert.Contains("touch-target", page.Find("#bulk-clear").ClassList);
+    }
+
+    [Fact]
+    public async Task Board_Opened_GivesCardActionsTheTouchTargetClassAsync()
+    {
+        IRenderedComponent<WorkshopBoard> page = await RenderBoardAsync();
+
+        page.Find("#view-board").Click();
+
+        Assert.Contains("touch-target", page.Find($"#card-{s_lineA:N} button.btn-primary").ClassList);
+        IElement lastStage = page.Find($"#card-{s_lineD:N} .line-card-action button");
+        Assert.Contains("Complete batch", lastStage.TextContent, StringComparison.Ordinal);
+        Assert.Contains("touch-target", lastStage.ClassList);
+    }
+
+    [Fact]
+    public async Task Advance_SingleRowAdvance_AnnouncesTheResultInTheOnePoliteRegionAsync()
+    {
+        IRenderedComponent<WorkshopBoard> page = await RenderBoardAsync();
+
+        page.Find($"#queue-{s_lineA:N} button.btn-primary").Click();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Advanced 4 units of Plank Board to Dry.", page.Find("#bulk-status").TextContent.Trim()), TimeSpan.FromSeconds(5));
+        Assert.Single(page.FindAll("[aria-live=polite]"), region => region.TextContent.Contains("Advanced 4 units", StringComparison.Ordinal));
+        Assert.Equal("status", page.Find("#bulk-status").GetAttribute("role"));
+        Assert.Equal("off", page.Find("#workshop-toast").GetAttribute("aria-live"));
+        Assert.Contains("Advanced 4 units of Plank Board to Dry.", page.Find("#workshop-toast").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Advance_SingleCardAdvance_AnnouncesTheResultInTheStatusRegionAsync()
+    {
+        IRenderedComponent<WorkshopBoard> page = await RenderBoardAsync();
+        page.Find("#view-board").Click();
+
+        page.Find($"#card-{s_lineA:N} button.btn-primary").Click();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Advanced 4 units of Plank Board to Dry.", page.Find("#bulk-status").TextContent.Trim()), TimeSpan.FromSeconds(5));
+    }
+
     private static void Select(IRenderedComponent<WorkshopBoard> page, Guid lineId) =>
         page.Find($"#queue-{lineId:N} input[type=checkbox]").Change(true);
 
@@ -287,9 +356,9 @@ public sealed class WorkshopBulkAdvanceComponentTests : IDisposable
 
     private static ApiError Error(ApiErrorKind kind) => new(kind, StatusCode: null, ErrorCode: null, "t", Detail: null, CorrelationId: null);
 
-    private async Task<IRenderedComponent<WorkshopBoard>> RenderBoardAsync()
+    private async Task<IRenderedComponent<WorkshopBoard>> RenderBoardAsync(string role = "Staff")
     {
-        var session = new AuthSession(new FakeAuth());
+        var session = new AuthSession(new FakeAuth(role));
         await session.RefreshAsync();
         _context.Services.AddSingleton(session);
         IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
@@ -332,7 +401,7 @@ public sealed class WorkshopBulkAdvanceComponentTests : IDisposable
         public string NewKey() => $"key-{++_next}";
     }
 
-    private sealed class FakeAuth : IAuthApiClient
+    private sealed class FakeAuth(string role) : IAuthApiClient
     {
         public Task<ApiResult<CurrentActorResponse>> LoginAsync(LoginContract login, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -340,7 +409,7 @@ public sealed class WorkshopBulkAdvanceComponentTests : IDisposable
         public Task<ApiResult> LogoutAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<ApiResult<CurrentActorResponse>> GetCurrentActorAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(ApiResult.Success(new CurrentActorResponse { UserId = Guid.NewGuid(), Email = "a@b.test", Role = "Staff" }));
+            Task.FromResult(ApiResult.Success(new CurrentActorResponse { UserId = Guid.NewGuid(), Email = "a@b.test", Role = role }));
     }
 
     // Records every call. A call succeeds unless a script or a gate says otherwise.

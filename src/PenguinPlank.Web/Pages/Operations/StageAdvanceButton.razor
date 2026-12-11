@@ -16,11 +16,11 @@
                 @_message
                 @if (_stale.IsStale)
                 {
-                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @onclick="RefreshAsync">Refresh</button>
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline touch-target" @onclick="RefreshAsync">Refresh</button>
                 }
                 else if (_canRetry)
                 {
-                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @onclick="AdvanceClickedAsync">Try again</button>
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline touch-target" @onclick="AdvanceClickedAsync">Try again</button>
                 }
             </span>
         }

@@ -112,15 +112,15 @@
                 </div>
                 @if (_filter.HasNarrowing || _filter.Quick != QueueQuickFilter.All)
                 {
-                    <button id="queue-clear" type="button" class="btn btn-sm btn-link" @onclick="() => _filter = new QueueFilter()">Clear filters</button>
+                    <button id="queue-clear" type="button" class="btn btn-sm btn-link touch-target" @onclick="() => _filter = new QueueFilter()">Clear filters</button>
                 }
                 <div class="d-flex flex-wrap align-items-center gap-2 ms-md-auto mb-1">
                     <ViewSwitcher Value="_view" OnChanged="SetView" />
                     @if (_view == QueueView.Table)
                     {
-                        <div class="form-check form-switch mb-0">
+                        <div class="form-check form-switch touch-target-switch mb-0">
                             <input id="queue-grouped" class="form-check-input" type="checkbox" role="switch" checked="@_grouped" @onchange="e => _grouped = e.Value is true" />
-                            <label class="form-check-label small" for="queue-grouped">Group by workflow and stage</label>
+                            <label class="form-check-label small touch-target-label" for="queue-grouped">Group by workflow and stage</label>
                         </div>
                     }
                 </div>
@@ -132,7 +132,7 @@
             }
             else if (shown.Count == 0)
             {
-                <p id="queue-no-match">No production matches these filters. <button type="button" class="btn btn-link p-0 align-baseline" @onclick="() => _filter = new QueueFilter()">Clear filters</button></p>
+                <p id="queue-no-match">No production matches these filters. <button type="button" class="btn btn-link p-0 align-baseline touch-target" @onclick="() => _filter = new QueueFilter()">Clear filters</button></p>
             }
             else
             {
@@ -171,7 +171,7 @@
                             <tbody @key="group.Key" id="@($"group-{group.Key}")">
                                 <tr class="queue-group">
                                     <th colspan="7" scope="rowgroup">
-                                        <button type="button" class="btn btn-link btn-sm p-0 fw-semibold text-decoration-none text-body" aria-expanded="@(open ? "true" : "false")"
+                                        <button type="button" class="btn btn-link btn-sm p-0 fw-semibold text-decoration-none text-body touch-target justify-content-start" aria-expanded="@(open ? "true" : "false")"
                                                 @onclick="() => ToggleGroup(group.Key)">
                                             <span aria-hidden="true">@(open ? "▾" : "▸")</span> @group.WorkflowName &middot; @group.StageName &middot; @ProductionQueueText.Units(group.Units)
                                         </button>
@@ -214,11 +214,12 @@
         }
     </div>
 
+    @* The one polite region for advance results (single, bulk). The toast below shows the same message but stays silent. *@
     <div id="bulk-status" class="live-region" role="status" aria-live="polite">@_announcement</div>
 
     @if (_toast is not null)
     {
-        <div id="workshop-toast" class="workshop-toast alert alert-success d-flex align-items-start gap-2 shadow mb-0" role="status">
+        <div id="workshop-toast" class="workshop-toast alert alert-success d-flex align-items-start gap-2 shadow mb-0" role="status" aria-live="off">
             <span class="flex-grow-1">@_toast</span>
             <button type="button" class="btn-close" aria-label="Dismiss message" @onclick="() => _toast = null"></button>
         </div>
@@ -487,7 +488,7 @@
         _announcement = notAdvanced > 0
             ? $"Advanced {advancedNow.Count} {lines}. {notAdvanced} failed."
             : $"Advanced {advancedNow.Count} {lines}.";
-        await LoadAsync(advancedNow.Count > 0 ? $"Advanced {advancedNow.Count} {lines}" : null);
+        await LoadCoreAsync(advancedNow.Count > 0 ? $"Advanced {advancedNow.Count} {lines}" : null, announce: false);
     }
 
     private void OnBulkProgress(BulkProgress progress)
@@ -555,13 +556,21 @@
     }
 
     // Reloads in place: the current rows stay on screen while loading, so filters, grouping and scroll position are kept.
-    private async Task LoadAsync(string? successMessage)
+    // A success message is shown in the toast and announced once through the status region.
+    private Task LoadAsync(string? successMessage) => LoadCoreAsync(successMessage, announce: true);
+
+    // A bulk run announces its own summary, so it reloads without announcing the toast message again.
+    private async Task LoadCoreAsync(string? successMessage, bool announce)
     {
         _isLoading = true;
         _errorMessage = null;
         if (successMessage is not null)
         {
             _toast = successMessage;
+            if (announce)
+            {
+                _announcement = successMessage;
+            }
         }
 
         try
