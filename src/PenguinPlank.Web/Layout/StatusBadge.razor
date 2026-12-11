@@ -1,0 +1,43 @@
+@* Small coloured badge for a status. The colour comes from the Tone so pages share one vocabulary. *@
+<span id="@Id" class="@BadgeClass" aria-label="@AriaLabel">@DisplayText</span>
+
+@code {
+    /// <summary>The visible text. Ignored when <see cref="Model"/> is set.</summary>
+    [Parameter]
+    public string? Text { get; set; }
+
+    /// <summary>The emphasis level. Ignored when <see cref="Model"/> is set.</summary>
+    [Parameter]
+    public Tone Tone { get; set; } = Tone.Neutral;
+
+    /// <summary>Text and tone together; overrides <see cref="Text"/> and <see cref="Tone"/>.</summary>
+    [Parameter]
+    public StatusBadgeModel? Model { get; set; }
+
+    /// <summary>Optional element id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Optional accessible name (aria-label).</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>Optional extra classes appended after the tone classes.</summary>
+    [Parameter]
+    public string? CssClass { get; set; }
+
+    private string? DisplayText => Model?.Text ?? Text;
+
+    private string BadgeClass
+    {
+        get
+        {
+            string toneClasses = ToneClasses.Badge(Model?.Tone ?? Tone);
+            return string.IsNullOrWhiteSpace(CssClass)
+                ? $"badge {toneClasses}"
+                : $"badge {toneClasses} {CssClass.Trim()}";
+        }
+    }
+
+    private string? AriaLabel => string.IsNullOrWhiteSpace(Label) ? null : Label;
+}

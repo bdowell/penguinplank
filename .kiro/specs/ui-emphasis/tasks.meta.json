@@ -1,0 +1,98 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add `Tone`, `ToneClasses`, `StatusBadgeModel` and the `StatusBadge` component": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015122087
+      },
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015136970
+      },
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015545209
+      }
+    ],
+    "1.2 Add `EventStatusTone`, `ReconciliationTone`, `ReconciliationSummary`, `PackingTone`, `PackingProgress` and `UpcomingEventText`": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015122149
+      },
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015561239
+      },
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015814646
+      }
+    ],
+    "2. Capture before screenshots": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015122206
+      },
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015147175
+      },
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015546280
+      }
+    ],
+    "3.1 Reconciliation page": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015122261
+      }
+    ],
+    "3.2 Packing page": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015122322
+      }
+    ],
+    "3.3 Expenses page": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015122586
+      }
+    ],
+    "3.4 Event list and details": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015122640
+      }
+    ],
+    "4. Final checkpoint": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015122691
+      }
+    ],
+    "1. Shared tone vocabulary": [
+      {
+        "executionId": "df04aac9-b814-496c-a6f3-feacc7fa3b1d",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797015814704
+      }
+    ]
+  }
+}
