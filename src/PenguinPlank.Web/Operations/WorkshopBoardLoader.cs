@@ -26,7 +26,12 @@ public sealed record WorkshopBoardData(
 /// <param name="ProductName">The product name, or the SKU when the product is unknown.</param>
 /// <param name="VariantName">The variant's name, usually its wood and size, or <see langword="null"/>.</param>
 /// <param name="Sku">The SKU.</param>
-public sealed record ProductInfo(string ProductName, string? VariantName, string Sku);
+/// <param name="Wood">The variant's recorded wood composition, or empty when none is recorded.</param>
+public sealed record ProductInfo(string ProductName, string? VariantName, string Sku, IReadOnlyList<WoodComponentContract>? Wood = null)
+{
+    /// <summary>Gets the variant's recorded wood composition; empty when none is recorded.</summary>
+    public IReadOnlyList<WoodComponentContract> Wood { get; init; } = Wood ?? [];
+}
 
 /// <summary>The next upcoming market.</summary>
 /// <param name="Name">The market name.</param>
@@ -148,7 +153,8 @@ public sealed class WorkshopBoardLoader
             variant => new ProductInfo(
                 productNames.GetValueOrDefault(variant.ProductId) ?? variant.Name ?? variant.Sku,
                 productNames.ContainsKey(variant.ProductId) ? variant.Name : null,
-                variant.Sku));
+                variant.Sku,
+                variant.WoodComposition));
         WorkshopBoardView view = WorkshopBoardBuilder.Build(
             workflows.Value,
             // Any detail without a value returned early above.

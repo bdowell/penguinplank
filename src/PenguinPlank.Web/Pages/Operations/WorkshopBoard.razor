@@ -1,6 +1,8 @@
 @page "/workshop"
+@using PenguinPlank.Contracts.Catalog
 @implements IDisposable
 @inject WorkshopBoardLoader Loader
+@inject ICatalogApiClient Catalog
 @inject AuthSession Session
 @inject TimeProvider Clock
 
@@ -38,6 +40,11 @@
             </Actions>
         </OpsBanner>
         <OpsBanner Message="@_data?.Notice" Tone="warning" />
+        <OpsBanner Message="@(_woodLookupFailed ? WoodUnavailableMessage : null)" Tone="warning">
+            <Actions>
+                <button id="wood-lookup-retry" type="button" class="btn btn-secondary btn-sm" disabled="@_isWoodLoading" @onclick="LoadWoodSpeciesAsync">Try again</button>
+            </Actions>
+        </OpsBanner>
 
         @if (_isLoading && _data is null)
         {
@@ -185,11 +192,13 @@
 </OpsPage>
 
 @code {
+    private const string WoodUnavailableMessage = "Wood badges are unavailable right now.";
     private static readonly TimeSpan s_tick = TimeSpan.FromSeconds(15);
     private readonly CancellationTokenSource _cts = new();
     private readonly Dictionary<Guid, ElementReference> _rowButtons = [];
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private WorkshopBoardData? _data;
+    private IReadOnlyDictionary<Guid, WoodSpeciesName> _woodSpecies = new Dictionary<Guid, WoodSpeciesName>();
     private QueueFilter _filter = new();
     private ITimer? _ticker;
     private Guid? _selectedLineId;
@@ -201,6 +210,8 @@
     private bool _grouped;
     private bool _showCreate;
     private bool _batchApplied;
+    private bool _woodLookupFailed;
+    private bool _isWoodLoading;
 
     /// <summary>Gets or sets the batch a dashboard link points at; its first line opens in the details panel.</summary>
     [SupplyParameterFromQuery(Name = "batch")]
@@ -227,6 +238,8 @@
         _filter = new QueueFilter(Quick: QueueLinks.ParseQuick(Show), Order: string.IsNullOrWhiteSpace(Order) ? null : Order);
         _ticker = Clock.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, s_tick, s_tick);
         await LoadAsync(null);
+        // The species names change rarely, so they are read once per page load and not on each reload of the queue.
+        await LoadWoodSpeciesAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -243,6 +256,39 @@
         _ticker?.Dispose();
         _cts.Cancel();
         _cts.Dispose();
+    }
+
+    // The badges of a row, from the species lookup read when the page opened.
+    private WoodBadgeSet WoodBadgesFor(QueueRow row) => WoodBadgeBuilder.Build(row.Wood, _woodSpecies);
+
+    // Reads only the species lookup. A failure keeps no names, so no badges show, and the queue itself is unaffected.
+    private async Task LoadWoodSpeciesAsync()
+    {
+        _isWoodLoading = true;
+        try
+        {
+            ApiResult<IReadOnlyList<WoodSpeciesNameResponse>> result = await Catalog.ListWoodSpeciesAsync(_cts.Token);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _woodSpecies = result.Value
+                    .GroupBy(species => species.Id)
+                    .ToDictionary(group => group.Key, group => new WoodSpeciesName(group.Key, group.First().Name, group.First().IsArchived));
+                _woodLookupFailed = false;
+            }
+            else
+            {
+                _woodSpecies = new Dictionary<Guid, WoodSpeciesName>();
+                _woodLookupFailed = true;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isWoodLoading = false;
+        }
     }
 
     private RenderFragment RowMarkup(QueueRow row) => __builder =>
