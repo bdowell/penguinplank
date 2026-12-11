@@ -46,7 +46,7 @@ public sealed class EventReconciliationComponentTests : IDisposable
 
         IElement plank = page.Find("ul[aria-label='Per-variant reconciliation'] li:nth-child(1) article");
         Assert.Contains("Missing 2", plank.TextContent, StringComparison.Ordinal);
-        Assert.Equal("-2", plank.QuerySelector(".reconciliation-variance")!.TextContent);
+        Assert.Equal("Missing 2", plank.QuerySelector(".reconciliation-variance")!.TextContent.Trim());
         Assert.Contains(
             "Not counted yet",
             page.Find("ul[aria-label='Per-variant reconciliation'] li:nth-child(2) article").TextContent,

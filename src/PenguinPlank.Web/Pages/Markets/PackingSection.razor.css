@@ -1,0 +1,4 @@
+/* A thin bar keeps the section progress visible without crowding the item cards. */
+.packing-progress {
+    height: 0.5rem;
+}

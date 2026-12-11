@@ -46,7 +46,7 @@
             <h2 id="event-summary-heading">Details</h2>
             <dl class="mb-2">
                 <dt class="fw-semibold">Status</dt>
-                <dd class="mb-1">@_event.Status</dd>
+                <dd class="mb-1"><StatusBadge Model="EventStatusTone.For(_event.Status)" /></dd>
                 <dt class="fw-semibold">When</dt>
                 <dd class="mb-1">@_event.Start.ToString("f") to @_event.End.ToString("f") (@_event.Timezone)</dd>
                 @if (_event.Setup is { } setup)

@@ -2,6 +2,7 @@ using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using PenguinPlank.Contracts.Authentication;
 using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Inventory;
@@ -16,7 +17,7 @@ namespace PenguinPlank.UnitTests.Web;
 /// Component tests for the Event list, form, and details views: allocation shortages, explicit transfer
 /// semantics for packing and returns, stale-edit and connectivity handling, and Owner-only controls.
 /// </summary>
-public sealed class EventViewsComponentTests : IDisposable
+public sealed partial class EventViewsComponentTests : IDisposable
 {
     private static readonly Guid s_eventId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
     private static readonly Guid s_variantId = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000001");
@@ -28,9 +29,11 @@ public sealed class EventViewsComponentTests : IDisposable
     private readonly BunitContext _context = new();
     private readonly FakeMarketsApi _markets = new();
     private readonly FakeInventoryApi _inventory = new();
+    private readonly FakeTimeProvider _clock = new(s_now);
 
     public EventViewsComponentTests()
     {
+        _context.Services.AddSingleton<TimeProvider>(_clock);
         _context.Services.AddSingleton<IMarketsApiClient>(_markets);
         _context.Services.AddSingleton<IInventoryApiClient>(_inventory);
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new SequentialKeys());

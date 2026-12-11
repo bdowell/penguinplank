@@ -1,3 +1,5 @@
+@using System.Globalization
+
 <section aria-labelledby="packing-heading">
     <h2 id="packing-heading">Packing</h2>
     <p class="text-body-secondary">
@@ -54,11 +56,11 @@
     else
     {
         <h3>Products</h3>
-        @RenderGroup(Items.Products, "Products")
+        @RenderGroup(Items.Products, "Products", "products")
         <h3>Consumables</h3>
-        @RenderGroup(Items.Consumables, "Consumables")
+        @RenderGroup(Items.Consumables, "Consumables", "consumables")
         <h3>Equipment</h3>
-        @RenderGroup(Items.Equipment, "Equipment")
+        @RenderGroup(Items.Equipment, "Equipment", "equipment")
     }
 </section>
 
@@ -92,15 +94,19 @@
     [Parameter]
     public EventCallback<CheckRequest> OnCheck { get; set; }
 
+    private static string ProgressBarClass(Tone tone) =>
+        tone == Tone.Success ? "progress-bar bg-success" : "progress-bar bg-info";
+
     private int ItemCount => Items is null ? 0 : Items.Products.Count + Items.Consumables.Count + Items.Equipment.Count;
 
-    private RenderFragment RenderGroup(IReadOnlyList<EventPackingItemResponse> group, string label) => @<text>
+    private RenderFragment RenderGroup(IReadOnlyList<EventPackingItemResponse> group, string label, string key) => @<text>
         @if (group.Count == 0)
         {
             <p>None.</p>
         }
         else
         {
+            @SectionProgress(PackingProgress.For(group), key)
             <ul class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 list-unstyled" aria-label="@label">
                 @foreach (EventPackingItemResponse item in group)
                 {
@@ -110,8 +116,33 @@
         }
     </text>;
 
+    private RenderFragment SectionProgress(PackingProgressModel progress, string key) => @<div class="d-flex align-items-center gap-2 mb-2" id="@("packing-progress-" + key)">
+        <div class="progress packing-progress flex-grow-1" role="progressbar"
+             aria-valuenow="@progress.Checked" aria-valuemin="0" aria-valuemax="@progress.Total" aria-label="@progress.Text">
+            <div class="@ProgressBarClass(progress.Tone)" style="@("width: " + progress.Percent.ToString(CultureInfo.InvariantCulture) + "%")"></div>
+        </div>
+        <span class="small text-body-secondary text-nowrap tabular-nums">@progress.Text</span>
+    </div>;
+
     private RenderFragment ItemCard(EventPackingItemResponse item) => @<article class="card card-body" aria-labelledby="@("packing-item-" + item.ItemId)">
         <h4 id="@("packing-item-" + item.ItemId)">@(item.Label ?? item.Kind)</h4>
+        @{
+            StatusBadgeModel? quantityBadge = PackingTone.ForQuantity(item);
+        }
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            @if (quantityBadge is not null)
+            {
+                <StatusBadge Model="quantityBadge" />
+            }
+            @if (item.IsChecked)
+            {
+                <StatusBadge Text="Checked off" Tone="Tone.Success" />
+            }
+            else
+            {
+                <span class="text-body-secondary small">Not checked off</span>
+            }
+        </div>
         <dl class="mb-2">
             <dt class="fw-semibold">Planned</dt>
             <dd class="mb-1">@item.PlannedQuantity</dd>
@@ -120,8 +151,6 @@
                 <dt class="fw-semibold">@(item.Kind == PackingQuantities.ProductKind ? "Packed" : "Packed count")</dt>
                 <dd class="mb-1">@item.ActualQuantity</dd>
             }
-            <dt class="fw-semibold">Checklist</dt>
-            <dd class="mb-1">@(item.IsChecked ? "Checked off" : "Not checked off")</dd>
             @if (!string.IsNullOrWhiteSpace(item.Instructions))
             {
                 <dt class="fw-semibold">Instructions</dt>

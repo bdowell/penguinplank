@@ -20,6 +20,13 @@
     font-weight: 700;
 }
 
+/* Expected, Counted and Variance stand out from the muted stock flow rows above them. */
+.reconciliation-key {
+    padding: 0.5rem 0.75rem;
+    background-color: var(--bs-tertiary-bg);
+    border-radius: var(--bs-border-radius);
+}
+
 .reconciliation-resolve {
     margin-top: 0.75rem;
     padding-top: 0.75rem;
