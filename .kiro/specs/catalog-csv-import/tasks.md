@@ -131,10 +131,10 @@ Conventions used below:
   - [x] 6.1 Implement `HtmlToPlainText`
     - Discard script and style content, convert p, div, h1 to h6, br, hr, ul, and ol boundaries to line breaks, prefix li with `- `, remove all other tags and attributes (including `data-*`), decode entities once with `System.Net.WebUtility`, replace non-breaking spaces with spaces, collapse three or more line breaks to two, and trim. Never produce markup and never decode twice.
     - _Requirements: 4.2, 4.3_
-  - [x] 6.2 Implement `ImportKeyBuilder`, `VariantNameBuilder`, and `TypeTrackingSuggestion`
+  - [x] 6.2 Implement `ImportKeyBuilder`, `VariantNameBuilder`, and `TypeTrackingSuggestion` (type-tracking part removed, quantity-only)
     - Keys: `p:{handle}` and `v:{handle}|{opt1}|{opt2}|{opt3}`, trimmed, lowercased, with `\` and `|` escaped inside each part. A Shopify identifier column, when present, gives `p:id:{value}` or `v:id:{value}`. Maximum length 200.
     - `VariantNameBuilder.Build` joins non-empty option values with ` / ` in option order and returns null for the single `Default Title` (ignoring case).
-    - `TypeTrackingSuggestion`: `TypeKey` (trim, lowercase, blank becomes `(no type)`) and `Suggest` (Serialized when the key ends with `board` or equals `charcuterie`, otherwise Quantity).
+    - `TypeTrackingSuggestion`: `TypeKey` (trim, lowercase, blank becomes `(no type)`) and `Suggest` (Serialized when the key ends with `board` or equals `charcuterie`, otherwise Quantity). The import no longer uses it; the code remains unused (quantity-only).
     - _Requirements: 4.13, 6.16, 7.4, 11.6_
   - [x] 6.3 Implement the candidate models, message catalog, and `ImportCandidateMapper`
     - Define `ImportSeverity`, `ImportMessage`, `ProductCandidate`, `VariantCandidate`, `ImportCandidates`, `RecordDisposition`, `ImportOptions`, and the stable message codes from the design catalog.
@@ -161,16 +161,16 @@ Conventions used below:
     - _Requirements: 4.13, 6.16, 7.4, 19.9, 20.9_
 
 - [x] 7. Implement the planner, plan model, and apply-side pure policies in Domain
-  - [x] 7.1 Define the plan model, catalog facts, and decisions
-    - Add `ImportRowOutcome`, `FieldDiff`, `ImportPlanRow`, `ProductDisposition`, `SkuSuggestion`, `TypeTrackingRow`, `ImportPlan`, `ImportDecisions`, `ImportCatalogFacts`, `ExistingProductFact`, `ExistingVariantFact`, `ExistingMappingFact`, `ExistingExternalRefFact`, `StaleRow`, and `ApplyExpectation` as immutable records.
+  - [x] 7.1 Define the plan model, catalog facts, and decisions (type-tracking part removed, quantity-only)
+    - Add `ImportRowOutcome`, `FieldDiff`, `ImportPlanRow`, `ProductDisposition`, `SkuSuggestion`, `ImportPlan`, `ImportDecisions`, `ImportCatalogFacts`, `ExistingProductFact`, `ExistingVariantFact`, `ExistingMappingFact`, `ExistingExternalRefFact`, `StaleRow`, and `ApplyExpectation` as immutable records.
     - _Requirements: 5.1, 5.6, 7.3, 7.7_
   - [x] 7.2 Implement `ImportPlanner.Plan`
     - Implement the ordered planner rules from the design in two passes (match, then validate and diff): parser errors, empty records, image-only, archived skip, mapper errors, key length, mapped match, SKU mapped to another key, SKU suggestion pending, accepted, or declined, create, Handle spanning products, archived matched record, duplicate barcode, external reference divergence, Update with `FieldDiff` list limited to Name, Category, PublicDescription, RetailPrice, and Barcode, and Unchanged. Add `EXTERNAL_REF_MISSING` and `EXTERNAL_REF_KEY_DIFFERS` warnings.
-    - Never match on Title. Treat absent candidate values as not supplied. Build the Type_Tracking_Table from rows with outcome Create, add the earlier-apply Info message input, skipped-archived and image-only counts, outcome and severity counts, and the not-imported column list. The planner performs no I/O and reads no clock.
+    - Never match on Title. Treat absent candidate values as not supplied. Add the earlier-apply Info message input, skipped-archived and image-only counts, outcome and severity counts, and the not-imported column list. The planner performs no I/O and reads no clock.
     - _Requirements: 4.9, 5.1, 5.2, 5.7, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.14, 6.15, 6.16, 6.17, 7.3, 7.4, 11.4, 21.4, 21.5, 21.6_
-  - [x] 7.3 Implement `ImportSelection`, `ImportApplyPreconditions`, `ImportPlanVerifier`, and `ImportPreviewLifetime`
-    - `ImportSelection.Resolve` selects Create rows and not Update rows by default and applies overrides. `ImportApplyPreconditions.Check` rejects unconfirmed Shopify_Types of selected Creates (naming each), count mismatches, and an empty selection. `ImportPlanVerifier.FindStaleRows` compares outcome, field differences, and error messages for selected rows by Record_Number. `ImportPreviewLifetime.ExpiresAt` and `IsExpired` (expired when now is at or after expiry).
-    - _Requirements: 7.10, 8.2, 8.3, 8.5, 8.13, 8.15_
+  - [x] 7.3 Implement `ImportSelection`, `ImportApplyPreconditions`, `ImportPlanVerifier`, and `ImportPreviewLifetime` (type-tracking part removed, quantity-only)
+    - `ImportSelection.Resolve` selects Create rows and not Update rows by default and applies overrides. `ImportApplyPreconditions.Check` rejects count mismatches and an empty selection (no tracking confirmation exists; every created variant is Quantity). `ImportPlanVerifier.FindStaleRows` compares outcome, field differences, and error messages for selected rows by Record_Number. `ImportPreviewLifetime.ExpiresAt` and `IsExpired` (expired when now is at or after expiry).
+    - _Requirements: 7.10, 8.2, 8.3, 8.5, 8.15_
   - [x] 7.4 Implement `ImportReportBuilder`
     - Produce a `CsvTable` with the header `Record_Number, Line_Number, Handle, SKU, Severity, Code, Column, Description` and one row per message. Include only Handle and SKU from the source, plus the offending value named by a `PRICE_INVALID` message. The caller writes it with `neutralizeFormulas: true`.
     - _Requirements: 5.3, 5.4, 5.5_
@@ -189,9 +189,9 @@ Conventions used below:
   - [ ]* 7.9 Write property test for channel-owned differences only
     - **Property 15: Channel-owned differences only**
     - **Validates: Requirements 4.12, 6.9, 6.10, 8.9**
-  - [ ]* 7.10 Write property test for the type tracking table and apply preconditions
-    - **Property 16: Type tracking table and apply preconditions**
-    - **Validates: Requirements 4.11, 7.3, 7.4, 7.5, 7.9, 7.10, 8.2, 8.13, 8.14**
+  - [ ]* 7.10 Write property test for apply selection and preconditions (count and empty-selection checks only)
+    - **Property 16: Apply selection and preconditions**
+    - **Validates: Requirements 4.11, 7.5, 7.9, 7.10, 8.2, 8.14**
   - [ ]* 7.11 Write property test for the error report
     - **Property 17: Error report**
     - **Validates: Requirements 5.3, 5.4**
@@ -234,9 +234,9 @@ Conventions used below:
   - [x] 9.4 Implement the decisions, read, row-listing, and report use cases
     - `UpdateImportDecisionsUseCase` validates decisions, recomputes the plan from stored content, and saves under `If-Match` (idempotency operation `UpdateCatalogImportDecisions`). `GetImportPreviewUseCase` and `ListImportPreviewRowsUseCase` return the summary and filtered, paged rows (default page size 50, maximum 200, with total count) and treat an expired preview as `ImportPreviewNotFound`. `BuildImportReportUseCase` builds the report with `neutralizeFormulas: true`.
     - _Requirements: 5.3, 5.6, 5.7, 7.5, 7.6, 7.7, 7.8, 7.9, 7.11_
-  - [x] 9.5 Implement `ApplyImportPreviewUseCase`
-    - Preconditions through `ImportApplyPreconditions`, then `ITransactionRunner.RunAsync`: claim the preview (Active to Applying), recompute the plan from stored content with confirmed decisions, compare through `ImportPlanVerifier` (stale means `ImportStalePreview` with the differing rows), then process selected rows grouped by Handle in file order.
-    - Create each Product once per Handle through `ICatalogWriter.CreateProductAsync` with empty internal notes, and each variant through `ICatalogWriter.CreateVariantAsync` with the confirmed tracking mode, chosen unit, barcode, retail price, and Name. Create mappings through `IEntityMappingStore.MapAsync` and references through `IExternalReferenceStore`. For updates, read the current record, resend every current value plus the changed Channel_Owned_Fields with the read `ETagToken` and `Name` null. Handle accepted suggestions and missing references. Never change tracking mode, publication state, or any internal-only field.
+  - [x] 9.5 Implement `ApplyImportPreviewUseCase` (type-tracking part removed, quantity-only)
+    - Preconditions through `ImportApplyPreconditions`, then `ITransactionRunner.RunAsync`: claim the preview (Active to Applying), recompute the plan from stored content with the stored decisions, compare through `ImportPlanVerifier` (stale means `ImportStalePreview` with the differing rows), then process selected rows grouped by Handle in file order.
+    - Create each Product once per Handle through `ICatalogWriter.CreateProductAsync` with empty internal notes, and each variant through `ICatalogWriter.CreateVariantAsync` with tracking mode Quantity, chosen unit, barcode, retail price, and Name. Create mappings through `IEntityMappingStore.MapAsync` and references through `IExternalReferenceStore`. For updates, read the current record, resend every current value plus the changed Channel_Owned_Fields with the read `ETagToken` and `Name` null. Handle accepted suggestions and missing references. Never change tracking mode, publication state, or any internal-only field.
     - Write one `ImportRun` audit entry, per-record `ImportCreated` and `ImportUpdated` entries with `ImportRunId`, the `ImportRun` row, mark the preview applied and delete its blobs, all inside the transaction. Map failed catalog results and database uniqueness violations to `ImportApplyRejected` with the failing rows. On failure, save the `ImportRunFailed` audit through `IImportFailureAuditor` after rollback. A second apply returns `ImportAlreadyApplied` with the original run id. Run under the `ApplyCatalogImport` idempotency operation, recording both actors when they differ.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 8.11, 8.12, 8.13, 8.14, 8.15, 8.16, 9.2, 9.3, 9.4, 9.7, 10.1, 10.2, 10.4, 10.5, 10.6, 10.7, 11.1, 11.2, 11.3, 11.5, 12.1, 12.2, 12.3, 12.4, 21.1, 21.2, 21.3_
   - [x] 9.6 Implement `PurgeExpiredImportPreviewsUseCase`
@@ -246,7 +246,7 @@ Conventions used below:
     - **Property 24: Apply replay**
     - **Validates: Requirements 9.2**
   - [ ]* 9.8 Write unit tests for the use cases with hand-written fakes
-    - Use fakes for the stores, writer, mapping store, `ITransactionRunner`, idempotency store, and `FakeTimeProvider`. Cover success, file rejection, unknown connection, non-Shopify connection, missing key, expired preview, unconfirmed Types, count mismatch, stale preview, catalog rule failure with rollback result, duplicate apply, cancellation, failed dependency, failure-audit-after-rollback, and the update builder sending every unchanged field.
+    - Use fakes for the stores, writer, mapping store, `ITransactionRunner`, idempotency store, and `FakeTimeProvider`. Cover success, file rejection, unknown connection, non-Shopify connection, missing key, expired preview, count mismatch, stale preview, catalog rule failure with rollback result, duplicate apply, cancellation, failed dependency, failure-audit-after-rollback, and the update builder sending every unchanged field.
     - _Requirements: 8.2, 8.3, 8.5, 8.6, 8.13, 9.1, 9.3, 9.7, 12.3, 19.1_
 
 - [x] 10. Implement the Infrastructure stores and transaction support
@@ -269,7 +269,7 @@ Conventions used below:
 
 - [x] 12. Implement the API layer
   - [x] 12.1 Add the import Contracts
-    - Under `PenguinPlank.Contracts.CatalogImport` add `ImportPreviewResponse` (with the stock-not-imported statement and `AlreadyAppliedOn`), `ImportPreviewRowResponse`, `TypeTrackingRowResponse`, `SkuSuggestionResponse`, `FieldDiffResponse`, `ImportMessageResponse`, `ImportDecisionsContract`, `TypeTrackingDecision`, `ApplyImportContract`, and `ImportRunResponse`. Use stable string values for enum-like members. No persistence entity and no dependency on server code.
+    - Under `PenguinPlank.Contracts.CatalogImport` add `ImportPreviewResponse` (with the stock-not-imported statement and `AlreadyAppliedOn`), `ImportPreviewRowResponse`, `SkuSuggestionResponse`, `FieldDiffResponse`, `ImportMessageResponse`, `ImportDecisionsContract`, `ApplyImportContract`, and `ImportRunResponse`. Use stable string values for enum-like members. No persistence entity and no dependency on server code.
     - _Requirements: 5.6, 7.2, 7.3, 7.7, 7.8, 8.10_
   - [x] 12.2 Wire the composition root for the import module
     - Add an `AddCatalogImport` service extension registering the use cases, the Infrastructure stores, `ITransactionRunner`, validated `CatalogImportOptions` (section `CatalogImport`, validated at startup like `RateLimitingOptions`), and mappers. Use correct lifetimes: no singleton captures the scoped `DbContext`. Call it from the existing composition extensions. Add `CatalogImport` defaults to `appsettings.json` and the production template.
@@ -333,9 +333,9 @@ Conventions used below:
     - Depends on the Import page (14.12) and therefore on the import API.
     - Add `new("Import catalog", "catalog/import")` to `NavigationCatalog`, owner-only, directly after "Products & Stock". Staff do not receive it. Add a unit test for both roles.
     - _Requirements: 13.5, 17.1_
-  - [x] 14.11 Implement the Import page child components
+  - [x] 14.11 Implement the Import page child components (type-tracking part removed, quantity-only)
     - Depends on the import client (14.1).
-    - `ImportUploadPanel` (Shopify connection selector, unit of measure initially "each", archived checkbox, `InputFile` limited to 10,485,760 bytes with the limits and UTF-8 encoding shown and no request for a larger file), `ImportSummaryPanel` (counts per outcome and severity, archived and image-only counts, not-imported columns, the statement that stock is not in the file), `ImportTypeTable` (nothing preselected, apply disabled until every row has a choice), `ImportRowList` (table at wide widths, one card per row at narrow widths, filters, selection checkboxes with Creates on and Updates off, before and after differences, Variant_Name per Create row, suggestion accept and decline, keyboard access and accessible labels, all text rendered encoded), `ImportConfirmDialog`, and `ImportResultPanel` (counts and a link to the product list).
+    - `ImportUploadPanel` (Shopify connection selector, unit of measure initially "each", archived checkbox, `InputFile` limited to 10,485,760 bytes with the limits and UTF-8 encoding shown and no request for a larger file), `ImportSummaryPanel` (counts per outcome and severity, archived and image-only counts, not-imported columns, the statement that stock is not in the file), `ImportRowList` (table at wide widths, one card per row at narrow widths, filters, selection checkboxes with Creates on and Updates off, before and after differences, Variant_Name per Create row, suggestion accept and decline, keyboard access and accessible labels, all text rendered encoded), `ImportConfirmDialog`, and `ImportResultPanel` (counts and a link to the product list).
     - _Requirements: 17.2, 17.3, 17.4, 17.5, 17.6, 17.7, 17.8, 17.9, 17.13, 17.14, 17.15, 17.16_
   - [x] 14.12 Implement `ImportPage.razor` at `/catalog/import`
     - Depends on the import client (14.1) and the child components (14.11).
@@ -351,7 +351,7 @@ Conventions used below:
     - With fake `ICatalogApiClient`: problems listed in a `role="alert"` region and first invalid field focused with no request sent; submit disabled and `aria-busy` while saving; connectivity loss keeps values and the same key and offers a retry; validation errors keep values; `DuplicateSku` and `DuplicatePieceCode` appear beside their fields and focus them; the Draft and tracking-mode statements; selectors list only eligible products and variants; the forms are available to Staff and Owner.
     - _Requirements: 14.3, 14.5, 14.6, 14.7, 14.9, 14.10, 15.3, 15.5, 15.8, 16.2, 16.5, 16.7, 19.5_
   - [ ]* 16.2 Write bUnit tests for the Import page
-    - With a fake `IImportApiClient`: Staff sees the access-denied message; a file over 10 MiB sends no request; the Type table has nothing selected and apply stays disabled until every Type is confirmed; Create rows start selected and Update rows start unselected; differences show before and after; the confirmation lists counts and states nothing is published; apply is disabled in progress; connectivity loss shows "result unknown" and retries with the same key; stale, expired, and rejected results list rows and offer a new preview; the result view shows counts and the product list link.
+    - With a fake `IImportApiClient`: Staff sees the access-denied message; a file over 10 MiB sends no request; Create rows start selected and Update rows start unselected; differences show before and after; the confirmation lists counts and states nothing is published; apply is disabled in progress; connectivity loss shows "result unknown" and retries with the same key; stale, expired, and rejected results list rows and offer a new preview; the result view shows counts and the product list link.
     - _Requirements: 13.5, 17.3, 17.6, 17.7, 17.9, 17.10, 17.11, 17.12, 17.13, 17.15, 19.5_
   - [ ]* 16.3 Write integration tests for the migrations
     - Against an isolated, freshly migrated real SQL Server database: `AddVariantName` on a database with existing variants adds one nullable `nvarchar(200)` column and leaves every existing row unchanged, and `AddCatalogImport` creates the three tables with the specified indexes and constraints.
@@ -372,12 +372,12 @@ Conventions used below:
     - Time a preview of a 700-row file and an apply of 1,000 creates against real SQL Server. Fail only past a generous bound, and record the measured times and the bound in `docs/performance/catalog-import-performance.md`. If the apply bound is exceeded, implement the documented fallback in this task: an additional `CreateVariantUseCase` overload that accepts a pre-loaded `CatalogUniquenessSnapshot`, updates it as it creates, and calls the same pure `SkuPolicy` and `DimensionPolicy` functions, then use it from `ApplyImportPreviewUseCase`. Otherwise leave the normal writer path in place.
     - _Requirements: 8.7, 8.16, 19.3_
   - [ ]* 16.9 Write the Playwright browser flows
-    - On the existing `BrowserApiFactory` host: sign in as Owner, open Import catalog, upload the synthetic fixture, confirm Type choices, review, apply, and open the product list to see the created Draft products; a second import of the same file shows no Create rows. Create a product, a serialized variant under it, and a piece under that variant through the forms. Add a narrow-viewport check that the row list shows cards and the selection checkbox is reachable by keyboard.
+    - On the existing `BrowserApiFactory` host: sign in as Owner, open Import catalog, upload the synthetic fixture, review, apply, and open the product list to see the created Draft products; a second import of the same file shows no Create rows. Create a product, a serialized variant under it, and a piece under that variant through the forms. Add a narrow-viewport check that the row list shows cards and the selection checkbox is reachable by keyboard.
     - _Requirements: 8.1, 9.5, 17.5, 19.6_
 
 - [x] 17. Write the import documentation
   - [x] 17.1 Write `docs/catalog-csv-import.md`
-    - Cover how to produce the Shopify export, the limits (10 MiB, 10,000 records, 250 columns, 65,536-character fields), UTF-8 encoding, the column mapping table, how multi-record products map to Product and ProductVariant, how Handle-based keys and the `p:` and `v:` prefixes are derived, the per-Type tracking table, the archived-product default, the HTML-to-text conversion, the blank-SKU row error, which data is never overwritten, how to read the error report, and that the import does not import stock, images, costs, weights, dimensions, or orders and publishes nothing. Link it from `docs/runbook-deployment-backup-restore.md` where imports are relevant.
+    - Cover how to produce the Shopify export, the limits (10 MiB, 10,000 records, 250 columns, 65,536-character fields), UTF-8 encoding, the column mapping table, how multi-record products map to Product and ProductVariant, how Handle-based keys and the `p:` and `v:` prefixes are derived, that new variants are always Quantity, the archived-product default, the HTML-to-text conversion, the blank-SKU row error, which data is never overwritten, how to read the error report, and that the import does not import stock, images, costs, weights, dimensions, or orders and publishes nothing. Link it from `docs/runbook-deployment-backup-restore.md` where imports are relevant.
     - _Requirements: 18.1, 18.2, 18.4_
 
 - [x] 18. Final checkpoint - Catalog CSV import and Create forms complete

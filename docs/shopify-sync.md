@@ -13,7 +13,7 @@ Updates require an enabled, unpaused connection, a quantity-tracked variant prev
 ## How it works
 
 1. **Sync.** On the catalog import page choose a Shopify connection and select **Sync from Shopify** (`POST /api/v1/shopify-sync/connections/{connectionId}`).
-2. **Review and apply.** The fetched catalog is turned into the same CSV the upload flow reads and becomes a normal import preview. Review it, set tracking modes, and apply it with the existing steps. Nothing is created or changed in the catalog until you apply.
+2. **Review and apply.** The fetched catalog is turned into the same CSV the upload flow reads and becomes a normal import preview. Review it and apply it with the existing steps. Nothing is created or changed in the catalog until you apply.
 3. **Sync again.** Variants already in the catalog are linked to their Shopify variant and inventory item IDs, and their stock is set to Shopify's available quantity per Shopify location. Variants still waiting for the import are reported as "awaiting import" and get their link and stock on the next sync.
 
 Repeat syncs update the same records: links are unique per connection on the Shopify variant ID, the local variant, and the inventory item ID.

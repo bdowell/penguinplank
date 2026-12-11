@@ -102,7 +102,6 @@ A file is also rejected when it is empty, has a header but no data rows, repeats
 3. **Review.**
    - Read the **Preview summary**: rows by outcome, messages by severity, skipped archived products, image-only rows, the list of columns that are not imported, and when the preview expires.
    - Press **Download error report** if there are messages you want to study (section 9).
-   - In **Confirm tracking for each Shopify type**, choose Serialized or Quantity for every type (section 6.8). You cannot apply until every type has a choice.
    - In **Rows in the file**, filter by outcome or severity, and tick or untick rows. **Create** rows start ticked. **Update** rows start unticked. Unchanged, Skipped, and Error rows cannot be ticked.
    - For a **suggested match** (a SKU that already exists), press Accept or Decline (section 6.9).
    - Each choice is saved to the server at once and the preview is recalculated. If the preview changed in another window, the page reloads it and asks you to repeat your change.
@@ -138,7 +137,7 @@ If a later row of a Handle repeats Title, Type, Body, Status, or an option name 
 | Handle | Product link key | Required. Groups the rows. |
 | Title | Product name | Required on the first row of a Handle. Up to 200 characters. |
 | Body (HTML) | Product public description | Converted to plain text (section 6.6). Up to 4,000 characters after conversion. |
-| Type | Product category | Up to 200 characters. Also picks the row in the tracking table. |
+| Type | Product category | Up to 200 characters. |
 | Status | Used to skip archived products | Values: active, archived, draft, unlisted. Blank or other values give a Warning and count as not archived. Never publishes. |
 | Option1 Name to Option3 Name | Checked only | Read from the first row of a Handle. Not stored. |
 | Option1 Value to Option3 Value | Variant name and variant link key | An option value with no option name is an error on that row. |
@@ -208,17 +207,11 @@ If the text is longer than 4,000 characters, every row of that Handle is an erro
 
 Rows of a product with Status `archived` are **skipped by default** (`ARCHIVED_HANDLE_SKIPPED`, Info). The summary shows how many archived products and rows were skipped. Tick **Include archived products** at upload to treat them like any other product. Either way, a product created from an archived Shopify product is a Draft. Changing the checkbox recalculates the preview.
 
-### 6.8 The tracking table (per Shopify type)
+### 6.8 Tracking mode
 
-New variants need a tracking mode: **Serialized** (each piece is tracked) or **Quantity** (a count is tracked). The file does not say which, so you decide per Shopify Type.
+New variants are always **Quantity** (a count is tracked). The import never asks you to choose a tracking mode, and it never changes the tracking mode of a variant that already exists.
 
-- The table lists each Type that has at least one Create row, how many variants it would create, and a suggestion.
-- The suggestion is **Serialized** when the Type ends with "board" or is "Charcuterie" (ignoring case). Everything else, including a blank Type shown as "(no type)", is **Quantity**.
-- The suggestion is a hint only. Nothing is chosen for you, and you cannot apply until every type has a choice.
-- Your choice applies to every new variant of that Type. It is saved with the preview, and you can change it until you apply.
-- The import never changes the tracking mode of a variant that already exists.
-
-Choose carefully. The catalog does not allow changing a variant's tracking mode once stock history exists.
+Stock is not imported. A new variant has no stock until it comes from a Shopify sync or you enter it.
 
 ### 6.9 SKU suggestions
 
@@ -370,8 +363,8 @@ The uploaded file is held in the database for the retention period, so it is als
 - **Renamed Handles and options break the link** (section 6.3), and there is no relink screen.
 - **Update rows start unticked.** If you want price or description changes, tick them.
 - **Accepting a SKU suggestion links but does not change fields** unless you also tick the Update row, and it cannot be applied on its own.
-- **Tracking mode is hard to undo** once stock exists for a variant. Confirm the type table with care.
-- **Stock is not in the file.** Imported variants have no stock until you enter it.
+- **New variants are always Quantity (counted).** The import never asks and never changes the tracking mode of an existing variant.
+- **Stock is not in the file.** Imported variants have no stock until it comes from a Shopify sync or you enter it.
 - **The report lists Info and Warning too.** Look at the Severity column first.
 - **Re-saving in Excel** can break the encoding and barcodes (section 3).
 - **A preview lasts 24 hours by default.** Review and apply in one sitting.
