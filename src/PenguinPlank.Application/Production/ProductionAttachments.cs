@@ -85,13 +85,15 @@ public sealed record AttachmentView(
 /// <param name="AssignedByUserId">Who assigned it, or <see langword="null"/> when it was given when the batch was created.</param>
 /// <param name="IsExplicit">Whether an owner assigned it explicitly.</param>
 /// <param name="Scope">Where it applies for this batch's product and variant.</param>
+/// <param name="Applies">Whether a new batch of the same product, variant and workflow would get it now.</param>
 public sealed record BatchAttachmentView(
     AttachmentView Attachment,
     AttachmentVersionView? AssignedVersion,
     DateTimeOffset? AssignedAtUtc,
     Guid? AssignedByUserId,
     bool IsExplicit,
-    AttachmentScope Scope)
+    AttachmentScope Scope,
+    bool Applies = true)
 {
     /// <summary>Gets a value indicating whether a newer version than the assigned one exists.</summary>
     public bool HasNewerVersion => AssignedVersion is not null && Attachment.Current is { } current && current.VersionNumber > AssignedVersion.VersionNumber;

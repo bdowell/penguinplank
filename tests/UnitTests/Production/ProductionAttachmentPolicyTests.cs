@@ -19,6 +19,7 @@ public sealed class ProductionAttachmentPolicyTests
     [Theory]
     [InlineData(AttachmentKind.Design, true, false, true, AttachmentScope.ProductStage)]
     [InlineData(AttachmentKind.Design, true, true, true, AttachmentScope.VariantStage)]
+    [InlineData(AttachmentKind.Design, false, false, true, AttachmentScope.SharedStage)]
     [InlineData(AttachmentKind.Sop, true, false, false, AttachmentScope.Product)]
     [InlineData(AttachmentKind.Sop, true, false, true, AttachmentScope.ProductStage)]
     [InlineData(AttachmentKind.Sop, false, false, true, AttachmentScope.SharedStage)]
@@ -31,7 +32,7 @@ public sealed class ProductionAttachmentPolicyTests
 
     [Theory]
     [InlineData(AttachmentKind.Design, true, false, false)]
-    [InlineData(AttachmentKind.Design, false, false, true)]
+    [InlineData(AttachmentKind.Design, false, true, true)]
     [InlineData(AttachmentKind.Sop, true, true, true)]
     [InlineData(AttachmentKind.Sop, false, false, false)]
     public void Decide_InvalidPlacements_AreRejected(AttachmentKind kind, bool product, bool variant, bool stage) =>
@@ -152,19 +153,58 @@ public sealed class ProductionAttachmentPolicyTests
     }
 
     [Fact]
-    public void Resolve_VariantDesign_ReplacesTheProductDesignOfTheSameTitleOnly()
+    public void Resolve_Designs_UseTheMostSpecificSetPerStage()
     {
-        AttachmentCandidate body = Design("Body cutout", s_board, null, s_cnc);
-        AttachmentCandidate top = Design("Top cutout", s_board, null, s_cnc);
-        AttachmentCandidate walnutBody = Design("body CUTOUT ", s_board, s_walnut, s_cnc);
-        AttachmentCandidate[] all = [body, top, walnutBody];
+        AttachmentCandidate sharedBody = Design("Body cutout", null, null, s_cnc);
+        AttachmentCandidate sharedTop = Design("Top cutout", null, null, s_cnc);
+        AttachmentCandidate sharedGlue = Design("Clamp jig", null, null, s_glue);
+        AttachmentCandidate productBody = Design("Body cutout", s_board, null, s_cnc);
+        AttachmentCandidate walnutBody = Design("Walnut body", s_board, s_walnut, s_cnc);
+        AttachmentCandidate[] all = [sharedBody, sharedTop, sharedGlue, productBody, walnutBody];
 
-        IReadOnlyList<ResolvedAttachment> walnut = AttachmentResolver.Resolve(s_board, s_walnut, [s_cnc], all);
-        IReadOnlyList<ResolvedAttachment> cherry = AttachmentResolver.Resolve(s_board, s_cherry, [s_cnc], all);
+        IReadOnlyList<ResolvedAttachment> walnut = AttachmentResolver.Resolve(s_board, s_walnut, [s_cnc, s_glue], all);
+        IReadOnlyList<ResolvedAttachment> cherry = AttachmentResolver.Resolve(s_board, s_cherry, [s_cnc, s_glue], all);
+        IReadOnlyList<ResolvedAttachment> tray = AttachmentResolver.Resolve(s_tray, Guid.NewGuid(), [s_cnc, s_glue], all);
 
-        Assert.Equal([walnutBody.Id, top.Id], Ids(walnut));
+        // Variant files replace the product's and the shared files at CNC cutout; the glue stage has only shared files.
+        Assert.Equal(new[] { walnutBody.Id, sharedGlue.Id }.Order(), Ids(walnut).Order());
         Assert.Equal(AttachmentScope.VariantStage, walnut.Single(item => item.Id == walnutBody.Id).Scope);
-        Assert.Equal([body.Id, top.Id], Ids(cherry));
+        Assert.Equal(AttachmentScope.SharedStage, walnut.Single(item => item.Id == sharedGlue.Id).Scope);
+
+        // The product's own file replaces both shared files at CNC cutout, even the one with another title.
+        Assert.Equal(new[] { productBody.Id, sharedGlue.Id }.Order(), Ids(cherry).Order());
+        Assert.Equal(AttachmentScope.ProductStage, cherry.Single(item => item.Id == productBody.Id).Scope);
+
+        // A product with no files of its own gets every shared file, labelled as shared.
+        Assert.Equal(new[] { sharedBody.Id, sharedTop.Id, sharedGlue.Id }.Order(), Ids(tray).Order());
+        Assert.All(tray, item => Assert.Equal(AttachmentScope.SharedStage, item.Scope));
+    }
+
+    [Fact]
+    public void Resolve_ArchivedOverride_FallsBackToTheNextSet()
+    {
+        AttachmentCandidate shared = Design("Body cutout", null, null, s_cnc);
+        AttachmentCandidate archivedProduct = Design("Body cutout", s_board, null, s_cnc) with { IsArchived = true };
+
+        IReadOnlyList<ResolvedAttachment> resolved = AttachmentResolver.Resolve(s_board, s_cherry, [s_cnc], [shared, archivedProduct]);
+
+        Assert.Equal([shared.Id], Ids(resolved));
+    }
+
+    [Fact]
+    public void Resolve_NoDesigns_LeavesSopsUnchanged()
+    {
+        AttachmentCandidate sop = Sop("Clamp safety", null, s_glue);
+
+        Assert.Equal([sop.Id], Ids(AttachmentResolver.Resolve(s_board, s_cherry, [s_cnc, s_glue], [sop])));
+    }
+
+    [Fact]
+    public void Resolve_SharedDesignOfAnotherWorkflow_NeverApplies()
+    {
+        AttachmentCandidate other = Design("Body cutout", null, null, s_otherWorkflowStage);
+
+        Assert.Empty(AttachmentResolver.Resolve(s_board, s_cherry, [s_cnc], [other]));
     }
 
     [Fact]
@@ -195,7 +235,7 @@ public sealed class ProductionAttachmentPolicyTests
     private static Result<AttachmentFileType> Validate(AttachmentKind kind, string name, byte[] content) =>
         AttachmentFilePolicy.Validate(kind, name, content.Length, content, Limit);
 
-    private static AttachmentCandidate Design(string title, Guid product, Guid? variant, Guid stage) =>
+    private static AttachmentCandidate Design(string title, Guid? product, Guid? variant, Guid stage) =>
         new(Guid.NewGuid(), AttachmentKind.Design, title, product, variant, stage, false);
 
     private static AttachmentCandidate Sop(string title, Guid? product, Guid? stage) =>

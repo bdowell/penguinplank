@@ -95,6 +95,48 @@ public sealed class AttachmentManagerTests : IDisposable
         Assert.Empty(page.FindAll(".attachment-replace"));
     }
 
+    [Fact]
+    public void Workflow_OwnerUploadsASharedVectricDesignForAStage()
+    {
+        Guid workflow = Guid.NewGuid();
+        IRenderedComponent<AttachmentManager> page = RenderWorkflow(workflow, isOwner: true);
+
+        Assert.Equal("Shared stage files", page.Find("#attachments-heading").TextContent.Trim());
+        Assert.Contains("unless the product or variant has its own CNC files", page.Find("#attachments-help").TextContent, StringComparison.Ordinal);
+        Assert.Equal(["Sop", "Design"], page.FindAll("#attachment-kind option").Select(option => option.GetAttribute("value")));
+        Assert.Empty(page.FindAll("#attachment-variant"));
+        page.Find("#attachment-kind").Change("Design");
+        page.Find("#attachment-title").Change("Body cutout");
+        page.Find("#attachment-stage").Change(s_cnc.ToString());
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary([1, 2, 3, 4], "body.crv"));
+        page.Find("#attachment-upload").Submit();
+
+        Assert.Empty(page.FindAll("#attachment-variant"));
+        (NewAttachment attachment, _) = Assert.Single(_api.Created);
+        Assert.Equal(new NewAttachment("Design", "Body cutout", "body.crv", null, null, s_cnc), attachment);
+    }
+
+    [Fact]
+    public void Workflow_SopIsStillTheDefaultAndNeedsAStage()
+    {
+        IRenderedComponent<AttachmentManager> page = RenderWorkflow(Guid.NewGuid(), isOwner: true);
+
+        page.Find("#attachment-title").Change("Clamp safety");
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary("%PDF-1.4"u8.ToArray(), "clamps.pdf"));
+        page.Find("#attachment-upload").Submit();
+
+        Assert.Empty(_api.Created);
+        page.Find("#attachment-stage").Change(s_cnc.ToString());
+        page.Find("#attachment-upload").Submit();
+        Assert.Equal("Sop", Assert.Single(_api.Created).Attachment.Kind);
+    }
+
+    private IRenderedComponent<AttachmentManager> RenderWorkflow(Guid workflowId, bool isOwner) =>
+        _context.Render<AttachmentManager>(parameters => parameters
+            .Add(manager => manager.WorkflowId, workflowId)
+            .Add(manager => manager.Stages, [new AttachmentStageChoice(s_cnc, "CNC cutout")])
+            .Add(manager => manager.IsOwner, isOwner));
+
     private IRenderedComponent<AttachmentManager> Render(bool isOwner) =>
         _context.Render<AttachmentManager>(parameters => parameters
             .Add(manager => manager.ProductId, s_product)

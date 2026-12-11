@@ -4,22 +4,22 @@ namespace PenguinPlank.Domain.Production;
 /// <summary>Where an attachment applies, as shown beside it.</summary>
 public enum AttachmentScope
 {
-    /// <summary>A design file for one variant of a product, at one stage. It overrides the product's file of the same title.</summary>
+    /// <summary>A design file for one variant of a product, at one stage. The variant's files replace the product's and the workflow's files at that stage.</summary>
     VariantStage = 0,
 
-    /// <summary>A design file or SOP for a product at one stage.</summary>
+    /// <summary>A design file or SOP for a product at one stage. The product's design files replace the workflow's shared ones at that stage.</summary>
     ProductStage = 1,
 
     /// <summary>An SOP for the whole product.</summary>
     Product = 2,
 
-    /// <summary>An SOP for a workflow stage, shared by every product that uses the workflow.</summary>
+    /// <summary>A design file or SOP for a workflow stage, shared by every product that uses the workflow.</summary>
     SharedStage = 3,
 }
 
 /// <summary>The requested place of a new attachment.</summary>
 /// <param name="Kind">Design file or SOP.</param>
-/// <param name="ProductId">The product, or <see langword="null"/> for a shared stage SOP.</param>
+/// <param name="ProductId">The product, or <see langword="null"/> for a shared workflow stage file.</param>
 /// <param name="VariantId">The variant of a design override, or <see langword="null"/>.</param>
 /// <param name="WorkflowStageId">The workflow stage, or <see langword="null"/> for a whole-product SOP.</param>
 public sealed record AttachmentPlacement(AttachmentKind Kind, Guid? ProductId, Guid? VariantId, Guid? WorkflowStageId);
@@ -34,8 +34,9 @@ public static class AttachmentScopePolicy
     public const int MaximumFileNameLength = 255;
 
     /// <summary>
-    /// Decides the scope. A design needs a product and a stage, and may name a variant. An SOP needs a product, a stage,
-    /// or both, and never a variant.
+    /// Decides the scope. A design needs a stage; with a product it is the product's file, with a variant as well it is the
+    /// variant's file, and without a product it is shared by the stage's workflow. An SOP needs a product, a stage, or both,
+    /// and never a variant.
     /// </summary>
     /// <param name="placement">The requested place.</param>
     /// <returns>The scope, or a validation failure.</returns>
@@ -47,12 +48,17 @@ public static class AttachmentScopePolicy
         bool hasStage = placement.WorkflowStageId is Guid stage && stage != Guid.Empty;
         if (placement.Kind == AttachmentKind.Design)
         {
-            if (!hasProduct || !hasStage)
+            if (!hasStage)
             {
-                return Result.Failure<AttachmentScope>(ErrorCode.Validation, "A CNC design file needs a product and the workflow stage it is used at.");
+                return Result.Failure<AttachmentScope>(ErrorCode.Validation, "A CNC design file needs the workflow stage it is used at.");
             }
 
-            return Result.Success(hasVariant ? AttachmentScope.VariantStage : AttachmentScope.ProductStage);
+            if (hasVariant && !hasProduct)
+            {
+                return Result.Failure<AttachmentScope>(ErrorCode.Validation, "A variant's CNC design file needs its product.");
+            }
+
+            return Result.Success(hasVariant ? AttachmentScope.VariantStage : hasProduct ? AttachmentScope.ProductStage : AttachmentScope.SharedStage);
         }
 
         if (placement.Kind != AttachmentKind.Sop)

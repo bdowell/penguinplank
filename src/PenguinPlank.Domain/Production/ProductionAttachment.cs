@@ -4,7 +4,7 @@ namespace PenguinPlank.Domain.Production;
 /// <summary>What a production attachment holds.</summary>
 public enum AttachmentKind
 {
-    /// <summary>A CNC design file for one workflow stage of a product, optionally for one variant.</summary>
+    /// <summary>A CNC design file for one workflow stage: shared by the workflow, or for a product, optionally for one variant.</summary>
     Design = 0,
 
     /// <summary>A standard operating procedure: for a whole product, one stage of a product, or one shared workflow stage.</summary>
@@ -19,7 +19,7 @@ public enum AttachmentKind
 /// <remarks>
 /// The scope is one of: a product's stage design (<see cref="ProductId"/> and <see cref="WorkflowStageId"/>, with
 /// <see cref="VariantId"/> for a variant override), a product SOP (<see cref="ProductId"/> only), a product stage SOP
-/// (<see cref="ProductId"/> and <see cref="WorkflowStageId"/>), or a shared stage SOP (<see cref="WorkflowStageId"/> only).
+/// (<see cref="ProductId"/> and <see cref="WorkflowStageId"/>), or a shared stage design or SOP (<see cref="WorkflowStageId"/> only).
 /// <see cref="AttachmentScopePolicy"/> decides which combinations are valid.
 /// </remarks>
 public class ProductionAttachment : VersionedEntity
@@ -30,13 +30,13 @@ public class ProductionAttachment : VersionedEntity
     /// <summary>Gets or sets the descriptive title shown to workers.</summary>
     public string Title { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the product, or <see langword="null"/> for a shared workflow stage SOP.</summary>
+    /// <summary>Gets or sets the product, or <see langword="null"/> for a shared workflow stage file.</summary>
     public Guid? ProductId { get; set; }
 
     /// <summary>Gets or sets the variant a design overrides the product's file for, or <see langword="null"/>.</summary>
     public Guid? VariantId { get; set; }
 
-    /// <summary>Gets or sets the workflow of <see cref="WorkflowStageId"/>, kept so shared SOPs can be listed per workflow.</summary>
+    /// <summary>Gets or sets the workflow of <see cref="WorkflowStageId"/>, kept so shared stage files can be listed per workflow.</summary>
     public Guid? ProductionWorkflowId { get; set; }
 
     /// <summary>Gets or sets the workflow stage, or <see langword="null"/> for a whole-product SOP.</summary>

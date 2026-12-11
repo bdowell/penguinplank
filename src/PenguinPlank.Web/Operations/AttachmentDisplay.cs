@@ -84,6 +84,25 @@ public static class AttachmentDisplay
         };
     }
 
+    /// <summary>Says which set a batch's CNC design file comes from, or <see langword="null"/> for an SOP.</summary>
+    /// <param name="item">The batch's attachment.</param>
+    /// <returns>"Variant override", "Product file" or "Shared workflow file".</returns>
+    public static string? SourceLabel(BatchAttachmentResponse item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!string.Equals(item.Attachment.Kind, "Design", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return item.Scope switch
+        {
+            "VariantStage" => "Variant override",
+            "ProductStage" => "Product file",
+            _ => "Shared workflow file",
+        };
+    }
+
     /// <summary>Describes a version: its number, file name, size and upload date.</summary>
     /// <param name="version">The version.</param>
     /// <returns>For example "v2 · body.c2d · 1.2 MB · uploaded 9 Dec 2026".</returns>

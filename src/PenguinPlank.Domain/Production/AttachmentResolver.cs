@@ -4,7 +4,7 @@ namespace PenguinPlank.Domain.Production;
 /// <param name="Id">The attachment.</param>
 /// <param name="Kind">Design file or SOP.</param>
 /// <param name="Title">Its title.</param>
-/// <param name="ProductId">Its product, or <see langword="null"/> for a shared stage SOP.</param>
+/// <param name="ProductId">Its product, or <see langword="null"/> for a shared stage file.</param>
 /// <param name="VariantId">Its variant, for a design override.</param>
 /// <param name="WorkflowStageId">Its stage, or <see langword="null"/> for a whole-product SOP.</param>
 /// <param name="IsArchived">Whether it is archived.</param>
@@ -19,10 +19,12 @@ public sealed record ResolvedAttachment(Guid Id, AttachmentScope Scope);
 public static class AttachmentResolver
 {
     /// <summary>
-    /// Picks the current attachments for the variant. A variant's design replaces the product's design with the same title
-    /// at the same stage, so "Body cutout" for the walnut variant is used instead of the product's "Body cutout", while the
-    /// product's "Top cutout" still applies. Designs of other variants and of other products never apply. Every SOP for the
-    /// product, for its stages, and shared by its workflow's stages applies. Archived attachments are not picked.
+    /// Picks the current attachments for the variant. CNC design files are chosen per stage as one set, the most specific
+    /// that exists: the variant's files for the stage, else the product's files for the stage, else the files the workflow
+    /// shares for the stage. So a product with its own "Body cutout" at CNC cutout does not also get the workflow's shared
+    /// files there, and a variant with its own files gets only those. Designs of other variants, other products and other
+    /// workflows never apply. Every SOP for the product, for its stages, and shared by its workflow's stages applies.
+    /// Archived attachments are not picked, so archiving every override falls back to the next set.
     /// </summary>
     /// <param name="productId">The variant's product.</param>
     /// <param name="variantId">The variant.</param>
@@ -45,15 +47,16 @@ public static class AttachmentResolver
             }
         }
 
-        // A variant design overrides the product design of the same title at the same stage.
-        var overridden = new HashSet<(Guid?, string)>(picked
-            .Where(item => item.Scope == AttachmentScope.VariantStage)
-            .Select(item => (item.Candidate.WorkflowStageId, Key(item.Candidate.Title))));
+        // Per stage, only the most specific set of design files applies: variant, then product, then shared.
+        Dictionary<Guid, int> bestDesign = picked
+            .Where(item => item.Candidate.Kind == AttachmentKind.Design)
+            .GroupBy(item => item.Candidate.WorkflowStageId ?? Guid.Empty)
+            .ToDictionary(group => group.Key, group => group.Min(item => Specificity(item.Scope)));
         return
         [
             .. picked
-                .Where(item => !(item.Candidate.Kind == AttachmentKind.Design && item.Scope == AttachmentScope.ProductStage
-                    && overridden.Contains((item.Candidate.WorkflowStageId, Key(item.Candidate.Title)))))
+                .Where(item => item.Candidate.Kind != AttachmentKind.Design
+                    || Specificity(item.Scope) == bestDesign[item.Candidate.WorkflowStageId ?? Guid.Empty])
                 .OrderBy(item => item.Candidate.WorkflowStageId is null ? 0 : 1)
                 .ThenBy(item => item.Candidate.WorkflowStageId)
                 .ThenBy(item => item.Candidate.Kind)
@@ -87,10 +90,16 @@ public static class AttachmentResolver
             AttachmentScope.VariantStage when candidate.ProductId == productId && candidate.VariantId == variantId && stageApplies => scope,
             AttachmentScope.ProductStage when candidate.ProductId == productId && stageApplies => scope,
             AttachmentScope.Product when candidate.ProductId == productId && candidate.Kind == AttachmentKind.Sop => scope,
-            AttachmentScope.SharedStage when stageApplies && candidate.Kind == AttachmentKind.Sop => scope,
+            AttachmentScope.SharedStage when stageApplies => scope,
             _ => null,
         };
     }
 
-    private static string Key(string title) => title.Trim().ToUpperInvariant();
+    // Lower is more specific.
+    private static int Specificity(AttachmentScope scope) => scope switch
+    {
+        AttachmentScope.VariantStage => 0,
+        AttachmentScope.ProductStage => 1,
+        _ => 2,
+    };
 }

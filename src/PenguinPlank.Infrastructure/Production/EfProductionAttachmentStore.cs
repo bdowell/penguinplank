@@ -166,8 +166,9 @@ public sealed class EfProductionAttachmentStore : IProductionAttachmentStore
         {
             BatchAttachmentAssignment? assignment = assigned.FirstOrDefault(item => item.ProductionAttachmentId == view.Id);
             AttachmentVersionView? version = assignment is null ? null : view.Versions.FirstOrDefault(item => item.Id == assignment.ProductionAttachmentVersionId);
+            bool stillApplies = applies.TryGetValue(view.Id, out AttachmentScope scope);
             items.Add(new BatchAttachmentView(view, version, assignment?.CreatedAtUtc, assignment?.AssignedByUserId, assignment?.IsExplicit ?? false,
-                applies.TryGetValue(view.Id, out AttachmentScope scope) ? scope : view.Scope));
+                stillApplies ? scope : view.Scope, stillApplies));
         }
 
         return new BatchAttachmentsView(batchId, batch.ProductName, batch.VariantLabel,
@@ -302,7 +303,9 @@ public sealed class EfProductionAttachmentStore : IProductionAttachmentStore
 
     private static async Task<IReadOnlyList<ResolvedAttachment>> ResolveAsync(PenguinPlankDbContext db, Guid productId, Guid variantId, Guid workflowId, CancellationToken cancellationToken)
     {
-        Guid[] stageIds = [.. await db.WorkflowStages.AsNoTracking().Where(stage => stage.ProductionWorkflowId == workflowId)
+        // A removed (retired) stage is not part of new batches, so its files are not given to them.
+        Guid[] stageIds = [.. await db.WorkflowStages.AsNoTracking()
+            .Where(stage => stage.ProductionWorkflowId == workflowId && stage.SequenceOrder != WorkflowStage.RetiredSequenceOrder)
             .Select(stage => stage.Id).ToListAsync(cancellationToken).ConfigureAwait(false)];
         List<AttachmentCandidate> candidates = await db.ProductionAttachments.AsNoTracking()
             .Where(item => item.ProductId == productId || (item.ProductId == null && item.ProductionWorkflowId == workflowId))
