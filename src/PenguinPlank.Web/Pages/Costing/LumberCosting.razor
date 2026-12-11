@@ -141,7 +141,12 @@
                         <button id="recipe-save" type="button" class="btn btn-primary" disabled="@(_busy || _mustReload)" @onclick="SaveRecipeAsync">Save recipe</button>
                         @if (_eTag is not null && !_mustReload)
                         {
-                            <button type="button" class="btn btn-outline-primary" disabled="@_busy" @onclick="AddToOrder">Add saved recipe to order</button>
+                            <button id="recipe-add-to-order" type="button" class="btn btn-outline-primary" disabled="@(_busy || IsDirty)"
+                                    aria-describedby="@(IsDirty ? "recipe-add-to-order-reason" : null)" @onclick="AddToOrder">Add saved recipe to order</button>
+                            @if (IsDirty)
+                            {
+                                <span id="recipe-add-to-order-reason" class="small text-warning-emphasis">Save your changes first. Orders use the saved recipe.</span>
+                            }
                             @if (_addedToPlan)
                             {
                                 <a id="planning-link" class="btn btn-link" href="order-planning">Open Order Planning</a>
@@ -164,19 +169,25 @@
                     <p class="text-danger mt-3 mb-0" role="alert">Reload the recipe before saving.</p>
                     <button type="button" class="btn btn-outline-danger btn-sm mt-2 align-self-start" disabled="@_busy" @onclick="ReloadRecipeAsync">Reload the recipe</button>
                 }
-                <dl class="row mt-3 mb-0" id="recipe-totals">
-                    <dt class="col-sm-6 col-md-5 fw-normal text-body-secondary">Board feet per product, including waste</dt>
-                    <dd class="col-sm-6 col-md-7 mb-1"><strong id="recipe-board-feet">@BoardFeetSummary(totals)</strong></dd>
-                    <dt class="col-sm-6 col-md-5 fw-normal text-body-secondary">Estimated lumber cost per product</dt>
-                    <dd class="col-sm-6 col-md-7 mb-1">
-                        <strong id="recipe-cost">@CostSummary(totals)</strong>
-                        @if (totals.BoardFeet is not null && totals.CostIsIncomplete)
-                        {
-                            <span id="recipe-cost-incomplete" class="badge text-bg-warning ms-1">Incomplete: @IncompleteReason(totals)</span>
-                        }
-                    </dd>
-                </dl>
-                <p id="recipe-totals-note" class="form-text mb-0">Estimates use finished volume plus the waste allowance.</p>
+                <div id="recipe-totals" class="row g-2 mt-3">
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <div id="recipe-board-feet-tile" class="card card-body dash-stat recipe-result h-100">
+                            <span class="dash-stat-label">Board feet per product, including waste</span>
+                            <span id="recipe-board-feet" class="@(totals.BoardFeet is null ? null : "dash-stat-value")">@BoardFeetSummary(totals)</span>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <div id="recipe-cost-tile" class="card card-body dash-stat recipe-result h-100">
+                            <span class="dash-stat-label">Estimated lumber cost per product</span>
+                            <span id="recipe-cost" class="@(totals.BoardFeet is null || totals.Cost is null ? null : "dash-stat-value")">@CostSummary(totals)</span>
+                            @if (totals.BoardFeet is not null && totals.CostIsIncomplete)
+                            {
+                                <span id="recipe-cost-incomplete" class="badge text-bg-warning text-wrap text-start align-self-start mt-1">Incomplete: @IncompleteReason(totals)</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <p id="recipe-totals-note" class="form-text mt-2 mb-0">Estimates use finished volume plus the waste allowance.</p>
             </div>
             <form id="recipe-form" novalidate @onsubmit="SaveRecipeAsync" @onsubmit:preventDefault>
                 @if (_validationShown && issues.Count > 0)
@@ -192,14 +203,10 @@
                     <RecipePartEditor @key="part" Part="part" Index="partIndex" Woods="_woods" Disabled="_busy"
                                       CanRemove="@(_draft.Parts.Count > 1)" ShowValidation="_validationShown"
                                       Issues="@(issues.Where(issue => issue.PartIndex == partIndex).ToList())"
-                                      OnChanged="OnRecipeChanged" OnRemove="RemovePart" />
+                                      OnChanged="OnRecipeChanged" OnRemove="RemovePart" TotalBoardFeet="totals.BoardFeet" />
                 }
                 <button type="button" class="btn btn-outline-secondary" disabled="@(_busy || _draft.Parts.Count >= RecipeChecks.MaximumParts)" @onclick="AddPartAsync">Add part</button>
             </form>
-            @if (_eTag is not null && !_mustReload)
-            {
-                <p class="form-text mt-3">Adding to the order uses the saved recipe. Save changes first.</p>
-            }
         </section>
     }
 </div>
