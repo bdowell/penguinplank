@@ -22,7 +22,7 @@ Browser-only change to `src/PenguinPlank.Web/Pages/Placeholders/SettingsEditor.r
   - Ensure `dotnet format PenguinPlank.sln --verify-no-changes`, `dotnet build PenguinPlank.sln -warnaserror` and the whole UnitTests project pass. Ask the user if questions arise.
   - _Requirements: 5.3_
 
-- [-] 4. Polish headings, help text and rate formatting
+- [x] 4. Polish headings, help text and rate formatting
   - Make the group headings visibly larger and bolder than the field labels (scoped CSS or Bootstrap classes).
   - Region and units and Media uploads: one "Saved for later use and not applied yet." note under the heading, referenced by every input in the group through `aria-describedby`, with no per-field copies. Costing defaults keeps per-field notes (the two rates "Saved for later use and not applied yet.", recipe waste "Applies to new recipe parts.").
   - Show the labor and overhead rates with 2 to 6 decimals (format "0.00####", invariant culture for the input value) and keep stored precision on save.
