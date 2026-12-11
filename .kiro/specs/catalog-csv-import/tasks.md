@@ -160,7 +160,7 @@ Conventions used below:
     - Add example tests for the type suggestion cases `Bread Board`, `Charcuterie`, `Tray`, blank, and `  cutting board  `, and mapper examples from the fixture (blank-SKU Cherry keychain row, equal-Title products, mismatched Handle and Title, leading-zero barcode).
     - _Requirements: 4.13, 6.16, 7.4, 19.9, 20.9_
 
-- [ ] 7. Implement the planner, plan model, and apply-side pure policies in Domain
+- [x] 7. Implement the planner, plan model, and apply-side pure policies in Domain
   - [x] 7.1 Define the plan model, catalog facts, and decisions
     - Add `ImportRowOutcome`, `FieldDiff`, `ImportPlanRow`, `ProductDisposition`, `SkuSuggestion`, `TypeTrackingRow`, `ImportPlan`, `ImportDecisions`, `ImportCatalogFacts`, `ExistingProductFact`, `ExistingVariantFact`, `ExistingMappingFact`, `ExistingExternalRefFact`, `StaleRow`, and `ApplyExpectation` as immutable records.
     - _Requirements: 5.1, 5.6, 7.3, 7.7_
@@ -215,11 +215,11 @@ Conventions used below:
     - Cover the parse result, candidates, plan, serialized content and plan, messages, the report, audit summaries built from the plan, and captured log lines (the log and stored-table checks are repeated against real services in task 16.7).
     - **Validates: Requirements 2.11, 5.5, 7.16**
 
-- [ ]* 8. Checkpoint - Domain import logic verified
+- [x]* 8. Checkpoint - Domain import logic verified
   - Prerequisites: all of tasks 1 to 7 are complete. Create-form tasks in task 14 run in parallel and are not prerequisites, but if any are already done their tests are part of this run.
   - Run `dotnet format PenguinPlank.sln --verify-no-changes`, `dotnet build PenguinPlank.sln --configuration Release -warnaserror`, and the UnitTests project. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 9. Implement the Application boundaries, error codes, and use cases
+- [x] 9. Implement the Application boundaries, error codes, and use cases
   - [x] 9.1 Add the import error codes and `CatalogImportOptions`
     - Add `ErrorCode` members `ImportFileRejected = 13`, `ImportPreviewNotFound = 14`, `ImportStalePreview = 15`, `ImportApplyRejected = 16`, `ImportAlreadyApplied = 17` (never renumber existing members) and map them in `ErrorCodeHttpMapping` (400, 404, 409, 409, 409). Update the existing exhaustive-mapping test.
     - Add `CatalogImportOptions` (`MaxFileBytes`, `MaxRecords`, `MaxColumns`, `MaxFieldLength`, `PreviewRetentionHours`, `PurgeIntervalMinutes`, `PurgeBatchSize`) with validation that every value is positive, and a mapper to `CsvLimits`.
@@ -249,7 +249,7 @@ Conventions used below:
     - Use fakes for the stores, writer, mapping store, `ITransactionRunner`, idempotency store, and `FakeTimeProvider`. Cover success, file rejection, unknown connection, non-Shopify connection, missing key, expired preview, unconfirmed Types, count mismatch, stale preview, catalog rule failure with rollback result, duplicate apply, cancellation, failed dependency, failure-audit-after-rollback, and the update builder sending every unchanged field.
     - _Requirements: 8.2, 8.3, 8.5, 8.6, 8.13, 9.1, 9.3, 9.7, 12.3, 19.1_
 
-- [ ] 10. Implement the Infrastructure stores and transaction support
+- [x] 10. Implement the Infrastructure stores and transaction support
   - [x] 10.1 Implement `EfImportPreviewStore` and the stored blob format
     - Gzip-compressed UTF-8 JSON (`JsonSerializerDefaults.Web`, enums as strings, decimals as invariant strings) with `FormatVersion`. Implement save, get, content and plan reads, decisions save under row version, `TryClaimForApplyAsync` using `ExecuteUpdateAsync ... WHERE Status = 'Active' AND ExpiresAtUtc > @now`, `MarkAppliedAsync` (status and blob deletion), and batched `PurgeExpiredAsync` that also expires `Applying` rows past expiry.
     - _Requirements: 7.14, 7.16, 8.11, 13.9_
@@ -342,11 +342,11 @@ Conventions used below:
     - Wrap in the existing `OwnerOnly` component so Staff direct navigation shows the access-denied message. Implement the state machine `Idle`, `Uploading`, `Reviewing`, `Confirming`, `Applying`, `Applied`, `ApplyUnknown`, `ApplyRejected`. Generate one idempotency key per confirmed apply and keep it in page state. Disable apply while in progress. After connectivity loss show "result unknown" and retry with the same key (and offer run-id lookup), never starting a new apply. Show stale, expired, and rejected results with the affected rows and an offer to create a new preview.
     - _Requirements: 13.5, 17.9, 17.10, 17.11, 17.12, 17.13_
 
-- [ ]* 15. Checkpoint - Blazor client builds and unit tests pass
+- [x]* 15. Checkpoint - Blazor client builds and unit tests pass
   - Prerequisites: all of tasks 1 to 14 are complete, which includes the Create forms (14.2 to 14.9) and the import-dependent client work (14.1, 14.10 to 14.12), and therefore the whole import API (task 12).
   - Run `dotnet format PenguinPlank.sln --verify-no-changes`, `dotnet build PenguinPlank.sln --configuration Release -warnaserror`, and the UnitTests project. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 16. Add integration, component, and browser tests
+- [x] 16. Add integration, component, and browser tests
   - [x] 16.1 Write bUnit tests for the three Create forms
     - With fake `ICatalogApiClient`: problems listed in a `role="alert"` region and first invalid field focused with no request sent; submit disabled and `aria-busy` while saving; connectivity loss keeps values and the same key and offers a retry; validation errors keep values; `DuplicateSku` and `DuplicatePieceCode` appear beside their fields and focus them; the Draft and tracking-mode statements; selectors list only eligible products and variants; the forms are available to Staff and Owner.
     - _Requirements: 14.3, 14.5, 14.6, 14.7, 14.9, 14.10, 15.3, 15.5, 15.8, 16.2, 16.5, 16.7, 19.5_
