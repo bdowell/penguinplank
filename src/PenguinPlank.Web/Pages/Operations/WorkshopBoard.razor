@@ -305,7 +305,7 @@
     }
 
     // The badges of a row, from the species lookup read when the page opened.
-    private WoodBadgeSet WoodBadgesFor(QueueRow row) => WoodBadgeBuilder.Build(row.Wood, _woodSpecies);
+    private WoodBadgeSet WoodBadgesFor(QueueRow row) => WoodBadgeBuilder.Build(row.Wood, _woodSpecies, row.VariantName);
 
     // Reads only the species lookup. A failure keeps no names, so no badges show, and the queue itself is unaffected.
     private async Task LoadWoodSpeciesAsync()

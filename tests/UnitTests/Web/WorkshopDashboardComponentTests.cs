@@ -540,6 +540,47 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Workshop_NoRecordedWoodAndSpeciesInName_ShowsTheNameDerivedBadgeInTableAndBoardAsync()
+    {
+        await SignInAsync("Staff");
+        _catalog.VariantName = "Small / Cherry";
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Cherry", Assert.Single(page.Find($"#queue-{s_readyLineId:N}").QuerySelectorAll(".wood-badge.wood-cherry")).TextContent), TimeSpan.FromSeconds(5));
+        page.Find("#view-board").Click();
+        Assert.Equal("Cherry", Assert.Single(page.Find($"#card-{s_readyLineId:N}").QuerySelectorAll(".wood-badge.wood-cherry")).TextContent);
+    }
+
+    [Fact]
+    public async Task Workshop_RecordedWoodAndSpeciesInName_ShowsOnlyTheCompositionBadgesAsync()
+    {
+        await SignInAsync("Staff");
+        Guid walnut = Guid.NewGuid();
+        _catalog.VariantName = "Small / Cherry";
+        _catalog.VariantWood = [new WoodComponentContract { WoodSpeciesId = walnut, Proportion = 100m }];
+        _catalog.WoodResults.Enqueue(ApiResult.Success<IReadOnlyList<WoodSpeciesNameResponse>>([new WoodSpeciesNameResponse { Id = walnut, Name = "Walnut", IsArchived = false }]));
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Walnut", Assert.Single(page.Find($"#queue-{s_readyLineId:N}").QuerySelectorAll(".wood-badge")).TextContent), TimeSpan.FromSeconds(5));
+        Assert.Empty(page.FindAll(".wood-cherry"));
+    }
+
+    [Fact]
+    public async Task Workshop_LookupFailsButNameHasSpeciesWord_ShowsTheBadgeAndTheNoticeAsync()
+    {
+        await SignInAsync("Staff");
+        _catalog.VariantName = "Small / Cherry";
+        _catalog.WoodResults.Enqueue(ApiResult.Failure<IReadOnlyList<WoodSpeciesNameResponse>>(Error(ApiErrorKind.Connectivity)));
+
+        IRenderedComponent<WorkshopBoard> page = _context.Render<WorkshopBoard>();
+
+        await page.WaitForAssertionAsync(() => Assert.Contains("Wood badges are unavailable right now.", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        Assert.Single(page.Find($"#queue-{s_readyLineId:N}").QuerySelectorAll(".wood-badge.wood-cherry"));
+    }
+
+    [Fact]
     public async Task Workshop_WoodLookupFails_ShowsNoBadgesButKeepsTheProgressIndicatorAsync()
     {
         await SignInAsync("Staff");
@@ -932,6 +973,8 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     {
         public IReadOnlyList<WoodComponentContract> VariantWood { get; set; } = [];
 
+        public string? VariantName { get; set; } = "Plank";
+
         public Queue<ApiResult<IReadOnlyList<WoodSpeciesNameResponse>>> WoodResults { get; } = new();
 
         public int WoodCalls { get; private set; }
@@ -946,7 +989,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
                         VariantId = s_variantId,
                         ProductId = s_productId,
                         Sku = "SKU-1",
-                        Name = "Plank",
+                        Name = VariantName,
                         TrackingMode = "Quantity",
                         UnitOfMeasure = "each",
                         Currency = "USD",
