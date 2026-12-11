@@ -59,7 +59,7 @@ public sealed class StageAdvanceButtonComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task Click_Success_RaisesOnAdvancedAndClearsBusy()
+    public async Task Click_Success_RaisesOnAdvancedAndClearsBusyAsync()
     {
         AdvanceOutcome? raised = null;
         IRenderedComponent<StageAdvanceButton> cut = Render(Row(QueueReadiness.Ready), outcome => raised = outcome);
@@ -76,7 +76,7 @@ public sealed class StageAdvanceButtonComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task Click_WhilePending_ShowsBusyAndIgnoresSecondClick()
+    public async Task Click_WhilePending_ShowsBusyAndIgnoresSecondClickAsync()
     {
         var pending = new TaskCompletionSource<AdvanceOutcome>();
         _service.Next = _ => pending.Task;
@@ -98,7 +98,7 @@ public sealed class StageAdvanceButtonComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task TryAgain_AfterConnectivityLoss_ReusesTheSameKeyAndClearsError()
+    public async Task TryAgain_AfterConnectivityLoss_ReusesTheSameKeyAndClearsErrorAsync()
     {
         int calls = 0;
         _service.Next = _ => Task.FromResult(++calls == 1 ? Failure(AdvanceFailure.Connectivity, ApiErrorKind.Connectivity) : Success());
@@ -120,7 +120,7 @@ public sealed class StageAdvanceButtonComponentTests : IDisposable
     }
 
     [Fact]
-    public async Task Click_StaleVersion_ShowsMessageAndRefreshRaisesOnRefresh()
+    public async Task Click_StaleVersion_ShowsMessageAndRefreshRaisesOnRefreshAsync()
     {
         _service.Next = _ => Task.FromResult(Failure(AdvanceFailure.Stale, ApiErrorKind.StaleVersion));
         int refreshed = 0;

@@ -12,7 +12,7 @@ public sealed class LineAdvanceServiceTests
     private static readonly Guid s_next = Guid.NewGuid();
 
     [Fact]
-    public async Task AdvanceAsync_Success_ReturnsProgressAndBuildsRequest()
+    public async Task AdvanceAsync_Success_ReturnsProgressAndBuildsRequestAsync()
     {
         var progress = new LineProgressResponse { LineId = s_lineId, ETag = "new" };
         var api = new TransitionOnlyClient(ApiResult.Success(progress));
@@ -38,7 +38,7 @@ public sealed class LineAdvanceServiceTests
     }
 
     [Fact]
-    public async Task AdvanceAsync_BlankNoteAndReason_SendsNulls()
+    public async Task AdvanceAsync_BlankNoteAndReason_SendsNullsAsync()
     {
         var api = new TransitionOnlyClient(ApiResult.Success(new LineProgressResponse()));
         var service = new LineAdvanceService(api);
@@ -55,7 +55,7 @@ public sealed class LineAdvanceServiceTests
     [InlineData(ApiErrorKind.Validation, AdvanceFailure.Rejected)]
     [InlineData(ApiErrorKind.Conflict, AdvanceFailure.Rejected)]
     [InlineData(ApiErrorKind.Server, AdvanceFailure.Rejected)]
-    public async Task AdvanceAsync_ApiError_MapsFailureAndKeepsError(ApiErrorKind kind, AdvanceFailure expected)
+    public async Task AdvanceAsync_ApiError_MapsFailureAndKeepsErrorAsync(ApiErrorKind kind, AdvanceFailure expected)
     {
         var error = new ApiError(kind, null, null, "Title", "Detail", null);
         var service = new LineAdvanceService(new TransitionOnlyClient(ApiResult.Failure<LineProgressResponse>(error)));
@@ -69,7 +69,7 @@ public sealed class LineAdvanceServiceTests
     }
 
     [Fact]
-    public async Task AdvanceAsync_NoNextStage_RejectsWithoutCallingApi()
+    public async Task AdvanceAsync_NoNextStage_RejectsWithoutCallingApiAsync()
     {
         var api = new TransitionOnlyClient(ApiResult.Success(new LineProgressResponse()));
         var service = new LineAdvanceService(api);
