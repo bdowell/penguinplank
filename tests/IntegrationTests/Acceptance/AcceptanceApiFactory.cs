@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using PenguinPlank.Infrastructure.Persistence;
 
 namespace IntegrationTests.Acceptance;
@@ -54,6 +55,9 @@ public sealed class AcceptanceApiFactory : WebApplicationFactory<Program>, IAsyn
     /// (length ≥ 12, upper/lower/digit/non-alphanumeric, ≥ 4 unique characters).
     /// </summary>
     public const string OwnerPassword = "Owner!Bootstrap#2025";
+
+    /// <summary>The probe that records log entries containing a value a test is watching.</summary>
+    internal LogLeakProbe LogProbe { get; } = new();
 
     /// <summary>The throwaway media-store root, so a test can place or remove stored files.</summary>
     public string MediaRootPath => _mediaRootPath;
@@ -202,6 +206,14 @@ public sealed class AcceptanceApiFactory : WebApplicationFactory<Program>, IAsyn
         // reconciliation endpoints, so the production default of 30 requests per minute per user would throttle
         // the suite itself. Raise only this test host's limit; the limiter stays enabled.
         builder.UseSetting("RateLimiting:CostlyPermitLimit", "10000");
+
+        // A probe that records only the log entries containing a value a test is watching (requirement 19.8). The
+        // provider-specific rule lets it see every level, whatever the application's own log filters are.
+        builder.ConfigureLogging(logging =>
+        {
+            logging.AddProvider(LogProbe);
+            logging.AddFilter<LogLeakProbe>(null, LogLevel.Trace);
+        });
     }
 }
 
