@@ -21,7 +21,7 @@ Verified in code: only `DefaultRecipeWastePercent` is read outside the settings 
 #### Acceptance Criteria
 
 1. THE Settings_Page SHALL show three Settings_Groups in this order: "Region and units" (timezone, currency, default dimension unit), "Costing defaults" (default labor rate, default overhead rate, default recipe waste) and "Media uploads" (image and video size warning thresholds).
-2. THE Settings_Page SHALL give each Settings_Group a heading and an accessible group name.
+2. THE Settings_Page SHALL give each Settings_Group a heading and an accessible group name, and SHALL style the heading larger and bolder than the field labels so the groups are visually distinct.
 3. WHILE the screen is 992 px or wider, THE Settings_Page SHALL place the Settings_Groups in two columns, and below that width it SHALL stack them in one column.
 4. THE Settings_Page SHALL keep one form with one "Save settings" button that saves every setting in one request with the loaded version token.
 5. WHILE a save is running or the settings must be reloaded, THE Settings_Page SHALL disable every input in every Settings_Group.
@@ -49,6 +49,7 @@ Verified in code: only `DefaultRecipeWastePercent` is read outside the settings 
 2. THE Settings_Page SHALL keep the saved timezone selectable even when it is not in the common list.
 3. THE Settings_Page SHALL size each input to its content (for example a short field for the 3-letter currency code) instead of the full page width.
 4. THE Settings_Page SHALL show the recipe waste input with a "%" suffix and each size field with an "MB" suffix.
+5. THE Settings_Page SHALL show the labor and overhead rates with at least two and at most six decimals, trimming trailing zeros beyond two (0 shows as 0.00, 25.5 as 25.50, 12.123456 unchanged), and SHALL save the value the Owner sees without rounding away stored precision.
 
 ### Requirement 4: Say what each setting does today
 
@@ -56,9 +57,9 @@ Verified in code: only `DefaultRecipeWastePercent` is read outside the settings 
 
 #### Acceptance Criteria
 
-1. THE Settings_Page SHALL show a short help text under each setting, linked to its input with `aria-describedby`.
-2. THE Settings_Page SHALL state that the default recipe waste applies to new recipe parts.
-3. THE Settings_Page SHALL state for each setting that the app stores but does not yet apply that it is "saved for later use and not applied yet".
+1. WHERE every setting in a Settings_Group is stored but not yet applied, THE Settings_Page SHALL show one note "Saved for later use and not applied yet." under that group's heading, linked to each input in the group with `aria-describedby`, and SHALL NOT repeat it under each field.
+2. THE Settings_Page SHALL state under the default recipe waste input that it applies to new recipe parts.
+3. WHERE a Settings_Group mixes applied and not-yet-applied settings, THE Settings_Page SHALL show the note under each not-yet-applied field instead of under the heading.
 4. THE Settings_Page SHALL replace the current long introduction with one short sentence.
 
 ### Requirement 5: Verification

@@ -1,3 +1,4 @@
+using System.Globalization;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -161,20 +162,105 @@ public sealed class SettingsEditorTests : IDisposable
         Assert.Equal("Complete every settings field.", page.Find("[role=alert]").TextContent);
     }
 
-    [Fact]
-    public void Render_EachInputHasLinkedHelpText()
+    [Theory]
+    [InlineData(0, "settings-region-note")]
+    [InlineData(2, "settings-media-note")]
+    public void Render_NotAppliedGroup_ShowsOneNoteUnderHeadingLinkedToEveryInput(int groupIndex, string noteId)
     {
         var page = _context.Render<SettingsEditor>();
 
-        Assert.All(s_inputIds, id =>
+        IElement group = page.FindAll("section.card")[groupIndex];
+        IElement note = page.Find($"#{noteId}");
+
+        Assert.True(group.Contains(note));
+        Assert.Equal("H2", note.PreviousElementSibling!.TagName);
+        Assert.Contains("form-text", note.ClassList);
+        Assert.Equal(NotAppliedHelp, note.TextContent);
+        Assert.Single(group.QuerySelectorAll(".form-text"));
+        Assert.All(group.QuerySelectorAll("input, select"), field => Assert.Equal(noteId, field.GetAttribute("aria-describedby")));
+    }
+
+    [Theory]
+    [InlineData("settings-labor", NotAppliedHelp)]
+    [InlineData("settings-overhead", NotAppliedHelp)]
+    [InlineData("settings-waste", "Applies to new recipe parts.")]
+    public void Render_CostingField_HasOwnLinkedHelpText(string inputId, string expected)
+    {
+        var page = _context.Render<SettingsEditor>();
+
+        string helpId = $"{inputId}-help";
+        IElement help = page.Find($"#{helpId}");
+
+        Assert.Equal(helpId, page.Find($"#{inputId}").GetAttribute("aria-describedby"));
+        Assert.Contains("form-text", help.ClassList);
+        Assert.Equal(expected, help.TextContent);
+    }
+
+    [Fact]
+    public void Render_GroupHeadings_UseLargerBolderClassThanLabels()
+    {
+        var page = _context.Render<SettingsEditor>();
+
+        var headings = page.FindAll("section.card h2");
+
+        Assert.Equal(3, headings.Count);
+        Assert.All(headings, heading =>
         {
-            string helpId = $"{id}-help";
-            Assert.Equal(helpId, page.Find($"#{id}").GetAttribute("aria-describedby"));
-            IElement help = page.Find($"#{helpId}");
-            Assert.Contains("form-text", help.ClassList);
-            string expected = id == "settings-waste" ? "Applies to new recipe parts." : NotAppliedHelp;
-            Assert.Equal(expected, help.TextContent);
+            Assert.Contains("h5", heading.ClassList);
+            Assert.Contains("fw-semibold", heading.ClassList);
         });
+    }
+
+    [Theory]
+    [InlineData("0", "0.00")]
+    [InlineData("25.5", "25.50")]
+    [InlineData("12.123456", "12.123456")]
+    public void Render_Rates_ShowTwoToSixDecimals(string loaded, string shown)
+    {
+        decimal rate = decimal.Parse(loaded, CultureInfo.InvariantCulture);
+        _client.Settings = _client.Settings with { DefaultLaborRate = rate, DefaultOverheadRate = rate };
+        var page = _context.Render<SettingsEditor>();
+
+        Assert.Equal(shown, page.Find("#settings-labor").GetAttribute("value"));
+        Assert.Equal(shown, page.Find("#settings-overhead").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Save_UnchangedRates_SendsExactLoadedValues()
+    {
+        _client.Settings = _client.Settings with { DefaultLaborRate = 12.123456m, DefaultOverheadRate = 12.123456m };
+        var page = _context.Render<SettingsEditor>();
+
+        page.Find("form").Submit();
+
+        Assert.Equal(12.123456m, _client.Sent!.DefaultLaborRate);
+        Assert.Equal(12.123456m, _client.Sent.DefaultOverheadRate);
+    }
+
+    [Fact]
+    public void Save_EditedOverheadRate_SendsNewValue()
+    {
+        var page = _context.Render<SettingsEditor>();
+
+        page.Find("#settings-overhead").Change("3.875");
+        page.Find("form").Submit();
+
+        Assert.Equal(3.875m, _client.Sent!.DefaultOverheadRate);
+        Assert.Equal(0m, _client.Sent.DefaultLaborRate);
+    }
+
+    [Theory]
+    [InlineData("settings-labor", "abc")]
+    [InlineData("settings-overhead", "12,5")]
+    public void Save_UnparsableRate_RefusesWithCompleteEveryFieldMessage(string inputId, string entered)
+    {
+        var page = _context.Render<SettingsEditor>();
+
+        page.Find($"#{inputId}").Change(entered);
+        page.Find("form").Submit();
+
+        Assert.Null(_client.Sent);
+        Assert.Equal("Complete every settings field.", page.Find("[role=alert]").TextContent);
     }
 
     [Theory]

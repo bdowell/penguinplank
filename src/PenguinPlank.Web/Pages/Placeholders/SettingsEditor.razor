@@ -1,3 +1,4 @@
+@using System.Globalization
 @using PenguinPlank.Contracts.Administration
 @using PenguinPlank.Web.Administration
 @using PenguinPlank.Web.Api
@@ -33,10 +34,11 @@
                     <div class="col-12 col-lg-6">
                         <section class="card h-100" aria-labelledby="settings-region-heading">
                             <div class="card-body">
-                                <h2 id="settings-region-heading" class="h6 card-title">Region and units</h2>
+                                <h2 id="settings-region-heading" class="h5 fw-semibold card-title settings-group-heading">Region and units</h2>
+                                <p id="settings-region-note" class="form-text mt-0">@NotAppliedHelp</p>
                                 <div class="mb-3">
                                     <label class="form-label" for="settings-timezone">Timezone</label>
-                                    <select id="settings-timezone" class="form-select settings-timezone" required aria-describedby="settings-timezone-help" @bind="_timezone">
+                                    <select id="settings-timezone" class="form-select settings-timezone" required aria-describedby="settings-region-note" @bind="_timezone">
                                         @foreach (TimezoneOptionGroup group in _timezoneGroups)
                                         {
                                             <optgroup label="@group.Name">
@@ -47,17 +49,14 @@
                                             </optgroup>
                                         }
                                     </select>
-                                    <div id="settings-timezone-help" class="form-text">@NotAppliedHelp</div>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label" for="settings-currency">Currency (ISO code)</label>
-                                    <input id="settings-currency" class="form-control settings-currency" minlength="3" maxlength="3" required aria-describedby="settings-currency-help" @bind="_currency" />
-                                    <div id="settings-currency-help" class="form-text">@NotAppliedHelp</div>
+                                    <input id="settings-currency" class="form-control settings-currency" minlength="3" maxlength="3" required aria-describedby="settings-region-note" @bind="_currency" />
                                 </div>
                                 <div>
                                     <label class="form-label" for="settings-unit">Default dimension unit</label>
-                                    <input id="settings-unit" class="form-control settings-unit" maxlength="16" required aria-describedby="settings-unit-help" @bind="_unit" />
-                                    <div id="settings-unit-help" class="form-text">@NotAppliedHelp</div>
+                                    <input id="settings-unit" class="form-control settings-unit" maxlength="16" required aria-describedby="settings-region-note" @bind="_unit" />
                                 </div>
                             </div>
                         </section>
@@ -65,15 +64,15 @@
                     <div class="col-12 col-lg-6">
                         <section class="card h-100" aria-labelledby="settings-costing-heading">
                             <div class="card-body">
-                                <h2 id="settings-costing-heading" class="h6 card-title">Costing defaults</h2>
+                                <h2 id="settings-costing-heading" class="h5 fw-semibold card-title settings-group-heading">Costing defaults</h2>
                                 <div class="mb-3">
                                     <label class="form-label" for="settings-labor">Default labor rate</label>
-                                    <input id="settings-labor" class="form-control settings-number" type="number" min="0" max="9999999999999.999999" step="0.000001" required aria-describedby="settings-labor-help" @bind="_labor" />
+                                    <input id="settings-labor" class="form-control settings-number" type="number" min="0" max="9999999999999.999999" step="0.000001" required aria-describedby="settings-labor-help" value="@_laborText" @onchange="SetLaborText" />
                                     <div id="settings-labor-help" class="form-text">@NotAppliedHelp</div>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label" for="settings-overhead">Default overhead rate</label>
-                                    <input id="settings-overhead" class="form-control settings-number" type="number" min="0" max="9999999999999.999999" step="0.000001" required aria-describedby="settings-overhead-help" @bind="_overhead" />
+                                    <input id="settings-overhead" class="form-control settings-number" type="number" min="0" max="9999999999999.999999" step="0.000001" required aria-describedby="settings-overhead-help" value="@_overheadText" @onchange="SetOverheadText" />
                                     <div id="settings-overhead-help" class="form-text">@NotAppliedHelp</div>
                                 </div>
                                 <div>
@@ -90,22 +89,21 @@
                     <div class="col-12 col-lg-6">
                         <section class="card h-100" aria-labelledby="settings-media-heading">
                             <div class="card-body">
-                                <h2 id="settings-media-heading" class="h6 card-title">Media uploads</h2>
+                                <h2 id="settings-media-heading" class="h5 fw-semibold card-title settings-group-heading">Media uploads</h2>
+                                <p id="settings-media-note" class="form-text mt-0">@NotAppliedHelp</p>
                                 <div class="mb-3">
                                     <label class="form-label" for="settings-image">Image size warning threshold</label>
                                     <div class="input-group settings-number">
-                                        <input id="settings-image" class="form-control" type="number" min="0.01" step="0.01" required aria-describedby="settings-image-help" @bind="_imageMegabytes" />
+                                        <input id="settings-image" class="form-control" type="number" min="0.01" step="0.01" required aria-describedby="settings-media-note" @bind="_imageMegabytes" />
                                         <span class="input-group-text">MB</span>
                                     </div>
-                                    <div id="settings-image-help" class="form-text">@NotAppliedHelp</div>
                                 </div>
                                 <div>
                                     <label class="form-label" for="settings-video">Video size warning threshold</label>
                                     <div class="input-group settings-number">
-                                        <input id="settings-video" class="form-control" type="number" min="0.01" step="0.01" required aria-describedby="settings-video-help" @bind="_videoMegabytes" />
+                                        <input id="settings-video" class="form-control" type="number" min="0.01" step="0.01" required aria-describedby="settings-media-note" @bind="_videoMegabytes" />
                                         <span class="input-group-text">MB</span>
                                     </div>
-                                    <div id="settings-video-help" class="form-text">@NotAppliedHelp</div>
                                 </div>
                             </div>
                         </section>
@@ -126,13 +124,19 @@
     private const string NotAppliedHelp = "Saved for later use and not applied yet.";
     private const string AppliedWasteHelp = "Applies to new recipe parts.";
 
+    // At least two and at most six decimals; invariant culture because a number input expects "." decimals.
+    private const string RateFormat = "0.00####";
+
+    // NumberStyles.Number without thousands separators, so "12,5" is rejected instead of read as 125.
+    private const NumberStyles RateStyles = NumberStyles.Number & ~NumberStyles.AllowThousands;
+
     private BusinessSettingsResponse? _settings;
     private IReadOnlyList<TimezoneOptionGroup> _timezoneGroups = TimezoneOptions.Build(TimezoneOptions.SystemZoneIds(), TimezoneOptions.DefaultTimezoneId);
     private string _timezone = string.Empty;
     private string _currency = string.Empty;
     private string _unit = string.Empty;
-    private decimal? _labor;
-    private decimal? _overhead;
+    private string _laborText = string.Empty;
+    private string _overheadText = string.Empty;
     private decimal? _waste;
     private decimal? _imageMegabytes;
     private decimal? _videoMegabytes;
@@ -169,8 +173,8 @@
         _timezone = settings.Timezone;
         _currency = settings.Currency;
         _unit = settings.DefaultDimensionUnit;
-        _labor = settings.DefaultLaborRate;
-        _overhead = settings.DefaultOverheadRate;
+        _laborText = FormatRate(settings.DefaultLaborRate);
+        _overheadText = FormatRate(settings.DefaultOverheadRate);
         _imageMegabytes = MediaSizeUnits.ToMegabytes(settings.ImageSizeLimitBytes);
         _videoMegabytes = MediaSizeUnits.ToMegabytes(settings.VideoSizeLimitBytes);
         _waste = settings.DefaultRecipeWastePercent;
@@ -183,8 +187,10 @@
             return;
         }
 
+        decimal? labor = ResolveRate(_laborText, _settings.DefaultLaborRate);
+        decimal? overhead = ResolveRate(_overheadText, _settings.DefaultOverheadRate);
         if (string.IsNullOrWhiteSpace(_timezone) || string.IsNullOrWhiteSpace(_currency)
-            || string.IsNullOrWhiteSpace(_unit) || _labor is null || _overhead is null || _waste is null)
+            || string.IsNullOrWhiteSpace(_unit) || labor is null || overhead is null || _waste is null)
         {
             _error = true;
             _message = "Complete every settings field.";
@@ -210,7 +216,7 @@
         var body = new UpdateBusinessSettingsContract
         {
             Timezone = _timezone.Trim(), Currency = _currency.Trim(), DefaultDimensionUnit = _unit.Trim(),
-            DefaultLaborRate = _labor.Value, DefaultOverheadRate = _overhead.Value,
+            DefaultLaborRate = labor.Value, DefaultOverheadRate = overhead.Value,
             ImageSizeLimitBytes = imageBytes.Value, VideoSizeLimitBytes = videoBytes.Value, DefaultRecipeWastePercent = _waste.Value,
         };
         _saving = true;
@@ -230,5 +236,22 @@
         SetValues(result.Value!);
         _error = false;
         _message = "Settings saved.";
+    }
+
+    private void SetLaborText(ChangeEventArgs args) => _laborText = args.Value?.ToString() ?? string.Empty;
+
+    private void SetOverheadText(ChangeEventArgs args) => _overheadText = args.Value?.ToString() ?? string.Empty;
+
+    private static string FormatRate(decimal rate) => rate.ToString(RateFormat, CultureInfo.InvariantCulture);
+
+    // An unchanged field returns the loaded value so the display format never alters stored precision.
+    private static decimal? ResolveRate(string text, decimal loaded)
+    {
+        if (text == FormatRate(loaded))
+        {
+            return loaded;
+        }
+
+        return decimal.TryParse(text, RateStyles, CultureInfo.InvariantCulture, out decimal rate) ? rate : null;
     }
 }

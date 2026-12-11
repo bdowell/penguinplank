@@ -18,9 +18,16 @@ Browser-only change to `src/PenguinPlank.Web/Pages/Placeholders/SettingsEditor.r
   - Update `tests/UnitTests/Web/SettingsEditorTests.cs` and add component tests for the groups and their order, the dropdown with a non-listed saved timezone, MB display and the bytes sent on save, the unchanged-value rule, the help texts and `aria-describedby`, validation messages, and the stale-version disable.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1, 3.1, 3.2, 3.3, 3.4, 4.1, 4.2, 4.3, 4.4, 5.2_
 
-- [-] 3. Checkpoint
+- [x] 3. Checkpoint
   - Ensure `dotnet format PenguinPlank.sln --verify-no-changes`, `dotnet build PenguinPlank.sln -warnaserror` and the whole UnitTests project pass. Ask the user if questions arise.
   - _Requirements: 5.3_
+
+- [-] 4. Polish headings, help text and rate formatting
+  - Make the group headings visibly larger and bolder than the field labels (scoped CSS or Bootstrap classes).
+  - Region and units and Media uploads: one "Saved for later use and not applied yet." note under the heading, referenced by every input in the group through `aria-describedby`, with no per-field copies. Costing defaults keeps per-field notes (the two rates "Saved for later use and not applied yet.", recipe waste "Applies to new recipe parts.").
+  - Show the labor and overhead rates with 2 to 6 decimals (format "0.00####", invariant culture for the input value) and keep stored precision on save.
+  - Update the component tests for the new help-text placement and add tests for the heading class and the rate display (0, 25.5, 12.123456) and that an unchanged rate saves the exact loaded value.
+  - _Requirements: 1.2, 3.5, 4.1, 4.2, 4.3_
 
 ## Notes
 
@@ -33,7 +40,8 @@ Browser-only change to `src/PenguinPlank.Web/Pages/Placeholders/SettingsEditor.r
   "waves": [
     { "id": 0, "tasks": ["1"] },
     { "id": 1, "tasks": ["2"] },
-    { "id": 2, "tasks": ["3"] }
+    { "id": 2, "tasks": ["3"] },
+    { "id": 3, "tasks": ["4"] }
   ]
 }
 ```
