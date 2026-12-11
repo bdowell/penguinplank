@@ -1,0 +1,17 @@
+/* Size each settings input to its content instead of the full card width. max-width lets a field shrink
+   on a narrow screen. */
+.settings-timezone {
+    max-width: 22rem;
+}
+
+.settings-currency {
+    max-width: 6rem;
+}
+
+.settings-unit {
+    max-width: 8rem;
+}
+
+.settings-number {
+    max-width: 12rem;
+}
