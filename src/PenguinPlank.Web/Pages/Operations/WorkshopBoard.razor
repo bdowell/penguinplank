@@ -6,6 +6,7 @@
 @inject AuthSession Session
 @inject TimeProvider Clock
 @inject BulkAdvanceRunner BulkRunner
+@inject NavigationManager Navigation
 
 <OpsPage Title="Workshop" Compact="true">
     @{
@@ -113,9 +114,15 @@
                 {
                     <button id="queue-clear" type="button" class="btn btn-sm btn-link" @onclick="() => _filter = new QueueFilter()">Clear filters</button>
                 }
-                <div class="form-check form-switch ms-md-auto mb-1">
-                    <input id="queue-grouped" class="form-check-input" type="checkbox" role="switch" checked="@_grouped" @onchange="e => _grouped = e.Value is true" />
-                    <label class="form-check-label small" for="queue-grouped">Group by workflow and stage</label>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-md-auto mb-1">
+                    <ViewSwitcher Value="_view" OnChanged="SetView" />
+                    @if (_view == QueueView.Table)
+                    {
+                        <div class="form-check form-switch mb-0">
+                            <input id="queue-grouped" class="form-check-input" type="checkbox" role="switch" checked="@_grouped" @onchange="e => _grouped = e.Value is true" />
+                            <label class="form-check-label small" for="queue-grouped">Group by workflow and stage</label>
+                        </div>
+                    }
                 </div>
             </div>
 
@@ -133,6 +140,12 @@
                 {
                     <p id="queue-shown" class="small text-body-secondary mb-1">Showing @ProductionQueueText.Units(shownUnits) of @ProductionQueueText.Units(totalUnits).</p>
                 }
+                @if (_view == QueueView.Board)
+                {
+                    <QueueBoard Rows="shown" SelectedLineId="_selectedLineId" WoodBadgesFor="WoodBadgesFor" OnSelect="SelectLine" OnAdvanced="LoadAsync" />
+                }
+                else
+                {
                 <table id="production-queue" class="table table-sm table-hover align-middle production-queue mb-3" aria-label="Production queue">
                     <thead>
                         <tr>
@@ -184,6 +197,7 @@
                         </tbody>
                     }
                 </table>
+                }
             }
 
             @if (_selection.Count > 0)
@@ -232,6 +246,7 @@
     private bool _batchApplied;
     private bool _woodLookupFailed;
     private bool _isWoodLoading;
+    private QueueView _view;
     private QueueSelection _selection = new();
     private BulkRunResult? _lastRun;
     private BulkProgress? _bulkProgress;
@@ -254,6 +269,10 @@
     [SupplyParameterFromQuery(Name = "line")]
     public Guid? Line { get; set; }
 
+    /// <summary>Gets or sets the view a link starts with: "board", or anything else for the table.</summary>
+    [SupplyParameterFromQuery(Name = "view")]
+    public string? View { get; set; }
+
     private IReadOnlyList<QueueRow> Rows =>
         _data is null ? [] : ProductionQueueBuilder.Build(_data.View, _data.Products ?? new Dictionary<Guid, ProductInfo>(), Clock.GetUtcNow());
 
@@ -261,6 +280,7 @@
     {
         // Wait times count down without a reload, and a finished wait turns into the advance action.
         _filter = new QueueFilter(Quick: QueueLinks.ParseQuick(Show), Order: string.IsNullOrWhiteSpace(Order) ? null : Order);
+        _view = QueueViewLinks.Parse(View);
         _ticker = Clock.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, s_tick, s_tick);
         await LoadAsync(null);
         // The species names change rarely, so they are read once per page load and not on each reload of the queue.
@@ -389,6 +409,20 @@
         {
             _lastRun = null;
         }
+    }
+
+    // Switching view keeps the filters, the loaded data and the open details. The selection belongs to the table, so it
+    // is cleared. The address is replaced, not pushed, so Back leaves the page; the same page instance stays mounted.
+    private void SetView(QueueView view)
+    {
+        if (view == _view)
+        {
+            return;
+        }
+
+        _view = view;
+        SetSelection(_selection.Clear());
+        Navigation.NavigateTo(QueueViewLinks.WithView(Navigation.Uri, view), forceLoad: false, replace: true);
     }
 
     private void ToggleRow(Guid lineId) => SetSelection(_selection.Toggle(lineId));

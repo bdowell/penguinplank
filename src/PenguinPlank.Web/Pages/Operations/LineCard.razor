@@ -1,0 +1,102 @@
+@inject TimeProvider Clock
+@* One production line as a card in the Board view. The card body opens the line's details; the action area shows the
+   quick advance, the remaining wait, or the way to the details for a blocked or last-stage line. *@
+@{
+    BoardLine line = Row.Line;
+    string variantName = Row.VariantName ?? string.Empty;
+}
+<article id="@($"card-{line.LineId:N}")" class="@CardClass" @onclick="SelectAsync">
+    <div class="d-flex flex-wrap align-items-baseline gap-1">
+        <button type="button" class="btn btn-link p-0 text-start text-body fw-semibold queue-product"
+                aria-label="@($"Show details for {Row.ProductName} {variantName}".TrimEnd())" aria-expanded="@(IsSelected ? "true" : "false")" aria-controls="production-details"
+                @onclick="SelectAsync" @onclick:stopPropagation="true">@Row.ProductName</button>
+        @if (line.IsRework)
+        {
+            <span class="badge text-bg-warning">Rework</span>
+        }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(variantName) || HasBadges)
+    {
+        <div class="small">@variantName <WoodBadges Badges="Badges" /></div>
+    }
+    <div class="small mt-1">
+        <strong>@line.Quantity</strong> @(line.Quantity == 1 ? "unit" : "units")
+        <span class="ms-2 text-nowrap @(line.IsOverdue ? "text-danger fw-semibold" : null)">@ProductionQueueText.Target(line.TargetDate)</span>
+        @if (line.IsOverdue)
+        {
+            <span class="badge text-bg-danger ms-1">Overdue</span>
+        }
+    </div>
+    <div class="small text-body-secondary">@Row.Batch.WorkflowName</div>
+    <StageProgressIndicator StageNumber="Row.StageNumber" StageCount="Row.StageCount" />
+    <div class="line-card-action mt-2" @onclick:stopPropagation="true">
+        @if (Row.Readiness == QueueReadiness.Blocked)
+        {
+            <span class="text-danger small fw-semibold"><span class="badge text-bg-danger me-1">Blocked</span>Stage no longer in this batch's workflow</span>
+            <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline touch-target" @onclick="SelectAsync"
+                    aria-label="@($"Open details of {Row.ProductName} {variantName}".TrimEnd())">Details</button>
+        }
+        else if (Row.Readiness == QueueReadiness.Waiting && line.WaitUntilUtc is { } waitUntil)
+        {
+            <span class="queue-wait small"><span class="badge text-bg-secondary me-1">Waiting</span>@WaitDisplay.FormatRemaining(waitUntil - Clock.GetUtcNow()) left</span>
+        }
+        else if (Row.Readiness == QueueReadiness.Ready)
+        {
+            <StageAdvanceButton Row="Row" ButtonClass="btn btn-primary btn-sm" OnAdvanced="AdvancedAsync" OnRefresh="RefreshAsync" />
+        }
+        else
+        {
+            <button type="button" class="btn btn-outline-success btn-sm touch-target" @onclick="SelectAsync"
+                    aria-label="@($"Last stage. Complete the batch of {line.VariantLabel}")">Complete batch</button>
+        }
+    </div>
+</article>
+
+@code {
+    /// <summary>Gets or sets the queue row of the line.</summary>
+    [Parameter, EditorRequired]
+    public QueueRow Row { get; set; } = default!;
+
+    /// <summary>Gets or sets the wood badges of the line's variant.</summary>
+    [Parameter]
+    public WoodBadgeSet? Badges { get; set; }
+
+    /// <summary>Gets or sets whether the line's details are open.</summary>
+    [Parameter]
+    public bool IsSelected { get; set; }
+
+    /// <summary>Gets or sets the callback raised with the line id when the card asks for the line's details.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnSelect { get; set; }
+
+    /// <summary>Gets or sets the callback raised with a success message after the line advanced, or <see langword="null"/> to only reload.</summary>
+    [Parameter]
+    public EventCallback<string?> OnAdvanced { get; set; }
+
+    private bool HasBadges => Badges is { } set && (set.Visible.Count > 0 || set.OverflowCount > 0);
+
+    private string CardClass
+    {
+        get
+        {
+            string css = "line-card";
+            if (Row.Line.IsOverdue)
+            {
+                css += " is-overdue";
+            }
+
+            return IsSelected ? css + " border-primary" : css;
+        }
+    }
+
+    private Task SelectAsync() => OnSelect.InvokeAsync(Row.Line.LineId);
+
+    private Task AdvancedAsync(AdvanceOutcome outcome)
+    {
+        BoardLine line = Row.Line;
+        string unit = line.Quantity == 1 ? "unit" : "units";
+        return OnAdvanced.InvokeAsync($"Advanced {line.Quantity} {unit} of {Row.ProductName} to {line.NextStageName}.");
+    }
+
+    private Task RefreshAsync() => OnAdvanced.InvokeAsync(null);
+}
