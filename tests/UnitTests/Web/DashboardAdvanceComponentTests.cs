@@ -101,8 +101,9 @@ public sealed class DashboardAdvanceComponentTests : IDisposable
         await page.WaitForAssertionAsync(() => Assert.Equal(2, _production.BatchListCalls), TimeSpan.FromSeconds(5));
         Assert.Equal(1, _dashboard.DashboardCalls);
         Assert.Equal(1, _dashboard.OrderCalls);
+        await page.WaitForAssertionAsync(() => Assert.Equal("false", page.Find(".dashboard").GetAttribute("aria-busy")), TimeSpan.FromSeconds(5));
         page.Find("#dash-advanced .btn-close").Click();
-        Assert.Empty(page.FindAll("#dash-advanced"));
+        await page.WaitForAssertionAsync(() => Assert.Empty(page.FindAll("#dash-advanced")), TimeSpan.FromSeconds(5));
         Assert.DoesNotContain("cost", page.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
