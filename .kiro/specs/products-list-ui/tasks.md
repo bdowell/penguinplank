@@ -22,7 +22,7 @@ Browser-only change to the Products page. Pure helpers and before screenshots fi
   - Debounced search with `TimeProvider`, Enter, no Search button, Category filter including Uncategorized, Include archived applied at once, "Showing N of M products" and Clear filters, and the Group by category switch with collapsible headers and the pager hidden. Update tests that used the Search button; add bUnit tests.
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 6.1, 6.2, 6.3, 6.4, 8.2, 8.3_
 
-- [~] 5. Final checkpoint
+- [x] 5. Final checkpoint
   - Format check, warnings-as-errors build, whole UnitTests project, whole BrowserTests project, and after screenshots (`%TEMP%\products-after-*.png`, grouping off and on) with the same throwaway test. Ask the user if questions arise.
   - _Requirements: 8.3, 8.4_
 
