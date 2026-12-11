@@ -304,7 +304,7 @@
                 {
                     <span class="badge text-bg-warning ms-1">Rework</span>
                 }
-                <div class="small">@row.VariantName</div>
+                <div class="small">@row.VariantName <WoodBadges Badges="WoodBadgesFor(row)" /></div>
                 @if (row.Sku is not null)
                 {
                     <div class="small text-body-secondary">SKU @row.Sku</div>
@@ -313,7 +313,8 @@
             <td data-label="Quantity" class="text-end text-nowrap"><strong>@line.Quantity</strong> @(line.Quantity == 1 ? "unit" : "units")</td>
             <td data-label="Workflow · stage">
                 <div class="fw-semibold">@line.StageName</div>
-                <div class="small text-body-secondary">@row.Batch.WorkflowName@(row.StageNumber > 0 ? $" · stage {row.StageNumber} of {row.StageCount}" : string.Empty)</div>
+                <div class="small text-body-secondary">@row.Batch.WorkflowName</div>
+                <StageProgressIndicator StageNumber="row.StageNumber" StageCount="row.StageCount" />
             </td>
             <td data-label="For">
                 @if (row.Batch.SourceOrderLabel is not null)

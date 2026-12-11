@@ -22,6 +22,7 @@
         string ordersLabel = DashboardSummaryBuilder.OrdersLabel(summary.OrderChannels);
     }
     <div class="dashboard" aria-busy="@(_isLoading ? "true" : "false")">
+        <div id="dash-advance-status" class="visually-hidden" role="status" aria-live="polite">@_advanceMessage</div>
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <p id="dash-refreshed" class="small text-body-secondary mb-0 me-auto">
                 @if (_lastSuccessUtc is DateTimeOffset refreshed)
@@ -177,6 +178,13 @@
                             <h2 id="dash-actions-heading" class="h5 mb-0">Workshop next actions</h2>
                             <a id="dash-view-workshop" class="small" href="@QueueLinks.Href()">View Workshop</a>
                         </div>
+                        @if (_advanceMessage is not null)
+                        {
+                            <div id="dash-advanced" class="alert alert-success py-1 px-2 small d-flex align-items-center justify-content-between gap-2 mb-2">
+                                <span>@_advanceMessage</span>
+                                <button type="button" class="btn-close btn-sm" aria-label="Dismiss message" @onclick="DismissAdvanceMessage"></button>
+                            </div>
+                        }
                         @if (rows is null)
                         {
                             <p class="text-body-secondary mb-0">Production is unavailable right now.</p>
@@ -205,9 +213,14 @@
                                             {
                                                 <span class="badge text-bg-danger me-1">Blocked</span>@action.Action
                                             }
+                                            else if (row.Readiness == QueueReadiness.AtLastStage)
+                                            {
+                                                <a class="dash-complete-batch" href="@action.Href">Complete batch</a>
+                                            }
                                             else
                                             {
-                                                @action.Action
+                                                <StageAdvanceButton Row="row" ButtonClass="btn btn-outline-secondary btn-sm"
+                                                                    OnAdvanced="@(outcome => AdvancedAsync(row, outcome))" OnRefresh="ReloadBoardAsync" />
                                             }
                                         </div>
                                     </li>
@@ -283,6 +296,8 @@
     private static readonly TimeSpan s_tick = TimeSpan.FromSeconds(15);
     private readonly CancellationTokenSource _cts = new();
     private DashboardResponse? _dashboard;
+    private ApiResult<DashboardResponse>? _dashboardResult;
+    private string? _advanceMessage;
     private WorkshopBoardData? _board;
     private IReadOnlyList<OrderDeadlineResponse>? _orders;
     private IReadOnlyList<string> _problems = [];
@@ -416,10 +431,12 @@
             if (dashboard.IsSuccess && dashboard.Value is not null)
             {
                 _dashboard = dashboard.Value;
+                _dashboardResult = dashboard;
             }
             else
             {
                 allGood = false;
+                _dashboardResult ??= dashboard;
                 problems.Add("Markets could not be refreshed. " + Describe(dashboard.Error));
             }
 
@@ -429,7 +446,7 @@
                 _board = board.Value;
                 if (board.Value.IncompleteSources is { Count: > 0 } missing)
                 {
-                    problems.Add($"Incomplete: {string.Join(", ", missing)} could not be read. Counts still include every production line; some names may show as codes.");
+                    problems.Add(IncompleteText(missing));
                 }
             }
             else
@@ -465,6 +482,71 @@
             _isLoading = false;
         }
     }
+
+    private void DismissAdvanceMessage() => _advanceMessage = null;
+
+    // The line advanced: show its new stage at once from the server's answer, then re-read the production board.
+    private async Task AdvancedAsync(QueueRow row, AdvanceOutcome outcome)
+    {
+        if (outcome.Progress is { } progress && _board is not null)
+        {
+            _board = _board with { View = BoardViewPatcher.ApplyProgress(_board.View, progress) };
+        }
+
+        _advanceMessage = $"Advanced {ProductionQueueText.Units(row.Line.Quantity)} of {row.ProductName} to {row.Line.NextStageName}.";
+        await ReloadBoardAsync();
+    }
+
+    // Re-reads only the production board. The dashboard endpoint is rate limited, so the result already in hand is reused,
+    // and the orders are not read again. A failed read keeps the patched board and reports the problem.
+    private async Task ReloadBoardAsync()
+    {
+        if (_isLoading || _dashboardResult is null)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            ApiResult<WorkshopBoardData> board = await BoardLoader.LoadAsync(Task.FromResult(_dashboardResult), _cts.Token);
+            List<string> problems = [.. _problems.Where(problem => !IsProductionProblem(problem))];
+            if (board.IsSuccess && board.Value is not null)
+            {
+                _board = board.Value;
+                if (board.Value.IncompleteSources is { Count: > 0 } missing)
+                {
+                    problems.Add(IncompleteText(missing));
+                }
+            }
+            else
+            {
+                problems.Add("Production could not be refreshed. " + Describe(board.Error));
+            }
+
+            if (problems.Count == 0)
+            {
+                _lastSuccessUtc = Clock.GetUtcNow();
+            }
+
+            _problems = problems;
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static bool IsProductionProblem(string problem) =>
+        problem.StartsWith("Production could not be refreshed", StringComparison.Ordinal)
+        || problem.StartsWith("Incomplete:", StringComparison.Ordinal);
+
+    private static string IncompleteText(IReadOnlyList<string> missing) =>
+        $"Incomplete: {string.Join(", ", missing)} could not be read. Counts still include every production line; some names may show as codes.";
 
     private static string Describe(ApiError? error) => error is null ? string.Empty : CatalogMessages.DescribeLoad(error);
 }
