@@ -42,6 +42,7 @@
                             <th scope="col">Workflow</th>
                             <th scope="col">Stages</th>
                             <th scope="col" class="text-end">Optional</th>
+                            <th scope="col" class="text-end">Total stages</th>
                             <th scope="col">Status</th>
                             <th scope="col"><span class="visually-hidden">Actions</span></th>
                         </tr>
@@ -51,8 +52,9 @@
                         {
                             <tr @key="workflow.WorkflowId">
                                 <th scope="row" id="workflow-@workflow.WorkflowId">@workflow.Name</th>
-                                <td data-label="Stages">@string.Join(", ", workflow.Stages.OrderBy(stage => stage.SequenceOrder).Select(stage => stage.Name))</td>
-                                <td data-label="Optional" class="text-end">@workflow.Stages.Count(stage => stage.IsOptional)</td>
+                                <td data-label="Stages"><StageStepper Stages="workflow.Stages" /></td>
+                                <td data-label="Optional" class="text-end">@StageStepperBuilder.OptionalCount(workflow.Stages)</td>
+                                <td data-label="Total stages" class="text-end">@StageStepperBuilder.Total(workflow.Stages)</td>
                                 <td data-label="Status">@(workflow.ActiveFlag ? "Active" : "Archived")</td>
                                 <td data-label="" class="text-end">
                                     <a class="btn btn-secondary" href="workshop/workflows/@workflow.WorkflowId"

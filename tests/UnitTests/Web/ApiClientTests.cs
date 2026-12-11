@@ -118,6 +118,22 @@ public sealed class ApiClientTests
     }
 
     [Fact]
+    public async Task ListWoodSpeciesAsync_Success_GetsWoodSpeciesEndpointAndReadsNamesAsync()
+    {
+        const string json = """[{"id":"11111111-1111-1111-1111-111111111111","name":"Cherry","isArchived":false},{"id":"22222222-2222-2222-2222-222222222222","name":"Ash","isArchived":true}]""";
+        var (catalog, _, handler) = Create(r => FakeHttpMessageHandler.Json(HttpStatusCode.OK, json));
+
+        ApiResult<IReadOnlyList<WoodSpeciesNameResponse>> result = await catalog.ListWoodSpeciesAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["Cherry", "Ash"], result.Value!.Select(s => s.Name));
+        Assert.True(result.Value![1].IsArchived);
+        RecordedRequest get = handler.Requests.Single();
+        Assert.Equal(HttpMethod.Get, get.Method);
+        Assert.Equal("https://app.example/api/v1/wood-species", get.Uri);
+    }
+
+    [Fact]
     public async Task CreateProductAsync_TwoMutations_FetchesCsrfTokenOnceAsync()
     {
         var (catalog, _, handler) = Create(r => Route(r, FakeHttpMessageHandler.Json(HttpStatusCode.Created, """{"id":"11111111-1111-1111-1111-111111111111"}""")));

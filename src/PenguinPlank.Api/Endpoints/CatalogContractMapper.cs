@@ -1,4 +1,5 @@
 using PenguinPlank.Application.Catalog;
+using PenguinPlank.Application.Catalog.Persistence;
 using PenguinPlank.Application.Common;
 using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Common;
@@ -148,6 +149,22 @@ public static class CatalogContractMapper
             PublicationState = view.PublicationState.ToString(),
             IsActive = view.IsActive,
             ETag = view.ETagToken,
+        };
+    }
+
+    /// <summary>Maps a wood-species name read model to its response DTO (id, name and archived state only).</summary>
+    /// <param name="view">The Application wood-species name read model.</param>
+    /// <returns>The wood-species name response.</returns>
+    /// <exception cref="System.ArgumentNullException">Thrown when <paramref name="view"/> is <see langword="null"/>.</exception>
+    public static WoodSpeciesNameResponse ToResponse(WoodSpeciesNameView view)
+    {
+        System.ArgumentNullException.ThrowIfNull(view);
+
+        return new WoodSpeciesNameResponse
+        {
+            Id = view.Id,
+            Name = view.Name,
+            IsArchived = view.IsArchived,
         };
     }
 

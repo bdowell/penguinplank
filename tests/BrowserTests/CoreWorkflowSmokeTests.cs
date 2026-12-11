@@ -38,7 +38,8 @@ public sealed class CoreWorkflowSmokeTests
         await _fixture.SignInAsync(page, BrowserApiFactory.OwnerEmail, BrowserApiFactory.OwnerPassword);
 
         // Assert
-        await Assertions.Expect(page.Locator(".signed-in-as"))
+        // The shell renders the user area twice (sidebar and narrow top bar); CSS leaves one visible.
+        await Assertions.Expect(page.Locator(".signed-in-as:visible"))
             .ToHaveTextAsync($"{BrowserApiFactory.OwnerEmail} (Owner)");
     }
 

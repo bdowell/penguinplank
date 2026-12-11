@@ -1,0 +1,39 @@
+<ol class="stage-stepper" aria-label="Stages in order">
+    @for (int index = 0; index < _pills.Count; index++)
+    {
+        StagePill pill = _pills[index];
+        bool hasArrow = index < _pills.Count - 1;
+        <li>
+            <span class="@PillClass(pill)">
+                <span class="stage-pill-name">@pill.Name</span>
+                @if (pill.IsOptional)
+                {
+                    <span class="stage-pill-label small">optional</span>
+                }
+                @if (pill.WaitHours is { } hours)
+                {
+                    <ClockIcon Label="@WaitText(hours)" />
+                    <span class="visually-hidden">@WaitText(hours)</span>
+                }
+            </span>
+            @if (hasArrow)
+            {
+                <span class="stage-arrow" aria-hidden="true">→</span>
+            }
+        </li>
+    }
+</ol>
+
+@code {
+    private IReadOnlyList<StagePill> _pills = [];
+
+    /// <summary>The workflow stages, in any order.</summary>
+    [Parameter]
+    public IReadOnlyList<WorkflowStageResponse> Stages { get; set; } = [];
+
+    protected override void OnParametersSet() => _pills = StageStepperBuilder.Build(Stages);
+
+    private static string PillClass(StagePill pill) => pill.IsOptional ? "stage-pill is-optional" : "stage-pill";
+
+    private static string WaitText(int hours) => hours == 1 ? "waits 1 hour" : $"waits {hours} hours";
+}
