@@ -47,7 +47,7 @@ Shared tone vocabulary first, then the four pages, then verification with before
   - In `app.css`, add named variables and rules so `.badge.text-bg-success`, `.badge.text-bg-info` and `.badge.text-bg-warning` use dark text (#212529) and `.badge.text-bg-danger` uses #b83226 with white text. Scope to `.badge` only, so buttons and alerts are unchanged. Add a unit test that reads `app.css` and the Flatly theme colors and asserts at least 4.5 to 1 for each badge tone.
   - _Requirements: 1.5_
 
-- [~] 4. Final checkpoint
+- [x] 4. Final checkpoint
   - Format check, warnings-as-errors build, whole UnitTests project and the BrowserTests for Markets, Events, Expenses and the smoke suite; capture the after screenshots to `%TEMP%\emphasis-after-*.png` with the same throwaway test. Ask the user if questions arise.
   - _Requirements: 6.3, 6.4_
 
