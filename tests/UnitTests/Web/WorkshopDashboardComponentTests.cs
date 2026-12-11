@@ -193,6 +193,17 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Dashboard_MarketsRateLimited_ShowsTheStaleBannerWithTheRateLimitReasonAndRefreshRecoversAsync()
+    {
+        await SignInAsync("Owner");
+        _dashboard.Result = ApiResult.Failure<DashboardResponse>(Error(ApiErrorKind.RateLimited));
+        IRenderedComponent<Home> page = _context.Render<Home>();
+        Assert.Contains("Markets could not be refreshed. Too many requests", page.Find("#dash-stale").TextContent, StringComparison.Ordinal);
+        _dashboard.Result = ApiResult.Success(SampleDashboard());
+        page.Find("#dash-refresh").Click();
+        await page.WaitForAssertionAsync(() => Assert.Empty(page.FindAll("#dash-stale")), TimeSpan.FromSeconds(5));
+    }
+    [Fact]
     public async Task Dashboard_NoData_ShowsEmptyStatesAndZeroUnitsAsync()
     {
         await SignInAsync("Owner");

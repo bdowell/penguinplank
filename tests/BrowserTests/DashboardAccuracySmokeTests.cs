@@ -42,7 +42,7 @@ public sealed class DashboardAccuracySmokeTests
         await Assertions.Expect(units).Not.ToHaveTextAsync("Unavailable", new LocatorAssertionsToHaveTextOptions { Timeout = 60_000 });
         int dashboardUnits = int.Parse((await units.InnerTextAsync()).Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(dashboardUnits >= ManyRecords, $"Expected at least {ManyRecords} units, saw {dashboardUnits}.");
-        await Assertions.Expect(page.Locator("#dash-stale")).ToHaveCountAsync(0);
+        await ExpectNoStaleBannerAsync(page);
 
         await page.GotoAsync($"{_fixture.BaseUrl}/workshop");
         await Assertions.Expect(page.Locator("#production-total")).ToContainTextAsync($"{dashboardUnits} units in production", new LocatorAssertionsToContainTextOptions { Timeout = 60_000 });
@@ -52,6 +52,19 @@ public sealed class DashboardAccuracySmokeTests
         await Assertions.Expect(row).ToContainTextAsync(lastProduct);
     }
 
+    private static async Task ExpectNoStaleBannerAsync(IPage page)
+    {
+        try
+        {
+            await Assertions.Expect(page.Locator("#dash-stale")).ToHaveCountAsync(0);
+        }
+        catch (PlaywrightException)
+        {
+            // Name the reason the page gives (for example a rate-limited request) so a failure explains itself.
+            IReadOnlyList<string> reasons = await page.Locator("#dash-stale").AllInnerTextsAsync();
+            Assert.Fail($"The dashboard showed its stale-data banner: {string.Join(" | ", reasons)}");
+        }
+    }
     [Fact]
     public async Task Dashboard_RetailerNamesEventPreparationAndStaffAccessAsync()
     {
