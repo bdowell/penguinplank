@@ -1,9 +1,12 @@
 using AngleSharp.Dom;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Common;
 using PenguinPlank.Web.Api;
+using PenguinPlank.Web.Catalog;
 using PenguinPlank.Web.Pages.Catalog;
 using PenguinPlank.Web.Shell;
 using static PenguinPlank.UnitTests.Web.ProductListTestData;
@@ -11,8 +14,9 @@ using static PenguinPlank.UnitTests.Web.ProductListTestData;
 namespace PenguinPlank.UnitTests.Web;
 
 /// <summary>
-/// Component tests for the Products page rows: the name link, the Status column, the variant and wood details and the
-/// variant-read failure notice (requirements 1, 2, 3, 4 and 7).
+/// Component tests for the Products page: the name link, the Status column, the variant and wood details, the
+/// variant-read failure notice, live search, the Category filter, Include archived, Clear filters and grouping
+/// (requirements 1 to 7).
 /// </summary>
 public sealed class ProductListComponentTests : IDisposable
 {
@@ -21,10 +25,12 @@ public sealed class ProductListComponentTests : IDisposable
 
     private readonly BunitContext _context = new();
     private readonly ProductListCatalogClient _api = new();
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero));
 
     public ProductListComponentTests()
     {
         _context.Services.AddSingleton<ICatalogApiClient>(_api);
+        _context.Services.AddSingleton<TimeProvider>(_clock);
         _context.Services.AddSingleton(new AuthSession(new FixedRoleAuthClient("Staff")));
         _api.Species.Add(new WoodSpeciesNameResponse { Id = s_cherry, Name = "Cherry", IsArchived = false });
     }
@@ -60,7 +66,6 @@ public sealed class ProductListComponentTests : IDisposable
         IRenderedComponent<ProductList> page = await RenderLoadedAsync();
 
         page.Find("#product-archived").Change(true);
-        await page.Find("form").SubmitAsync();
         await page.WaitForAssertionAsync(() => Assert.NotNull(page.Find($"#product-{archived.ProductId}")), s_wait);
 
         Assert.Equal(["Draft"], BadgeTexts(page, draft));
@@ -123,7 +128,6 @@ public sealed class ProductListComponentTests : IDisposable
         Assert.Equal("1 variant \u00B7 $45", VariantsText(page, board));
 
         page.Find("#product-archived").Change(true);
-        await page.Find("form").SubmitAsync();
 
         await page.WaitForAssertionAsync(() => Assert.Equal("2 variants \u00B7 $45\u2013$120", VariantsText(page, board)), s_wait);
         Assert.Equal(1, _api.VariantReads);
@@ -138,6 +142,7 @@ public sealed class ProductListComponentTests : IDisposable
         _api.FailVariants = true;
 
         IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+        int productReads = _api.ProductReads;
 
         IElement notice = page.Find(".alert-warning");
         Assert.Contains("Variant details are unavailable right now.", notice.TextContent, StringComparison.Ordinal);
@@ -152,7 +157,7 @@ public sealed class ProductListComponentTests : IDisposable
         Assert.Empty(page.FindAll(".alert-warning"));
         Assert.Equal(["Cherry"], WoodTexts(page, board));
         Assert.Equal(2, _api.VariantReads);
-        Assert.Equal(1, _api.ProductReads);
+        Assert.Equal(productReads, _api.ProductReads);
         Assert.Equal(1, _api.SpeciesReads);
     }
 
@@ -182,9 +187,235 @@ public sealed class ProductListComponentTests : IDisposable
         await page.FindAll("button").Single(button => button.TextContent == "Next page").ClickAsync();
 
         await page.WaitForAssertionAsync(() => Assert.NotNull(page.Find($"#product-{_api.Products[20].ProductId}")), s_wait);
-        Assert.Equal(2, _api.ProductReads);
+        Assert.Equal(2, _api.PagedQueries.Count);
+        Assert.Single(_api.AllPagesQueries);
         Assert.Equal(1, _api.VariantReads);
         Assert.Equal(1, _api.SpeciesReads);
+    }
+
+    [Fact]
+    public async Task ProductList_Typing_SearchesOnlyAfterTheDelayAsync()
+    {
+        ProductResponse walnut = Product("Walnut tray");
+        ProductResponse cherry = Product("Cherry board");
+        _api.Products.AddRange([walnut, cherry]);
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+
+        await page.Find("#product-search").InputAsync(new ChangeEventArgs { Value = "walnut" });
+        _clock.Advance(ProductList.SearchDelay - TimeSpan.FromMilliseconds(1));
+
+        Assert.Single(_api.PagedQueries);
+        Assert.NotNull(page.Find($"#product-{cherry.ProductId}"));
+
+        _clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        await page.WaitForAssertionAsync(() => Assert.Empty(page.FindAll($"#product-{cherry.ProductId}")), s_wait);
+        Assert.Equal(2, _api.PagedQueries.Count);
+        Assert.Equal("walnut", _api.PagedQueries[^1].Search);
+        Assert.NotNull(page.Find($"#product-{walnut.ProductId}"));
+    }
+
+    [Fact]
+    public async Task ProductList_Enter_SearchesAtOnceAndThePendingTimerDoesNotSearchAgainAsync()
+    {
+        ProductResponse walnut = Product("Walnut tray");
+        ProductResponse cherry = Product("Cherry board");
+        _api.Products.AddRange([walnut, cherry]);
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+
+        await page.Find("#product-search").InputAsync(new ChangeEventArgs { Value = "walnut" });
+        await page.Find("form").SubmitAsync();
+
+        await page.WaitForAssertionAsync(() => Assert.Empty(page.FindAll($"#product-{cherry.ProductId}")), s_wait);
+        Assert.Equal(2, _api.PagedQueries.Count);
+        Assert.Equal("walnut", _api.PagedQueries[^1].Search);
+
+        _clock.Advance(ProductList.SearchDelay * 2);
+
+        Assert.Equal(2, _api.PagedQueries.Count);
+    }
+
+    [Fact]
+    public async Task ProductList_SearchForm_HasNoSearchButtonAsync()
+    {
+        _api.Products.Add(Product("Board"));
+
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+
+        IElement form = page.Find("form[role='search']");
+        Assert.Empty(form.QuerySelectorAll("button"));
+        Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Search");
+        Assert.Equal("Search products", page.Find("label[for='product-search']").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task ProductList_CategoryOptions_ComeFromAllProductsWithUncategorizedLastAsync()
+    {
+        _api.Products.AddRange([Product("A", "trivets"), Product("B", " Boards "), Product("C"), Product("D", "boards"), Product("E", "Retired", isActive: false)]);
+
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+
+        Assert.Equal("Category", page.Find("label[for='product-category']").TextContent.Trim());
+        Assert.Equal(["All categories", "Boards", "trivets", "Uncategorized"], OptionTexts(page));
+        Assert.Equal(string.Empty, page.Find("#product-category option").GetAttribute("value"));
+        ProductListQuery optionsRead = Assert.Single(_api.AllPagesQueries);
+        Assert.Null(optionsRead.Search);
+        Assert.Null(optionsRead.Category);
+        Assert.False(optionsRead.IncludeArchived);
+    }
+
+    [Fact]
+    public async Task ProductList_CategoryOptionsReadFails_ShowsOnlyAllCategoriesAsync()
+    {
+        _api.Products.AddRange([Product("A", "trivets"), Product("B")]);
+        _api.FailProductsWhen = query => query.Paging.PageSize == PageCollector.PageSize;
+
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+
+        Assert.Equal(["All categories"], OptionTexts(page));
+        Assert.Empty(page.FindAll(".alert-danger"));
+    }
+
+    [Fact]
+    public async Task ProductList_NamedCategory_PassesTheCategoryToThePagedReadAsync()
+    {
+        ProductResponse board = Product("End-grain board", "Boards");
+        ProductResponse trivet = Product("Trivet", "Trivets");
+        _api.Products.AddRange([board, trivet]);
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+
+        page.Find("#product-category").Change("Boards");
+
+        await page.WaitForAssertionAsync(() => Assert.Empty(page.FindAll($"#product-{trivet.ProductId}")), s_wait);
+        Assert.Equal("Boards", _api.PagedQueries[^1].Category);
+        Assert.NotNull(page.Find($"#product-{board.ProductId}"));
+        Assert.NotNull(page.Find("nav[aria-label='Products pagination']"));
+    }
+
+    [Fact]
+    public async Task ProductList_Uncategorized_ShowsOnlyBlankCategoryProductsFromAllPagesAndHidesThePagerAsync()
+    {
+        ProductResponse board = Product("Board", "Boards");
+        _api.Products.Add(board);
+        for (int i = 1; i <= 22; i++)
+        {
+            _api.Products.Add(Product($"Loose {i:D2}", category: i % 2 == 0 ? "  " : null));
+        }
+
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+        page.Find("#product-category").Change(ProductCategoryOptions.Uncategorized);
+
+        await page.WaitForAssertionAsync(() => Assert.Equal(22, page.FindAll("table[aria-label='Products'] tbody tr").Count), s_wait);
+        Assert.Empty(page.FindAll($"#product-{board.ProductId}"));
+        Assert.Empty(page.FindAll("nav[aria-label='Products pagination']"));
+        Assert.Null(_api.AllPagesQueries[^1].Category);
+    }
+
+    [Fact]
+    public async Task ProductList_IncludeArchived_ReloadsAtOnceAndRereadsTheCategoryOptionsAsync()
+    {
+        ProductResponse active = Product("Board", "Boards");
+        ProductResponse archived = Product("Old knife", "Knives", isActive: false);
+        _api.Products.AddRange([active, archived]);
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+        Assert.Empty(page.FindAll($"#product-{archived.ProductId}"));
+
+        page.Find("#product-archived").Change(true);
+
+        await page.WaitForAssertionAsync(() => Assert.NotNull(page.Find($"#product-{archived.ProductId}")), s_wait);
+        Assert.True(_api.PagedQueries[^1].IncludeArchived);
+        Assert.Equal(1, _api.PagedQueries[^1].Paging.Page);
+        Assert.True(_api.AllPagesQueries[^1].IncludeArchived);
+        Assert.Equal(["All categories", "Boards", "Knives"], OptionTexts(page));
+    }
+
+    [Fact]
+    public async Task ProductList_ActiveFilter_ShowsTheSummaryAndClearFiltersResetsEverythingAsync()
+    {
+        ProductResponse board = Product("Board", "Boards");
+        ProductResponse tray = Product("Tray", "Boards");
+        ProductResponse trivet = Product("Trivet", "Trivets");
+        _api.Products.AddRange([board, tray, trivet]);
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+        Assert.Empty(page.FindAll("#product-filter-summary"));
+        Assert.Empty(page.FindAll("#product-clear"));
+
+        page.Find("#product-category").Change("Boards");
+        await page.WaitForAssertionAsync(() => Assert.Equal("Showing 2 of 3 products", page.Find("#product-filter-summary").TextContent.Trim()), s_wait);
+        await page.Find("#product-search").InputAsync(new ChangeEventArgs { Value = "tray" });
+        await page.Find("form").SubmitAsync();
+        await page.WaitForAssertionAsync(() => Assert.Equal("Showing 1 of 3 products", page.Find("#product-filter-summary").TextContent.Trim()), s_wait);
+        page.Find("#product-archived").Change(true);
+        await page.WaitForAssertionAsync(() => Assert.True(_api.PagedQueries[^1].IncludeArchived), s_wait);
+
+        await page.Find("#product-clear").ClickAsync();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal(3, page.FindAll("table[aria-label='Products'] tbody tr").Count), s_wait);
+        ProductListQuery last = _api.PagedQueries[^1];
+        Assert.Null(last.Search);
+        Assert.Null(last.Category);
+        Assert.False(last.IncludeArchived);
+        Assert.Equal(string.Empty, page.Find("#product-search").GetAttribute("value") ?? string.Empty);
+        Assert.Equal(string.Empty, page.Find("#product-category").GetAttribute("value") ?? string.Empty);
+        Assert.False(page.Find("#product-archived").HasAttribute("checked"));
+        Assert.Empty(page.FindAll("#product-filter-summary"));
+        Assert.Empty(page.FindAll("#product-clear"));
+    }
+
+    [Fact]
+    public async Task ProductList_Grouping_ShowsHeadersWithCountsInOrderAndHidesThePagerAsync()
+    {
+        ProductResponse trivet = Product("Trivet", "trivets");
+        ProductResponse board = Product("Board", "Boards");
+        ProductResponse tray = Product("Tray", "boards ");
+        ProductResponse loose = Product("Gift card holder");
+        _api.Products.AddRange([trivet, board, tray, loose]);
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+        IElement groupSwitch = page.Find("#product-group");
+        Assert.Equal("switch", groupSwitch.GetAttribute("role"));
+        Assert.False(groupSwitch.HasAttribute("checked"));
+        Assert.Contains("touch-target-switch", groupSwitch.ParentElement!.ClassList);
+        Assert.Equal("Group by category", page.Find("label[for='product-group']").TextContent.Trim());
+
+        groupSwitch.Change(true);
+
+        await page.WaitForAssertionAsync(() => Assert.Equal(3, GroupButtons(page).Count), s_wait);
+        Assert.Equal(["Boards \u00B7 2 products", "trivets \u00B7 1 product", "Uncategorized \u00B7 1 product"], GroupNames(page));
+        Assert.Equal(3, page.FindAll("table[aria-label='Products'] tbody").Count);
+        Assert.Empty(page.FindAll("nav[aria-label='Products pagination']"));
+        Assert.All(GroupButtons(page), button =>
+        {
+            Assert.Equal("true", button.GetAttribute("aria-expanded"));
+            Assert.Equal(button.Closest("tbody")!.Id, button.GetAttribute("aria-controls"));
+        });
+    }
+
+    [Fact]
+    public async Task ProductList_GroupCollapse_HidesRowsAndStaysCollapsedAfterASearchAsync()
+    {
+        ProductResponse board = Product("Oak board", "Boards");
+        ProductResponse trivet = Product("Oak trivet", "Trivets");
+        _api.Products.AddRange([board, trivet, Product("Maple board", "Boards")]);
+        IRenderedComponent<ProductList> page = await RenderLoadedAsync();
+        page.Find("#product-group").Change(true);
+        await page.WaitForAssertionAsync(() => Assert.Equal(2, GroupButtons(page).Count), s_wait);
+
+        await GroupButtons(page)[0].ClickAsync();
+
+        IElement header = GroupButtons(page)[0];
+        Assert.Equal("false", header.GetAttribute("aria-expanded"));
+        Assert.Equal("Boards \u00B7 2 products", GroupNames(page)[0]);
+        Assert.Empty(page.FindAll($"#product-{board.ProductId}"));
+        Assert.NotNull(page.Find($"#product-{trivet.ProductId}"));
+
+        await page.Find("#product-search").InputAsync(new ChangeEventArgs { Value = "oak" });
+        await page.Find("form").SubmitAsync();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Boards \u00B7 1 product", GroupNames(page)[0]), s_wait);
+        Assert.Equal("oak", _api.AllPagesQueries[^1].Search);
+        Assert.Equal("false", GroupButtons(page)[0].GetAttribute("aria-expanded"));
+        Assert.Empty(page.FindAll($"#product-{board.ProductId}"));
+        Assert.Equal("true", GroupButtons(page)[1].GetAttribute("aria-expanded"));
     }
 
     [Fact]
@@ -203,6 +434,15 @@ public sealed class ProductListComponentTests : IDisposable
         await page.WaitForAssertionAsync(() => Assert.NotEmpty(page.FindAll("table[aria-label='Products'] tbody tr")), s_wait);
         return page;
     }
+
+    private static string[] OptionTexts(IRenderedComponent<ProductList> page) =>
+        [.. page.FindAll("#product-category option").Select(option => option.TextContent.Trim())];
+
+    private static IReadOnlyList<IElement> GroupButtons(IRenderedComponent<ProductList> page) =>
+        page.FindAll("tr.product-group button");
+
+    private static string[] GroupNames(IRenderedComponent<ProductList> page) =>
+        [.. page.FindAll("tr.product-group .product-group-name").Select(name => name.TextContent.Trim())];
 
     private static IElement Row(IRenderedComponent<ProductList> page, ProductResponse product) =>
         page.Find($"#product-{product.ProductId}").ParentElement!;
@@ -229,16 +469,39 @@ public sealed class ProductListComponentTests : IDisposable
 
         public bool FailSpecies { get; set; }
 
-        public int ProductReads { get; private set; }
+        /// <summary>Gets or sets the product reads that fail.</summary>
+        public Func<ProductListQuery, bool> FailProductsWhen { get; set; } = _ => false;
+
+        public List<ProductListQuery> ProductQueries { get; } = [];
+
+        public int ProductReads => ProductQueries.Count;
+
+        /// <summary>Gets the reads of the paged table (20 per page).</summary>
+        public List<ProductListQuery> PagedQueries =>
+            [.. ProductQueries.Where(query => query.Paging.PageSize == CatalogListModel<ProductResponse>.DefaultPageSize)];
+
+        /// <summary>Gets the all-pages reads (the category options read and the grouping or Uncategorized read).</summary>
+        public List<ProductListQuery> AllPagesQueries =>
+            [.. ProductQueries.Where(query => query.Paging.PageSize == PageCollector.PageSize)];
 
         public int VariantReads { get; private set; }
 
         public int SpeciesReads { get; private set; }
 
+        // Mirrors the server filters: name search and category ignoring case; archived products only when asked.
         public Task<ApiResult<PagedResponse<ProductResponse>>> ListProductsAsync(ProductListQuery query, CancellationToken cancellationToken = default)
         {
-            ProductReads++;
-            return Task.FromResult(ApiResult.Success(Page(Products.Where(product => query.IncludeArchived || product.IsActive).ToList(), query.Paging)));
+            ProductQueries.Add(query);
+            if (FailProductsWhen(query))
+            {
+                return Task.FromResult(ApiResult.Failure<PagedResponse<ProductResponse>>(Error()));
+            }
+
+            List<ProductResponse> matching = [.. Products.Where(product =>
+                (query.IncludeArchived || product.IsActive)
+                && (query.Search is null || product.Name.Contains(query.Search, StringComparison.OrdinalIgnoreCase))
+                && (query.Category is null || string.Equals(product.Category?.Trim(), query.Category, StringComparison.OrdinalIgnoreCase)))];
+            return Task.FromResult(ApiResult.Success(Page(matching, query.Paging)));
         }
 
         public Task<ApiResult<PagedResponse<VariantResponse>>> ListVariantsAsync(VariantListQuery query, CancellationToken cancellationToken = default)

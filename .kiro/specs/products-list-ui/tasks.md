@@ -18,7 +18,7 @@ Browser-only change to the Products page. Pure helpers and before screenshots fi
   - Name as link, no Edit button, one Status column, Variants column, wood pills, archived rows muted, variant and species reads once per load with the failure notice, shorter intro, and the `CatalogPage` alignment change. Update tests that relied on the Edit button or the old columns; add bUnit tests.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 3.1, 3.4, 3.5, 4.1, 4.4, 7.1, 7.2, 7.3, 8.2, 8.3_
 
-- [~] 4. Add live search, the category filter and grouping
+- [x] 4. Add live search, the category filter and grouping
   - Debounced search with `TimeProvider`, Enter, no Search button, Category filter including Uncategorized, Include archived applied at once, "Showing N of M products" and Clear filters, and the Group by category switch with collapsible headers and the pager hidden. Update tests that used the Search button; add bUnit tests.
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 6.1, 6.2, 6.3, 6.4, 8.2, 8.3_
 
