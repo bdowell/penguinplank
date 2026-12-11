@@ -485,3 +485,5 @@ $RECYCLE.BIN/
 
 # Development file store (appsettings.Development.json FileStore:RootPath): uploaded media and attachments
 /pp-media-dev/
+# Local git worktrees used for parallel branch work
+/.worktrees/
