@@ -490,6 +490,7 @@ public sealed class ApplyImportPreviewUseCase
             return productResult;
         }
 
+        // EnsureProductAsync succeeded, so it has set the group's ProductId.
         Guid productId = group.ProductId!.Value;
         Result variantResult = action switch
         {

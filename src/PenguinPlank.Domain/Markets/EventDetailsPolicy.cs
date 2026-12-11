@@ -51,6 +51,7 @@ public static class EventDetailsPolicy
             return fees;
         }
 
+        // CheckRequired succeeded above: the name, venue, timezone, start and end are present.
         string timezoneId = draft.Timezone!.Trim();
         if (!TryFindTimeZone(timezoneId, out TimeZoneInfo? zone))
         {
@@ -69,6 +70,7 @@ public static class EventDetailsPolicy
         }
 
         return Result.Success(new EventDetails(
+            // CheckRequired guaranteed the name and venue.
             draft.Name!.Trim(),
             draft.Venue!.Trim(),
             Normalize(draft.Address),

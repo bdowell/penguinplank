@@ -67,6 +67,7 @@ public sealed class BatchRemovalUseCase
                         return Result.Failure<bool>(allowed.Error);
                     }
 
+                    // BatchRemovalPolicy.ValidateCancel rejected a blank reason.
                     var record = new BatchCancellationRecord(batchId, reason!.Trim(), actor.UserId, _timeProvider.GetUtcNow());
                     Result saved = await _store.CancelAsync(record, precheck.Value, token).ConfigureAwait(false);
                     return saved.IsSuccess ? Result.Success(true) : Result.Failure<bool>(saved.Error);

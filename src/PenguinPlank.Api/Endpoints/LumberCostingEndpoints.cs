@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Antiforgery;
 using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Costing;
@@ -59,7 +60,7 @@ public static class LumberCostingEndpoints
             }
 
             ActorContext actor = ActorContextResolver.Resolve(context.User);
-            Result result = await service.CreateAsync(draft!, key, actor, context.RequestAborted).ConfigureAwait(false);
+            Result result = await service.CreateAsync(draft, key, actor, context.RequestAborted).ConfigureAwait(false);
             return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
         });
 
@@ -83,7 +84,7 @@ public static class LumberCostingEndpoints
             }
 
             ActorContext actor = ActorContextResolver.Resolve(context.User);
-            Result result = await service.UpdateAsync(draft!, version, actor, context.RequestAborted).ConfigureAwait(false);
+            Result result = await service.UpdateAsync(draft, version, actor, context.RequestAborted).ConfigureAwait(false);
             return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
         });
 
@@ -162,7 +163,7 @@ public static class LumberCostingEndpoints
         return routes;
     }
 
-    private static bool TryMap(Guid variantId, LumberRecipeContract? contract, out RecipeDraft? draft)
+    private static bool TryMap(Guid variantId, LumberRecipeContract? contract, [NotNullWhen(true)] out RecipeDraft? draft)
     {
         draft = null;
         if (contract?.Parts is null || contract.Parts.Any(part => part?.Strips is null || part.Strips.Any(strip => strip is null)))

@@ -96,6 +96,7 @@ public sealed class BatchLineProgressUseCase
             request.BatchId,
             request.LineId,
             request.ExpectedVersion,
+            // ValidateTarget succeeded above, so the target stage is present.
             request.TargetStageId!.Value,
             cancellationToken).ConfigureAwait(false);
         if (loaded.IsFailure)
@@ -128,6 +129,7 @@ public sealed class BatchLineProgressUseCase
             ActorUserId = actor.UserId,
             EntryType = StageHistoryEntryTypes.Transition,
             Note = NormalizeText(request.Note),
+            // WaitUntilPolicy allows a move during an active wait only with an override reason.
             Reason = waitWasActive ? request.WaitOverrideReason!.Trim() : null,
         };
 
@@ -163,6 +165,7 @@ public sealed class BatchLineProgressUseCase
             shape = Result.Failure(ErrorCode.Validation, "A reason is required to correct a stage.");
         }
 
+        // A blank reason already failed shape, so the reason is present when shape succeeds.
         if (shape.IsSuccess && request.Reason!.Length > StageHistory.MaximumTextLength)
         {
             shape = TextTooLong("The correction reason");
@@ -177,6 +180,7 @@ public sealed class BatchLineProgressUseCase
             request.BatchId,
             request.LineId,
             request.ExpectedVersion,
+            // ValidateTarget succeeded above, so the target stage is present.
             request.TargetStageId!.Value,
             cancellationToken).ConfigureAwait(false);
         if (loaded.IsFailure)
@@ -196,6 +200,7 @@ public sealed class BatchLineProgressUseCase
             ActorUserId = actor.UserId,
             EntryType = StageHistoryEntryTypes.Correction,
             Note = null,
+            // The shape checks above rejected a blank reason.
             Reason = request.Reason!.Trim(),
         };
 
@@ -242,6 +247,7 @@ public sealed class BatchLineProgressUseCase
         }
 
         BatchLineForProgress line = loaded.Value.Line;
+        // A null quantity was rejected at the start of this method.
         int[] quantities = [.. request.Quantities.Select(static quantity => quantity!.Value)];
         Result quantityCheck = SublotSplitPolicy.ValidateQuantitiesSumToParent(line.PlannedQuantity, quantities);
         if (quantityCheck.IsFailure)

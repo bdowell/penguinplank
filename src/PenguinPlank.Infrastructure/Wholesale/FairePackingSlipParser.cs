@@ -51,6 +51,7 @@ public static partial class FairePackingSlipParser
             throw new InvalidDataException("Expected one complete Faire item table in the packing slip.");
         }
 
+        // The list holds only found tables, and exactly one was required above.
         return new FaireSlip(identity.Groups["number"].Value, orderDate, shipDate, ParseTable(tables[0]!), ReadRetailer(text));
     }
 

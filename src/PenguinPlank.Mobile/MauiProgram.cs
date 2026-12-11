@@ -16,6 +16,7 @@ public static class MauiProgram
 			});
 
 		builder.Services.AddMauiBlazorWebView();
+		builder.Services.AddSingleton(TimeProvider.System);
 		builder.Services.AddSingleton<MobileSession>();
 
 #if DEBUG

@@ -79,6 +79,7 @@ internal sealed class PackingReferenceLabels
             .. rows
                 .Where(row => PackingItemKindNames.TryParse(row.ReferenceType, out PackingItemKind parsed) && parsed == kind)
                 .Where(row => row.ReferenceId is not null)
+                // The Where above keeps only rows with a reference.
                 .Select(row => row.ReferenceId!.Value)
                 .Distinct(),
         ];

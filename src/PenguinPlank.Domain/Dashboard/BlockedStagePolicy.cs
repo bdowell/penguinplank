@@ -66,6 +66,7 @@ public static class BlockedStagePolicy
                     line.CurrentStageId,
                     current?.Name,
                     line.RemainingQuantity,
+                    // Only lines with an active wait were kept by the Where above.
                     line.WaitUntilUtc!.Value,
                     FindNextStage(line.WorkflowStages, current)?.Name);
             })

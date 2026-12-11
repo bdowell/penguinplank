@@ -55,6 +55,7 @@ public sealed class EfEventAllocationReader : IEventAllocationReader
             .Select(item => new { item.ReferenceId, item.PlannedQuantity, item.ActualQuantity })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false))
+            // The query keeps only items with a reference.
             .Select(item => new VariantPlanFact(item.ReferenceId!.Value, item.PlannedQuantity, item.ActualQuantity))];
 
         Guid[] variantIds = [.. plan.Select(line => line.VariantId).Union(allocations.Select(allocation => allocation.VariantId))];

@@ -103,6 +103,7 @@ public sealed class WorkflowTemplateUseCase
                 new IdempotencyKey(idempotencyKey),
                 Caller.FromActor(actor),
                 new Operation(CreateOperation),
+                // WorkflowTemplatePolicy.Validate succeeded above: the name, the stages and each stage name are present.
                 PayloadHasher.Compute(BuildPayload(request.Name!, request.Description, request.Stages!)),
                 async token =>
                 {
@@ -164,6 +165,7 @@ public sealed class WorkflowTemplateUseCase
             return Result.Failure(ErrorCode.NotFound, "The workflow does not exist.");
         }
 
+        // WorkflowTemplatePolicy.Validate succeeded above: the stages and each stage are present.
         Result<WorkflowStageEditPlan> planResult = WorkflowStageEditPlanner.Plan(activeStageIds, request.Stages!.Select(stage => stage!).ToList());
         if (planResult.IsFailure)
         {
@@ -174,6 +176,7 @@ public sealed class WorkflowTemplateUseCase
         var record = new WorkflowEditRecord
         {
             WorkflowId = request.WorkflowId,
+            // The request was validated by WorkflowTemplatePolicy before this point: the name, stages and stage names are present.
             Name = request.Name!.Trim(),
             Description = NormalizeDescription(request.Description),
             ActiveFlag = request.ActiveFlag,
@@ -203,6 +206,7 @@ public sealed class WorkflowTemplateUseCase
             description = NormalizeDescription(description),
             stages = stages.Select(stage => new
             {
+                // Only validated stages reach the payload: each stage and its name are present.
                 name = stage!.Name!.Trim(),
                 expectedWaitHours = stage.ExpectedWaitHours ?? 0,
                 isOptional = stage.IsOptional,
@@ -217,6 +221,7 @@ public sealed class WorkflowTemplateUseCase
         var record = new NewWorkflowRecord
         {
             WorkflowId = workflowId,
+            // The request was validated by WorkflowTemplatePolicy before this point: the name, stages and stage names are present.
             Name = request.Name!.Trim(),
             Description = NormalizeDescription(request.Description),
             CreatedAtUtc = createdAtUtc,

@@ -131,7 +131,7 @@ public class SyncShopifyCatalogUseCaseTests
         store.Quantities[(s_variantId, s_locationId)] = 2;
         var stock = new FakeStock { Store = store };
         var writer = new FakeInventoryWriter();
-        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, TimeProvider.System);
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, new FakeIds(), TimeProvider.System);
 
         Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
 
@@ -150,7 +150,7 @@ public class SyncShopifyCatalogUseCaseTests
         store.Quantities[(s_variantId, s_locationId)] = 2;
         var stock = new FakeStock { Store = store };
         var writer = new FakeInventoryWriter();
-        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, TimeProvider.System);
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, new FakeIds(), TimeProvider.System);
 
         Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
 
@@ -219,11 +219,23 @@ public class SyncShopifyCatalogUseCaseTests
     }
 
     [Fact]
+    public async Task UpdateInventory_Confirmed_PassesGeneratedIdentifierAsIdempotencyKeyAsync()
+    {
+        var known = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var store = new FakeStore();
+        store.Quantities[(s_variantId, s_locationId)] = 2;
+        var writer = new FakeInventoryWriter();
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, new FakeStock { Store = store }, new FixedIds(known), TimeProvider.System);
+        Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(known.ToString("D"), writer.LastIdempotencyKey);
+    }
+    [Fact]
     public async Task UpdateInventory_StaleQuantity_DoesNotWriteAsync()
     {
         var store = new FakeStore();
         var writer = new FakeInventoryWriter();
-        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, new FakeStock(), TimeProvider.System);
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, new FakeStock(), new FakeIds(), TimeProvider.System);
 
         Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 4, 8, s_owner, CancellationToken.None);
 
@@ -238,7 +250,7 @@ public class SyncShopifyCatalogUseCaseTests
         store.Quantities[(s_variantId, s_locationId)] = 2;
         var stock = new FakeStock { Store = store };
         var writer = new FakeInventoryWriter { RejectWrite = true };
-        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, TimeProvider.System);
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, new FakeIds(), TimeProvider.System);
 
         Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
 
@@ -251,7 +263,7 @@ public class SyncShopifyCatalogUseCaseTests
     public async Task UpdateInventory_LocalCorrectionFails_ReportsConfirmedShopifyButUnrefreshedAsync()
     {
         var writer = new FakeInventoryWriter();
-        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, new FakeStore(), new FakeStock { Fail = true }, TimeProvider.System);
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, new FakeStore(), new FakeStock { Fail = true }, new FakeIds(), TimeProvider.System);
 
         Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
 
@@ -267,7 +279,7 @@ public class SyncShopifyCatalogUseCaseTests
         store.Quantities[(s_variantId, s_locationId)] = 2;
         var writer = new FakeInventoryWriter { FailReadAfterWrite = true };
         var stock = new FakeStock { Store = store };
-        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, TimeProvider.System);
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, store, stock, new FakeIds(), TimeProvider.System);
 
         Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8, s_owner, CancellationToken.None);
 
@@ -281,7 +293,7 @@ public class SyncShopifyCatalogUseCaseTests
     public async Task UpdateInventory_Staff_IsForbiddenAsync()
     {
         var writer = new FakeInventoryWriter();
-        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, new FakeStore(), new FakeStock(), TimeProvider.System);
+        var useCase = new UpdateShopifyInventoryUseCase(new FakeTarget(), writer, new FakeStore(), new FakeStock(), new FakeIds(), TimeProvider.System);
 
         Result<bool> result = await useCase.ExecuteAsync(s_connectionId, s_variantId, "location", 5, 8,
             new ActorContext(Guid.NewGuid(), Role.Staff), CancellationToken.None);
@@ -304,6 +316,7 @@ public class SyncShopifyCatalogUseCaseTests
         public int Writes { get; private set; }
         public bool FailReadAfterWrite { get; init; }
         public bool RejectWrite { get; init; }
+        public string? LastIdempotencyKey { get; private set; }
 
         public Task<Result<IReadOnlyList<ShopifyInventoryAtLocation>>> ReadAvailableAsync(
             ShopifyStore store, string inventoryItemId, CancellationToken cancellationToken) =>
@@ -316,6 +329,7 @@ public class SyncShopifyCatalogUseCaseTests
             string idempotencyKey, CancellationToken cancellationToken)
         {
             Writes++;
+            LastIdempotencyKey = idempotencyKey;
             if (RejectWrite)
             {
                 return Task.FromResult(Result.Failure(ErrorCode.StaleVersion, "stale"));
@@ -357,6 +371,10 @@ public class SyncShopifyCatalogUseCaseTests
         public Guid NewId() => Guid.NewGuid();
     }
 
+    private sealed class FixedIds(Guid id) : IIdentifierGenerator
+    {
+        public Guid NewId() => id;
+    }
     private sealed class FakeClient : IShopifyAdminClient
     {
         public int Fetches { get; private set; }

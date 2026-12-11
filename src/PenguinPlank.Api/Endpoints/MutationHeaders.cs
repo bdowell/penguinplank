@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Net.Http.Headers;
 
 namespace PenguinPlank.Api.Endpoints;
@@ -25,7 +26,7 @@ public static class MutationHeaders
     /// <param name="idempotencyKey">The non-empty key when present; otherwise <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when a non-empty key was supplied.</returns>
     /// <exception cref="System.ArgumentNullException">Thrown when <paramref name="httpContext"/> is <see langword="null"/>.</exception>
-    public static bool TryGetIdempotencyKey(HttpContext httpContext, out string? idempotencyKey)
+    public static bool TryGetIdempotencyKey(HttpContext httpContext, [NotNullWhen(true)] out string? idempotencyKey)
     {
         System.ArgumentNullException.ThrowIfNull(httpContext);
 
@@ -52,7 +53,7 @@ public static class MutationHeaders
     /// <param name="expectedVersion">The unquoted token when present; otherwise <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when a non-empty <c>If-Match</c> value was supplied.</returns>
     /// <exception cref="System.ArgumentNullException">Thrown when <paramref name="httpContext"/> is <see langword="null"/>.</exception>
-    public static bool TryGetIfMatch(HttpContext httpContext, out string? expectedVersion)
+    public static bool TryGetIfMatch(HttpContext httpContext, [NotNullWhen(true)] out string? expectedVersion)
     {
         System.ArgumentNullException.ThrowIfNull(httpContext);
 

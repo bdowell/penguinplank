@@ -69,6 +69,7 @@ public sealed class EfPackingListReader : IPackingListReader
         [
             .. typed
                 .Where(entry => entry.Kind == PackingItemKind.Product && entry.Item.ReferenceId is not null)
+                // The Where above keeps only items with a reference.
                 .Select(entry => entry.Item.ReferenceId!.Value)
                 .Distinct(),
         ];

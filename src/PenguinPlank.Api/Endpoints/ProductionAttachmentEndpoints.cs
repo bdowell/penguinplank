@@ -83,6 +83,7 @@ public static class ProductionAttachmentEndpoints
         (MemoryStream? body, IResult? problem) = await ReadBodyAsync(context, service.MaximumBytes).ConfigureAwait(false);
         if (body is null)
         {
+            // ReadBodyAsync returns a body or a problem, never neither.
             return problem!;
         }
 
@@ -111,6 +112,7 @@ public static class ProductionAttachmentEndpoints
         (MemoryStream? body, IResult? problem) = await ReadBodyAsync(context, service.MaximumBytes).ConfigureAwait(false);
         if (body is null)
         {
+            // ReadBodyAsync returns a body or a problem, never neither.
             return problem!;
         }
 

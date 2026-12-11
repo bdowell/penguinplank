@@ -159,7 +159,7 @@ public static class ProductionWorkflowEndpoints
 
             Result result = await useCase
                 .UpdateAsync(
-                    ProductionWorkflowContractMapper.ToRequest(body, id, expectedVersion!),
+                    ProductionWorkflowContractMapper.ToRequest(body, id, expectedVersion),
                     actor,
                     httpContext.RequestAborted)
                 .ConfigureAwait(false);

@@ -10,6 +10,14 @@ namespace PenguinPlank.Api.Workers;
 /// singleton. A failed run is logged and the loop continues; the purge is idempotent, so the next
 /// run retries. Log events carry counts only, never a cell value (requirement 13.8).
 /// </remarks>
+/// <remarks>
+/// Resolving the scoped use case per run through <c>scope.ServiceProvider.GetRequiredService</c> is
+/// a deliberate, documented exception to coding-standards &#167;2. A singleton
+/// <see cref="BackgroundService"/> cannot constructor-inject a scoped use case and its scoped
+/// database context without capturing them; creating a scope per run and resolving from it is the
+/// framework-sanctioned host pattern. Business decisions stay in the injected
+/// <see cref="PurgeExpiredImportPreviewsUseCase"/>.
+/// </remarks>
 public sealed partial class ImportPreviewRetentionHostedService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;

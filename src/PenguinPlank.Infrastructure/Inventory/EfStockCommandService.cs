@@ -402,6 +402,7 @@ public sealed class EfStockCommandService : IStockCommandService
             .ToDictionaryAsync(variant => variant.Id, cancellationToken)
             .ConfigureAwait(false);
 
+        // The Where above keeps only lines with a piece.
         Guid[] pieceIds = plan.Lines.Where(line => line.PieceId is not null).Select(line => line.PieceId!.Value).ToArray();
         Dictionary<Guid, ProductPiece> pieces = pieceIds.Length == 0
             ? []

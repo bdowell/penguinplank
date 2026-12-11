@@ -304,7 +304,7 @@ public static class InventoryEndpoints
         Result<Guid> result;
         try
         {
-            result = await command(key!, actor, httpContext.RequestAborted).ConfigureAwait(false);
+            result = await command(key, actor, httpContext.RequestAborted).ConfigureAwait(false);
         }
         catch (CatalogContractFormatException exception)
         {

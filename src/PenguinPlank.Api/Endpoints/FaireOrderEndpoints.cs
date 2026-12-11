@@ -59,7 +59,7 @@ public static class FaireOrderEndpoints
                 return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "The If-Match header is required."), context);
             }
 
-            Result result = await catalog.MapLineAsync(lineId, body.VariantId, eTag!, context.RequestAborted).ConfigureAwait(false);
+            Result result = await catalog.MapLineAsync(lineId, body.VariantId, eTag, context.RequestAborted).ConfigureAwait(false);
             return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
         });
         return routes;
@@ -79,7 +79,7 @@ public static class FaireOrderEndpoints
             return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "The If-Match header is required."), context);
         }
 
-        Result result = await command(eTag!).ConfigureAwait(false);
+        Result result = await command(eTag).ConfigureAwait(false);
         return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
     }
 

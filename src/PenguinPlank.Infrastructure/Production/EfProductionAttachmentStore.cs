@@ -382,6 +382,7 @@ public sealed class EfProductionAttachmentStore : IProductionAttachmentStore
     private async Task<Dictionary<Guid, AttachmentView>> ToViewsAsync(List<ProductionAttachment> attachments, CancellationToken cancellationToken)
     {
         Guid[] ids = [.. attachments.Select(item => item.Id)];
+        // Each list below is filtered to attachments with that reference in the same expression.
         Guid[] productIds = [.. attachments.Where(item => item.ProductId != null).Select(item => item.ProductId!.Value).Distinct()];
         Guid[] variantIds = [.. attachments.Where(item => item.VariantId != null).Select(item => item.VariantId!.Value).Distinct()];
         Guid[] stageIds = [.. attachments.Where(item => item.WorkflowStageId != null).Select(item => item.WorkflowStageId!.Value).Distinct()];

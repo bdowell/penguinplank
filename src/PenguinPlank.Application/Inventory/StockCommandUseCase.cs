@@ -100,6 +100,7 @@ public sealed class StockCommandUseCase
         return await RunAsync(
                 ReceiveOperation,
                 StockCommandPayload.Build(request),
+                // CheckKey succeeded above, so the key is non-empty.
                 idempotencyKey!,
                 actor,
                 token => _stockCommandService.ReceiveAsync(request, actor, token),
@@ -144,6 +145,7 @@ public sealed class StockCommandUseCase
         return await RunAsync(
                 TransferOperation,
                 StockCommandPayload.Build(request),
+                // CheckKey succeeded above, so the key is non-empty.
                 idempotencyKey!,
                 actor,
                 token => _stockCommandService.TransferAsync(request, actor, token),
@@ -198,6 +200,7 @@ public sealed class StockCommandUseCase
         return await RunAsync(
                 AdjustOperation,
                 StockCommandPayload.Build(request),
+                // CheckKey succeeded above, so the key is non-empty.
                 idempotencyKey!,
                 actor,
                 token => _stockCommandService.AdjustAsync(request, actor, token),
@@ -249,6 +252,7 @@ public sealed class StockCommandUseCase
         return await RunAsync(
                 operation,
                 StockCommandPayload.Build(request),
+                // CheckKey succeeded above, so the key is non-empty.
                 idempotencyKey!,
                 actor,
                 token => _stockCommandService.RecordDamageOrDonationAsync(request, actor, token),

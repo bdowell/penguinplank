@@ -170,12 +170,14 @@ public sealed class RecordSaleUseCase
                 return Result.Failure<ValidatedSale>(shape.Error);
             }
 
+            // ValidateLineShape succeeded: the line and its price, discount and tax are present.
             money.Add(new SaleLineMoney(line!.Quantity, line.UnitPrice!.Value, line.LineDiscount!.Value, line.Tax!.Value));
         }
 
         Result<SaleTotals> totals = SaleTotalsCalculator.Calculate(money);
         return totals.IsFailure
             ? Result.Failure<ValidatedSale>(totals.Error)
+            // SaleHeaderPolicy.Validate succeeded above, so the channel is present.
             : Result.Success(new ValidatedSale(request.Channel!.Trim(), paymentMethod, totals.Value));
     }
 

@@ -7,7 +7,7 @@ namespace PenguinPlank.Application.ShopifySync;
 /// <summary>Updates Shopify and reconciles the affected local inventory balance.</summary>
 public sealed class UpdateShopifyInventoryUseCase(
     IShopifyInventoryTargetStore targets, IShopifyInventoryWriter shopify,
-    IShopifySyncStore store, IStockCommandService stock, TimeProvider timeProvider)
+    IShopifySyncStore store, IStockCommandService stock, IIdentifierGenerator identifiers, TimeProvider timeProvider)
 {
     public async Task<Result<bool>> ExecuteAsync(
         Guid connectionId, Guid variantId, string locationId, int expected, int quantity,
@@ -55,7 +55,7 @@ public sealed class UpdateShopifyInventoryUseCase(
             }
 
             Result updated = await shopify.SetAvailableAsync(target.Value.Store, target.Value.InventoryItemId, locationId,
-                expected, quantity, Guid.NewGuid().ToString("D"), cancellationToken).ConfigureAwait(false);
+                expected, quantity, identifiers.NewId().ToString("D"), cancellationToken).ConfigureAwait(false);
             if (updated.IsFailure)
             {
                 return Result.Failure<bool>(updated.Error);

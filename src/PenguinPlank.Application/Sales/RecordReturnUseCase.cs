@@ -287,6 +287,7 @@ public sealed class RecordReturnUseCase
         switch (decided.Disposition)
         {
             case ReturnDisposition.Restock:
+                // ReturnRequestPolicy.ValidateSelection requires a Location for a Restock.
                 Guid selectedId = decided.LocationId!.Value;
                 ReturnLocationFacts? selected = await _returnStore.GetLocationAsync(selectedId, cancellationToken).ConfigureAwait(false);
                 if (selected is null)

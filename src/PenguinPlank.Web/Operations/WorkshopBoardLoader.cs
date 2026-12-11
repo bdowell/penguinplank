@@ -84,15 +84,17 @@ public sealed class WorkshopBoardLoader
         Task<ApiResult<IReadOnlyList<ProductResponse>>> productsTask = PageCollector.CollectAsync(paging => _catalog.ListProductsAsync(new ProductListQuery { IncludeArchived = true, Paging = paging }, cancellationToken));
         await Task.WhenAll(workflowsTask, batchesTask, dashboardTask, variantsTask, productsTask).ConfigureAwait(false);
 
-        ApiResult<IReadOnlyList<WorkflowResponse>> workflows = workflowsTask.Result;
+        ApiResult<IReadOnlyList<WorkflowResponse>> workflows = await workflowsTask.ConfigureAwait(false);
         if (!workflows.IsSuccess || workflows.Value is null)
         {
+            // API results never succeed without a value, so a failure branch here always carries an error.
             return ApiResult.Failure<WorkshopBoardData>(workflows.Error!);
         }
 
-        ApiResult<IReadOnlyList<ProductionBatchResponse>> batches = batchesTask.Result;
+        ApiResult<IReadOnlyList<ProductionBatchResponse>> batches = await batchesTask.ConfigureAwait(false);
         if (!batches.IsSuccess || batches.Value is null)
         {
+            // As above: a failed API result always carries an error.
             return ApiResult.Failure<WorkshopBoardData>(batches.Error!);
         }
 
@@ -103,12 +105,13 @@ public sealed class WorkshopBoardLoader
         ApiResult<ProductionBatchDetailResponse>? failedDetail = details.FirstOrDefault(detail => !detail.IsSuccess || detail.Value is null);
         if (failedDetail is not null)
         {
+            // As above: a failed API result always carries an error.
             return ApiResult.Failure<WorkshopBoardData>(failedDetail.Error!);
         }
 
         var notices = new List<string>();
         var incomplete = new List<string>();
-        ApiResult<DashboardResponse> dashboard = dashboardTask.Result;
+        ApiResult<DashboardResponse> dashboard = await dashboardTask.ConfigureAwait(false);
         IReadOnlyList<DashboardBatchResponse> deadlines = [];
         if (dashboard.IsSuccess && dashboard.Value is not null)
         {
@@ -120,7 +123,7 @@ public sealed class WorkshopBoardLoader
             incomplete.Add("overdue flags");
         }
 
-        ApiResult<IReadOnlyList<VariantResponse>> variants = variantsTask.Result;
+        ApiResult<IReadOnlyList<VariantResponse>> variants = await variantsTask.ConfigureAwait(false);
         IReadOnlyList<VariantResponse> allVariants = variants.IsSuccess && variants.Value is not null ? variants.Value : [];
         if (!variants.IsSuccess || variants.Value is null)
         {
@@ -128,7 +131,7 @@ public sealed class WorkshopBoardLoader
             incomplete.Add("variant names");
         }
 
-        ApiResult<IReadOnlyList<ProductResponse>> products = productsTask.Result;
+        ApiResult<IReadOnlyList<ProductResponse>> products = await productsTask.ConfigureAwait(false);
         Dictionary<Guid, string> productNames = products.IsSuccess && products.Value is not null
             ? products.Value.ToDictionary(product => product.ProductId, product => product.Name)
             : [];
@@ -148,6 +151,7 @@ public sealed class WorkshopBoardLoader
                 variant.Sku));
         WorkshopBoardView view = WorkshopBoardBuilder.Build(
             workflows.Value,
+            // Any detail without a value returned early above.
             [.. details.Select(detail => detail.Value!)],
             deadlines,
             labels);

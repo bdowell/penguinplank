@@ -48,6 +48,7 @@ public sealed class MarketsEventChoicesSource : IEventChoicesSource
             .ConfigureAwait(false);
         if (!events.IsSuccess || events.Value is null)
         {
+            // PageCollector never returns a success without a value, so this branch is a failure with an error.
             return ApiResult.Failure<IReadOnlyList<EventChoice>>(events.Error!);
         }
 

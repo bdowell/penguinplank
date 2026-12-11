@@ -30,6 +30,7 @@ public static class PackingQuantities
         [
             .. allocations
                 .Where(a => a.VariantId == variantId && a.PieceId is not null && a.State == ReservedState)
+                // The Where above keeps only allocations with a piece.
                 .Select(a => a.PieceId!.Value),
         ];
     }
@@ -46,6 +47,7 @@ public static class PackingQuantities
         [
             .. allocations
                 .Where(a => a.VariantId == variantId && a.PieceId is not null && a.State == FulfilledState)
+                // The Where above keeps only allocations with a piece.
                 .Select(a => a.PieceId!.Value),
         ];
     }

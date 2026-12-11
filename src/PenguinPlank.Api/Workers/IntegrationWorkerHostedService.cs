@@ -16,6 +16,16 @@ namespace PenguinPlank.Api.Workers;
 /// cycle is logged and the loop continues; the unfinished lease expires and is reclaimed, which
 /// keeps processing crash-safe.
 /// </remarks>
+/// <remarks>
+/// Resolving per cycle through <c>scope.ServiceProvider.GetRequiredService</c> is a deliberate,
+/// documented exception to coding-standards &#167;2 ("do not resolve dependencies through
+/// IServiceProvider or service locators"). That rule governs business code; a singleton
+/// <see cref="BackgroundService"/> cannot constructor-inject the scoped
+/// <see cref="WorkItemProcessor"/> and its scoped database context without capturing them. This is
+/// the framework-sanctioned host pattern: the scope lives in the composition root (this hosted
+/// service), and every business decision stays in the injected <see cref="WorkItemProcessor"/>,
+/// which still receives its own dependencies by constructor.
+/// </remarks>
 public sealed partial class IntegrationWorkerHostedService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;

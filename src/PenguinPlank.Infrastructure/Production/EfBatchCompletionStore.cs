@@ -92,6 +92,7 @@ public sealed class EfBatchCompletionStore : IBatchCompletionStore
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        // Filtered to variants with a care profile in the same expression.
         Guid[] careProfileIds = [.. variants.Where(variant => variant.CareProfileId != null).Select(variant => variant.CareProfileId!.Value).Distinct()];
         ILookup<Guid, CareProfileVersion> versionsByProfile = careProfileIds.Length == 0
             ? Enumerable.Empty<CareProfileVersion>().ToLookup(version => version.CareProfileId)

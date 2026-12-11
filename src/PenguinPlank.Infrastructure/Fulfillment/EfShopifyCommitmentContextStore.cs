@@ -47,6 +47,7 @@ public sealed class EfShopifyCommitmentContextStore : IShopifyCommitmentContextS
                 .ConfigureAwait(false))
                 .Where(order => !string.IsNullOrWhiteSpace(order.ShopifyOrderReference))
                 .OrderBy(order => order.Id)
+                // The Where above keeps only orders with a Shopify reference.
                 .Select(order => new LinkedFaireOrder(order.Id, order.ShopifyOrderReference!.Trim(), order.ShipDate, order.OrderNumber))
                 .ToList();
         if (orders.Count == 0)

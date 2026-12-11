@@ -14,19 +14,24 @@ namespace PenguinPlank.Mobile;
 public sealed class MobileSession : IDisposable
 {
     private readonly Func<HttpMessageHandler> _handlerFactory;
+    private readonly TimeProvider _timeProvider;
     private HttpClient? _http;
     private ApiRequestSender? _sender;
     private AuthApiClient? _auth;
 
-    public MobileSession() : this(() => new HttpClientHandler
+    public MobileSession(TimeProvider timeProvider) : this(() => new HttpClientHandler
     {
         CookieContainer = new CookieContainer(),
         AllowAutoRedirect = false,
-    })
+    }, timeProvider)
     {
     }
 
-    internal MobileSession(Func<HttpMessageHandler> handlerFactory) => _handlerFactory = handlerFactory;
+    internal MobileSession(Func<HttpMessageHandler> handlerFactory, TimeProvider timeProvider)
+    {
+        _handlerFactory = handlerFactory;
+        _timeProvider = timeProvider;
+    }
 
     public CurrentActorResponse? Actor { get; private set; }
 
@@ -87,7 +92,7 @@ public sealed class MobileSession : IDisposable
     public async Task<IReadOnlyList<EventResponse>> EventsAsync()
     {
         IReadOnlyList<EventResponse> events = await PagesAsync<EventResponse>("api/v1/events");
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = _timeProvider.GetUtcNow();
         return events.Where(e => !string.Equals(e.Status, "Canceled", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(e.Status, "Closed", StringComparison.OrdinalIgnoreCase))
             .Select(e => (Event: e, Start: EventStart(e)))

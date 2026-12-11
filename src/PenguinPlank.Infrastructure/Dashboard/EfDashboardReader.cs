@@ -207,6 +207,7 @@ public sealed class EfDashboardReader : IDashboardReader
             rows.Select(row => new OpenLineStageInput(
                 row.LineId,
                 row.BatchId,
+                // The query keeps only lines with a current stage, so StageId is set.
                 row.StageId!.Value,
                 Math.Max(0, row.PlannedQuantity - row.CompletedQuantity),
                 row.WaitUntilUtc,
@@ -264,6 +265,7 @@ public sealed class EfDashboardReader : IDashboardReader
         [
             .. typed
                 .Where(entry => entry.Kind == PackingItemKind.Product && entry.Item.ReferenceId is not null)
+                // The Where above keeps only items with a reference.
                 .Select(entry => entry.Item.ReferenceId!.Value)
                 .Distinct(),
         ];

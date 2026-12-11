@@ -168,7 +168,7 @@ public static class CatalogEndpoints
                 targetId: id,
                 payload: new { id, expectedVersion, body },
                 command: token => writer.UpdateProductAsync(
-                    CatalogContractMapper.ToRequest(body, id, expectedVersion!), ResolveActor(httpContext), token)).ConfigureAwait(false);
+                    CatalogContractMapper.ToRequest(body, id, expectedVersion), ResolveActor(httpContext), token)).ConfigureAwait(false);
         });
     }
 
@@ -295,7 +295,7 @@ public static class CatalogEndpoints
                 targetId: id,
                 payload: new { id, expectedVersion, body },
                 command: token => writer.UpdateVariantAsync(
-                    CatalogContractMapper.ToRequest(body, id, expectedVersion!), ResolveActor(httpContext), token)).ConfigureAwait(false);
+                    CatalogContractMapper.ToRequest(body, id, expectedVersion), ResolveActor(httpContext), token)).ConfigureAwait(false);
         });
     }
 
@@ -396,7 +396,7 @@ public static class CatalogEndpoints
                 targetId: id,
                 payload: new { id, expectedVersion, body },
                 command: token => useCase.ExecuteAsync(
-                    CatalogContractMapper.ToRequest(body, id, expectedVersion!), ResolveActor(httpContext), token)).ConfigureAwait(false);
+                    CatalogContractMapper.ToRequest(body, id, expectedVersion), ResolveActor(httpContext), token)).ConfigureAwait(false);
         });
     }
 
@@ -454,7 +454,7 @@ public static class CatalogEndpoints
 
             IdempotencyPipelineResult<Result<CareProfileVersionView>> outcome = await idempotency
                 .ExecuteAsync(
-                    new IdempotencyKey(key!),
+                    new IdempotencyKey(key),
                     Caller.FromActor(actor),
                     new Operation("AddCareVersion"),
                     PayloadHasher.Compute(CanonicalPayload(new { id, body.Guidance })),
@@ -469,9 +469,9 @@ public static class CatalogEndpoints
                     httpContext.RequestAborted)
                 .ConfigureAwait(false);
 
-            if (outcome.WasConflict)
+            if (outcome.Conflict is { } conflict)
             {
-                return CatalogResults.Problem(outcome.Conflict!.Value, httpContext);
+                return CatalogResults.Problem(conflict, httpContext);
             }
 
             if (outcome.WasReplayed)
@@ -515,7 +515,7 @@ public static class CatalogEndpoints
 
         IdempotencyPipelineResult<Result<Guid>> outcome = await idempotency
             .ExecuteAsync(
-                new IdempotencyKey(key!),
+                new IdempotencyKey(key),
                 Caller.FromActor(actor),
                 new Operation(operation),
                 PayloadHasher.Compute(CanonicalPayload(payload)),
@@ -528,9 +528,9 @@ public static class CatalogEndpoints
                 httpContext.RequestAborted)
             .ConfigureAwait(false);
 
-        if (outcome.WasConflict)
+        if (outcome.Conflict is { } conflict)
         {
-            return CatalogResults.Problem(outcome.Conflict!.Value, httpContext);
+            return CatalogResults.Problem(conflict, httpContext);
         }
 
         if (outcome.WasReplayed)
@@ -573,7 +573,7 @@ public static class CatalogEndpoints
 
         IdempotencyPipelineResult<Result> outcome = await idempotency
             .ExecuteAsync(
-                new IdempotencyKey(key!),
+                new IdempotencyKey(key),
                 Caller.FromActor(actor),
                 new Operation(operation),
                 PayloadHasher.Compute(CanonicalPayload(payload)),
@@ -585,9 +585,9 @@ public static class CatalogEndpoints
                 httpContext.RequestAborted)
             .ConfigureAwait(false);
 
-        if (outcome.WasConflict)
+        if (outcome.Conflict is { } conflict)
         {
-            return CatalogResults.Problem(outcome.Conflict!.Value, httpContext);
+            return CatalogResults.Problem(conflict, httpContext);
         }
 
         if (outcome.WasReplayed)

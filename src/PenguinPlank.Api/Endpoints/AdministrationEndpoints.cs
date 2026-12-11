@@ -102,7 +102,7 @@ public static class AdministrationEndpoints
                     httpContext);
             }
 
-            UpdateBusinessSettingsRequest request = AdministrationContractMapper.ToRequest(body, expectedVersion!);
+            UpdateBusinessSettingsRequest request = AdministrationContractMapper.ToRequest(body, expectedVersion);
 
             Result<BusinessSettingsView> result = await useCase
                 .ExecuteAsync(request, ResolveActor(httpContext), httpContext.RequestAborted)

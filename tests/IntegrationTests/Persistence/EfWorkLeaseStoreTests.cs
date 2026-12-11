@@ -410,7 +410,7 @@ public sealed class EfWorkLeaseStoreTests
     [Fact]
     public async Task ProcessBatchAsync_DispatchOutlastsTimeout_RescheduledWithTimeoutCauseAsync()
     {
-        var clock = new FakeTimeProvider(s_start);
+        var clock = new TimerObservingTimeProvider(s_start);
         Guid connectionId = await ArrangeConnectionAsync();
         Guid itemId = await InsertOutboxAsync(connectionId);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -424,11 +424,8 @@ public sealed class EfWorkLeaseStoreTests
 
         Task<WorkBatchResult> run = RunCycleAsync(WorkerA, clock, dispatcher, log);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        while (!run.IsCompleted)
-        {
-            clock.Advance(TimeSpan.FromMinutes(2));
-            await Task.Delay(10);
-        }
+        await clock.TimerCreated.WaitAsync(TimeSpan.FromSeconds(30));
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         WorkBatchResult result = await run.WaitAsync(TimeSpan.FromSeconds(30));
 
@@ -605,6 +602,21 @@ public sealed class EfWorkLeaseStoreTests
         context.IntegrationOutbox.Add(row);
         await context.SaveChangesAsync();
         return row.Id;
+    }
+
+    /// <summary>A fake clock that reports when the code under test has created a timer, so a test advances time only once the timeout it exercises is registered.</summary>
+    private sealed class TimerObservingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private readonly TaskCompletionSource _timerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task TimerCreated => _timerCreated.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ITimer timer = base.CreateTimer(callback, state, dueTime, period);
+            _timerCreated.TrySetResult();
+            return timer;
+        }
     }
 
     private sealed class RecordingEventLog : IWorkerEventLog

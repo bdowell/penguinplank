@@ -76,6 +76,7 @@ public static class EventReconciliationEndpoints
             actorAccessor.SetCurrent(actor);
             Result<Guid> result = await useCase
                 .RecordAsync(
+                    // PrepareAsync rejects a missing body, so the body is present here.
                     EventReconciliationContractMapper.ToRequest(id, body!),
                     KeyOf(httpContext),
                     actor,
@@ -103,6 +104,7 @@ public static class EventReconciliationEndpoints
             actorAccessor.SetCurrent(actor);
             Result<Guid> result = await useCase
                 .ResolveAsync(
+                    // PrepareAsync rejects a missing body, so the body is present here.
                     EventReconciliationContractMapper.ToRequest(id, body!),
                     KeyOf(httpContext),
                     actor,

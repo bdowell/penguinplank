@@ -209,6 +209,7 @@ public sealed class EfSaleStore : ISaleStore
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        // Filtered to lines with a piece in the same expression.
         Guid[] pieceIds = [.. lines.Where(line => line.PieceId is not null).Select(line => line.PieceId!.Value).Distinct()];
         if (pieceIds.Length == 0)
         {

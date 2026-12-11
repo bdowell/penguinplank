@@ -187,6 +187,7 @@ public sealed class CreateBatchUseCase
             targetDate = request.TargetDate?.ToString("O", CultureInfo.InvariantCulture),
             plannedStartDate = request.PlannedStartDate?.ToString("O", CultureInfo.InvariantCulture),
             priority = request.Priority,
+            // Called only after BatchCreationPolicy.Validate, which requires the lines and each line.
             lines = request.Lines!.Select(line => new { variantId = line!.VariantId, quantity = line.Quantity }),
             skippedStageIds = (request.SkippedStageIds ?? []).Distinct().Order(),
             sourceOrder = request.SourceOrder is { } order ? new { order.Channel, order.OrderId, order.OrderNumber } : null,
@@ -197,6 +198,7 @@ public sealed class CreateBatchUseCase
     private async Task<Result<Guid>> InsertAsync(CreateBatchRequest request, Guid actorId, CancellationToken cancellationToken)
     {
         WorkflowForStart? workflow = await _batchStore
+            // BatchCreationPolicy.Validate required the workflow, lines, variants, quantities, priority and target date before InsertAsync runs.
             .GetWorkflowForStartAsync(request.WorkflowId!.Value, cancellationToken)
             .ConfigureAwait(false);
         if (workflow is null)
@@ -228,6 +230,7 @@ public sealed class CreateBatchUseCase
                 "The workflow has too many or too long stage names to be recorded on a batch. Shorten them and try again.");
         }
 
+        // Validated by BatchCreationPolicy (see above): the lines, each line and its variant and quantity are present.
         Result variantCheck = await CheckVariantsAsync(request.Lines!, cancellationToken).ConfigureAwait(false);
         if (variantCheck.IsFailure)
         {
@@ -241,6 +244,7 @@ public sealed class CreateBatchUseCase
                 .ConfigureAwait(false);
             Result orderCheck = BatchSourceOrderPolicy.CheckNotInProduction(
                 source,
+                // Validated lines: each line and its variant are present.
                 request.Lines!.Select(line => line!.VariantId!.Value),
                 inProgress);
             if (orderCheck.IsFailure)
@@ -253,6 +257,7 @@ public sealed class CreateBatchUseCase
         Guid initialStageId = snapshot.Stages[0].StageId;
         NewBatchLineRecord[] lines =
         [
+            // Validated lines: each line, variant and quantity are present.
             .. request.Lines!.Select(line => new NewBatchLineRecord(
                 _identifierGenerator.NewId(),
                 line!.VariantId!.Value,
@@ -266,6 +271,7 @@ public sealed class CreateBatchUseCase
             WorkflowId = workflow.Workflow.Id,
             RepresentativeVariantId = lines[0].VariantId,
             PlannedQuantity = lines.Sum(line => line.PlannedQuantity),
+            // BatchCreationPolicy.Validate required the priority and target date.
             Priority = request.Priority!.Value,
             TargetDate = LocalDateConverter.ToStoredValue(request.TargetDate!.Value, _businessTimeZone),
             Status = BatchCreationPolicy.InitialBatchStatus,
@@ -286,6 +292,7 @@ public sealed class CreateBatchUseCase
         IReadOnlyList<BatchLineDraft?> lines,
         CancellationToken cancellationToken)
     {
+        // The lines were validated by BatchCreationPolicy: each line and its variant are present.
         Guid[] variantIds = [.. lines.Select(line => line!.VariantId!.Value).Distinct()];
         IReadOnlyDictionary<Guid, bool> activeFlags = await _batchStore
             .GetVariantActiveFlagsAsync(variantIds, cancellationToken)
