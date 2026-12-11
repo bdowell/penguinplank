@@ -22,7 +22,7 @@ Browser-only change to the Recipes page. Pure share function and before screensh
   - The `TotalBoardFeet` parameter, the summary next to the name, the board feet badge with share, and the `recipe-number` input sizing. Add bUnit tests and update any test that asserted the old header markup.
   - _Requirements: 1.5, 3.2, 3.3, 4.1, 4.2, 4.3, 4.4, 5.2_
 
-- [~] 5. Final checkpoint
+- [x] 5. Final checkpoint
   - Format check, warnings-as-errors build, whole UnitTests project, whole BrowserTests project, and the after screenshots to `%TEMP%\recipe-after-*.png` with the same throwaway test. Ask the user if questions arise.
   - _Requirements: 5.3, 5.4_
 
