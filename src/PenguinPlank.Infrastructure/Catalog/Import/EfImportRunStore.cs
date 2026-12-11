@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Application.CatalogImport;
 using PenguinPlank.Domain.Catalog.Import;
@@ -60,16 +61,14 @@ public sealed class EfImportRunStore : IImportRunStore
     /// <inheritdoc />
     public Task<ImportRunRecord?> GetAsync(Guid runId, CancellationToken cancellationToken)
     {
-        return QueryRuns()
-            .Where(run => run.RunId == runId)
+        return QueryRuns(run => run.Id == runId)
             .SingleOrDefaultAsync(cancellationToken);
     }
 
     /// <inheritdoc />
     public Task<ImportRunRecord?> FindByPreviewAsync(Guid previewId, CancellationToken cancellationToken)
     {
-        return QueryRuns()
-            .Where(run => run.PreviewId == previewId)
+        return QueryRuns(run => run.PreviewId == previewId)
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -78,8 +77,7 @@ public sealed class EfImportRunStore : IImportRunStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
 
-        return QueryRuns()
-            .Where(run => run.IdempotencyKey == idempotencyKey)
+        return QueryRuns(run => run.IdempotencyKey == idempotencyKey)
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -100,10 +98,13 @@ public sealed class EfImportRunStore : IImportRunStore
             .ConfigureAwait(false);
     }
 
-    private IQueryable<ImportRunRecord> QueryRuns()
+    // The filter is applied to the entity before the projection: EF Core cannot translate a Where over the constructor
+    // projection into ImportRunRecord.
+    private IQueryable<ImportRunRecord> QueryRuns(Expression<Func<ImportRun, bool>> filter)
     {
         return _dbContext.ImportRuns
             .AsNoTracking()
+            .Where(filter)
             .Select(run => new ImportRunRecord(
                 run.Id,
                 run.PreviewId,
