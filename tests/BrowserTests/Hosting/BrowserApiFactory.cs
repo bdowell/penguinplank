@@ -40,6 +40,7 @@ public sealed class BrowserApiFactory : WebApplicationFactory<Program>, IAsyncLi
     private const string ImageMaxBytes = "20971520";
     private const string VideoMaxBytes = "209715200";
     private const string TestLoginPermitLimit = "1000";
+    private const string TestCostlyPermitLimit = "1000";
 
     private readonly string _databaseName = $"PenguinPlank_BrowserTests_{Guid.NewGuid():N}";
 
@@ -136,6 +137,10 @@ public sealed class BrowserApiFactory : WebApplicationFactory<Program>, IAsyncLi
         // in-process client address, so the production default of 10 login attempts per minute would
         // throttle the suite itself. Raise only this test host's limit; the limiter stays enabled.
         builder.UseSetting("RateLimiting:LoginPermitLimit", TestLoginPermitLimit);
+        // The same applies to costly routes. The dashboard is read on every Home and Workshop load and allows 30 reads per
+        // minute per user in production, but the whole suite signs in as one Owner. A fast run exhausts that budget, the
+        // dashboard answers 429, and the page reports it in #dash-stale. Raise only this test host's limit.
+        builder.UseSetting("RateLimiting:CostlyPermitLimit", TestCostlyPermitLimit);
     }
 
     private async Task ExecuteOnServerAsync(string commandText)
