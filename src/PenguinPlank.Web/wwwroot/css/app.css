@@ -305,3 +305,20 @@ code {
     --bs-table-hover-bg: var(--bs-warning-bg-subtle);
     --bs-table-border-color: var(--bs-warning-border-subtle);
 }
+/* Badge contrast (Requirement 1.5): Flatly's white text on success, info, warning and danger is below 4.5:1.
+   Success, info and warning badges get dark text; danger badges get a darker red behind white text.
+   Bootstrap's .text-bg-* utilities set colour with !important, so these overrides must too.
+   Scoped to .badge so buttons, alerts and bg-* utilities keep the theme look. Ratios are asserted by BadgeContrastTests. */
+:root {
+    --pp-badge-dark-text: #212529;
+    --pp-badge-danger-bg: #b83226;
+}
+.badge.text-bg-success,
+.badge.text-bg-info,
+.badge.text-bg-warning {
+    color: var(--pp-badge-dark-text) !important;
+}
+.badge.text-bg-danger {
+    background-color: var(--pp-badge-danger-bg) !important;
+    color: #fff !important;
+}

@@ -39,6 +39,7 @@ Verified in code on `main` (`e993baa`):
 2. THE Web_Client SHALL show every Status_Badge with its status text, so that color is never the only signal.
 3. THE Web_Client SHALL use only the Bootswatch Flatly theme classes for these Tones and SHALL NOT add a new color palette.
 4. THE Web_Client SHALL decide each Tone in a pure function that can be tested without rendering a page.
+5. THE Web_Client SHALL give every badge a text-to-background contrast ratio of at least 4.5 to 1: Success, Info and Warning badges use dark text on the theme color, and Danger badges use a darker red with white text. This applies to all badges in the app, not only the new ones.
 
 ### Requirement 2: Reconciliation emphasis
 
