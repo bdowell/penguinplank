@@ -1,9 +1,12 @@
 @page "/catalog/products"
+@using PenguinPlank.Web.Operations
+@using PenguinPlank.Web.Pages.Operations
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject AuthSession Session
+@inject TimeProvider Clock
 
-<CatalogPage Title="Products" Description="Everything you sell, grouped by product. A product holds the shared details such as its name and description. Each size, wood or style is a variant under it.">
+<CatalogPage Title="Products" Description="Everything you sell. Each product holds its variants, such as sizes or woods.">
     <p class="d-flex flex-wrap gap-2">
         <a class="btn btn-primary" href="catalog/products/new">Add product</a>
         @if (Session.IsOwner)
@@ -12,34 +15,65 @@
         }
     </p>
 
-    <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SearchAsync">
+    @* The form has one text field and no submit button, so Enter submits it (requirement 5.1). *@
+    <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SubmitSearchAsync">
         <div class="col-12 col-md">
             <label for="product-search" class="form-label">Search products</label>
-            <input id="product-search" class="form-control" type="search" @bind="_search" @bind:event="oninput" />
+            <input id="product-search" class="form-control" type="search" @bind="_search" @bind:event="oninput" @bind:after="RestartSearchTimer" />
+        </div>
+        <div class="col-12 col-sm-auto">
+            <label for="product-category" class="form-label">Category</label>
+            <select id="product-category" class="form-select" value="@_category" @onchange="ChangeCategoryAsync">
+                <option value="">All categories</option>
+                @foreach (string option in CategoryChoices())
+                {
+                    <option value="@option">@option</option>
+                }
+            </select>
         </div>
         <div class="col-auto">
-            <div class="form-check">
-                <input id="product-archived" class="form-check-input" type="checkbox" @bind="_includeArchived" />
-                <label for="product-archived" class="form-check-label">Include archived</label>
+            <div class="form-check touch-target-switch mb-0">
+                <input id="product-archived" class="form-check-input" type="checkbox" checked="@_includeArchived" @onchange="ChangeIncludeArchivedAsync" />
+                <label for="product-archived" class="form-check-label touch-target-label">Include archived</label>
             </div>
         </div>
         <div class="col-auto">
-            <button type="submit" class="btn btn-primary">Search</button>
+            <div class="form-check form-switch touch-target-switch mb-0">
+                <input id="product-group" class="form-check-input" type="checkbox" role="switch" checked="@_grouped" @onchange="ChangeGroupingAsync" />
+                <label for="product-group" class="form-check-label touch-target-label">Group by category</label>
+            </div>
         </div>
     </form>
 
-    <CatalogBanner Message="@_list.ErrorMessage" IsError="true" Tone="error">
+    @if (Filter.IsActive)
+    {
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            @if (SummaryText() is { } summary)
+            {
+                <p id="product-filter-summary" class="mb-0" role="status">@summary</p>
+            }
+            <button id="product-clear" type="button" class="btn btn-outline-secondary" @onclick="ClearFiltersAsync">Clear filters</button>
+        </div>
+    }
+
+    <CatalogBanner Message="@LoadErrorMessage" IsError="true" Tone="error">
         <Actions>
             <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 
-    <div aria-busy="@(_list.IsLoading ? "true" : "false")">
-        @if (_list.IsLoading && !_list.HasLoaded)
+    <CatalogBanner Message="@_variantNotice" Tone="warning">
+        <Actions>
+            <button type="button" class="btn btn-secondary" disabled="@_isVariantLoading" @onclick="RetryVariantsAsync">Try again</button>
+        </Actions>
+    </CatalogBanner>
+
+    <div aria-busy="@(IsLoading ? "true" : "false")">
+        @if (IsLoading && !HasLoaded)
         {
             <p role="status">Loading products…</p>
         }
-        else if (_list.IsEmpty)
+        else if (HasLoaded && LoadErrorMessage is null && ShownProducts.Count == 0)
         {
             <p>No products found.</p>
         }
@@ -51,72 +85,445 @@
                         <tr>
                             <th scope="col">Name</th>
                             <th scope="col">Category</th>
-                            <th scope="col">Publication</th>
+                            <th scope="col">Variants</th>
                             <th scope="col">Status</th>
-                            <th scope="col"><span class="visually-hidden">Actions</span></th>
                         </tr>
                     </thead>
-                    <tbody>
-                        @foreach (ProductResponse product in _list.Items)
+                    @if (_grouped)
+                    {
+                        int groupNumber = 0;
+                        @foreach (ProductGroup group in ProductGrouping.Group(ShownProducts))
                         {
-                            <tr>
-                                <th scope="row" id="product-@product.ProductId">@product.Name</th>
-                                <td data-label="Category">@(product.Category ?? "None")</td>
-                                <td data-label="Publication">@product.PublicationState</td>
-                                <td data-label="Status">@(product.IsActive ? "Active" : "Archived")</td>
-                                <td data-label="" class="text-end">
-                                    <a class="btn btn-primary" href="catalog/products/@product.ProductId" aria-label="Edit product @product.Name">Edit</a>
-                                </td>
-                            </tr>
+                            groupNumber++;
+                            string key = group.Key;
+                            string bodyId = $"product-group-{groupNumber}";
+                            bool open = !_collapsed.Contains(key);
+                            <tbody @key="key" id="@bodyId">
+                                <tr class="product-group">
+                                    <th colspan="4" scope="rowgroup">
+                                        <button type="button" class="btn btn-link p-0 fw-semibold text-decoration-none text-body touch-target justify-content-start"
+                                                aria-expanded="@(open ? "true" : "false")" aria-controls="@bodyId" @onclick="() => ToggleGroup(key)">
+                                            <span aria-hidden="true">@(open ? "▾" : "▸")</span> <span class="product-group-name">@ProductListText.GroupHeader(group.Name, group.Products.Count)</span>
+                                        </button>
+                                    </th>
+                                </tr>
+                                @if (open)
+                                {
+                                    @foreach (ProductResponse product in group.Products)
+                                    {
+                                        @RowMarkup(product)
+                                    }
+                                }
+                            </tbody>
                         }
-                    </tbody>
+                    }
+                    else
+                    {
+                        <tbody>
+                            @foreach (ProductResponse product in ShownProducts)
+                            {
+                                @RowMarkup(product)
+                            }
+                        </tbody>
+                    }
                 </table>
             </div>
         }
     </div>
 
-    <CatalogPager Label="Products" PageNumber="_list.PageNumber" TotalCount="_list.TotalCount"
-                  HasPrevious="_list.HasPrevious" HasNext="_list.HasNext"
-                  OnPrevious="() => LoadPageAsync(_list.PageNumber - 1)" OnNext="() => LoadPageAsync(_list.PageNumber + 1)" />
+    @if (!UsesClientList)
+    {
+        <CatalogPager Label="Products" PageNumber="_list.PageNumber" TotalCount="_list.TotalCount"
+                      HasPrevious="_list.HasPrevious" HasNext="_list.HasNext"
+                      OnPrevious="() => LoadPageAsync(_list.PageNumber - 1)" OnNext="() => LoadPageAsync(_list.PageNumber + 1)" />
+    }
 </CatalogPage>
 
 @code {
+    /// <summary>The notice shown when the variants cannot be read (requirement 3.5).</summary>
+    public const string VariantsUnavailableMessage = "Variant details are unavailable right now.";
+
+    private const string MutedTextClass = "text-body-secondary";
+
+    /// <summary>Gets how long typing must pause before the search runs (requirement 5.1).</summary>
+    public static TimeSpan SearchDelay { get; } = TimeSpan.FromMilliseconds(300);
+
     private readonly CancellationTokenSource _cts = new();
     private readonly CatalogListModel<ProductResponse> _list = new();
     private string? _search;
     private string? _appliedSearch;
+    private string _category = string.Empty;
     private bool _includeArchived;
+    private bool _grouped;
+    private ITimer? _searchTimer;
 
-    protected override Task OnInitializedAsync() => LoadPageAsync(1);
+    // Each product list read cancels the one before it, so a slow earlier search cannot replace a later one.
+    private CancellationTokenSource? _loadCts;
+
+    // The all-matching list, used while grouping or filtering to Uncategorized (no pager).
+    private IReadOnlyList<ProductResponse> _clientItems = [];
+    private ApiError? _clientError;
+    private bool _isClientLoading;
+    private bool _hasClientList;
+
+    // Group keys the user collapsed; kept across reloads so a search does not reopen them.
+    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+
+    // The Category options and the "of M" total come from one read of every product for the current Include archived.
+    private IReadOnlyList<string> _categoryOptions = [];
+    private long? _productTotal;
+    private int _optionsVersion;
+
+    // The variants and species are read once per page load; the details are rebuilt from them when the shown list
+    // switches between active-only and including archived products.
+    private IReadOnlyList<VariantResponse> _variants = [];
+    private IReadOnlyDictionary<Guid, WoodSpeciesName> _species = new Dictionary<Guid, WoodSpeciesName>();
+    private IReadOnlyDictionary<Guid, ProductDetail> _details = new Dictionary<Guid, ProductDetail>();
+    private bool _hasVariants;
+    private bool _isVariantLoading;
+    private string? _variantNotice;
+    private bool _listIncludeArchived;
+
+    private ProductListFilter Filter => new(_appliedSearch, _category, _includeArchived);
+
+    private bool UsesClientList => _grouped || Filter.IsUncategorized;
+
+    private IReadOnlyList<ProductResponse> ShownProducts => UsesClientList ? _clientItems : _list.Items;
+
+    private bool IsLoading => UsesClientList ? _isClientLoading : _list.IsLoading;
+
+    private bool HasLoaded => UsesClientList ? _hasClientList : _list.HasLoaded;
+
+    private string? LoadErrorMessage => UsesClientList
+        ? (_clientError is null ? null : CatalogMessages.DescribeLoad(_clientError))
+        : _list.ErrorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Task products = LoadPageAsync(1);
+        Task details = LoadDetailsAsync();
+        Task options = LoadCategoryOptionsAsync();
+        await Task.WhenAll(products, details, options);
+    }
 
     public void Dispose()
     {
+        _searchTimer?.Dispose();
         _cts.Cancel();
+        _loadCts?.Dispose();
         _cts.Dispose();
     }
 
-    private Task SearchAsync()
+    // Restarts the one-shot search timer on every keystroke (requirements 5.1 and 5.7).
+    private void RestartSearchTimer()
     {
-        _appliedSearch = _search;
-        return LoadPageAsync(1);
+        _searchTimer ??= Clock.CreateTimer(_ => _ = InvokeAsync(ApplyPendingSearchAsync), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _searchTimer.Change(SearchDelay, Timeout.InfiniteTimeSpan);
     }
 
-    private Task RetryAsync() => LoadPageAsync(_list.PageNumber);
+    private void CancelSearchTimer() => _searchTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+    // A timer tick that was already queued when Enter searched finds the text applied and does nothing. The tick is not
+    // a UI event, so it renders itself: once for the loading state and once with the results.
+    private async Task ApplyPendingSearchAsync()
+    {
+        if (_cts.IsCancellationRequested || string.Equals(_search ?? string.Empty, _appliedSearch ?? string.Empty, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _appliedSearch = _search;
+        Task reload = ReloadAsync();
+        StateHasChanged();
+        await reload;
+        StateHasChanged();
+    }
+
+    private Task SubmitSearchAsync()
+    {
+        CancelSearchTimer();
+        _appliedSearch = _search;
+        return ReloadAsync();
+    }
+
+    private Task ChangeCategoryAsync(ChangeEventArgs args)
+    {
+        _category = args.Value?.ToString() ?? string.Empty;
+        return ReloadAsync();
+    }
+
+    private Task ChangeIncludeArchivedAsync(ChangeEventArgs args)
+    {
+        _includeArchived = args.Value is true;
+        return Task.WhenAll(ReloadAsync(), LoadCategoryOptionsAsync());
+    }
+
+    private Task ChangeGroupingAsync(ChangeEventArgs args)
+    {
+        _grouped = args.Value is true;
+        return ReloadAsync();
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        CancelSearchTimer();
+        bool archivedChanged = _includeArchived;
+        _search = null;
+        _appliedSearch = null;
+        _category = string.Empty;
+        _includeArchived = false;
+        return archivedChanged ? Task.WhenAll(ReloadAsync(), LoadCategoryOptionsAsync()) : ReloadAsync();
+    }
+
+    private void ToggleGroup(string key)
+    {
+        if (!_collapsed.Remove(key))
+        {
+            _collapsed.Add(key);
+        }
+    }
+
+    private Task ReloadAsync() => UsesClientList ? LoadAllMatchingAsync() : LoadPageAsync(1);
+
+    private Task RetryAsync() => UsesClientList ? LoadAllMatchingAsync() : LoadPageAsync(_list.PageNumber);
+
+    private CancellationToken BeginListLoad()
+    {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        return _loadCts.Token;
+    }
 
     private async Task LoadPageAsync(int pageNumber)
     {
+        ProductListFilter filter = Filter;
+        CancellationToken token = BeginListLoad();
         try
         {
-            await _list.LoadAsync(
-                (paging, ct) => CatalogApi.ListProductsAsync(
-                    new ProductListQuery { Search = _appliedSearch, IncludeArchived = _includeArchived, Paging = paging },
-                    ct),
-                pageNumber,
-                _cts.Token);
+            await _list.LoadAsync((paging, ct) => CatalogApi.ListProductsAsync(filter.ToQuery(paging), ct), pageNumber, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The page was left or a newer read replaced this one.
+            return;
+        }
+
+        if (!token.IsCancellationRequested)
+        {
+            ShowDetailsFor(filter.IncludeArchived);
+        }
+    }
+
+    // Reads every matching product for grouping and the Uncategorized filter, which hide the pager (requirements 5.4, 6.3).
+    private async Task LoadAllMatchingAsync()
+    {
+        ProductListFilter filter = Filter;
+        CancellationToken token = BeginListLoad();
+        _isClientLoading = true;
+        ApiResult<IReadOnlyList<ProductResponse>> result;
+        try
+        {
+            result = await PageCollector.CollectAsync(paging => CatalogApi.ListProductsAsync(filter.ToQuery(paging), token));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The page was left or a newer read replaced this one.
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _isClientLoading = false;
+        _hasClientList = true;
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _clientItems = filter.Apply(result.Value);
+            _clientError = null;
+        }
+        else
+        {
+            _clientError = result.Error;
+        }
+
+        ShowDetailsFor(filter.IncludeArchived);
+    }
+
+    // A failed read leaves only "All categories" and no total (design: error handling).
+    private async Task LoadCategoryOptionsAsync()
+    {
+        int version = ++_optionsVersion;
+        bool includeArchived = _includeArchived;
+        ApiResult<IReadOnlyList<ProductResponse>> result;
+        try
+        {
+            result = await PageCollector.CollectAsync(
+                paging => CatalogApi.ListProductsAsync(new ProductListQuery { IncludeArchived = includeArchived, Paging = paging }, _cts.Token));
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+            return;
+        }
+
+        if (version != _optionsVersion)
+        {
+            return;
+        }
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _categoryOptions = ProductCategoryOptions.From(result.Value);
+            _productTotal = result.Value.Count;
+        }
+        else
+        {
+            _categoryOptions = [];
+            _productTotal = null;
+        }
+    }
+
+    // The options, plus the chosen category when it is no longer among them so the select still shows it.
+    private IReadOnlyList<string> CategoryChoices() =>
+        _category.Length == 0 || _categoryOptions.Contains(_category, StringComparer.OrdinalIgnoreCase)
+            ? _categoryOptions
+            : [.. _categoryOptions, _category];
+
+    private string? SummaryText()
+    {
+        if (!HasLoaded || LoadErrorMessage is not null)
+        {
+            return null;
+        }
+
+        long shown = UsesClientList ? _clientItems.Count : _list.TotalCount;
+        return ProductListText.Summary(shown, _productTotal);
+    }
+
+    private void ShowDetailsFor(bool includeArchived)
+    {
+        if (includeArchived != _listIncludeArchived)
+        {
+            _listIncludeArchived = includeArchived;
+            RebuildDetails();
+        }
+    }
+
+    private async Task LoadDetailsAsync()
+    {
+        Task species = LoadSpeciesAsync();
+        Task variants = LoadVariantsAsync();
+        await Task.WhenAll(species, variants);
+        RebuildDetails();
+    }
+
+    private async Task RetryVariantsAsync()
+    {
+        await LoadVariantsAsync();
+        RebuildDetails();
+    }
+
+    // Reads every variant, archived ones included, so the details can count either set without another read.
+    private async Task LoadVariantsAsync()
+    {
+        _isVariantLoading = true;
+        try
+        {
+            ApiResult<IReadOnlyList<VariantResponse>> result = await PageCollector.CollectAsync(
+                paging => CatalogApi.ListVariantsAsync(new VariantListQuery { IncludeArchived = true, Paging = paging }, _cts.Token));
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _variants = result.Value;
+                _hasVariants = true;
+                _variantNotice = null;
+            }
+            else
+            {
+                _variants = [];
+                _hasVariants = false;
+                _variantNotice = VariantsUnavailableMessage;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isVariantLoading = false;
+        }
+    }
+
+    // A failed lookup keeps no names; the wood pills then use the name fallback words only (requirement 4.4).
+    private async Task LoadSpeciesAsync()
+    {
+        try
+        {
+            ApiResult<IReadOnlyList<WoodSpeciesNameResponse>> result = await CatalogApi.ListWoodSpeciesAsync(_cts.Token);
+            _species = result.IsSuccess && result.Value is not null
+                ? result.Value
+                    .GroupBy(species => species.Id)
+                    .ToDictionary(group => group.Key, group => new WoodSpeciesName(group.Key, group.First().Name, group.First().IsArchived))
+                : new Dictionary<Guid, WoodSpeciesName>();
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {
             // The page was left; nothing to show.
         }
     }
+
+    private void RebuildDetails() =>
+        _details = _hasVariants
+            ? ProductDetails.Build(_variants, _species, _listIncludeArchived)
+            : new Dictionary<Guid, ProductDetail>();
+
+    // Null while the variants are unknown, so the row shows no summary and no pills.
+    private ProductDetail? DetailFor(ProductResponse product) =>
+        !_hasVariants ? null : _details.GetValueOrDefault(product.ProductId) ?? ProductDetails.NoVariants;
+
+    private RenderFragment RowMarkup(ProductResponse product) => __builder =>
+    {
+        ProductDetail? detail = DetailFor(product);
+        string? muted = MutedClass(product);
+        <tr @key="product.ProductId">
+            <th scope="row" id="product-@product.ProductId" class="@muted">
+                <a class="@LinkClass(product)" href="catalog/products/@product.ProductId">@product.Name</a>
+                @if (detail is not null)
+                {
+                    <div><WoodBadges Badges="detail.Wood" /></div>
+                }
+            </th>
+            <td data-label="Category" class="@muted">
+                @if (string.IsNullOrWhiteSpace(product.Category))
+                {
+                    <span class="text-body-secondary">@ProductCategoryOptions.Uncategorized</span>
+                }
+                else
+                {
+                    @product.Category
+                }
+            </td>
+            <td data-label="Variants" class="@VariantsClass(product)">@detail?.VariantSummary</td>
+            <td data-label="Status" class="@muted">
+                <span class="d-inline-flex flex-wrap gap-1">
+                    @foreach (StatusBadgeModel badge in ProductStatusTone.For(product))
+                    {
+                        <StatusBadge Model="badge" />
+                    }
+                </span>
+            </td>
+        </tr>
+    };
+
+    // Null leaves the class attribute out for active rows. Each cell is muted because Bootstrap tables color cells, not rows.
+    private static string? MutedClass(ProductResponse product) => product.IsActive ? null : MutedTextClass;
+
+    private static string LinkClass(ProductResponse product) =>
+        product.IsActive ? "product-link" : "product-link " + MutedTextClass;
+
+    private static string VariantsClass(ProductResponse product) =>
+        product.IsActive ? "small" : "small " + MutedTextClass;
 }
