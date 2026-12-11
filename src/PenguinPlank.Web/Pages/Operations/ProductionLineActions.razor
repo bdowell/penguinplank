@@ -1,4 +1,5 @@
 @inject IProductionApiClient ProductionApi
+@inject ILineAdvanceService LineAdvance
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject TimeProvider Clock
 @* The actions for one production line. In a queue row it shows the advance action or the remaining wait; in the details
@@ -262,15 +263,12 @@ else
     private async Task AdvanceAsync()
     {
         BoardLine line = Row.Line;
-        var request = new StageTransitionContract
-        {
-            TargetStageId = line.NextStageId,
-            Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim(),
-            WaitOverrideReason = IsOwner && !string.IsNullOrWhiteSpace(_overrideReason) ? _overrideReason.Trim() : null,
-        };
-        ApiResult<LineProgressResponse> result = await ProductionApi.TransitionLineAsync(
-            line.BatchId, line.LineId, request, line.ETag, CommandKey.KeyFor($"advance|{request.TargetStageId}|{request.Note}|{request.WaitOverrideReason}"));
-        await FinishAsync(result.Error, $"Advanced {line.Quantity} {Units(line.Quantity)} of {Row.ProductName} to {line.NextStageName}.");
+        string? note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim();
+        string? overrideReason = IsOwner && !string.IsNullOrWhiteSpace(_overrideReason) ? _overrideReason.Trim() : null;
+        AdvanceOutcome outcome = await LineAdvance.AdvanceAsync(
+            new AdvanceRequest(line, CommandKey.KeyFor($"advance|{line.NextStageId}|{note}|{overrideReason}"), overrideReason, note),
+            CancellationToken.None);
+        await FinishAsync(outcome.Error, $"Advanced {line.Quantity} {Units(line.Quantity)} of {Row.ProductName} to {line.NextStageName}.");
     }
 
     private async Task SplitAsync(IReadOnlyList<int> quantities)

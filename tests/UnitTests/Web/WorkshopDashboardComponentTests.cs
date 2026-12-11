@@ -55,6 +55,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         _context.Services.AddSingleton<IIdempotencyKeyGenerator>(new SequentialKeys());
         _context.Services.AddSingleton<TimeProvider>(_clock);
         _context.Services.AddScoped<WorkshopBoardLoader>();
+        _context.Services.AddScoped<ILineAdvanceService, LineAdvanceService>();
     }
 
     public void Dispose() => _context.Dispose();

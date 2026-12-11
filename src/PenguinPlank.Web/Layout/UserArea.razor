@@ -1,0 +1,29 @@
+<div class="user-area">
+    <span class="signed-in-as" id="@(IdPrefix)-signed-in-as">@Email (@Role)</span>
+    <button type="button"
+            id="@(IdPrefix)-sign-out"
+            class="btn btn-link touch-target"
+            disabled="@IsSigningOut"
+            @onclick="OnSignOut">Sign out</button>
+</div>
+@code {
+    /// <summary>Gets or sets the signed-in user's email address.</summary>
+    [Parameter]
+    public string Email { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the signed-in user's role name.</summary>
+    [Parameter]
+    public string Role { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether a sign-out request is running, which disables the button.</summary>
+    [Parameter]
+    public bool IsSigningOut { get; set; }
+
+    /// <summary>Gets or sets the callback raised when the user presses Sign out.</summary>
+    [Parameter]
+    public EventCallback OnSignOut { get; set; }
+
+    /// <summary>Gets or sets the prefix that keeps element ids distinct when the area is rendered twice, such as "sidebar" and "topbar".</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "user";
+}
