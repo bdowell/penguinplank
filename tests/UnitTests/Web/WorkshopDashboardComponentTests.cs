@@ -57,6 +57,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         _context.Services.AddSingleton<TimeProvider>(_clock);
         _context.Services.AddScoped<WorkshopBoardLoader>();
         _context.Services.AddScoped<ILineAdvanceService, LineAdvanceService>();
+        _context.Services.AddScoped<BulkAdvanceRunner>();
     }
 
     public void Dispose() => _context.Dispose();

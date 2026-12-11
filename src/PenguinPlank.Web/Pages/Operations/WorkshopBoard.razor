@@ -5,11 +5,17 @@
 @inject ICatalogApiClient Catalog
 @inject AuthSession Session
 @inject TimeProvider Clock
+@inject BulkAdvanceRunner BulkRunner
 
 <OpsPage Title="Workshop" Compact="true">
     @{
         IReadOnlyList<QueueRow> rows = Rows;
         IReadOnlyList<QueueRow> shown = ProductionQueueBuilder.Apply(rows, _filter);
+        // A row that a filter, a search or a reload hides leaves the selection, so a bulk advance never touches a hidden line.
+        IReadOnlyList<Guid> shownIds = [.. shown.Select(row => row.Line.LineId)];
+        SetSelection(_selection.Prune(shownIds));
+        BulkAdvancePlan bulkPlan = BulkAdvancePlanner.Plan([.. shown.Where(row => _selection.Contains(row.Line.LineId))]);
+        bool allShownSelected = shownIds.Count > 0 && shownIds.All(_selection.Contains);
         IReadOnlyDictionary<QueueQuickFilter, int> quickUnits = ProductionQueueBuilder.QuickUnits(rows, _filter);
         int totalUnits = rows.Sum(row => row.Line.Quantity);
         int shownUnits = shown.Sum(row => row.Line.Quantity);
@@ -130,6 +136,12 @@
                 <table id="production-queue" class="table table-sm table-hover align-middle production-queue mb-3" aria-label="Production queue">
                     <thead>
                         <tr>
+                            <th scope="col" class="queue-select">
+                                <label class="touch-target-check">
+                                    <input id="queue-select-all" type="checkbox" class="form-check-input" aria-label="Select all shown lines"
+                                           checked="@allShownSelected" disabled="@_isBulkRunning" @onchange="() => ToggleAll(shownIds)" />
+                                </label>
+                            </th>
                             <th scope="col">Product</th>
                             <th scope="col" class="text-end">Quantity</th>
                             <th scope="col">Workflow &middot; stage</th>
@@ -145,7 +157,7 @@
                             bool open = !_collapsed.Contains(group.Key);
                             <tbody @key="group.Key" id="@($"group-{group.Key}")">
                                 <tr class="queue-group">
-                                    <th colspan="6" scope="rowgroup">
+                                    <th colspan="7" scope="rowgroup">
                                         <button type="button" class="btn btn-link btn-sm p-0 fw-semibold text-decoration-none text-body" aria-expanded="@(open ? "true" : "false")"
                                                 @onclick="() => ToggleGroup(group.Key)">
                                             <span aria-hidden="true">@(open ? "▾" : "▸")</span> @group.WorkflowName &middot; @group.StageName &middot; @ProductionQueueText.Units(group.Units)
@@ -174,6 +186,12 @@
                 </table>
             }
 
+            @if (_selection.Count > 0)
+            {
+                <BulkActionBar Plan="bulkPlan" IsRunning="_isBulkRunning" Progress="_bulkProgress" LastRun="_lastRun"
+                               OnAdvance="() => AdvanceSelectedAsync(bulkPlan)" OnRetry="RetryFailedAsync" OnClear="ClearSelection" />
+            }
+
             @if (selected is not null)
             {
                 <ProductionDetailsPanel Row="selected" Workflows="_data.Workflows" NextEvent="_data.NextEvent" IsOwner="Session.IsOwner"
@@ -181,6 +199,8 @@
             }
         }
     </div>
+
+    <div id="bulk-status" class="live-region" role="status" aria-live="polite">@_announcement</div>
 
     @if (_toast is not null)
     {
@@ -212,6 +232,11 @@
     private bool _batchApplied;
     private bool _woodLookupFailed;
     private bool _isWoodLoading;
+    private QueueSelection _selection = new();
+    private BulkRunResult? _lastRun;
+    private BulkProgress? _bulkProgress;
+    private bool _isBulkRunning;
+    private string? _announcement;
 
     /// <summary>Gets or sets the batch a dashboard link points at; its first line opens in the details panel.</summary>
     [SupplyParameterFromQuery(Name = "batch")]
@@ -296,6 +321,12 @@
         BoardLine line = row.Line;
         bool isSelected = line.LineId == _selectedLineId;
         <tr @key="line.LineId" id="@($"queue-{line.LineId:N}")" class="queue-row@(isSelected ? " table-active" : string.Empty)" @onclick="() => SelectLine(line.LineId)">
+            <td data-label="Select" class="queue-select" @onclick="() => { }" @onclick:stopPropagation="true">
+                <label class="touch-target-check">
+                    <input type="checkbox" class="form-check-input" aria-label="@($"Select {row.ProductName} {row.VariantName}".TrimEnd())"
+                           checked="@_selection.Contains(line.LineId)" disabled="@_isBulkRunning" @onchange="() => ToggleRow(line.LineId)" />
+                </label>
+            </td>
             <td data-label="Product">
                 <button type="button" class="btn btn-link p-0 text-start text-body fw-semibold queue-product" @ref="_rowButtons[line.LineId]"
                         aria-label="@($"Show details for {row.ProductName} {row.VariantName}")" aria-expanded="@(isSelected ? "true" : "false")" aria-controls="production-details"
@@ -349,6 +380,92 @@
             </td>
         </tr>
     };
+
+    // The failure list belongs to the lines that were selected for the run, so it goes away with the selection.
+    private void SetSelection(QueueSelection selection)
+    {
+        _selection = selection;
+        if (selection.Count == 0)
+        {
+            _lastRun = null;
+        }
+    }
+
+    private void ToggleRow(Guid lineId) => SetSelection(_selection.Toggle(lineId));
+
+    private void ToggleAll(IReadOnlyList<Guid> shownIds) => SetSelection(_selection.ToggleAll(shownIds));
+
+    private void ClearSelection()
+    {
+        if (!_isBulkRunning)
+        {
+            SetSelection(_selection.Clear());
+        }
+    }
+
+    private Task AdvanceSelectedAsync(BulkAdvancePlan plan)
+    {
+        if (_isBulkRunning || plan.Advance.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        _lastRun = null;
+        return RunBulkAsync(null, (progress, token) => BulkRunner.RunAsync(plan, progress, token));
+    }
+
+    private Task RetryFailedAsync()
+    {
+        BulkRunResult? previous = _lastRun;
+        if (_isBulkRunning || previous is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return RunBulkAsync(previous, (progress, token) => BulkRunner.RetryFailedAsync(previous, progress, token));
+    }
+
+    // Runs one bulk advance, then reloads the queue once. Lines that advanced leave the selection; failed and changed
+    // lines stay selected so the user sees them in the bar.
+    private async Task RunBulkAsync(BulkRunResult? previous, Func<IProgress<BulkProgress>, CancellationToken, Task<BulkRunResult>> run)
+    {
+        _isBulkRunning = true;
+        _bulkProgress = null;
+        _announcement = null;
+        BulkRunResult result;
+        try
+        {
+            result = await run(new CallbackProgress(OnBulkProgress), _cts.Token);
+        }
+        finally
+        {
+            _isBulkRunning = false;
+            _bulkProgress = null;
+        }
+
+        HashSet<Guid> alreadyAdvanced = [.. previous?.Succeeded.Select(outcome => outcome.LineId) ?? []];
+        List<Guid> advancedNow = [.. result.Succeeded.Select(outcome => outcome.LineId).Where(id => !alreadyAdvanced.Contains(id))];
+        int notAdvanced = result.Failed.Count + result.Stale.Count;
+        _lastRun = result;
+        SetSelection(_selection.Remove(advancedNow));
+
+        string lines = advancedNow.Count == 1 ? "line" : "lines";
+        _announcement = notAdvanced > 0
+            ? $"Advanced {advancedNow.Count} {lines}. {notAdvanced} failed."
+            : $"Advanced {advancedNow.Count} {lines}.";
+        await LoadAsync(advancedNow.Count > 0 ? $"Advanced {advancedNow.Count} {lines}" : null);
+    }
+
+    private void OnBulkProgress(BulkProgress progress)
+    {
+        _bulkProgress = progress;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private sealed class CallbackProgress(Action<BulkProgress> report) : IProgress<BulkProgress>
+    {
+        public void Report(BulkProgress value) => report(value);
+    }
 
     private static string QuickLabel(QueueQuickFilter quick) => quick switch
     {
