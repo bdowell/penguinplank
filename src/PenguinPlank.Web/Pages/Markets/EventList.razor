@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject IMarketsApiClient MarketsApi
 @inject AuthSession Session
+@inject TimeProvider Clock
 
 <MarketPage Title="Events and markets" ShowNewEvent="@Session.IsOwner" Description="Your markets and shows. Open an event to plan what to bring, pack it, record sales and do the ending count.">
     <form class="row g-2 align-items-end mb-3" role="search" aria-label="Filter events" @onsubmit="FilterAsync">
@@ -61,11 +62,21 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @{
+                            DateTimeOffset now = Clock.GetUtcNow();
+                        }
                         @foreach (EventResponse item in _list.Items)
                         {
+                            string? upcoming = UpcomingEventText.For(StartInstant(item), item.Timezone, item.Status, now);
                             <tr>
-                                <th scope="row" id="event-@item.EventId">@item.Name</th>
-                                <td data-label="Status">@item.Status</td>
+                                <th scope="row" id="event-@item.EventId">
+                                    @item.Name
+                                    @if (upcoming is not null)
+                                    {
+                                        <StatusBadge Text="@upcoming" Tone="Tone.Info" CssClass="ms-1" />
+                                    }
+                                </th>
+                                <td data-label="Status"><StatusBadge Model="EventStatusTone.For(item.Status)" /></td>
                                 <td data-label="When">@item.Start.ToString("g") to @item.End.ToString("g") (@item.Timezone)</td>
                                 <td data-label="Venue">@(item.Venue ?? "Not set")</td>
                                 @if (Session.IsOwner)
@@ -138,6 +149,18 @@
     }
 
     private Task RetryAsync() => LoadPageAsync(_list.PageNumber);
+
+    // Start is a wall-clock time in the Event's timezone. Giving it that zone's offset lets UpcomingEventText
+    // read back the same calendar date; an unknown zone uses offset zero, matching its UTC fallback.
+    private static DateTimeOffset StartInstant(EventResponse item)
+    {
+        DateTime wallClock = DateTime.SpecifyKind(item.Start, DateTimeKind.Unspecified);
+        TimeSpan offset = !string.IsNullOrWhiteSpace(item.Timezone)
+            && TimeZoneInfo.TryFindSystemTimeZoneById(item.Timezone.Trim(), out TimeZoneInfo? zone)
+                ? zone.GetUtcOffset(wallClock)
+                : TimeSpan.Zero;
+        return new DateTimeOffset(wallClock, offset);
+    }
 
     private async Task LoadPageAsync(int pageNumber)
     {

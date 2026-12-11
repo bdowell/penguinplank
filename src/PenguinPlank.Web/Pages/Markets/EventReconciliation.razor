@@ -1,5 +1,6 @@
 @page "/events/{EventId:guid}/reconciliation"
 @implements IDisposable
+@using System.Globalization
 @using PenguinPlank.Contracts.Sales
 @using PenguinPlank.Web.Operations
 @inject IReconciliationApiClient ReconciliationApi
@@ -76,6 +77,13 @@
                 }
                 else
                 {
+                    ReconciliationCounts counts = ReconciliationSummary.Count(data.Lines);
+                    <div id="reconciliation-summary" class="d-flex flex-wrap gap-2 mb-3 fs-6" role="group" aria-label="Count summary">
+                        <StatusBadge Id="reconciliation-summary-not-counted" Model="SummaryBadge(counts.NotCounted, NotCountedSuffix, Tone.Warning)" />
+                        <StatusBadge Id="reconciliation-summary-to-resolve" Model="SummaryBadge(counts.ToResolve, ToResolveSuffix, Tone.Danger)" />
+                        <StatusBadge Id="reconciliation-summary-resolved" Model="SummaryBadge(counts.Resolved, ResolvedSuffix, Tone.Neutral)" />
+                        <StatusBadge Id="reconciliation-summary-matches" Model="SummaryBadge(counts.Matches, MatchesSuffix, Tone.Success)" />
+                    </div>
                     <ul class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 list-unstyled reconciliation-cards" aria-label="Per-variant reconciliation">
                         @foreach (EventReconciliationLineResponse line in data.Lines)
                         {
@@ -145,6 +153,10 @@
 </MarketPage>
 
 @code {
+    private const string NotCountedSuffix = "not counted";
+    private const string ToResolveSuffix = "to resolve";
+    private const string ResolvedSuffix = "resolved";
+    private const string MatchesSuffix = "match";
     private readonly CancellationTokenSource _cts = new();
     private readonly List<string> _sectionErrors = [];
     private readonly Dictionary<Guid, string> _countText = [];
@@ -201,10 +213,14 @@
         await LoadAllAsync();
     }
 
+    // A summary badge keeps its tone only while its count is above zero, so empty buckets stay quiet.
+    private static StatusBadgeModel SummaryBadge(int count, string suffix, Tone activeTone) =>
+        new(count.ToString(CultureInfo.InvariantCulture) + " " + suffix, count > 0 ? activeTone : Tone.Neutral);
+
     private RenderFragment LineCard(EventReconciliationLineResponse line, EventReconciliationResponse data, bool editable) => @<article class="card card-body reconciliation-card @(ReconciliationView.NeedsResolution(line) ? "border-danger border-2" : null)"
                                                                                                                                          aria-labelledby="@("rc-line-" + line.VariantId)">
         <h3 id="@("rc-line-" + line.VariantId)">@ReconciliationView.LabelOf(line)</h3>
-        <dl class="mb-2">
+        <dl class="reconciliation-flow mb-2 small text-body-secondary">
             <dt class="fw-semibold">Opening</dt>
             <dd class="mb-1">@line.OpeningQuantity</dd>
             @if (line.Receipts != 0)
@@ -244,12 +260,14 @@
                 <dt class="fw-semibold">Corrections</dt>
                 <dd class="mb-1">@line.Corrections</dd>
             }
-            <dt class="fw-semibold">Expected</dt>
+        </dl>
+        <dl class="reconciliation-key mb-2 fs-5 fw-semibold">
+            <dt>Expected</dt>
             <dd class="mb-1">@line.ExpectedEndingQuantity</dd>
-            <dt class="fw-semibold">Counted</dt>
+            <dt>Counted</dt>
             <dd class="mb-1">@(line.CountedQuantity?.ToString() ?? "Not counted")</dd>
-            <dt class="fw-semibold">Variance</dt>
-            <dd class="reconciliation-variance">@ReconciliationView.FormatVariance(line.Variance)</dd>
+            <dt>Variance</dt>
+            <dd class="reconciliation-variance mb-0"><StatusBadge Model="ReconciliationTone.ForVariance(line.Variance, line.IsResolved)" /></dd>
         </dl>
         <p class="@(ReconciliationView.NeedsResolution(line) || line.RequiresCount ? "text-danger fw-bold" : null)">@ReconciliationView.DescribeState(line)</p>
         @if (line.IsResolved && !string.IsNullOrWhiteSpace(line.ResolutionReason))

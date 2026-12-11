@@ -1,3 +1,4 @@
+@using System.Globalization
 @using System.Text.Json
 @using PenguinPlank.Contracts.Expenses
 @using PenguinPlank.Web.Api
@@ -30,20 +31,36 @@
     else
     {
         <div class="table-responsive"><table class="table table-striped">
-            <thead><tr><th>Currency</th><th>Category</th><th>Spending</th><th>Reviewed deduction estimate</th><th>Unreviewed</th></tr></thead>
+            <thead><tr><th>Currency</th><th>Category</th><th class="@NumberCellClass">Spending</th><th class="@NumberCellClass">Reviewed deduction estimate</th><th class="@NumberCellClass">Unreviewed</th></tr></thead>
             <tbody>@foreach (ExpenseSummary summary in Summaries)
             {
-                <tr><td>@summary.Currency</td><td>@summary.Category</td><td>@summary.Spending.ToString("N2")</td><td>@summary.ReviewedEstimate.ToString("N2")</td><td>@summary.UnreviewedCount</td></tr>
+                <tr><td>@summary.Currency</td><td>@summary.Category</td><td class="@NumberCellClass">@summary.Spending.ToString("N2")</td><td class="@NumberCellClass">@summary.ReviewedEstimate.ToString("N2")</td>
+                    <td class="@NumberCellClass">@if (summary.UnreviewedCount > 0)
+                    {
+                        string count = summary.UnreviewedCount.ToString(CultureInfo.CurrentCulture);
+                        <StatusBadge Text="@count" Tone="Tone.Warning" Label="@($"{count} unreviewed")" />
+                    }
+                    else
+                    {
+                        @summary.UnreviewedCount
+                    }</td></tr>
             }</tbody>
         </table></div>
         <button type="button" class="btn btn-outline-secondary" @onclick="ExportAsync">Export summary CSV</button>
         <div class="table-responsive mt-3"><table class="table table-striped">
-            <thead><tr><th>Date</th><th>Vendor</th><th>Category</th><th>Description</th><th>Amount</th><th>Deductible %</th><th></th></tr></thead>
+            <thead><tr><th>Date</th><th>Vendor</th><th>Category</th><th>Description</th><th class="@NumberCellClass">Amount</th><th class="@NumberCellClass">Deductible %</th><th></th></tr></thead>
             <tbody>@foreach (ExpenseResponse expense in _expenses)
             {
-                <tr @key="expense.Id"><td>@expense.Date.ToString("yyyy-MM-dd")</td><td>@expense.Vendor</td><td>@expense.Category</td><td>@expense.Description</td>
-                    <td>@expense.Currency @expense.Amount.ToString("N2")</td>
-                    <td>@(expense.DeductiblePercent is decimal percent ? percent.ToString("0.##") + "%" : "Needs review")</td>
+                <tr @key="expense.Id" class="@RowClass(expense)"><td>@expense.Date.ToString("yyyy-MM-dd")</td><td>@expense.Vendor</td><td>@expense.Category</td><td>@expense.Description</td>
+                    <td class="@NumberCellClass">@expense.Currency @expense.Amount.ToString("N2")</td>
+                    <td class="@NumberCellClass">@if (expense.DeductiblePercent is decimal percent)
+                    {
+                        @(percent.ToString("0.##") + "%")
+                    }
+                    else
+                    {
+                        <StatusBadge Text="Needs review" Tone="Tone.Warning" />
+                    }</td>
                     <td><button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => Edit(expense)" disabled="@(_busy || _unknown)">Edit</button>
                         <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenReceipts(expense)" disabled="@(_busy || _unknown || _receiptExpense is not null)">Receipts</button></td></tr>
             }</tbody>
@@ -77,6 +94,9 @@
 }
 
 @code {
+    // Right-aligned digits of equal width so money and counts line up (Requirement 4.3).
+    private const string NumberCellClass = "text-end tabular-nums";
+
     private IReadOnlyList<ExpenseResponse> _expenses = [];
     private IReadOnlyList<ExpenseSummary> Summaries => ExpenseReport.Summarize(_expenses);
     private ExpenseResponse? _editing;
@@ -134,6 +154,9 @@
         _percent = expense.DeductiblePercent;
         _message = null;
     }
+
+    // An expense without a deductible percentage still needs the Owner's review (Requirement 4.1).
+    private static string? RowClass(ExpenseResponse expense) => expense.DeductiblePercent is null ? "table-warning" : null;
 
     private void OpenReceipts(ExpenseResponse expense) => _receiptExpense = expense;
     private void CloseReceipts() => _receiptExpense = null;
