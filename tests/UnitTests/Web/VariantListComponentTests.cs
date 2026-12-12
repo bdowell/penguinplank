@@ -1,6 +1,8 @@
 using AngleSharp.Dom;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Common;
 using PenguinPlank.Contracts.Costing;
@@ -14,8 +16,9 @@ using static PenguinPlank.UnitTests.Web.ProductListTestData;
 namespace PenguinPlank.UnitTests.Web;
 
 /// <summary>
-/// Component tests for the Variants page rows: the SKU link, the Archived badge, the product and variant names with their
-/// failure notice, the wood pills, the stock and price text and the Owner-only Recipe column (requirements 1, 2, 3 and 6).
+/// Component tests for the Variants page: the SKU link, the Archived badge, the product and variant names with their
+/// failure notice, the wood pills, the stock and price text, the Owner-only Recipe column, live search, Include archived,
+/// Clear filters and grouping (requirements 1 to 6).
 /// </summary>
 public sealed class VariantListComponentTests : IDisposable
 {
@@ -26,9 +29,11 @@ public sealed class VariantListComponentTests : IDisposable
     private readonly VariantListCatalogFake _catalog = new();
     private readonly CountingCostingClient _costing = new();
     private readonly CountingStockClient _stock = new();
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero));
 
     public VariantListComponentTests()
     {
+        _context.Services.AddSingleton<TimeProvider>(_clock);
         _context.Services.AddSingleton<ICatalogApiClient>(_catalog);
         _context.Services.AddSingleton<ICostingApiClient>(_costing);
         _context.Services.AddSingleton<IFulfillmentApiClient>(_stock);
@@ -80,7 +85,6 @@ public sealed class VariantListComponentTests : IDisposable
         IRenderedComponent<VariantList> page = await RenderLoadedAsync("Owner");
 
         page.Find("#variant-archived").Change(true);
-        await page.Find("form").SubmitAsync();
         await page.WaitForAssertionAsync(() => Assert.NotNull(page.Find($"#variant-{archived.VariantId}")), s_wait);
 
         IElement badge = Assert.Single(page.Find($"#variant-{archived.VariantId}").QuerySelectorAll(".badge"));
@@ -266,7 +270,7 @@ public sealed class VariantListComponentTests : IDisposable
         await page.FindAll("button").Single(button => button.TextContent == "Next page").ClickAsync();
 
         await page.WaitForAssertionAsync(() => Assert.NotNull(page.Find($"#variant-{_catalog.Variants[20].VariantId}")), s_wait);
-        Assert.Equal(2, _catalog.VariantQueries.Count);
+        Assert.Equal(2, _catalog.PagedQueries.Count);
         Assert.Equal("Board", NameLines(page, _catalog.Variants[20])[0]);
         Assert.Single(_catalog.ProductQueries);
         Assert.Equal(1, _catalog.SpeciesReads);
@@ -291,9 +295,183 @@ public sealed class VariantListComponentTests : IDisposable
         await page.WaitForAssertionAsync(() => Assert.Equal(["Cutting board", "Large"], NameLines(page, variant)), s_wait);
         Assert.Empty(page.FindAll(".alert-warning"));
         Assert.Equal(2, _catalog.ProductQueries.Count);
-        Assert.Single(_catalog.VariantQueries);
+        Assert.Single(_catalog.PagedQueries);
+        Assert.Single(_catalog.AllPagesQueries);
         Assert.Equal(1, _catalog.SpeciesReads);
         Assert.Single(_stock.Requests);
+    }
+
+    [Fact]
+    public async Task VariantList_Typing_SearchesOnlyAfterTheDelayAsync()
+    {
+        ProductResponse board = AddProduct("Board");
+        VariantResponse walnut = AddVariant(board, 85m, name: "Walnut large");
+        VariantResponse cherry = AddVariant(board, 60m, name: "Cherry small");
+        IRenderedComponent<VariantList> page = await RenderLoadedAsync("Staff");
+
+        await page.Find("#variant-search").InputAsync(new ChangeEventArgs { Value = "walnut" });
+        _clock.Advance(VariantList.SearchDelay - TimeSpan.FromMilliseconds(1));
+
+        Assert.Single(_catalog.PagedQueries);
+        Assert.NotNull(page.Find($"#variant-{cherry.VariantId}"));
+
+        _clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        await page.WaitForAssertionAsync(() => Assert.Empty(page.FindAll($"#variant-{cherry.VariantId}")), s_wait);
+        Assert.Equal(2, _catalog.PagedQueries.Count);
+        Assert.Equal("walnut", _catalog.PagedQueries[^1].Search);
+        Assert.NotNull(page.Find($"#variant-{walnut.VariantId}"));
+    }
+
+    [Fact]
+    public async Task VariantList_Enter_SearchesAtOnceAndThePendingTimerDoesNotSearchAgainAsync()
+    {
+        ProductResponse board = AddProduct("Board");
+        AddVariant(board, 85m, name: "Walnut large");
+        VariantResponse cherry = AddVariant(board, 60m, name: "Cherry small");
+        IRenderedComponent<VariantList> page = await RenderLoadedAsync("Staff");
+
+        await page.Find("#variant-search").InputAsync(new ChangeEventArgs { Value = "walnut" });
+        await page.Find("form").SubmitAsync();
+
+        await page.WaitForAssertionAsync(() => Assert.Empty(page.FindAll($"#variant-{cherry.VariantId}")), s_wait);
+        Assert.Equal(2, _catalog.PagedQueries.Count);
+        Assert.Equal("walnut", _catalog.PagedQueries[^1].Search);
+
+        _clock.Advance(VariantList.SearchDelay * 2);
+
+        Assert.Equal(2, _catalog.PagedQueries.Count);
+    }
+
+    [Fact]
+    public async Task VariantList_SearchForm_HasNoSearchButtonAsync()
+    {
+        AddVariant(AddProduct("Board"), 85m);
+
+        IRenderedComponent<VariantList> page = await RenderLoadedAsync("Staff");
+
+        IElement form = page.Find("form[role='search']");
+        Assert.Empty(form.QuerySelectorAll("button"));
+        Assert.NotNull(form.QuerySelector("#variant-search"));
+        Assert.NotNull(form.QuerySelector("#variant-archived"));
+        Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Search");
+    }
+
+    [Fact]
+    public async Task VariantList_IncludeArchived_ReloadsAtOnceAndRereadsTheTotalAsync()
+    {
+        ProductResponse board = AddProduct("Board");
+        AddVariant(board, 85m);
+        VariantResponse archived = AddVariant(board, 60m, isActive: false);
+        IRenderedComponent<VariantList> page = await RenderLoadedAsync("Staff");
+        Assert.Empty(page.FindAll($"#variant-{archived.VariantId}"));
+        Assert.Contains("touch-target-switch", page.Find("#variant-archived").ParentElement!.ClassList);
+
+        page.Find("#variant-archived").Change(true);
+
+        await page.WaitForAssertionAsync(() => Assert.NotNull(page.Find($"#variant-{archived.VariantId}")), s_wait);
+        Assert.Equal(2, _catalog.PagedQueries.Count);
+        Assert.True(_catalog.PagedQueries[^1].IncludeArchived);
+        Assert.Equal(2, _catalog.AllPagesQueries.Count);
+        Assert.True(_catalog.AllPagesQueries[^1].IncludeArchived);
+        Assert.Null(_catalog.AllPagesQueries[^1].Search);
+    }
+
+    [Fact]
+    public async Task VariantList_Summary_ShowsNOfMAndClearFiltersResetsAsync()
+    {
+        ProductResponse board = AddProduct("Board");
+        AddVariant(board, 85m, name: "Walnut large");
+        AddVariant(board, 60m, name: "Cherry small");
+        AddVariant(board, 40m, name: "Maple small");
+        AddVariant(board, 30m, name: "Walnut small", isActive: false);
+        IRenderedComponent<VariantList> page = await RenderLoadedAsync("Staff");
+        Assert.Empty(page.FindAll("#variant-filter-summary"));
+        Assert.Empty(page.FindAll("#variant-clear"));
+
+        await page.Find("#variant-search").InputAsync(new ChangeEventArgs { Value = "walnut" });
+        await page.Find("form").SubmitAsync();
+        await page.WaitForAssertionAsync(() => Assert.Equal("Showing 1 of 3 variants", page.Find("#variant-filter-summary").TextContent.Trim()), s_wait);
+
+        page.Find("#variant-archived").Change(true);
+        await page.WaitForAssertionAsync(() => Assert.Equal("Showing 2 of 4 variants", page.Find("#variant-filter-summary").TextContent.Trim()), s_wait);
+
+        await page.Find("#variant-clear").ClickAsync();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal(3, page.FindAll("table[aria-label='Variants'] tbody tr").Count), s_wait);
+        Assert.Null(_catalog.PagedQueries[^1].Search);
+        Assert.False(_catalog.PagedQueries[^1].IncludeArchived);
+        Assert.Equal(string.Empty, page.Find("#variant-search").GetAttribute("value") ?? string.Empty);
+        Assert.False(page.Find("#variant-archived").HasAttribute("checked"));
+        Assert.Empty(page.FindAll("#variant-filter-summary"));
+        Assert.Empty(page.FindAll("#variant-clear"));
+    }
+
+    [Fact]
+    public async Task VariantList_Grouping_ShowsEveryVariantUnderProductHeadersAndLooksUpStockAndRecipesForAllAsync()
+    {
+        ProductResponse walnut = AddProduct("Walnut tray");
+        ProductResponse cherry = AddProduct("cherry board");
+        ProductResponse apple = AddProduct("Apple crate");
+        for (int i = 0; i < 55; i++)
+        {
+            AddVariant((i % 3) switch { 0 => walnut, 1 => cherry, _ => apple }, i + 1);
+        }
+
+        IRenderedComponent<VariantList> page = await RenderLoadedAsync("Owner");
+        IElement groupSwitch = page.Find("#variant-group");
+        Assert.Equal("switch", groupSwitch.GetAttribute("role"));
+        Assert.False(groupSwitch.HasAttribute("checked"));
+        Assert.Contains("touch-target-switch", groupSwitch.ParentElement!.ClassList);
+        Assert.Equal("Group by product", page.Find("label[for='variant-group']").TextContent.Trim());
+        int stockCallsBefore = _stock.Requests.Count;
+        int recipeCallsBefore = _costing.LookupCalls.Count;
+
+        groupSwitch.Change(true);
+
+        await page.WaitForAssertionAsync(() => Assert.Equal(3, GroupButtons(page).Count), s_wait);
+        Assert.Equal(["Apple crate \u00B7 18 variants", "cherry board \u00B7 18 variants", "Walnut tray \u00B7 19 variants"], GroupNames(page));
+        Assert.Equal(55, page.FindAll("tbody tr:not(.variant-group)").Count);
+        Assert.Equal(["variant-group-1", "variant-group-2", "variant-group-3"], page.FindAll("table tbody").Select(body => body.Id));
+        Assert.All(GroupButtons(page), button =>
+        {
+            Assert.Equal("true", button.GetAttribute("aria-expanded"));
+            Assert.Equal(button.Closest("tbody")!.Id, button.GetAttribute("aria-controls"));
+        });
+        Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Next page");
+        HashSet<Guid> all = [.. _catalog.Variants.Select(variant => variant.VariantId)];
+        Assert.Equal(all, _stock.Requests.Skip(stockCallsBefore).SelectMany(ids => ids).ToHashSet());
+        Assert.Equal(all, _costing.LookupCalls.Skip(recipeCallsBefore).SelectMany(ids => ids).ToHashSet());
+        Assert.Null(_catalog.AllPagesQueries[^1].Search);
+    }
+
+    [Fact]
+    public async Task VariantList_CollapsedGroup_HidesItsRowsAndStaysCollapsedAfterASearchAsync()
+    {
+        ProductResponse board = AddProduct("Board");
+        ProductResponse tray = AddProduct("Tray");
+        VariantResponse boardLarge = AddVariant(board, 85m, name: "Large");
+        AddVariant(board, 60m, name: "Small");
+        VariantResponse trayLarge = AddVariant(tray, 40m, name: "Large");
+        IRenderedComponent<VariantList> page = await RenderLoadedAsync("Staff");
+        page.Find("#variant-group").Change(true);
+        await page.WaitForAssertionAsync(() => Assert.Equal(2, GroupButtons(page).Count), s_wait);
+
+        await GroupButtons(page)[0].ClickAsync();
+
+        Assert.Equal("false", GroupButtons(page)[0].GetAttribute("aria-expanded"));
+        Assert.Equal("Board \u00B7 2 variants", GroupNames(page)[0]);
+        Assert.Empty(page.FindAll($"#variant-{boardLarge.VariantId}"));
+        Assert.NotNull(page.Find($"#variant-{trayLarge.VariantId}"));
+
+        await page.Find("#variant-search").InputAsync(new ChangeEventArgs { Value = "large" });
+        await page.Find("form").SubmitAsync();
+
+        await page.WaitForAssertionAsync(() => Assert.Equal("Board \u00B7 1 variant", GroupNames(page)[0]), s_wait);
+        Assert.Equal("large", _catalog.AllPagesQueries[^1].Search);
+        Assert.Equal("false", GroupButtons(page)[0].GetAttribute("aria-expanded"));
+        Assert.Empty(page.FindAll($"#variant-{boardLarge.VariantId}"));
+        Assert.Equal("true", GroupButtons(page)[1].GetAttribute("aria-expanded"));
     }
 
     private ProductResponse AddProduct(string name, bool isActive = true)
@@ -325,6 +503,12 @@ public sealed class VariantListComponentTests : IDisposable
         await page.WaitForAssertionAsync(() => Assert.NotEmpty(page.FindAll("table[aria-label='Variants'] tbody tr")), s_wait);
         return page;
     }
+
+    private static IReadOnlyList<IElement> GroupButtons(IRenderedComponent<VariantList> page) =>
+        page.FindAll("tr.variant-group button");
+
+    private static string[] GroupNames(IRenderedComponent<VariantList> page) =>
+        [.. page.FindAll("tr.variant-group .variant-group-name").Select(name => name.TextContent.Trim())];
 
     private static IElement Row(IRenderedComponent<VariantList> page, VariantResponse variant) =>
         page.Find($"#variant-{variant.VariantId}").ParentElement!;
@@ -381,7 +565,11 @@ public sealed class VariantListComponentTests : IDisposable
 
         public List<ProductListQuery> ProductQueries { get; } = [];
 
-        public List<VariantListQuery> VariantQueries { get; } = [];
+        /// <summary>Gets the reads of one displayed page (the pager's page size).</summary>
+        public List<VariantListQuery> PagedQueries { get; } = [];
+
+        /// <summary>Gets the reads made through <see cref="PageCollector"/>: the "of M" total and the grouped list.</summary>
+        public List<VariantListQuery> AllPagesQueries { get; } = [];
 
         public int SpeciesReads { get; private set; }
 
@@ -393,11 +581,15 @@ public sealed class VariantListComponentTests : IDisposable
                 : ApiResult.Success(Page(Products, query.Paging)));
         }
 
-        // Mirrors the server: archived variants only when asked.
+        // Mirrors the server: archived variants only when asked, and the search matches the SKU or the variant name.
         public Task<ApiResult<PagedResponse<VariantResponse>>> ListVariantsAsync(VariantListQuery query, CancellationToken cancellationToken = default)
         {
-            VariantQueries.Add(query);
-            List<VariantResponse> matching = [.. Variants.Where(variant => ShowArchivedAlways || query.IncludeArchived || variant.IsActive)];
+            (query.Paging.PageSize == PageCollector.PageSize ? AllPagesQueries : PagedQueries).Add(query);
+            List<VariantResponse> matching =
+            [
+                .. Variants.Where(variant =>
+                    (ShowArchivedAlways || query.IncludeArchived || variant.IsActive) && Matches(variant, query.Search)),
+            ];
             return Task.FromResult(ApiResult.Success(Page(matching, query.Paging)));
         }
 
@@ -406,6 +598,11 @@ public sealed class VariantListComponentTests : IDisposable
             SpeciesReads++;
             return Task.FromResult(ApiResult.Success<IReadOnlyList<WoodSpeciesNameResponse>>(Species));
         }
+
+        private static bool Matches(VariantResponse variant, string? search) =>
+            string.IsNullOrWhiteSpace(search)
+            || variant.Sku.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || (variant.Name ?? string.Empty).Contains(search, StringComparison.OrdinalIgnoreCase);
 
         public Task<ApiResult<ProductResponse>> GetProductAsync(Guid productId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
