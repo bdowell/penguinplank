@@ -1,4 +1,7 @@
+using System.Globalization;
+using PenguinPlank.Contracts.Catalog;
 using PenguinPlank.Contracts.Inventory;
+using PenguinPlank.Web.Catalog;
 using PenguinPlank.Web.Emphasis;
 using PenguinPlank.Web.Stock;
 
@@ -89,13 +92,126 @@ public sealed class MovementHelpersTests
         Assert.Equal(1, MovementLineSign.For(receipt, receipt.Lines[0], Guid.Empty));
     }
 
-    private static InventoryMovementResponse Movement(string type, Guid? sourceId, Guid? destinationId, int quantity) => new()
+    [Theory]
+    [InlineData(3, "+3", "added 3", MovementLineText.AddedClass)]
+    [InlineData(-2, "\u22122", "removed 2", MovementLineText.RemovedClass)]
+    [InlineData(0, "0", "no change", MovementLineText.UnchangedClass)]
+    [InlineData(int.MinValue, "\u22122,147,483,648", "removed 2,147,483,648", MovementLineText.RemovedClass)]
+    public void QuantityText_SignedQuantity_UsesSignWordsAndColour(int signedQuantity, string text, string words, string toneClass)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
+            Assert.Equal(text, MovementLineText.QuantityText(signedQuantity));
+            Assert.Equal(words, MovementLineText.AccessibleText(signedQuantity));
+            Assert.Equal(toneClass, MovementLineText.ToneClass(signedQuantity));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void Build_KnownVariant_NamesProductVariantAndSku()
+    {
+        VariantResponse variant = Variant("SKU-1", "Plank");
+        InventoryMovementResponse movement = Movement("Damage", s_workshopId, null, 2, variant.VariantId);
+
+        MovementLineModel line = MovementLineText.Build(
+            movement, movement.Lines[0], ById(variant), [variant], new Dictionary<Guid, string> { [variant.ProductId] = " Serving board " }, s_workshopId);
+
+        Assert.Equal(
+            new MovementLineModel(true, "Serving board", "Plank", "SKU-1", -2, "\u22122", "removed 2", MovementLineText.RemovedClass),
+            line);
+    }
+
+    [Fact]
+    public void Build_UnnamedVariantOfUnknownProduct_UsesDefaultAndTheSku()
+    {
+        VariantResponse variant = Variant("SKU-2", null);
+        InventoryMovementResponse movement = Movement("Receipt", null, s_workshopId, 1, variant.VariantId);
+
+        MovementLineModel line = MovementLineText.Build(
+            movement, movement.Lines[0], ById(variant), [variant], new Dictionary<Guid, string>(), s_workshopId);
+
+        Assert.Equal(("SKU-2", VariantNameText.DefaultName, "SKU-2"), (line.ProductName, line.VariantName, line.Sku));
+    }
+
+    [Fact]
+    public void Build_UnknownVariant_FallsBackToTheVariantLabel()
+    {
+        InventoryMovementResponse movement = Movement("Receipt", null, s_workshopId, 1);
+        Guid variantId = movement.Lines[0].VariantId;
+
+        MovementLineModel line = MovementLineText.Build(
+            movement, movement.Lines[0], new Dictionary<Guid, VariantResponse>(), [], new Dictionary<Guid, string>(), s_workshopId);
+
+        Assert.False(line.IsKnownVariant);
+        Assert.Equal(StockMessages.VariantLabel(variantId, []), line.ProductName);
+        Assert.Equal((string.Empty, string.Empty), (line.VariantName, line.Sku));
+    }
+
+    [Theory]
+    [InlineData(2026, 12, 12, 22, 44, "Sat 12 Dec 2026, 14:44")]
+    [InlineData(2026, 7, 1, 2, 5, "Tue 30 Jun 2026, 19:05")]
+    public void Format_Instant_IsShownInTheBusinessTimeZone(int year, int month, int day, int hour, int minute, string expected)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
+            Assert.Equal(expected, MovementDateText.Format(new DateTimeOffset(year, month, day, hour, minute, 0, TimeSpan.Zero)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void Format_UnknownZone_ShowsUtcAndSaysSo()
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
+            Assert.Equal(
+                "Sat 12 Dec 2026, 22:44 UTC",
+                MovementDateText.Format(new DateTimeOffset(2026, 12, 12, 22, 44, 0, TimeSpan.Zero), "Not/AZone"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    private static Dictionary<Guid, VariantResponse> ById(VariantResponse variant) => new() { [variant.VariantId] = variant };
+
+    private static VariantResponse Variant(string sku, string? name) => new()
+    {
+        VariantId = Guid.NewGuid(),
+        ProductId = Guid.NewGuid(),
+        Sku = sku,
+        Name = name,
+        TrackingMode = "Quantity",
+        UnitOfMeasure = "each",
+        Currency = "USD",
+        IsActive = true,
+        ETag = "v1",
+    };
+
+    private static InventoryMovementResponse Movement(string type, Guid? sourceId, Guid? destinationId, int quantity, Guid? variantId = null) => new()
     {
         MovementId = Guid.NewGuid(),
         MovementType = type,
         MovementDate = new DateTimeOffset(2026, 12, 1, 15, 0, 0, TimeSpan.Zero),
         SourceLocationId = sourceId,
         DestinationLocationId = destinationId,
-        Lines = [new InventoryMovementLineResponse { LineId = Guid.NewGuid(), VariantId = Guid.NewGuid(), Quantity = quantity }],
+        Lines = [new InventoryMovementLineResponse { LineId = Guid.NewGuid(), VariantId = variantId ?? Guid.NewGuid(), Quantity = quantity }],
     };
 }

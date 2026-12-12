@@ -1,3 +1,4 @@
+using System.Globalization;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,9 +14,9 @@ using PenguinPlank.Web.Shell;
 namespace PenguinPlank.UnitTests.Web;
 
 /// <summary>
-/// Component tests of the Inventory page (requirements 1, 2, 3 and 5.2): the view switch, the stock change panel, the
+/// Component tests of the Inventory page (requirements 1, 2, 3, 4 and 5.2): the view switch, the stock change panel, the
 /// entry forms, the Owner-only adjustment, the balance rows with the Shopify count, the filters, the cost columns rule,
-/// server error display, and key reuse on retry.
+/// the movement rows, server error display, and key reuse on retry.
 /// </summary>
 public sealed class StockComponentTests : IDisposable
 {
@@ -434,6 +435,117 @@ public sealed class StockComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Movements_InvalidDateRange_ListsProblemAndSendsNoQueryAsync()
+    {
+        IRenderedComponent<StockPage> page = await RenderMovementsAsync("Staff");
+        int readsBefore = _inventory.MovementQueries.Count;
+
+        page.Find("#movement-filter-from").Change("2026-03-31");
+        page.Find("#movement-filter-to").Change("2026-03-01");
+        page.Find("form[role='search']").Submit();
+
+        Assert.Contains("The to date must not be before the from date.", page.Find("div.alert-danger[role='alert']").TextContent, StringComparison.Ordinal);
+        Assert.Equal(readsBefore, _inventory.MovementQueries.Count);
+    }
+
+    [Theory]
+    [InlineData("Receipt", "text-bg-success")]
+    [InlineData("Sale", "text-bg-info")]
+    [InlineData("Damage", "text-bg-warning")]
+    [InlineData("Correction", "text-bg-light")]
+    public async Task Movements_Row_ShowsTypeAsStatusBadgeAsync(string type, string badgeClass)
+    {
+        InventoryMovementResponse movement = Movement(type, null, s_locationId, Line(s_variantId, 1));
+        _inventory.Movements.Add(movement);
+
+        IRenderedComponent<StockPage> page = await RenderMovementsAsync("Staff");
+
+        IElement badge = page.Find($"#movement-{movement.MovementId} .badge");
+        Assert.Equal(type, badge.TextContent.Trim());
+        Assert.Contains(badgeClass, badge.ClassList);
+    }
+
+    [Fact]
+    public async Task Movements_Lines_ShowSignedQuantitiesWithHiddenWordsAsync()
+    {
+        _inventory.Movements.Add(Movement("Receipt", null, s_locationId, Line(s_variantId, 3)));
+        _inventory.Movements.Add(Movement("Damage", s_locationId, null, Line(s_variantId, 2)));
+        _inventory.Movements.Add(Movement("Correction", s_locationId, null, Line(s_variantId, 4)));
+
+        IRenderedComponent<StockPage> page = await RenderMovementsAsync("Staff");
+
+        Assert.Equal(
+            [("+3", "text-success", "added 3"), ("\u22122", "text-danger", "removed 2"), ("\u22124", "text-danger", "removed 4")],
+            _inventory.Movements.Select(movement => SignedLine(page, movement)));
+        IElement sign = page.Find($"#movement-{_inventory.Movements[1].MovementId}").ParentElement!.QuerySelector("span.tabular-nums")!;
+        Assert.Equal("true", sign.GetAttribute("aria-hidden"));
+    }
+
+    [Fact]
+    public async Task Movements_Lines_NameProductAndVariantWithFallbackAsync()
+    {
+        Guid unknown = Guid.NewGuid();
+        _inventory.Movements.Add(Movement("Receipt", null, s_locationId, Line(s_variantId, 1), Line(unknown, 2)));
+
+        IRenderedComponent<StockPage> page = await RenderMovementsAsync("Staff");
+
+        IReadOnlyList<IElement> lines = [.. page.Find($"#movement-{_inventory.Movements[0].MovementId}").ParentElement!.QuerySelectorAll("li")];
+        IElement[] known = [.. lines[0].Children.Take(3)];
+        Assert.Equal(["Serving board", "Plank", "SKU-1"], known.Select(child => child.TextContent.Trim()));
+        Assert.Contains("small", known[2].ClassList);
+        Assert.Equal(unknown.ToString(), lines[1].Children[0].TextContent.Trim());
+        Assert.Equal("+2", lines[1].QuerySelector("span.tabular-nums")?.TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task Movements_Date_IsShownInTheBusinessTimeZoneAsync()
+    {
+        InventoryMovementResponse movement = Movement("Receipt", null, s_locationId, Line(s_variantId, 1)) with
+        {
+            MovementDate = new DateTimeOffset(2026, 12, 12, 22, 44, 0, TimeSpan.Zero),
+        };
+        _inventory.Movements.Add(movement);
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
+            IRenderedComponent<StockPage> page = await RenderMovementsAsync("Staff");
+
+            IElement date = page.Find($"#movement-{movement.MovementId}").ParentElement!.QuerySelector("td[data-label='Date'] time")!;
+            Assert.Equal("Sat 12 Dec 2026, 14:44", date.TextContent.Trim());
+            Assert.Equal("2026-12-12T22:44:00.0000000+00:00", date.GetAttribute("datetime"));
+            Assert.DoesNotContain("UTC", page.Markup, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public async Task Movements_Owner_ShowsCarriedCostAsync()
+    {
+        _inventory.Movements.Add(Movement("Receipt", null, s_locationId, Line(s_variantId, 1, carriedCost: 4.5m)));
+
+        IRenderedComponent<StockPage> page = await RenderMovementsAsync("Owner");
+
+        Assert.Contains("cost ", page.Find("table[aria-label='Movements'] li").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Movements_Staff_HasNoCostInTheMarkupAsync()
+    {
+        // The server omits the cost for Staff; the view must not show it even if one arrives.
+        _inventory.Movements.Add(Movement("Receipt", null, s_locationId, Line(s_variantId, 1, carriedCost: 4.5m)));
+
+        IRenderedComponent<StockPage> page = await RenderMovementsAsync("Staff");
+
+        Assert.NotNull(page.Find("table[aria-label='Movements'] li"));
+        Assert.DoesNotContain("cost", page.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Receipt_ValidEntry_SendsContractAndShowsSuccessAfterConfirmationAsync()
     {
         _inventory.CommandResults.Enqueue(ApiResult.Success(new StockMovementCreatedResponse { MovementId = s_movementId }));
@@ -574,6 +686,39 @@ public sealed class StockComponentTests : IDisposable
         _context.Services.AddSingleton(session);
     }
 
+    private async Task<IRenderedComponent<StockPage>> RenderMovementsAsync(string role)
+    {
+        IRenderedComponent<StockPage> page = await RenderAsync(role);
+        page.Find("#stock-view-movements").Click();
+        return page;
+    }
+
+    private static (string Text, string Tone, string Words) SignedLine(IRenderedComponent<StockPage> page, InventoryMovementResponse movement)
+    {
+        IElement line = page.Find($"#movement-{movement.MovementId}").ParentElement!.QuerySelector("li")!;
+        IElement sign = line.QuerySelector("span.tabular-nums")!;
+        string tone = sign.ClassList.Single(name => name is "text-success" or "text-danger" or "text-body-secondary");
+        return (sign.TextContent.Trim(), tone, line.QuerySelector("span.visually-hidden")!.TextContent.Trim());
+    }
+
+    private static InventoryMovementResponse Movement(string type, Guid? sourceId, Guid? destinationId, params InventoryMovementLineResponse[] lines) => new()
+    {
+        MovementId = Guid.NewGuid(),
+        MovementType = type,
+        MovementDate = new DateTimeOffset(2026, 12, 1, 15, 0, 0, TimeSpan.Zero),
+        SourceLocationId = sourceId,
+        DestinationLocationId = destinationId,
+        Lines = lines,
+    };
+
+    private static InventoryMovementLineResponse Line(Guid variantId, int quantity, decimal? carriedCost = null) => new()
+    {
+        LineId = Guid.NewGuid(),
+        VariantId = variantId,
+        Quantity = quantity,
+        CarriedCost = carriedCost,
+    };
+
     private static void OpenPanel(IRenderedComponent<StockPage> page, string type)
     {
         page.Find("#stock-record").Click();
@@ -679,6 +824,8 @@ public sealed class StockComponentTests : IDisposable
 
         public List<InventoryMovementQuery> MovementQueries { get; } = [];
 
+        public List<InventoryMovementResponse> Movements { get; } = [];
+
         public List<CommandCall> Commands { get; } = [];
 
         public Task<ApiResult<PagedResponse<InventoryBalanceResponse>>> ListBalancesAsync(InventoryBalanceQuery query, CancellationToken cancellationToken = default)
@@ -698,13 +845,7 @@ public sealed class StockComponentTests : IDisposable
         public Task<ApiResult<PagedResponse<InventoryMovementResponse>>> ListMovementsAsync(InventoryMovementQuery query, CancellationToken cancellationToken = default)
         {
             MovementQueries.Add(query);
-            return Task.FromResult(ApiResult.Success(new PagedResponse<InventoryMovementResponse>
-            {
-                Items = [],
-                TotalCount = 0,
-                PageNumber = 1,
-                PageSize = 20,
-            }));
+            return Task.FromResult(PageOf(Movements, query.Paging));
         }
 
         public Task<ApiResult<ItemLookupResponse>> LookupItemAsync(string code, CancellationToken cancellationToken = default) =>
