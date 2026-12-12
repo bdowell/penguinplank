@@ -13,7 +13,7 @@ Conventions:
 
 ## Tasks
 
-- [~] 1. Domain: facts, templates, policies and entities
+- [x] 1. Domain: facts, templates, policies and entities
   - Create in `src/PenguinPlank.Domain/Marketing`: the enums, `SocialPublicFacts`, `SocialCaptionBuilder`, `SocialAvailabilityPolicy`, `SocialFactsComparer` with `SocialWarning`, `SocialStatusPolicy`, `SocialPhotoOrderPolicy`, `SocialPhotoFileName`, and the `SocialDraft` and `SocialDraftPhoto` entities, exactly as in the design.
   - Add unit tests in `tests/UnitTests/Marketing`: every template and channel with and without each optional fact, the exact caption text from the design table, the forbidden-words rule for non-Available states, availability for fresh, committed to zero, allocated to zero, stale and unknown (and the check order), each comparer warning, status and URL validation, photo order rules, the file name rule, and a test that pins the property names of `SocialPublicFacts`.
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 5.1, 5.2, 5.3, 5.4, 5.5, 6.1, 8.1, 8.3, 9.2, 10.1, 12.1_
