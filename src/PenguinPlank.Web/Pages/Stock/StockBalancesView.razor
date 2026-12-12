@@ -223,11 +223,14 @@
             </th>
             <td data-label="Quantity" class="@QuantityClass(balance.Quantity)">@balance.Quantity.ToString("N0", CultureInfo.CurrentCulture)</td>
             <td data-label="In Shopify" class="@NumberCellClass">
-                <span class="@(row.Shopify.Muted ? MutedTextClass : null)">@row.Shopify.Count</span>
-                @if (row.Shopify.Note is { } note)
-                {
-                    <div class="small text-body-secondary">@note</div>
-                }
+                @* One wrapper so the stacked phone layout keeps the count and its note together beside the label. *@
+                <div>
+                    <span class="@(row.Shopify.Muted ? MutedTextClass : null)">@row.Shopify.Count</span>
+                    @if (row.Shopify.Note is { } note)
+                    {
+                        <div class="small text-body-secondary">@note</div>
+                    }
+                </div>
             </td>
             <td data-label="@(row.Difference is null ? string.Empty : "Difference")">
                 @if (row.Difference is int difference)
