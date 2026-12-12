@@ -1,137 +1,260 @@
+@using System.Globalization
+@using PenguinPlank.Contracts.Fulfillment
+@using PenguinPlank.Web.Operations
+@using PenguinPlank.Web.Pages.Operations
 @implements IDisposable
 @inject IInventoryApiClient InventoryApi
+@inject IFulfillmentApiClient FulfillmentApi
 @inject AuthSession Session
 
 <section aria-labelledby="balances-heading">
     <h2 id="balances-heading">Balances</h2>
 
-    <form class="row g-2 align-items-end mb-3" role="search" aria-label="Balance filters" @onsubmit="ApplyAsync">
-        <StockFilterFields Filter="_filter" Variants="Variants" IdPrefix="balance-filter" />
-        <div class="col-auto"><button type="submit" class="btn btn-primary">Apply filters</button></div>
-    </form>
-
-    @if (_problems.Count > 0)
-    {
-        <div class="alert alert-danger" role="alert">
-            <ul>
-                @foreach (string problem in _problems)
-                {
-                    <li>@problem</li>
-                }
-            </ul>
+    @* The filters narrow the rows already read, so they apply as the user types and need no submit button. *@
+    <div class="row g-2 align-items-end mb-3" role="search" aria-label="Balance filters">
+        <div class="col-12 col-md">
+            <label for="balance-filter-text" class="form-label">Filter by product, variant or SKU</label>
+            <input id="balance-filter-text" class="form-control" type="search" autocomplete="off" @bind="_text" @bind:event="oninput" />
         </div>
-    }
+        <div class="col-auto">
+            <div class="form-check form-switch touch-target-switch mb-0">
+                <input id="balance-hide-zero" class="form-check-input" type="checkbox" role="switch" @bind="_hideZero" />
+                <label for="balance-hide-zero" class="form-check-label touch-target-label">Hide zero balances</label>
+            </div>
+        </div>
+        <div class="col-auto">
+            <div class="form-check form-switch touch-target-switch mb-0">
+                <input id="balance-only-differences" class="form-check-input" type="checkbox" role="switch" @bind="_onlyDifferences" />
+                <label for="balance-only-differences" class="form-check-label touch-target-label">Only differences</label>
+            </div>
+        </div>
+    </div>
 
-    <CatalogBanner Message="@_list.ErrorMessage" IsError="true" Tone="error">
+    <CatalogBanner Message="@_errorMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="btn btn-secondary" @onclick="() => LoadPageAsync(_list.PageNumber)">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="ReloadAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 
-    <div aria-busy="@(_list.IsLoading ? "true" : "false")">
-        @if (_list.IsLoading && !_list.HasLoaded)
+    <div aria-busy="@(_isLoading ? "true" : "false")">
+        @if (_isLoading && !_hasLoaded)
         {
             <p role="status">Loading balances...</p>
         }
-        else if (_list.IsEmpty)
+        else if (_hasLoaded && _rows.Count == 0)
         {
             <p>No balances found.</p>
         }
-        else
+        else if (_hasLoaded)
         {
-            <div class="table-responsive">
-                <table class="table table-stack table-striped table-hover align-middle" aria-label="Balances">
-                    <thead>
-                        <tr>
-                            <th scope="col">Variant</th>
-                            <th scope="col" class="text-end">Quantity</th>
-                            @if (Session.IsOwner)
-                            {
-                                <th scope="col" class="text-end">Unit cost</th>
-                                <th scope="col" class="text-end">Total cost</th>
-                            }
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (InventoryBalanceResponse balance in _list.Items)
-                        {
+            IReadOnlyList<BalanceRowModel> shown = Filter.Apply(_rows);
+            bool showCost = BalanceCostColumns.Show(shown, Session.IsOwner);
+            <p id="balance-summary" role="status">@BalanceSummaryText.For(shown)</p>
+            @if (!_stockRead)
+            {
+                <p class="text-body-secondary">@ShopifyStockText.ReadFailedExplanation</p>
+            }
+
+            @if (shown.Count == 0)
+            {
+                <p>No balances match the filters.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-stack table-striped table-hover align-middle" aria-label="Balances">
+                        <thead>
                             <tr>
-                                <th scope="row" id="balance-@balance.BalanceId">@StockMessages.VariantLabel(balance.VariantId, Variants)</th>
-                                <td data-label="Quantity" class="text-end">@balance.Quantity</td>
-                                @if (Session.IsOwner)
+                                <th scope="col">Item</th>
+                                <th scope="col" class="text-end">Quantity</th>
+                                <th scope="col" class="text-end">In Shopify</th>
+                                <th scope="col">Difference</th>
+                                @if (showCost)
                                 {
-                                    <td data-label="Unit cost" class="text-end">@(balance.UnitCost is { } unitCost ? unitCost.ToString("0.00####") : "-")</td>
-                                    <td data-label="Total cost" class="text-end">@(balance.TotalCost is { } totalCost ? totalCost.ToString("0.00####") : "-")</td>
+                                    <th scope="col" class="text-end">Unit cost</th>
+                                    <th scope="col" class="text-end">Total cost</th>
                                 }
                             </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+                        </thead>
+                        <tbody>
+                            @foreach (BalanceRowModel row in shown)
+                            {
+                                @RowMarkup(row, showCost)
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         }
     </div>
-
-    <CatalogPager Label="Balances" PageNumber="_list.PageNumber" TotalCount="_list.TotalCount"
-                  HasPrevious="_list.HasPrevious" HasNext="_list.HasNext"
-                  OnPrevious="() => LoadPageAsync(_list.PageNumber - 1)" OnNext="() => LoadPageAsync(_list.PageNumber + 1)" />
 </section>
 
 @code {
-    private readonly CancellationTokenSource _cts = new();
-    private readonly CatalogListModel<InventoryBalanceResponse> _list = new();
-    private readonly StockFilterDraft _filter = new();
-    private StockFilterDraft _applied = new();
-    private IReadOnlyList<string> _problems = [];
+    private const string MutedTextClass = "text-body-secondary";
+    private const string NumberCellClass = "text-end tabular-nums";
 
+    private readonly CancellationTokenSource _cts = new();
+
+    // Each read cancels the one before it, so a slow earlier read cannot replace a later one.
+    private CancellationTokenSource? _loadCts;
+    private IReadOnlyList<InventoryBalanceResponse> _balances = [];
+    private IReadOnlyDictionary<Guid, FulfillmentStockItemResponse> _stock = new Dictionary<Guid, FulfillmentStockItemResponse>();
+    private bool _stockRead;
+    private IReadOnlyList<BalanceRowModel> _rows = [];
+    private IReadOnlyDictionary<Guid, VariantResponse> _variantsById = new Dictionary<Guid, VariantResponse>();
+    private Guid? _workshopId;
+    private bool _workshopLoaded;
+    private bool _isLoading;
+    private bool _hasLoaded;
+    private string? _errorMessage;
+    private string? _text;
+    private bool _hideZero = true;
+    private bool _onlyDifferences;
+
+    /// <summary>Gets or sets every variant, archived included, used to name the rows.</summary>
     [Parameter, EditorRequired]
     public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
 
-    protected override async Task OnInitializedAsync()
-    {
-        try
-        {
-            // Only the workshop's balances are shown: it is the one place stock is held.
-            _filter.LocationId = await WorkshopLocation.LoadAsync(InventoryApi, _cts.Token);
-        }
-        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
-        {
-            return;
-        }
+    /// <summary>Gets or sets the product names by product identifier.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<Guid, string> ProductNames { get; set; } = new Dictionary<Guid, string>();
 
-        _applied = _filter.Snapshot();
-        await LoadPageAsync(1);
+    /// <summary>Gets or sets the wood species names by identifier, used for the wood pills.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<Guid, WoodSpeciesName> Species { get; set; } = new Dictionary<Guid, WoodSpeciesName>();
+
+    private BalanceFilter Filter => new(_text, _hideZero, _onlyDifferences);
+
+    protected override void OnParametersSet()
+    {
+        _variantsById = Variants
+            .GroupBy(variant => variant.VariantId)
+            .ToDictionary(group => group.Key, group => group.First());
+        BuildRows();
     }
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
 
     public void Dispose()
     {
         _cts.Cancel();
+        _loadCts?.Dispose();
         _cts.Dispose();
     }
 
-    private Task ApplyAsync()
+    /// <summary>Reads the workshop balances and their Shopify counts again, keeping the filters.</summary>
+    /// <returns>A task that completes when the read ends.</returns>
+    public async Task ReloadAsync()
     {
-        _problems = _filter.Validate();
-        if (_problems.Count > 0)
-        {
-            return Task.CompletedTask;
-        }
-
-        _applied = _filter.Snapshot();
-        return LoadPageAsync(1);
-    }
-
-    private async Task LoadPageAsync(int pageNumber)
-    {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        CancellationToken token = _loadCts.Token;
+        _isLoading = true;
         try
         {
-            await _list.LoadAsync(
-                (paging, ct) => InventoryApi.ListBalancesAsync(_applied.ToBalanceQuery(paging), ct),
-                pageNumber,
-                _cts.Token);
+            if (!_workshopLoaded)
+            {
+                // Only the workshop's balances are shown: it is the one place stock is held.
+                string? workshop = await WorkshopLocation.LoadAsync(InventoryApi, token);
+                _workshopId = Guid.TryParse(workshop, out Guid id) ? id : null;
+                _workshopLoaded = true;
+            }
+
+            Guid? locationId = _workshopId;
+            ApiResult<IReadOnlyList<InventoryBalanceResponse>> result = await PageCollector.CollectAsync(
+                paging => InventoryApi.ListBalancesAsync(new InventoryBalanceQuery { LocationId = locationId, Paging = paging }, token));
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _errorMessage = result.Error is null ? null : CatalogMessages.DescribeLoad(result.Error);
+                _isLoading = false;
+                return;
+            }
+
+            IReadOnlyList<InventoryBalanceResponse> balances = result.Value;
+            IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>? stock = balances.Count > 0
+                ? await ShopifyStockLookup.FindAsync(FulfillmentApi, balances.Select(balance => balance.VariantId), token)
+                : new Dictionary<Guid, FulfillmentStockItemResponse>();
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _balances = balances;
+            _stockRead = stock is not null;
+            _stock = stock ?? new Dictionary<Guid, FulfillmentStockItemResponse>();
+            _errorMessage = null;
+            _hasLoaded = true;
+            _isLoading = false;
+            BuildRows();
         }
-        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // The page was left; nothing to show.
+            // The page was left or a newer read replaced this one.
         }
     }
+
+    private void BuildRows() =>
+        _rows = BalanceRows.Build(_balances, _variantsById, ProductNames, Species, _stock, _stockRead);
+
+    private RenderFragment RowMarkup(BalanceRowModel row, bool showCost) => __builder =>
+    {
+        InventoryBalanceResponse balance = row.Balance;
+        // The tint comes from the shared tr.table-warning rule, which colours each cell because Bootstrap tables
+        // colour cells rather than rows.
+        string? rowClass = row.Difference is null ? null : "table-warning";
+        <tr @key="balance.BalanceId" class="@rowClass">
+            <th scope="row" id="balance-@balance.BalanceId">
+                <div class="fw-semibold">@row.ProductName</div>
+                @if (row.VariantName.Length > 0)
+                {
+                    <div class="@VariantNameClass(balance.VariantId)">@row.VariantName</div>
+                }
+                <div class="small text-body-secondary fw-normal">@row.Sku</div>
+                @if (row.Wood.Visible.Count > 0 || row.Wood.OverflowCount > 0)
+                {
+                    <div class="fw-normal"><WoodBadges Badges="row.Wood" /></div>
+                }
+            </th>
+            <td data-label="Quantity" class="@QuantityClass(balance.Quantity)">@balance.Quantity.ToString("N0", CultureInfo.CurrentCulture)</td>
+            <td data-label="In Shopify" class="@NumberCellClass">
+                @* One wrapper so the stacked phone layout keeps the count and its note together beside the label. *@
+                <div>
+                    <span class="@(row.Shopify.Muted ? MutedTextClass : null)">@row.Shopify.Count</span>
+                    @if (row.Shopify.Note is { } note)
+                    {
+                        <div class="small text-body-secondary">@note</div>
+                    }
+                </div>
+            </td>
+            <td data-label="@(row.Difference is null ? string.Empty : "Difference")">
+                @if (row.Difference is int difference)
+                {
+                    <StatusBadge Text="@DifferenceText(difference)" Tone="Tone.Warning" />
+                }
+            </td>
+            @if (showCost)
+            {
+                <td data-label="Unit cost" class="@NumberCellClass">@(balance.UnitCost is { } unitCost ? unitCost.ToString("0.00####", CultureInfo.CurrentCulture) : "-")</td>
+                <td data-label="Total cost" class="@NumberCellClass">@(balance.TotalCost is { } totalCost ? totalCost.ToString("0.00####", CultureInfo.CurrentCulture) : "-")</td>
+            }
+        </tr>
+    };
+
+    private static string DifferenceText(int difference) =>
+        "Differs by " + difference.ToString("N0", CultureInfo.CurrentCulture);
+
+    private static string QuantityClass(int quantity) =>
+        quantity == 0 ? NumberCellClass + " " + MutedTextClass : NumberCellClass;
+
+    // "Default" stands in for a missing name, so it is muted; a variant actually named "Default" is not.
+    private string? VariantNameClass(Guid variantId) =>
+        _variantsById.TryGetValue(variantId, out VariantResponse? variant) && string.IsNullOrWhiteSpace(variant.Name)
+            ? MutedTextClass
+            : null;
 }

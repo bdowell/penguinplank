@@ -1,70 +1,66 @@
 @page "/stock"
+@using PenguinPlank.Web.Operations
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
-@inject AuthSession Session
 
-<PageTitle>Stock - Penguin Plank</PageTitle>
+<PageTitle>Inventory - Penguin Plank</PageTitle>
 
 <section class="stock-page px-2" aria-labelledby="stock-heading">
-    <h1 id="stock-heading" tabindex="-1">Stock</h1>
-    <p class="page-intro">The workshop's stock and how it changed. Every change is recorded as a movement, and balances are the running result. Past movements are never edited, so mistakes are fixed with a new entry.</p>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h1 id="stock-heading" class="mb-0" tabindex="-1">Inventory</h1>
+        <button id="stock-record" type="button" class="btn btn-primary touch-target"
+                aria-expanded="@(_isRecording ? "true" : "false")" aria-controls="stock-change-panel"
+                @onclick="OpenPanel">Record a stock change</button>
+    </div>
+    <p class="page-intro">What the workshop holds, how it changed, and a place to record changes.</p>
 
-    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Stock sections">
-        @foreach ((string label, StockSection section) in Sections())
-        {
-            <button type="button" class="btn @(_section == section ? "btn-primary" : "btn-outline-primary")"
-                    aria-pressed="@(_section == section ? "true" : "false")"
-                    @onclick="() => Select(section)">@label</button>
-        }
+    <div class="btn-group mb-3" role="group" aria-label="View">
+        <button id="stock-view-balances" type="button" class="@ViewClass(StockView.Balances)" aria-pressed="@Pressed(StockView.Balances)"
+                @onclick="() => Show(StockView.Balances)">Balances</button>
+        <button id="stock-view-movements" type="button" class="@ViewClass(StockView.Movements)" aria-pressed="@Pressed(StockView.Movements)"
+                @onclick="() => Show(StockView.Movements)">Movements</button>
     </div>
 
-    <p class="page-intro" id="stock-section-help">@SectionHelp()</p>
     <CatalogBanner Message="@_variantsMessage" IsError="true" Tone="error">
         <Actions>
-            <button type="button" class="btn btn-secondary" @onclick="LoadVariantsAsync">Try again</button>
+            <button type="button" class="btn btn-secondary" @onclick="LoadNamesAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 
-    @switch (_section)
+    @if (_isRecording)
     {
-        case StockSection.Balances:
-            <StockBalancesView Variants="_variants" />
-            break;
-        case StockSection.Movements:
-            <StockMovementsView Variants="_variants" />
-            break;
-        case StockSection.Receipt:
-            <StockEntryForm Kind="StockEntryKind.Receipt" Variants="_variants" />
-            break;
-        case StockSection.Damage:
-            <StockEntryForm Kind="StockEntryKind.Damage" Variants="_variants" />
-            break;
-        case StockSection.Donation:
-            <StockEntryForm Kind="StockEntryKind.Donation" Variants="_variants" />
-            break;
-        case StockSection.Adjustment when Session.IsOwner:
-            <StockEntryForm Kind="StockEntryKind.Adjustment" Variants="_variants" />
-            break;
+        <StockChangePanel Variants="_activeVariants" OnRecorded="ReloadViewAsync" OnClose="ClosePanel" />
+    }
+
+    @if (_view == StockView.Balances)
+    {
+        <StockBalancesView @ref="_balances" Variants="_variants" ProductNames="_productNames" Species="_species" />
+    }
+    else
+    {
+        <StockMovementsView @ref="_movements" Variants="_variants" ProductNames="_productNames" Species="_species" />
     }
 </section>
 
 @code {
-    private enum StockSection
+    private enum StockView
     {
         Balances,
         Movements,
-        Receipt,
-        Damage,
-        Donation,
-        Adjustment,
     }
 
     private readonly CancellationTokenSource _cts = new();
     private IReadOnlyList<VariantResponse> _variants = [];
-    private StockSection _section = StockSection.Balances;
+    private IReadOnlyList<VariantResponse> _activeVariants = [];
+    private IReadOnlyDictionary<Guid, string> _productNames = new Dictionary<Guid, string>();
+    private IReadOnlyDictionary<Guid, WoodSpeciesName> _species = new Dictionary<Guid, WoodSpeciesName>();
+    private StockView _view = StockView.Balances;
+    private bool _isRecording;
     private string? _variantsMessage;
+    private StockBalancesView? _balances;
+    private StockMovementsView? _movements;
 
-    protected override Task OnInitializedAsync() => LoadVariantsAsync();
+    protected override Task OnInitializedAsync() => Task.WhenAll(LoadNamesAsync(), LoadSpeciesAsync());
 
     public void Dispose()
     {
@@ -72,48 +68,76 @@
         _cts.Dispose();
     }
 
-    private IEnumerable<(string Label, StockSection Section)> Sections()
-    {
-        yield return ("Balances", StockSection.Balances);
-        yield return ("Movements", StockSection.Movements);
-        yield return ("Receive", StockSection.Receipt);
-        yield return ("Damage", StockSection.Damage);
-        yield return ("Donation", StockSection.Donation);
-        if (Session.IsOwner)
-        {
-            yield return ("Adjust", StockSection.Adjustment);
-        }
-    }
+    private string ViewClass(StockView view) => _view == view ? "btn btn-dark active touch-target" : "btn btn-outline-secondary touch-target";
 
-    private void Select(StockSection section) => _section = section;
+    private string Pressed(StockView view) => _view == view ? "true" : "false";
 
-    private string SectionHelp() => _section switch
-    {
-        StockSection.Balances => "How many of each item the workshop holds right now.",
-        StockSection.Movements => "The full history of stock changes, newest first. Use the filters to narrow by item, type or date.",
-        StockSection.Receipt => "Use when new stock arrives or is finished, such as a delivery or something you just made. It adds to the workshop.",
-        StockSection.Damage => "Use when items are broken or unsellable. It removes them from the workshop. Add a reason so the record makes sense later.",
-        StockSection.Donation => "Use when items are given away. It removes them from the workshop and records them as donated rather than sold.",
-        StockSection.Adjustment => "Owner only. Use to correct a count after a recount. A positive number adds stock, a negative number removes it. A reason is required.",
-        _ => string.Empty,
-    };
+    private void Show(StockView view) => _view = view;
 
-    private async Task LoadVariantsAsync()
+    private void OpenPanel() => _isRecording = true;
+
+    private void ClosePanel() => _isRecording = false;
+
+    // The panel stays open with the form's success message; only the view below it reads again.
+    private Task ReloadViewAsync() => _view == StockView.Balances
+        ? _balances?.ReloadAsync() ?? Task.CompletedTask
+        : _movements?.ReloadAsync() ?? Task.CompletedTask;
+
+    // Reads every variant and every product, archived ones included, because history and balances can name archived
+    // items. Both reads run together and share the one banner and its Try again.
+    private async Task LoadNamesAsync()
     {
         try
         {
-            ApiResult<PagedResponse<VariantResponse>> result = await CatalogApi.ListVariantsAsync(
-                new VariantListQuery { Paging = new PagingOptions(1, 200) },
-                _cts.Token);
-            if (result.IsSuccess && result.Value is { } page)
+            Task<ApiResult<IReadOnlyList<VariantResponse>>> variants = PageCollector.CollectAsync(
+                paging => CatalogApi.ListVariantsAsync(new VariantListQuery { IncludeArchived = true, Paging = paging }, _cts.Token));
+            Task<ApiResult<IReadOnlyList<ProductResponse>>> products = PageCollector.CollectAsync(
+                paging => CatalogApi.ListProductsAsync(new ProductListQuery { IncludeArchived = true, Paging = paging }, _cts.Token));
+            await Task.WhenAll(variants, products);
+
+            ApiResult<IReadOnlyList<VariantResponse>> variantResult = await variants;
+            ApiResult<IReadOnlyList<ProductResponse>> productResult = await products;
+            List<string> problems = [];
+            if (variantResult.IsSuccess && variantResult.Value is { } variantItems)
             {
-                _variants = page.Items;
-                _variantsMessage = null;
+                _variants = variantItems;
+                _activeVariants = [.. variantItems.Where(variant => variant.IsActive)];
             }
-            else
+            else if (variantResult.Error is { } variantError)
             {
-                _variantsMessage = result.Error is null ? null : "Variants could not be loaded. " + CatalogMessages.DescribeLoad(result.Error);
+                problems.Add("Variants could not be loaded. " + CatalogMessages.DescribeLoad(variantError));
             }
+
+            if (productResult.IsSuccess && productResult.Value is { } productItems)
+            {
+                _productNames = productItems
+                    .GroupBy(product => product.ProductId)
+                    .ToDictionary(group => group.Key, group => group.First().Name);
+            }
+            else if (productResult.Error is { } productError)
+            {
+                problems.Add("Product names could not be loaded. " + CatalogMessages.DescribeLoad(productError));
+            }
+
+            _variantsMessage = problems.Count == 0 ? null : string.Join(" ", problems);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+
+    // A failed lookup keeps no names; the wood pills then use the name fallback words only.
+    private async Task LoadSpeciesAsync()
+    {
+        try
+        {
+            ApiResult<IReadOnlyList<WoodSpeciesNameResponse>> result = await CatalogApi.ListWoodSpeciesAsync(_cts.Token);
+            _species = result.IsSuccess && result.Value is not null
+                ? result.Value
+                    .GroupBy(species => species.Id)
+                    .ToDictionary(group => group.Key, group => new WoodSpeciesName(group.Key, group.First().Name, group.First().IsArchived))
+                : new Dictionary<Guid, WoodSpeciesName>();
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {

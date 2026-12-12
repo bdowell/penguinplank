@@ -169,6 +169,7 @@ code {
 
     .table-stack tbody td::before {
         content: attr(data-label);
+        flex-shrink: 0;
         font-weight: 600;
         text-align: start;
     }
