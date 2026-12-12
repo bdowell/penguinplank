@@ -1,0 +1,8 @@
+/* The SKU opens the variant, so it needs a 44 px touch target (requirement 1.1). The focus ring comes from the shared
+   catalog rule for links in CatalogPage.razor.css. */
+.variant-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+}

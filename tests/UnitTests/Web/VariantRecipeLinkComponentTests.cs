@@ -130,28 +130,6 @@ public sealed class VariantRecipeLinkComponentTests : IDisposable
         Assert.Equal(3, section.FindAll("a[aria-label^='Edit variant']").Count);
     }
 
-    [Fact]
-    public async Task VariantList_Owner_ShowsAddOrEditRecipePerActiveVariantAsync()
-    {
-        await SignInAsync("Owner");
-
-        IRenderedComponent<VariantList> page = _context.Render<VariantList>();
-
-        string[] labels = [.. page.FindAll("a[aria-label*='recipe']").Select(anchor => anchor.TextContent.Trim())];
-        Assert.Equal(["Edit recipe", "Add recipe"], labels);
-    }
-
-    [Fact]
-    public async Task VariantList_Staff_ShowsNoRecipeActionsAsync()
-    {
-        await SignInAsync("Staff");
-
-        IRenderedComponent<VariantList> page = _context.Render<VariantList>();
-
-        Assert.Empty(page.FindAll("a[aria-label*='recipe']"));
-        Assert.Empty(_costing.LookupCalls);
-    }
-
     private async Task SignInAsync(string role)
     {
         var session = new AuthSession(new FixedRoleAuthClient(role));

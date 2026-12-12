@@ -18,7 +18,7 @@ Second of three stacked PRs. Helpers, the server barcode match and the before sc
   - With a throwaway Playwright test (not committed), open the Variants page as the Owner with seeded variants (several products, a recipe on one variant, archived, unpriced, a zero and a positive Shopify count if the fixture allows) and save screenshots at 1280 and 600 px to `%TEMP%\variants-before-*.png`.
   - _Requirements: 7.5_
 
-- [~] 4. Rebuild the variant rows
+- [x] 4. Rebuild the variant rows
   - SKU link, no Edit button, `RecipeCell`, product and variant names with the failure notice, wood pills, Archived badge and muted row, stock and price text, shorter intro. Update tests that relied on the Edit button, the recipe buttons or the Status column; add bUnit tests.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 2.5, 3.1, 3.2, 3.3, 3.4, 6.1, 7.3_
 

@@ -1,13 +1,14 @@
 @page "/catalog/variants"
+@using PenguinPlank.Web.Operations
+@using PenguinPlank.Web.Pages.Operations
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
 @inject IFulfillmentApiClient FulfillmentApi
 @inject AuthSession Session
 
-<CatalogPage Title="Variants" Description="A variant is one sellable version of a product, with its own SKU and price. Stock is counted per variant, the same way Shopify counts it.">
+<CatalogPage Title="Variants" Description="Each variant is one sellable size, wood or style, with its own SKU and price.">
     <p><a class="btn btn-primary" href="catalog/variants/new">Add variant</a></p>
-
     <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SearchAsync">
         <div class="col-12 col-md">
             <label for="variant-search" class="form-label">Search variants</label>
@@ -30,6 +31,12 @@
         </Actions>
     </CatalogBanner>
 
+    <CatalogBanner Message="@_productNotice" Tone="warning">
+        <Actions>
+            <button type="button" class="btn btn-secondary" disabled="@_isProductLoading" @onclick="LoadProductNamesAsync">Try again</button>
+        </Actions>
+    </CatalogBanner>
+
     <div aria-busy="@(_list.IsLoading ? "true" : "false")">
         @if (_list.IsLoading && !_list.HasLoaded)
         {
@@ -44,37 +51,25 @@
             @if (_stock is null)
             {
                 <p class="text-body-secondary" role="status">@ShopifyStockText.ReadFailedExplanation</p>
-            }            <div class="table-responsive">
+            }
+            <div class="table-responsive">
                 <table class="table table-stack table-striped table-hover align-middle" aria-label="Variants">
                     <thead>
                         <tr>
                             <th scope="col">SKU</th>
-                            <th scope="col">Name</th>
+                            <th scope="col">Product and variant</th>
                             <th scope="col" class="text-end">In Shopify</th>
                             <th scope="col" class="text-end">Retail price</th>
-                            <th scope="col">Status</th>
-                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                            @if (Session.IsOwner)
+                            {
+                                <th scope="col">Recipe</th>
+                            }
                         </tr>
                     </thead>
                     <tbody>
                         @foreach (VariantResponse variant in _list.Items)
                         {
-                            <tr>
-                                <th scope="row" id="variant-@variant.VariantId">@variant.Sku</th>
-                                <td data-label="Name">@(string.IsNullOrWhiteSpace(variant.Name) ? "None" : variant.Name)</td>
-                                <td data-label="In Shopify" class="text-end">
-                                    @ShopifyStockText.Count(_stock?.GetValueOrDefault(variant.VariantId))
-                                    @if (_stock is not null && ShopifyStockText.Explanation(_stock.GetValueOrDefault(variant.VariantId)) is { } why)
-                                    {
-                                        <div class="small text-body-secondary">@why</div>
-                                    }
-                                </td>                                <td data-label="Retail price" class="text-end">@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</td>
-                                <td data-label="Status">@(variant.IsActive ? "Active" : "Archived")</td>
-                                <td data-label="" class="text-end">
-                                    <a class="btn btn-primary" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
-                                    <RecipeLink Variant="variant" Recipes="_recipes" />
-                                </td>
-                            </tr>
+                            @RowMarkup(variant)
                         }
                     </tbody>
                 </table>
@@ -88,6 +83,12 @@
 </CatalogPage>
 
 @code {
+    /// <summary>The notice shown when the product names cannot be read (requirement 2.5).</summary>
+    public const string ProductNamesUnavailableMessage = "Product names are unavailable right now.";
+
+    private const string MutedTextClass = "text-body-secondary";
+    private const string NumberCellClass = "text-end tabular-nums";
+
     private readonly CancellationTokenSource _cts = new();
     private readonly CatalogListModel<VariantResponse> _list = new();
     private string? _search;
@@ -96,7 +97,20 @@
     private IReadOnlySet<Guid>? _recipes;
     private IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>? _stock;
 
-    protected override Task OnInitializedAsync() => LoadPageAsync(1);
+    // The product names and species are read once per page load (requirements 2.2 and 2.3). Null product names mean
+    // the read failed, so the rows show the variant name only.
+    private IReadOnlyDictionary<Guid, string>? _productNames;
+    private IReadOnlyDictionary<Guid, WoodSpeciesName> _species = new Dictionary<Guid, WoodSpeciesName>();
+    private bool _isProductLoading;
+    private string? _productNotice;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Task variants = LoadPageAsync(1);
+        Task products = LoadProductNamesAsync();
+        Task species = LoadSpeciesAsync();
+        await Task.WhenAll(variants, products, species);
+    }
 
     public void Dispose()
     {
@@ -134,4 +148,131 @@
             // The page was left; nothing to show.
         }
     }
+
+    // Reads every product, archived ones included, because an active variant can belong to an archived product.
+    private async Task LoadProductNamesAsync()
+    {
+        _isProductLoading = true;
+        try
+        {
+            ApiResult<IReadOnlyList<ProductResponse>> result = await PageCollector.CollectAsync(
+                paging => CatalogApi.ListProductsAsync(new ProductListQuery { IncludeArchived = true, Paging = paging }, _cts.Token));
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _productNames = result.Value
+                    .GroupBy(product => product.ProductId)
+                    .ToDictionary(group => group.Key, group => group.First().Name);
+                _productNotice = null;
+            }
+            else
+            {
+                _productNames = null;
+                _productNotice = ProductNamesUnavailableMessage;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isProductLoading = false;
+        }
+    }
+
+    // A failed lookup keeps no names; the wood pills then use the name fallback words only (requirement 2.3).
+    private async Task LoadSpeciesAsync()
+    {
+        try
+        {
+            ApiResult<IReadOnlyList<WoodSpeciesNameResponse>> result = await CatalogApi.ListWoodSpeciesAsync(_cts.Token);
+            _species = result.IsSuccess && result.Value is not null
+                ? result.Value
+                    .GroupBy(species => species.Id)
+                    .ToDictionary(group => group.Key, group => new WoodSpeciesName(group.Key, group.First().Name, group.First().IsArchived))
+                : new Dictionary<Guid, WoodSpeciesName>();
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+    }
+
+    private RenderFragment RowMarkup(VariantResponse variant) => __builder =>
+    {
+        string? muted = MutedClass(variant);
+        string variantName = VariantNameText.For(variant);
+        WoodBadgeSet wood = WoodBadgeBuilder.Build(variant.WoodComposition, _species, variant.Name);
+        VariantStockView stock = VariantStockText.For(_stock?.GetValueOrDefault(variant.VariantId), _stock is not null);
+        <tr @key="variant.VariantId">
+            <th scope="row" id="variant-@variant.VariantId" class="@muted">
+                <span class="d-inline-flex flex-wrap align-items-center gap-2">
+                    <a class="@LinkClass(variant)" href="catalog/variants/@variant.VariantId">@variant.Sku</a>
+                    @if (!variant.IsActive)
+                    {
+                        <StatusBadge Text="Archived" Tone="Tone.Neutral" />
+                    }
+                </span>
+            </th>
+            <td data-label="Product and variant" class="@muted">
+                @if (_productNames is not null)
+                {
+                    @if (ProductNameOf(variant) is { } productName)
+                    {
+                        <div class="fw-semibold">@productName</div>
+                    }
+                    else
+                    {
+                        <div class="fw-semibold text-body-secondary">@VariantGrouping.UnknownProduct</div>
+                    }
+                }
+                <div class="@VariantNameClass(variant)">@variantName</div>
+                @if (wood.Visible.Count > 0 || wood.OverflowCount > 0)
+                {
+                    <div><WoodBadges Badges="wood" /></div>
+                }
+            </td>
+            <td data-label="In Shopify" class="@NumberClass(variant)">
+                <span class="@(stock.Muted ? MutedTextClass : null)">@stock.Count</span>
+                @if (stock.Note is { } note)
+                {
+                    <div class="small text-body-secondary">@note</div>
+                }
+            </td>
+            <td data-label="Retail price" class="@NumberClass(variant)">
+                @if (variant.RetailPrice is { } price)
+                {
+                    @VariantSummaryText.FormatMoney(price, variant.Currency)
+                }
+                else
+                {
+                    <span class="text-body-secondary">Not set</span>
+                }
+            </td>
+            @if (Session.IsOwner)
+            {
+                <td data-label="Recipe" class="@muted">
+                    <RecipeCell Variant="variant" Recipes="_recipes" />
+                </td>
+            }
+        </tr>
+    };
+
+    private string? ProductNameOf(VariantResponse variant) =>
+        _productNames is not null && _productNames.TryGetValue(variant.ProductId, out string? name) && !string.IsNullOrWhiteSpace(name)
+            ? name.Trim()
+            : null;
+
+    // Null leaves the class attribute out for active rows. Each cell is muted because Bootstrap tables color cells, not rows.
+    private static string? MutedClass(VariantResponse variant) => variant.IsActive ? null : MutedTextClass;
+
+    private static string LinkClass(VariantResponse variant) =>
+        variant.IsActive ? "variant-link" : "variant-link " + MutedTextClass;
+
+    private static string NumberClass(VariantResponse variant) =>
+        variant.IsActive ? NumberCellClass : NumberCellClass + " " + MutedTextClass;
+
+    // "Default" stands in for a missing name, so it is muted; a variant actually named "Default" is not.
+    private static string? VariantNameClass(VariantResponse variant) =>
+        string.IsNullOrWhiteSpace(variant.Name) ? MutedTextClass : null;
 }

@@ -1,0 +1,26 @@
+@using PenguinPlank.Contracts.Catalog
+@inject AuthSession Session
+@* The Recipe cell of the Variants page (requirements 1.3 to 1.5): a Success "Recipe" badge linking to the variant's lumber
+   recipe, or a muted "Add recipe" link. The wording differs, so color is never the only cue. Shown only to the owner, only
+   for active variants, and only once the recipe lookup has succeeded. *@
+@if (Session.IsOwner && Variant.IsActive && Recipes is not null)
+{
+    string href = $"workshop/recipes?variantId={Variant.VariantId}";
+    @if (Recipes.Contains(Variant.VariantId))
+    {
+        <a class="recipe-link touch-target justify-content-start text-decoration-none" href="@href" aria-label="@($"Edit recipe for variant {Variant.Sku}")"><StatusBadge Text="Recipe" Tone="Tone.Success" /></a>
+    }
+    else
+    {
+        <a class="recipe-add touch-target justify-content-start text-body-secondary" href="@href" aria-label="@($"Add recipe for variant {Variant.Sku}")">Add recipe</a>
+    }
+}
+@code {
+    /// <summary>Gets or sets the variant the cell is for.</summary>
+    [Parameter, EditorRequired]
+    public VariantResponse Variant { get; set; } = default!;
+
+    /// <summary>Gets or sets the variants known to have a recipe, or null while that is unknown.</summary>
+    [Parameter]
+    public IReadOnlySet<Guid>? Recipes { get; set; }
+}
