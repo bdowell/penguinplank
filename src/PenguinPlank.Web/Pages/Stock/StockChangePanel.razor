@@ -1,0 +1,74 @@
+@* Records Receive, Damage, Donation or (Owner only) Adjust above the Inventory view. The page owns whether it is open. *@
+@inject AuthSession Session
+
+<section id="stock-change-panel" class="card mb-3" aria-label="Record a stock change">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div class="btn-group" role="group" aria-label="Change type">
+                @foreach ((string label, StockEntryKind kind) in Kinds())
+                {
+                    <button id="stock-change-@kind.ToString().ToLowerInvariant()" type="button" class="@ButtonClass(kind)"
+                            aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="() => Choose(kind)">@label</button>
+                }
+            </div>
+            <button id="stock-record-close" type="button" class="btn btn-outline-secondary touch-target" @onclick="OnClose">Close</button>
+        </div>
+
+        <p class="page-intro" id="stock-change-help">@HelpText(_kind)</p>
+
+        <StockEntryForm @key="_kind" Kind="_kind" Variants="Variants" OnRecorded="OnRecorded" />
+    </div>
+</section>
+
+@code {
+    private StockEntryKind _kind = StockEntryKind.Receipt;
+
+    /// <summary>Gets or sets the variants the form offers.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
+
+    /// <summary>Gets or sets the callback raised after a stock change is recorded.</summary>
+    [Parameter]
+    public EventCallback OnRecorded { get; set; }
+
+    /// <summary>Gets or sets the callback raised when the user closes the panel.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>Words the help text of a change type.</summary>
+    /// <param name="kind">The change type.</param>
+    /// <returns>When to use the type and what it does.</returns>
+    public static string HelpText(StockEntryKind kind) => kind switch
+    {
+        StockEntryKind.Receipt => "Use when new stock arrives or is finished, such as a delivery or something you just made. It adds to the workshop.",
+        StockEntryKind.Damage => "Use when items are broken or unsellable. It removes them from the workshop. Add a reason so the record makes sense later.",
+        StockEntryKind.Donation => "Use when items are given away. It removes them from the workshop and records them as donated rather than sold.",
+        StockEntryKind.Adjustment => "Owner only. Use to correct a count after a recount. A positive number adds stock, a negative number removes it. A reason is required.",
+        _ => string.Empty,
+    };
+
+    // A Staff user never sees Adjust, and a stale Adjust choice falls back to Receive.
+    protected override void OnParametersSet()
+    {
+        if (_kind == StockEntryKind.Adjustment && !Session.IsOwner)
+        {
+            _kind = StockEntryKind.Receipt;
+        }
+    }
+
+    private IEnumerable<(string Label, StockEntryKind Kind)> Kinds()
+    {
+        yield return ("Receive", StockEntryKind.Receipt);
+        yield return ("Damage", StockEntryKind.Damage);
+        yield return ("Donation", StockEntryKind.Donation);
+        if (Session.IsOwner)
+        {
+            yield return ("Adjust", StockEntryKind.Adjustment);
+        }
+    }
+
+    private void Choose(StockEntryKind kind) => _kind = kind;
+
+    private string ButtonClass(StockEntryKind kind) =>
+        _kind == kind ? "btn btn-dark active touch-target" : "btn btn-outline-secondary touch-target";
+}

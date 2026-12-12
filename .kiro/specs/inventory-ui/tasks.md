@@ -14,7 +14,7 @@ Third of three stacked PRs. Helpers and before screenshots first, then the page 
   - With a throwaway Playwright test (not committed), seed workshop balances (zero and non-zero, one with a Shopify count that differs, one that matches), a few movements of different types, and save Balances and Movements at 1280 and 600 px to `%TEMP%\inventory-before-*.png`.
   - _Requirements: 5.4_
 
-- [~] 3. Rebuild the page shell and balances
+- [x] 3. Rebuild the page shell and balances
   - Heading and intro, view switch, "Record a stock change" panel with the `OnRecorded` callback, once-per-load variant, product and species reads without the 200 limit, and the new balances view (rows, Shopify column, difference badge, filters, summary, cost columns rule). Update tests that used the old section buttons, Apply filters on balances or the "Stock" heading; add bUnit tests.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1, 3.2, 3.3, 3.4, 3.5, 5.2_
 

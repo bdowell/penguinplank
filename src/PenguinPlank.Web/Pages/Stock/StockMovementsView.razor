@@ -93,7 +93,20 @@
     [Parameter, EditorRequired]
     public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
 
+    /// <summary>Gets or sets the product names by product identifier.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<Guid, string> ProductNames { get; set; } = new Dictionary<Guid, string>();
+
+    /// <summary>Gets or sets the wood species names by identifier.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<Guid, PenguinPlank.Web.Operations.WoodSpeciesName> Species { get; set; } =
+        new Dictionary<Guid, PenguinPlank.Web.Operations.WoodSpeciesName>();
+
     protected override Task OnInitializedAsync() => LoadPageAsync(1);
+
+    /// <summary>Reads the first page again with the applied filters, so a newly recorded movement shows.</summary>
+    /// <returns>A task that completes when the read ends.</returns>
+    public Task ReloadAsync() => LoadPageAsync(1);
 
     public void Dispose()
     {

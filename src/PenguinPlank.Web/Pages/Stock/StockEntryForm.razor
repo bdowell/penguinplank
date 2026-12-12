@@ -109,6 +109,10 @@
     [Parameter, EditorRequired]
     public IReadOnlyList<VariantResponse> Variants { get; set; } = [];
 
+    /// <summary>Gets or sets the callback raised after a stock change is recorded, so the page can reload its view.</summary>
+    [Parameter]
+    public EventCallback OnRecorded { get; set; }
+
     private string Title => Kind switch
     {
         StockEntryKind.Receipt => "Receive stock",
@@ -172,6 +176,7 @@
         _isSaving = true;
         _failureMessage = null;
         _canRetry = false;
+        bool recorded = false;
         try
         {
             string key = _keys.KeyFor(_draft.Signature(Kind));
@@ -181,6 +186,7 @@
             {
                 _successMessage = $"{SubmitLabel.Replace("Record ", "Recorded ", StringComparison.Ordinal)}. Movement id: {created.MovementId}.";
                 _draft = new StockEntryDraft { LocationId = _workshopLocationId };
+                recorded = true;
             }
             else if (result.Error is { } error)
             {
@@ -195,6 +201,12 @@
         finally
         {
             _isSaving = false;
+        }
+
+        // Raised after saving ends so the form is usable again while the page reloads its view.
+        if (recorded)
+        {
+            await OnRecorded.InvokeAsync();
         }
     }
 
