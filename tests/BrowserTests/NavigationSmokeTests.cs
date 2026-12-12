@@ -29,6 +29,12 @@ public sealed class NavigationSmokeTests
         await Assertions.Expect(sidebar.GetByRole(AriaRole.Link)).ToHaveTextAsync(
             ["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Expenses", "Settings"]);
 
+        // Products has one row of tabs: Products, Variants and Inventory, with no second strip inside the page.
+        await page.GotoAsync($"{_fixture.BaseUrl}/catalog/variants");
+        await Assertions.Expect(page.Locator("nav.section-tabs a")).ToHaveTextAsync(["Products", "Variants", "Inventory"]);
+        await Assertions.Expect(page.Locator("nav.section-tabs a.active")).ToHaveTextAsync("Variants");
+        await Assertions.Expect(page.Locator(".nav-tabs")).ToHaveCountAsync(1);
+
         // A tab of a section highlights the section, and the tab itself is the current page.
         await page.GotoAsync($"{_fixture.BaseUrl}/stock");
         await Assertions.Expect(sidebar.Locator("a.active")).ToHaveTextAsync("Products");

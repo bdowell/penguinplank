@@ -42,7 +42,7 @@ public sealed partial class EventViewsComponentTests : IDisposable
     public void Dispose() => _context.Dispose();
 
     [Fact]
-    public async Task EventList_Owner_ShowsFeesAndNewEventLinkAsync()
+    public async Task EventList_Owner_ShowsFeesAndNewEventButtonAsync()
     {
         SignIn("Owner");
         _markets.Events = [Event(applicationFee: 25m, boothFee: 100m)];
@@ -52,12 +52,12 @@ public sealed partial class EventViewsComponentTests : IDisposable
 
         Assert.Contains("Application fee", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Booth fee", page.Markup, StringComparison.Ordinal);
-        Assert.Contains(page.FindAll("nav a"), link => link.TextContent == "New event");
+        Assert.Equal("New event", page.Find("a#new-event").TextContent.Trim());
         Assert.NotEmpty(page.FindAll("table[aria-label='Events']"));
     }
 
     [Fact]
-    public async Task EventList_Staff_ShowsNoFeesAndNoNewEventLinkAsync()
+    public async Task EventList_Staff_ShowsNoFeesAndNoNewEventButtonAsync()
     {
         SignIn("Staff");
         _markets.Events = [Event()];
@@ -66,7 +66,7 @@ public sealed partial class EventViewsComponentTests : IDisposable
         await WaitForTextAsync(page, "Spring Market");
 
         Assert.DoesNotContain("fee", page.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(page.FindAll("nav a"), link => link.TextContent == "New event");
+        Assert.Empty(page.FindAll("#new-event"));
     }
 
     [Fact]

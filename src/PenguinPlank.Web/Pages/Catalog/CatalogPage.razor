@@ -1,12 +1,6 @@
 <PageTitle>@Title</PageTitle>
 
 <section class="catalog-page px-2" aria-labelledby="catalog-heading">
-    <nav aria-label="Catalog sections">
-        <ul class="nav nav-tabs mb-3">
-            <li class="nav-item"><NavLink class="nav-link" href="catalog/products" Match="NavLinkMatch.Prefix">Products</NavLink></li>
-            <li class="nav-item"><NavLink class="nav-link" href="catalog/variants" Match="NavLinkMatch.Prefix">Variants</NavLink></li>
-        </ul>
-    </nav>
     <h1 id="catalog-heading" tabindex="-1">@Title</h1>
     @if (!string.IsNullOrWhiteSpace(Description))
     {

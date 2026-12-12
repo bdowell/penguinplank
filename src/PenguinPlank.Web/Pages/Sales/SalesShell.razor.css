@@ -2,7 +2,7 @@
    below keep the high-contrast focus ring this area has always had. */
 .sales-page {
     max-width: 48rem;
-    margin: 0 auto;
+    margin: 0;
     padding: 0.5rem;
 }
 
