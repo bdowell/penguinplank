@@ -75,6 +75,15 @@ public sealed class EventReconciliationComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Page_Owner_OffersNoNewEventButtonAsync()
+    {
+        IRenderedComponent<EventReconciliation> page = RenderPage("Owner");
+        await WaitForTextAsync(page, "Plank");
+
+        Assert.Empty(page.FindAll("#new-event"));
+    }
+
+    [Fact]
     public async Task RecordCount_SendsCountWithKeyAndShowsRefreshedStateAsync()
     {
         IRenderedComponent<EventReconciliation> page = RenderPage("Staff");

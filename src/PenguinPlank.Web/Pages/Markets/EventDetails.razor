@@ -5,7 +5,7 @@
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject AuthSession Session
 
-<MarketPage Title="@(_event?.Name ?? "Event")" ShowNewEvent="@Session.IsOwner" Description="Plan this event: set aside stock for it, build the packing list, then pack, sell and close it out.">
+<MarketPage Title="@(_event?.Name ?? "Event")" Description="Plan this event: set aside stock for it, build the packing list, then pack, sell and close it out.">
     @if (_loadError is not null && _event is null)
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">

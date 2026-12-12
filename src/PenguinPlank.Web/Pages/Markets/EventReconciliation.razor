@@ -8,7 +8,7 @@
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject AuthSession Session
 
-<MarketPage Title="@(_event is null ? "Ending count and close" : "Ending count and close: " + _event.Name)" ShowNewEvent="@Session.IsOwner" Description="After the event, count what is left. Each difference between the expected and counted quantity must be explained before the event can be closed.">
+<MarketPage Title="@(_event is null ? "Ending count and close" : "Ending count and close: " + _event.Name)" Description="After the event, count what is left. Each difference between the expected and counted quantity must be explained before the event can be closed.">
     @if (_loadError is not null && _reconciliation is null)
     {
         <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">

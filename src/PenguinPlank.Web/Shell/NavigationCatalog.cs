@@ -11,7 +11,7 @@ public static class NavigationCatalog
     /// <summary>The role string that grants owner-only areas.</summary>
     public const string OwnerRole = "Owner";
 
-    /// <summary>The route of the Catalog tab, where the catalog import is started.</summary>
+    /// <summary>The route of the Products tab, where the catalog import is started.</summary>
     public const string CatalogRoute = "catalog/products";
 
     /// <summary>The route of the catalog import workflow.</summary>
@@ -36,12 +36,11 @@ public static class NavigationCatalog
     [
         new("Dashboard", string.Empty, [string.Empty], ExactOnly: true),
         new("Order Planning", OrderPlanningRoute, [OrderPlanningRoute], OwnerOnly: true),
-        new("Products", CatalogRoute, ["catalog", "stock", "photos-listings", "lookup"], Tabs:
+        new("Products", CatalogRoute, ["catalog", "stock"], Tabs:
         [
-            new("Catalog", CatalogRoute, ["catalog"]),
+            new("Products", CatalogRoute, [CatalogRoute, ImportRoute, "catalog/pieces"]),
+            new("Variants", "catalog/variants", ["catalog/variants"]),
             new("Inventory", "stock", ["stock"]),
-            new("Photos & Listings", "photos-listings", ["photos-listings"]),
-            new("Lookup", "lookup", ["lookup"]),
         ]),
         new("Workshop", "workshop", ["workshop"], Tabs:
         [

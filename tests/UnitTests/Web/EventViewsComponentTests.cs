@@ -42,7 +42,7 @@ public sealed partial class EventViewsComponentTests : IDisposable
     public void Dispose() => _context.Dispose();
 
     [Fact]
-    public async Task EventList_Owner_ShowsFeesAndNewEventLinkAsync()
+    public async Task EventList_Owner_ShowsFeesAndNewEventButtonAsync()
     {
         SignIn("Owner");
         _markets.Events = [Event(applicationFee: 25m, boothFee: 100m)];
@@ -52,12 +52,12 @@ public sealed partial class EventViewsComponentTests : IDisposable
 
         Assert.Contains("Application fee", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Booth fee", page.Markup, StringComparison.Ordinal);
-        Assert.Contains(page.FindAll("nav a"), link => link.TextContent == "New event");
+        Assert.Equal("New event", page.Find("a#new-event").TextContent.Trim());
         Assert.NotEmpty(page.FindAll("table[aria-label='Events']"));
     }
 
     [Fact]
-    public async Task EventList_Staff_ShowsNoFeesAndNoNewEventLinkAsync()
+    public async Task EventList_Staff_ShowsNoFeesAndNoNewEventButtonAsync()
     {
         SignIn("Staff");
         _markets.Events = [Event()];
@@ -66,7 +66,7 @@ public sealed partial class EventViewsComponentTests : IDisposable
         await WaitForTextAsync(page, "Spring Market");
 
         Assert.DoesNotContain("fee", page.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(page.FindAll("nav a"), link => link.TextContent == "New event");
+        Assert.Empty(page.FindAll("#new-event"));
     }
 
     [Fact]
@@ -97,6 +97,17 @@ public sealed partial class EventViewsComponentTests : IDisposable
         Assert.Empty(page.FindAll("#allocation-variant"));
         Assert.DoesNotContain("Event location", page.Markup, StringComparison.Ordinal);
         Assert.Equal(0, _markets.AllocationReads);
+    }
+
+    [Fact]
+    public async Task EventDetails_Owner_OffersNoNewEventButtonAsync()
+    {
+        SignIn("Owner");
+
+        IRenderedComponent<EventDetails> page = RenderDetails();
+        await WaitForTextAsync(page, "Venue");
+
+        Assert.Empty(page.FindAll("#new-event"));
     }
 
     [Fact]
@@ -308,6 +319,17 @@ public sealed partial class EventViewsComponentTests : IDisposable
         Assert.Equal("America/Chicago", request.Timezone);
         Assert.Equal(75.50m, request.BoothFee);
         Assert.Equal("key-1", key);
+    }
+
+    [Fact]
+    public async Task EventForm_OwnerCreate_OffersNoNewEventButtonAsync()
+    {
+        SignIn("Owner");
+
+        IRenderedComponent<EventForm> page = _context.Render<EventForm>();
+        await page.WaitForAssertionAsync(() => Assert.NotEmpty(page.FindAll("#event-name")), TimeSpan.FromSeconds(5));
+
+        Assert.Empty(page.FindAll("#new-event"));
     }
 
     [Fact]

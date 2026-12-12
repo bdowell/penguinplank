@@ -56,6 +56,15 @@ public sealed class StockComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Render_PageSection_IsLeftAlignedWithoutContainerAsync()
+    {
+        IRenderedComponent<StockPage> page = await RenderAsync("Staff");
+
+        IElement section = page.Find("section.stock-page");
+        Assert.DoesNotContain(section.ClassList, name => name.StartsWith("container", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Balances_NarrowLayout_RendersCardsWithAccessibleLabelsAsync()
     {
         _inventory.BalancePages.Enqueue(BalancePage(unitCost: 4.5m));

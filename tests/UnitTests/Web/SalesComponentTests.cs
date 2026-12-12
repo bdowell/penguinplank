@@ -12,7 +12,7 @@ using PenguinPlank.Web.Shell;
 namespace PenguinPlank.UnitTests.Web;
 
 /// <summary>
-/// Component tests of the sale entry and item lookup pages (requirements 9, 10, 11, 16.6, 16.8, 16.9): lookup
+/// Component tests of the sale entry page and the item lookup panel it embeds (requirements 9, 10, 11, 16.6, 16.8, 16.9): lookup
 /// input handling, success only after confirmation, key reuse, server error display, returns, and the Owner-only reversal.
 /// </summary>
 public sealed class SalesComponentTests : IDisposable
@@ -42,7 +42,7 @@ public sealed class SalesComponentTests : IDisposable
     {
         _stock.Counts[s_variantId] = 7;
         _inventory.Lookups.Enqueue(ApiResult.Success(FoundItem()));
-        IRenderedComponent<LookupPage> page = await RenderAsync<LookupPage>("Staff");
+        IRenderedComponent<ItemLookupPanel> page = await RenderAsync<ItemLookupPanel>("Staff");
 
         page.Find("#lookup-code").Input("  sku-1  ");
         page.Find("form[role='search']").Submit();
@@ -62,7 +62,7 @@ public sealed class SalesComponentTests : IDisposable
     public async Task Lookup_ScannerInputEndingInLineBreak_LooksUpWithoutAButtonAsync(string scanned)
     {
         _inventory.Lookups.Enqueue(ApiResult.Success(FoundItem()));
-        IRenderedComponent<LookupPage> page = await RenderAsync<LookupPage>("Staff");
+        IRenderedComponent<ItemLookupPanel> page = await RenderAsync<ItemLookupPanel>("Staff");
 
         page.Find("#lookup-code").Input(scanned);
 
@@ -73,7 +73,7 @@ public sealed class SalesComponentTests : IDisposable
     [Fact]
     public async Task Lookup_InputWithoutTerminator_WaitsForSubmitAsync()
     {
-        IRenderedComponent<LookupPage> page = await RenderAsync<LookupPage>("Staff");
+        IRenderedComponent<ItemLookupPanel> page = await RenderAsync<ItemLookupPanel>("Staff");
 
         page.Find("#lookup-code").Input("SKU-1");
 
@@ -84,7 +84,7 @@ public sealed class SalesComponentTests : IDisposable
     public async Task Lookup_NoMatch_ShowsNotFoundAndKeepsTextAsync()
     {
         _inventory.Lookups.Enqueue(ApiResult.Success(new ItemLookupResponse { Found = false }));
-        IRenderedComponent<LookupPage> page = await RenderAsync<LookupPage>("Staff");
+        IRenderedComponent<ItemLookupPanel> page = await RenderAsync<ItemLookupPanel>("Staff");
 
         page.Find("#lookup-code").Input("nope\r\n");
 
@@ -96,7 +96,7 @@ public sealed class SalesComponentTests : IDisposable
     public async Task Lookup_ArchivedItem_IsMarkedArchivedAsync()
     {
         _inventory.Lookups.Enqueue(ApiResult.Success(FoundItem(isArchived: true)));
-        IRenderedComponent<LookupPage> page = await RenderAsync<LookupPage>("Staff");
+        IRenderedComponent<ItemLookupPanel> page = await RenderAsync<ItemLookupPanel>("Staff");
 
         page.Find("#lookup-code").Input("SKU-1\n");
 
@@ -109,7 +109,7 @@ public sealed class SalesComponentTests : IDisposable
     {
         _inventory.Lookups.Enqueue(ApiResult.Failure<ItemLookupResponse>(Error(ApiErrorKind.Connectivity)));
         _inventory.Lookups.Enqueue(ApiResult.Success(FoundItem()));
-        IRenderedComponent<LookupPage> page = await RenderAsync<LookupPage>("Staff");
+        IRenderedComponent<ItemLookupPanel> page = await RenderAsync<ItemLookupPanel>("Staff");
 
         page.Find("#lookup-code").Input("SKU-1\n");
         Assert.Contains("nothing is queued", page.Markup, StringComparison.Ordinal);

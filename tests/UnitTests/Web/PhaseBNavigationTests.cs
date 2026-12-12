@@ -27,7 +27,7 @@ public sealed class PhaseBNavigationTests : IDisposable
     [Fact]
     public void GetSections_Owner_TabsGroupEveryEarlierDestination()
     {
-        Assert.Equal(["Catalog", "Inventory", "Photos & Listings", "Lookup"], Section("Owner", "Products").Tabs.Select(tab => tab.Label));
+        Assert.Equal(["Products", "Variants", "Inventory"], Section("Owner", "Products").Tabs.Select(tab => tab.Label));
         Assert.Equal(["Production", "Workflows", "Wood Types", "Recipes"], Section("Owner", "Workshop").Tabs.Select(tab => tab.Label));
         Assert.Equal(["Sales", "Wholesale"], Section("Owner", "Sales").Tabs.Select(tab => tab.Label));
         Assert.Equal(["Business Preferences", "Integrations"], Section("Owner", "Settings").Tabs.Select(tab => tab.Label));
@@ -73,8 +73,6 @@ public sealed class PhaseBNavigationTests : IDisposable
     [InlineData("catalog/variants/0b6c1f9e-0000-0000-0000-000000000000", "Products")]
     [InlineData("catalog/import", "Products")]
     [InlineData("stock", "Products")]
-    [InlineData("lookup", "Products")]
-    [InlineData("photos-listings", "Products")]
     [InlineData("workshop", "Workshop")]
     [InlineData("workshop/workflows/new", "Workshop")]
     [InlineData("workshop/recipes?variantId=abc", "Workshop")]
@@ -114,12 +112,56 @@ public sealed class PhaseBNavigationTests : IDisposable
         Assert.Equal(expected, NavigationCatalog.FindTab(Section("Owner", "Workshop"), route)?.Label);
 
     [Theory]
-    [InlineData("catalog/import", "Catalog")]
-    [InlineData("catalog/variants/new", "Catalog")]
+    [InlineData("Owner")]
+    [InlineData("Staff")]
+    public void GetSections_AnyRole_ProductsTabsAreProductsVariantsInventoryInOrder(string role) =>
+        Assert.Equal(["Products", "Variants", "Inventory"], Section(role, "Products").Tabs.Select(tab => tab.Label));
+
+    [Theory]
+    [InlineData("lookup")]
+    [InlineData("photos-listings")]
+    public void FindSection_RemovedProductsRoute_MatchesNothing(string route) =>
+        Assert.Null(NavigationCatalog.FindSection(NavigationCatalog.GetSections("Owner"), route));
+
+    [Theory]
+    [InlineData("/lookup")]
+    [InlineData("/photos-listings")]
+    public void RemovedPages_NoComponentAnswersTheirRoute(string route)
+    {
+        string[] templates = [.. typeof(NavigationCatalog).Assembly.GetTypes().SelectMany(Routes)];
+
+        Assert.DoesNotContain(route, templates, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("catalog/products", "Products")]
+    [InlineData("catalog/products/new", "Products")]
+    [InlineData("catalog/products/0b6c1f9e-0000-0000-0000-000000000000", "Products")]
+    [InlineData("catalog/import", "Products")]
+    [InlineData("catalog/pieces", "Products")]
+    [InlineData("catalog/pieces/new?variantId=0b6c1f9e-0000-0000-0000-000000000001", "Products")]
+    [InlineData("catalog/pieces/0b6c1f9e-0000-0000-0000-000000000002", "Products")]
+    [InlineData("catalog/variants", "Variants")]
+    [InlineData("catalog/variants/new", "Variants")]
+    [InlineData("catalog/variants/new?productId=0b6c1f9e-0000-0000-0000-000000000001", "Variants")]
+    [InlineData("/catalog/variants/0b6c1f9e-0000-0000-0000-000000000000", "Variants")]
     [InlineData("stock", "Inventory")]
-    [InlineData("lookup", "Lookup")]
     public void FindTab_ProductsRoutes_StayOnTheirTab(string route, string expected) =>
         Assert.Equal(expected, NavigationCatalog.FindTab(Section("Owner", "Products"), route)?.Label);
+
+    [Fact]
+    public void SectionTabs_OnAVariantDetailPage_ShowsProductsTabsWithVariantsCurrent()
+    {
+        _context.Services.GetRequiredService<NavigationManager>().NavigateTo("catalog/variants/0b6c1f9e-0000-0000-0000-000000000000");
+
+        IRenderedComponent<SectionTabs> tabs = _context.Render<SectionTabs>(
+            parameters => parameters.Add(p => p.Sections, NavigationCatalog.GetSections("Staff")));
+
+        Assert.Equal(["Products", "Variants", "Inventory"], tabs.FindAll("a.nav-link").Select(a => a.TextContent.Trim()));
+        AngleSharp.Dom.IElement active = Assert.Single(tabs.FindAll("a.nav-link.active"));
+        Assert.Equal("Variants", active.TextContent.Trim());
+        Assert.Equal("true", active.GetAttribute("aria-current"));
+    }
 
     [Fact]
     public void NavMenu_Owner_RendersTheEightLinksAndMarksTheCurrentPage()
@@ -252,9 +294,9 @@ public sealed class PhaseBNavigationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Lookup", "lookup")]
+    [InlineData("Products", "catalog/products")]
+    [InlineData("Variants", "catalog/variants")]
     [InlineData("Inventory", "stock")]
-    [InlineData("Catalog", "catalog/products")]
     public void ProductsTabs_PointAtTheExistingPages(string label, string href) =>
         Assert.Equal(href, Section("Owner", "Products").Tabs.Single(tab => tab.Label == label).Href);
 }

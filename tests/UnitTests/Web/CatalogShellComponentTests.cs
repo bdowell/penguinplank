@@ -12,18 +12,22 @@ public sealed class CatalogShellComponentTests : IDisposable
     public void Dispose() => _context.Dispose();
 
     [Theory]
-    [InlineData("catalog/products", "Products")]
-    [InlineData("catalog/products/new", "Products")]
-    [InlineData("catalog/variants", "Variants")]
-    public void CatalogPage_OnACatalogRoute_MarksOnlyThatSectionTabActive(string route, string expectedActive)
+    [InlineData("catalog/products")]
+    [InlineData("catalog/products/new")]
+    [InlineData("catalog/variants")]
+    [InlineData("catalog/import")]
+    public void CatalogPage_OnACatalogRoute_RendersNoNestedTabs(string route)
     {
         _context.Services.GetRequiredService<NavigationManager>().NavigateTo(route);
 
-        IRenderedComponent<CatalogPage> page = _context.Render<CatalogPage>(parameters => parameters.Add(component => component.Title, "Title"));
+        IRenderedComponent<CatalogPage> page = _context.Render<CatalogPage>(parameters => parameters
+            .Add(component => component.Title, "Title")
+            .Add(component => component.Description, "What this page is for."));
 
-        string[] active = [.. page.FindAll("nav a.nav-link.active").Select(link => link.TextContent.Trim())];
-        Assert.Equal([expectedActive], active);
-        Assert.Equal(["Products", "Variants"], page.FindAll("ul.nav-tabs a.nav-link").Select(link => link.TextContent.Trim()));
+        Assert.Empty(page.FindAll(".nav-tabs"));
+        Assert.Empty(page.FindAll("nav"));
+        Assert.Equal("Title", page.Find("h1#catalog-heading").TextContent);
+        Assert.Equal("What this page is for.", page.Find("p.page-intro").TextContent);
     }
 
     [Theory]
