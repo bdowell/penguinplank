@@ -100,6 +100,17 @@ public sealed partial class EventViewsComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task EventDetails_Owner_OffersNoNewEventButtonAsync()
+    {
+        SignIn("Owner");
+
+        IRenderedComponent<EventDetails> page = RenderDetails();
+        await WaitForTextAsync(page, "Venue");
+
+        Assert.Empty(page.FindAll("#new-event"));
+    }
+
+    [Fact]
     public async Task EventDetails_Staff_ShowsNoFeesOrEditLinkAsync()
     {
         SignIn("Staff");
@@ -308,6 +319,17 @@ public sealed partial class EventViewsComponentTests : IDisposable
         Assert.Equal("America/Chicago", request.Timezone);
         Assert.Equal(75.50m, request.BoothFee);
         Assert.Equal("key-1", key);
+    }
+
+    [Fact]
+    public async Task EventForm_OwnerCreate_OffersNoNewEventButtonAsync()
+    {
+        SignIn("Owner");
+
+        IRenderedComponent<EventForm> page = _context.Render<EventForm>();
+        await page.WaitForAssertionAsync(() => Assert.NotEmpty(page.FindAll("#event-name")), TimeSpan.FromSeconds(5));
+
+        Assert.Empty(page.FindAll("#new-event"));
     }
 
     [Fact]

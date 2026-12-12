@@ -6,7 +6,7 @@
 @inject AuthSession Session
 @inject NavigationManager Navigation
 
-<MarketPage Title="@(IsEdit ? "Edit event" : "New event")" ShowNewEvent="@Session.IsOwner" Description="Dates and times use the event timezone, so they stay correct across daylight saving changes.">
+<MarketPage Title="@(IsEdit ? "Edit event" : "New event")" Description="Dates and times use the event timezone, so they stay correct across daylight saving changes.">
     @if (!_sessionLoaded)
     {
         <p role="status">Loadingâ€¦</p>

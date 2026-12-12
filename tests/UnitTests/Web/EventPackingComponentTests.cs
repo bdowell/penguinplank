@@ -57,6 +57,18 @@ public sealed class EventPackingComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task PackingView_Owner_OffersNoNewEventButtonAsync()
+    {
+        var owner = new FakeAuthApi(ApiResult.Success(new CurrentActorResponse { UserId = Guid.NewGuid(), Email = "o@example.com", Role = "Owner" }));
+        _context.Services.AddSingleton<IAuthApiClient>(owner);
+
+        IRenderedComponent<EventPacking> page = RenderPage();
+        await WaitForTextAsync(page, "Shortage: short by 4");
+
+        Assert.Empty(page.FindAll("#new-event"));
+    }
+
+    [Fact]
     public async Task PackingView_SectionProgress_ShowsCheckedCountWithAccessibleBarAsync()
     {
         _markets.List = List(equipmentChecked: false) with
