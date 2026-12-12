@@ -18,7 +18,7 @@ Before screenshots first, then the navigation and Events change, then the wrappe
   - Update `StockPage`, `OpsPage` and `SalesShell.razor.css`, and add a test that no Page_Wrapper uses `container-xl`.
   - _Requirements: 3.1, 3.2, 3.3, 4.1_
 
-- [~] 4. Final checkpoint
+- [x] 4. Final checkpoint
   - Format check, warnings-as-errors build, whole UnitTests and BrowserTests projects (updating tests that used the removed tabs or pages), and after screenshots to `%TEMP%\nav-after-*.png`. Ask the user if questions arise.
   - _Requirements: 4.3, 4.4_
 
