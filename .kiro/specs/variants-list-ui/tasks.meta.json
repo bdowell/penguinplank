@@ -1,0 +1,77 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Add the variant list helpers": [
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083893623
+      },
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083907600
+      },
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797084329716
+      }
+    ],
+    "2. Match an exact barcode in the variant search": [
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083893686
+      },
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083915720
+      },
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797084330715
+      }
+    ],
+    "3. Capture before screenshots": [
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083893753
+      },
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083923851
+      },
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797084331912
+      }
+    ],
+    "4. Rebuild the variant rows": [
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083893819
+      }
+    ],
+    "5. Add live search and grouping": [
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083893884
+      }
+    ],
+    "6. Final checkpoint": [
+      {
+        "executionId": "4387b602-7536-4e6a-aa6e-0f392594c9de",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797083894056
+      }
+    ]
+  }
+}

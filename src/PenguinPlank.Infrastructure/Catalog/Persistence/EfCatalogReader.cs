@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Application.Catalog;
 using PenguinPlank.Application.Common;
+using PenguinPlank.Application.Inventory;
 using PenguinPlank.Domain.Catalog;
 using PenguinPlank.Domain.Common;
 using PenguinPlank.Infrastructure.Persistence;
@@ -133,10 +134,15 @@ public sealed class EfCatalogReader : ICatalogReader
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
             string term = query.SearchTerm.Trim();
-            // A variant matches on its SKU, its own name, or the name of the product it belongs to.
+            // The barcode is compared the way the item lookup compares it, so a scanned code finds the same
+            // variant here as it did on the Lookup page. The term is not blank, so the normalizer returns a value.
+            string barcode = LookupCodeNormalizer.Normalize(term) ?? term;
+            // A variant matches on its SKU, its own name or the name of the product it belongs to (each a
+            // substring match), or on its barcode (an exact match only, so a partial scan does not match).
             filtered = filtered.Where(variant => variant.Sku.Contains(term)
                 || (variant.Name != null && variant.Name.Contains(term))
-                || _dbContext.Products.Any(product => product.Id == variant.ProductId && product.Name.Contains(term)));
+                || _dbContext.Products.Any(product => product.Id == variant.ProductId && product.Name.Contains(term))
+                || variant.Barcode == barcode);
         }
 
         long totalCount = await filtered.LongCountAsync(cancellationToken).ConfigureAwait(false);
