@@ -26,7 +26,7 @@ Second of three stacked PRs. Helpers, the server barcode match and the before sc
   - Debounced search, Enter, no Search button, Include archived applied at once, "Showing N of M variants" and Clear filters, Group by product with collapsible headers and the pager hidden. Update tests that used the Search button; add bUnit tests.
   - _Requirements: 4.1, 4.3, 4.4, 4.5, 5.1, 5.2, 5.3, 5.4, 7.3_
 
-- [~] 6. Final checkpoint
+- [x] 6. Final checkpoint
   - Format check, warnings-as-errors build, whole UnitTests, IntegrationTests and BrowserTests projects, and after screenshots (`%TEMP%\variants-after-*.png`, grouping off and on). Ask the user if questions arise.
   - _Requirements: 7.4, 7.5_
 
