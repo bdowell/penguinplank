@@ -250,12 +250,14 @@ public sealed class CoreWorkflowSmokeTests
         // Move from the product list to the variant list, find the variant by SKU, and open it.
         await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Variants", Exact = true }).ClickAsync();
         await page.Locator("#variant-search").FillAsync(sku);
-        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Search", Exact = true }).ClickAsync();
+        await page.Locator("#variant-search").PressAsync("Enter");
         await Assertions.Expect(page.GetByRole(AriaRole.Rowheader, new PageGetByRoleOptions { Name = sku }))
             .ToBeVisibleAsync();
         await AssertNoHorizontalScrollAsync(page);
 
-        await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = $"Edit variant {sku}" }).ClickAsync();
+        // The SKU in the row header is the link to the variant; there is no separate Edit button.
+        await page.GetByRole(AriaRole.Rowheader, new PageGetByRoleOptions { Name = sku })
+            .GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = sku, Exact = true }).ClickAsync();
         await page.WaitForURLAsync(new Regex($"/catalog/variants/{variantId}$"));
         await Assertions.Expect(page.Locator("#variant-finish")).ToBeVisibleAsync();
         await AssertNoHorizontalScrollAsync(page);

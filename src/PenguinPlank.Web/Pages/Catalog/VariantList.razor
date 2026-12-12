@@ -1,41 +1,65 @@
 @page "/catalog/variants"
+@using PenguinPlank.Web.Operations
+@using PenguinPlank.Web.Pages.Operations
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject ICostingApiClient CostingApi
 @inject IFulfillmentApiClient FulfillmentApi
 @inject AuthSession Session
+@inject TimeProvider Clock
 
-<CatalogPage Title="Variants" Description="A variant is one sellable version of a product, with its own SKU and price. Stock is counted per variant, the same way Shopify counts it.">
+<CatalogPage Title="Variants" Description="Each variant is one sellable size, wood or style, with its own SKU and price.">
     <p><a class="btn btn-primary" href="catalog/variants/new">Add variant</a></p>
 
-    <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SearchAsync">
+    @* The form has one text field and no submit button, so Enter submits it (requirement 4.1). *@
+    <form class="row g-2 align-items-end mb-3" role="search" @onsubmit="SubmitSearchAsync">
         <div class="col-12 col-md">
             <label for="variant-search" class="form-label">Search variants</label>
-            <input id="variant-search" class="form-control" type="search" @bind="_search" @bind:event="oninput" />
+            <input id="variant-search" class="form-control" type="search" @bind="_search" @bind:event="oninput" @bind:after="RestartSearchTimer" />
         </div>
         <div class="col-auto">
-            <div class="form-check">
-                <input id="variant-archived" class="form-check-input" type="checkbox" @bind="_includeArchived" />
-                <label for="variant-archived" class="form-check-label">Include archived</label>
+            <div class="form-check touch-target-switch mb-0">
+                <input id="variant-archived" class="form-check-input" type="checkbox" checked="@_includeArchived" @onchange="ChangeIncludeArchivedAsync" />
+                <label for="variant-archived" class="form-check-label touch-target-label">Include archived</label>
             </div>
         </div>
         <div class="col-auto">
-            <button type="submit" class="btn btn-primary">Search</button>
+            <div class="form-check form-switch touch-target-switch mb-0">
+                <input id="variant-group" class="form-check-input" type="checkbox" role="switch" checked="@_grouped" @onchange="ChangeGroupingAsync" />
+                <label for="variant-group" class="form-check-label touch-target-label">Group by product</label>
+            </div>
         </div>
     </form>
 
-    <CatalogBanner Message="@_list.ErrorMessage" IsError="true" Tone="error">
+    @if (IsFilterActive)
+    {
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            @if (SummaryText() is { } summary)
+            {
+                <p id="variant-filter-summary" class="mb-0" role="status">@summary</p>
+            }
+            <button id="variant-clear" type="button" class="btn btn-outline-secondary" @onclick="ClearFiltersAsync">Clear filters</button>
+        </div>
+    }
+
+    <CatalogBanner Message="@LoadErrorMessage" IsError="true" Tone="error">
         <Actions>
             <button type="button" class="btn btn-secondary" @onclick="RetryAsync">Try again</button>
         </Actions>
     </CatalogBanner>
 
-    <div aria-busy="@(_list.IsLoading ? "true" : "false")">
-        @if (_list.IsLoading && !_list.HasLoaded)
+    <CatalogBanner Message="@_productNotice" Tone="warning">
+        <Actions>
+            <button type="button" class="btn btn-secondary" disabled="@_isProductLoading" @onclick="LoadProductNamesAsync">Try again</button>
+        </Actions>
+    </CatalogBanner>
+
+    <div aria-busy="@(IsLoading ? "true" : "false")">
+        @if (IsLoading && !HasLoaded)
         {
             <p role="status">Loading variants…</p>
         }
-        else if (_list.IsEmpty)
+        else if (HasLoaded && LoadErrorMessage is null && ShownVariants.Count == 0)
         {
             <p>No variants found.</p>
         }
@@ -44,94 +68,458 @@
             @if (_stock is null)
             {
                 <p class="text-body-secondary" role="status">@ShopifyStockText.ReadFailedExplanation</p>
-            }            <div class="table-responsive">
+            }
+            <div class="table-responsive">
                 <table class="table table-stack table-striped table-hover align-middle" aria-label="Variants">
                     <thead>
                         <tr>
                             <th scope="col">SKU</th>
-                            <th scope="col">Name</th>
+                            <th scope="col">Product and variant</th>
                             <th scope="col" class="text-end">In Shopify</th>
                             <th scope="col" class="text-end">Retail price</th>
-                            <th scope="col">Status</th>
-                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                            @if (Session.IsOwner)
+                            {
+                                <th scope="col">Recipe</th>
+                            }
                         </tr>
                     </thead>
-                    <tbody>
-                        @foreach (VariantResponse variant in _list.Items)
+                    @if (_grouped)
+                    {
+                        int groupNumber = 0;
+                        @foreach (VariantGroup group in VariantGrouping.Group(ShownVariants, _productNames ?? s_noProductNames))
                         {
-                            <tr>
-                                <th scope="row" id="variant-@variant.VariantId">@variant.Sku</th>
-                                <td data-label="Name">@(string.IsNullOrWhiteSpace(variant.Name) ? "None" : variant.Name)</td>
-                                <td data-label="In Shopify" class="text-end">
-                                    @ShopifyStockText.Count(_stock?.GetValueOrDefault(variant.VariantId))
-                                    @if (_stock is not null && ShopifyStockText.Explanation(_stock.GetValueOrDefault(variant.VariantId)) is { } why)
+                            groupNumber++;
+                            Guid key = group.ProductId;
+                            string bodyId = $"variant-group-{groupNumber}";
+                            bool open = !_collapsed.Contains(key);
+                            <tbody @key="key" id="@bodyId">
+                                <tr class="variant-group">
+                                    <th colspan="@ColumnCount" scope="rowgroup">
+                                        <button type="button" class="btn btn-link p-0 fw-semibold text-decoration-none text-body touch-target justify-content-start"
+                                                aria-expanded="@(open ? "true" : "false")" aria-controls="@bodyId" @onclick="() => ToggleGroup(key)">
+                                            <span aria-hidden="true">@(open ? "▾" : "▸")</span> <span class="variant-group-name">@VariantListText.GroupHeader(group.Name, group.Variants.Count)</span>
+                                        </button>
+                                    </th>
+                                </tr>
+                                @if (open)
+                                {
+                                    @foreach (VariantResponse variant in group.Variants)
                                     {
-                                        <div class="small text-body-secondary">@why</div>
+                                        @RowMarkup(variant)
                                     }
-                                </td>                                <td data-label="Retail price" class="text-end">@(variant.RetailPrice is { } price ? $"{price:0.00} {variant.Currency}" : "Not set")</td>
-                                <td data-label="Status">@(variant.IsActive ? "Active" : "Archived")</td>
-                                <td data-label="" class="text-end">
-                                    <a class="btn btn-primary" href="catalog/variants/@variant.VariantId" aria-label="Edit variant @variant.Sku">Edit</a>
-                                    <RecipeLink Variant="variant" Recipes="_recipes" />
-                                </td>
-                            </tr>
+                                }
+                            </tbody>
                         }
-                    </tbody>
+                    }
+                    else
+                    {
+                        <tbody>
+                            @foreach (VariantResponse variant in ShownVariants)
+                            {
+                                @RowMarkup(variant)
+                            }
+                        </tbody>
+                    }
                 </table>
             </div>
         }
     </div>
 
-    <CatalogPager Label="Variants" PageNumber="_list.PageNumber" TotalCount="_list.TotalCount"
-                  HasPrevious="_list.HasPrevious" HasNext="_list.HasNext"
-                  OnPrevious="() => LoadPageAsync(_list.PageNumber - 1)" OnNext="() => LoadPageAsync(_list.PageNumber + 1)" />
+    @if (!_grouped)
+    {
+        <CatalogPager Label="Variants" PageNumber="_list.PageNumber" TotalCount="_list.TotalCount"
+                      HasPrevious="_list.HasPrevious" HasNext="_list.HasNext"
+                      OnPrevious="() => LoadPageAsync(_list.PageNumber - 1)" OnNext="() => LoadPageAsync(_list.PageNumber + 1)" />
+    }
 </CatalogPage>
 
 @code {
+    /// <summary>The notice shown when the product names cannot be read (requirement 2.5).</summary>
+    public const string ProductNamesUnavailableMessage = "Product names are unavailable right now.";
+
+    private const string MutedTextClass = "text-body-secondary";
+    private const string NumberCellClass = "text-end tabular-nums";
+
+    private static readonly IReadOnlyDictionary<Guid, string> s_noProductNames = new Dictionary<Guid, string>();
+
+    /// <summary>Gets how long typing must pause before the search runs (requirement 4.1).</summary>
+    public static TimeSpan SearchDelay { get; } = TimeSpan.FromMilliseconds(300);
+
     private readonly CancellationTokenSource _cts = new();
     private readonly CatalogListModel<VariantResponse> _list = new();
     private string? _search;
     private string? _appliedSearch;
     private bool _includeArchived;
+    private bool _grouped;
+    private ITimer? _searchTimer;
+
+    // Each variant list read cancels the one before it, so a slow earlier search cannot replace a later one.
+    private CancellationTokenSource? _loadCts;
+
+    // Every matching variant, used while grouping (no pager, requirement 5.2).
+    private IReadOnlyList<VariantResponse> _clientItems = [];
+    private ApiError? _clientError;
+    private bool _isClientLoading;
+    private bool _hasClientList;
+
+    // Product groups the user collapsed; kept across reloads so a search does not reopen them.
+    private readonly HashSet<Guid> _collapsed = [];
+
+    // The "of M" total comes from one read of every variant for the current Include archived; null when unknown.
+    private int? _variantTotal;
+    private int _totalVersion;
+
     private IReadOnlySet<Guid>? _recipes;
     private IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>? _stock;
 
-    protected override Task OnInitializedAsync() => LoadPageAsync(1);
+    // The product names and species are read once per page load (requirements 2.2 and 2.3). Null product names mean
+    // the read failed, so the rows show the variant name only.
+    private IReadOnlyDictionary<Guid, string>? _productNames;
+    private IReadOnlyDictionary<Guid, WoodSpeciesName> _species = new Dictionary<Guid, WoodSpeciesName>();
+    private bool _isProductLoading;
+    private string? _productNotice;
+
+    private bool IsFilterActive => !string.IsNullOrWhiteSpace(_appliedSearch) || _includeArchived;
+
+    private IReadOnlyList<VariantResponse> ShownVariants => _grouped ? _clientItems : _list.Items;
+
+    private bool IsLoading => _grouped ? _isClientLoading : _list.IsLoading;
+
+    private bool HasLoaded => _grouped ? _hasClientList : _list.HasLoaded;
+
+    private string? LoadErrorMessage => _grouped
+        ? (_clientError is null ? null : CatalogMessages.DescribeLoad(_clientError))
+        : _list.ErrorMessage;
+
+    private int ColumnCount => Session.IsOwner ? 5 : 4;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Task variants = LoadPageAsync(1);
+        Task total = LoadVariantTotalAsync();
+        Task products = LoadProductNamesAsync();
+        Task species = LoadSpeciesAsync();
+        await Task.WhenAll(variants, total, products, species);
+    }
 
     public void Dispose()
     {
+        _searchTimer?.Dispose();
         _cts.Cancel();
+        _loadCts?.Dispose();
         _cts.Dispose();
     }
 
-    private Task SearchAsync()
+    // Restarts the one-shot search timer on every keystroke (requirements 4.1 and 4.5).
+    private void RestartSearchTimer()
     {
-        _appliedSearch = _search;
-        return LoadPageAsync(1);
+        _searchTimer ??= Clock.CreateTimer(_ => _ = InvokeAsync(ApplyPendingSearchAsync), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _searchTimer.Change(SearchDelay, Timeout.InfiniteTimeSpan);
     }
 
-    private Task RetryAsync() => LoadPageAsync(_list.PageNumber);
+    private void CancelSearchTimer() => _searchTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+    // A timer tick that was already queued when Enter searched finds the text applied and does nothing. The tick is not
+    // a UI event, so it renders itself: once for the loading state and once with the results.
+    private async Task ApplyPendingSearchAsync()
+    {
+        if (_cts.IsCancellationRequested || string.Equals(_search ?? string.Empty, _appliedSearch ?? string.Empty, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _appliedSearch = _search;
+        Task reload = ReloadAsync();
+        StateHasChanged();
+        await reload;
+        StateHasChanged();
+    }
+
+    private Task SubmitSearchAsync()
+    {
+        CancelSearchTimer();
+        _appliedSearch = _search;
+        return ReloadAsync();
+    }
+
+    private Task ChangeIncludeArchivedAsync(ChangeEventArgs args)
+    {
+        _includeArchived = args.Value is true;
+        return Task.WhenAll(ReloadAsync(), LoadVariantTotalAsync());
+    }
+
+    private Task ChangeGroupingAsync(ChangeEventArgs args)
+    {
+        _grouped = args.Value is true;
+        return ReloadAsync();
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        CancelSearchTimer();
+        bool archivedChanged = _includeArchived;
+        _search = null;
+        _appliedSearch = null;
+        _includeArchived = false;
+        return archivedChanged ? Task.WhenAll(ReloadAsync(), LoadVariantTotalAsync()) : ReloadAsync();
+    }
+
+    private void ToggleGroup(Guid key)
+    {
+        if (!_collapsed.Remove(key))
+        {
+            _collapsed.Add(key);
+        }
+    }
+
+    private Task ReloadAsync() => _grouped ? LoadAllMatchingAsync() : LoadPageAsync(1);
+
+    private Task RetryAsync() => _grouped ? LoadAllMatchingAsync() : LoadPageAsync(_list.PageNumber);
+
+    private CancellationToken BeginListLoad()
+    {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        return _loadCts.Token;
+    }
+
+    private VariantListQuery Query(PagingOptions paging) => new()
+    {
+        Search = string.IsNullOrWhiteSpace(_appliedSearch) ? null : _appliedSearch,
+        IncludeArchived = _includeArchived,
+        Paging = paging,
+    };
 
     private async Task LoadPageAsync(int pageNumber)
     {
+        CancellationToken token = BeginListLoad();
         try
         {
-            await _list.LoadAsync(
-                (paging, ct) => CatalogApi.ListVariantsAsync(
-                    new VariantListQuery { Search = _appliedSearch, IncludeArchived = _includeArchived, Paging = paging },
-                    ct),
-                pageNumber,
-                _cts.Token);
-            _recipes = Session.IsOwner && _list.Items.Count > 0
-                ? await VariantRecipeLookup.FindAsync(CostingApi, _list.Items.Select(item => item.VariantId), _cts.Token)
-                : null;
-            _stock = _list.Items.Count > 0
-                ? await ShopifyStockLookup.FindAsync(FulfillmentApi, _list.Items.Select(item => item.VariantId), _cts.Token)
-                : new Dictionary<Guid, FulfillmentStockItemResponse>();
+            VariantListQuery query = Query(new PagingOptions());
+            await _list.LoadAsync((paging, ct) => CatalogApi.ListVariantsAsync(query with { Paging = paging }, ct), pageNumber, token);
+            if (!token.IsCancellationRequested)
+            {
+                await LoadLookupsAsync(_list.Items, token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The page was left or a newer read replaced this one.
+        }
+    }
+
+    // Reads every matching variant for grouping, which hides the pager (requirements 5.2 and 5.3).
+    private async Task LoadAllMatchingAsync()
+    {
+        CancellationToken token = BeginListLoad();
+        VariantListQuery query = Query(new PagingOptions());
+        _isClientLoading = true;
+        try
+        {
+            ApiResult<IReadOnlyList<VariantResponse>> result = await PageCollector.CollectAsync(
+                paging => CatalogApi.ListVariantsAsync(query with { Paging = paging }, token));
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _isClientLoading = false;
+            _hasClientList = true;
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _clientItems = result.Value;
+                _clientError = null;
+            }
+            else
+            {
+                _clientError = result.Error;
+            }
+
+            await LoadLookupsAsync(_clientItems, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The page was left or a newer read replaced this one.
+        }
+    }
+
+    // Reads the Shopify counts and, for the Owner, the recipe presence of the shown variants; both lookups batch.
+    private async Task LoadLookupsAsync(IReadOnlyList<VariantResponse> shown, CancellationToken token)
+    {
+        IReadOnlySet<Guid>? recipes = Session.IsOwner && shown.Count > 0
+            ? await VariantRecipeLookup.FindAsync(CostingApi, shown.Select(item => item.VariantId), token)
+            : null;
+        IReadOnlyDictionary<Guid, FulfillmentStockItemResponse>? stock = shown.Count > 0
+            ? await ShopifyStockLookup.FindAsync(FulfillmentApi, shown.Select(item => item.VariantId), token)
+            : new Dictionary<Guid, FulfillmentStockItemResponse>();
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _recipes = recipes;
+        _stock = stock;
+    }
+
+    // A failed read leaves the total unknown, so the summary says "Showing N variants" (design: error handling).
+    private async Task LoadVariantTotalAsync()
+    {
+        int version = ++_totalVersion;
+        bool includeArchived = _includeArchived;
+        ApiResult<IReadOnlyList<VariantResponse>> result;
+        try
+        {
+            result = await PageCollector.CollectAsync(
+                paging => CatalogApi.ListVariantsAsync(new VariantListQuery { IncludeArchived = includeArchived, Paging = paging }, _cts.Token));
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+            return;
+        }
+
+        if (version == _totalVersion)
+        {
+            _variantTotal = result.IsSuccess && result.Value is not null ? result.Value.Count : null;
+        }
+    }
+
+    private string? SummaryText()
+    {
+        if (!HasLoaded || LoadErrorMessage is not null)
+        {
+            return null;
+        }
+
+        long shown = _grouped ? _clientItems.Count : _list.TotalCount;
+        return VariantListText.Summary((int)Math.Min(shown, int.MaxValue), _variantTotal);
+    }
+
+    // Reads every product, archived ones included, because an active variant can belong to an archived product.
+    private async Task LoadProductNamesAsync()
+    {
+        _isProductLoading = true;
+        try
+        {
+            ApiResult<IReadOnlyList<ProductResponse>> result = await PageCollector.CollectAsync(
+                paging => CatalogApi.ListProductsAsync(new ProductListQuery { IncludeArchived = true, Paging = paging }, _cts.Token));
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _productNames = result.Value
+                    .GroupBy(product => product.ProductId)
+                    .ToDictionary(group => group.Key, group => group.First().Name);
+                _productNotice = null;
+            }
+            else
+            {
+                _productNames = null;
+                _productNotice = ProductNamesUnavailableMessage;
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The page was left; nothing to show.
+        }
+        finally
+        {
+            _isProductLoading = false;
+        }
+    }
+
+    // A failed lookup keeps no names; the wood pills then use the name fallback words only (requirement 2.3).
+    private async Task LoadSpeciesAsync()
+    {
+        try
+        {
+            ApiResult<IReadOnlyList<WoodSpeciesNameResponse>> result = await CatalogApi.ListWoodSpeciesAsync(_cts.Token);
+            _species = result.IsSuccess && result.Value is not null
+                ? result.Value
+                    .GroupBy(species => species.Id)
+                    .ToDictionary(group => group.Key, group => new WoodSpeciesName(group.Key, group.First().Name, group.First().IsArchived))
+                : new Dictionary<Guid, WoodSpeciesName>();
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {
             // The page was left; nothing to show.
         }
     }
+
+    private RenderFragment RowMarkup(VariantResponse variant) => __builder =>
+    {
+        string? muted = MutedClass(variant);
+        string variantName = VariantNameText.For(variant);
+        WoodBadgeSet wood = WoodBadgeBuilder.Build(variant.WoodComposition, _species, variant.Name);
+        VariantStockView stock = VariantStockText.For(_stock?.GetValueOrDefault(variant.VariantId), _stock is not null);
+        <tr @key="variant.VariantId">
+            <th scope="row" id="variant-@variant.VariantId" class="@muted">
+                <span class="d-inline-flex flex-wrap align-items-center gap-2">
+                    <a class="@LinkClass(variant)" href="catalog/variants/@variant.VariantId">@variant.Sku</a>
+                    @if (!variant.IsActive)
+                    {
+                        <StatusBadge Text="Archived" Tone="Tone.Neutral" />
+                    }
+                </span>
+            </th>
+            <td data-label="Product and variant" class="@muted">
+                @if (_productNames is not null)
+                {
+                    @if (ProductNameOf(variant) is { } productName)
+                    {
+                        <div class="fw-semibold">@productName</div>
+                    }
+                    else
+                    {
+                        <div class="fw-semibold text-body-secondary">@VariantGrouping.UnknownProduct</div>
+                    }
+                }
+                <div class="@VariantNameClass(variant)">@variantName</div>
+                @if (wood.Visible.Count > 0 || wood.OverflowCount > 0)
+                {
+                    <div><WoodBadges Badges="wood" /></div>
+                }
+            </td>
+            <td data-label="In Shopify" class="@NumberClass(variant)">
+                <span class="@(stock.Muted ? MutedTextClass : null)">@stock.Count</span>
+                @if (stock.Note is { } note)
+                {
+                    <div class="small text-body-secondary">@note</div>
+                }
+            </td>
+            <td data-label="Retail price" class="@NumberClass(variant)">
+                @if (variant.RetailPrice is { } price)
+                {
+                    @VariantSummaryText.FormatMoney(price, variant.Currency)
+                }
+                else
+                {
+                    <span class="text-body-secondary">Not set</span>
+                }
+            </td>
+            @if (Session.IsOwner)
+            {
+                <td data-label="Recipe" class="@muted">
+                    <RecipeCell Variant="variant" Recipes="_recipes" />
+                </td>
+            }
+        </tr>
+    };
+
+    private string? ProductNameOf(VariantResponse variant) =>
+        _productNames is not null && _productNames.TryGetValue(variant.ProductId, out string? name) && !string.IsNullOrWhiteSpace(name)
+            ? name.Trim()
+            : null;
+
+    // Null leaves the class attribute out for active rows. Each cell is muted because Bootstrap tables color cells, not rows.
+    private static string? MutedClass(VariantResponse variant) => variant.IsActive ? null : MutedTextClass;
+
+    private static string LinkClass(VariantResponse variant) =>
+        variant.IsActive ? "variant-link" : "variant-link " + MutedTextClass;
+
+    private static string NumberClass(VariantResponse variant) =>
+        variant.IsActive ? NumberCellClass : NumberCellClass + " " + MutedTextClass;
+
+    // "Default" stands in for a missing name, so it is muted; a variant actually named "Default" is not.
+    private static string? VariantNameClass(VariantResponse variant) =>
+        string.IsNullOrWhiteSpace(variant.Name) ? MutedTextClass : null;
 }
