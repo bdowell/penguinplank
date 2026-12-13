@@ -47,6 +47,12 @@ public class ErrorCodeHttpMappingTests
     [InlineData(ErrorCode.SaleAlreadyReversed, 409)]
     [InlineData(ErrorCode.ShopifySyncFailed, 502)]
     [InlineData(ErrorCode.OrderItemInProduction, 409)]
+    [InlineData(ErrorCode.PublishingDisabled, 409)]
+    [InlineData(ErrorCode.ConnectionNotActive, 409)]
+    [InlineData(ErrorCode.ApprovalInvalidated, 409)]
+    [InlineData(ErrorCode.QuotaExhausted, 429)]
+    [InlineData(ErrorCode.PlatformRejected, 422)]
+    [InlineData(ErrorCode.ReconciliationRequired, 409)]
     public void Map_KnownErrorCode_ReturnsExpectedStatus(ErrorCode errorCode, int expectedStatus)
     {
         ErrorCodeHttpMapping mapping = ErrorCodeHttpMapping.Map(errorCode);
