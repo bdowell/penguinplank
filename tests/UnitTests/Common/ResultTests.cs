@@ -237,12 +237,12 @@ public class ErrorCodeStabilityTests
     }
 
     [Fact]
-    public void ErrorCode_Catalog_ContainsExactlyThirtyTwoKnownMembers()
+    public void ErrorCode_Catalog_ContainsExactlyThirtyEightKnownMembers()
     {
         // Guards against an accidental addition or removal of a member without a
         // corresponding stable-value assertion above.
         ErrorCode[] members = Enum.GetValues<ErrorCode>();
 
-        Assert.Equal(32, members.Length);
+        Assert.Equal(38, members.Length);
     }
 }

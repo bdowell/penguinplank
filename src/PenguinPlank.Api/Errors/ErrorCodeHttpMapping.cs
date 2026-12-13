@@ -125,6 +125,21 @@ public readonly record struct ErrorCodeHttpMapping(int StatusCode, string Code)
             ErrorCode.OrderItemInProduction => new ErrorCodeHttpMapping(
                 StatusCodes.Status409Conflict, nameof(ErrorCode.OrderItemInProduction)),
 
+            // Social publishing: 409 for refused-by-state outcomes, 429 for an exhausted platform
+            // quota, 422 for content the platform rejected.
+            ErrorCode.PublishingDisabled => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.PublishingDisabled)),
+            ErrorCode.ConnectionNotActive => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.ConnectionNotActive)),
+            ErrorCode.ApprovalInvalidated => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.ApprovalInvalidated)),
+            ErrorCode.QuotaExhausted => new ErrorCodeHttpMapping(
+                StatusCodes.Status429TooManyRequests, nameof(ErrorCode.QuotaExhausted)),
+            ErrorCode.PlatformRejected => new ErrorCodeHttpMapping(
+                StatusCodes.Status422UnprocessableEntity, nameof(ErrorCode.PlatformRejected)),
+            ErrorCode.ReconciliationRequired => new ErrorCodeHttpMapping(
+                StatusCodes.Status409Conflict, nameof(ErrorCode.ReconciliationRequired)),
+
             // 502 — an upstream Shopify read failed; the caller may retry.
             ErrorCode.ShopifySyncFailed => new ErrorCodeHttpMapping(
                 StatusCodes.Status502BadGateway, nameof(ErrorCode.ShopifySyncFailed)),

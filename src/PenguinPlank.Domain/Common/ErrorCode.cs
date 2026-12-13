@@ -200,4 +200,40 @@ public enum ErrorCode
     /// A product in an order already has a batch in progress for that order. Maps to a conflict response.
     /// </summary>
     OrderItemInProduction = 31,
+
+    /// <summary>
+    /// Publishing is turned off by configuration, so no call to the platform is made. Maps to a
+    /// conflict response. Not retryable until the publishing flag changes.
+    /// </summary>
+    PublishingDisabled = 32,
+
+    /// <summary>
+    /// The platform connection is not Active (it needs renewal or attention), so the operation is
+    /// refused. Maps to a conflict response. Not retryable until the connection is Active again.
+    /// </summary>
+    ConnectionNotActive = 33,
+
+    /// <summary>
+    /// An approval no longer matches the content it approved and cannot be used to publish.
+    /// Maps to a conflict response. The approval must be reviewed and given again.
+    /// </summary>
+    ApprovalInvalidated = 34,
+
+    /// <summary>
+    /// The platform posting quota is exhausted, or it could not be read. Maps to a
+    /// too-many-requests response. Not retryable until the quota window resets.
+    /// </summary>
+    QuotaExhausted = 35,
+
+    /// <summary>
+    /// The platform permanently rejected the content itself. Maps to an unprocessable-entity
+    /// response. Not retried automatically, because the same call would fail again.
+    /// </summary>
+    PlatformRejected = 36,
+
+    /// <summary>
+    /// It is uncertain whether a post was made, so the job needs review before any retry to avoid a
+    /// duplicate post. Maps to a conflict response. Not retried automatically.
+    /// </summary>
+    ReconciliationRequired = 37,
 }
