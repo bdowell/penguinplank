@@ -18,12 +18,12 @@ Conventions:
   - Add unit tests in `tests/UnitTests/Marketing`: every template and channel with and without each optional fact, the exact caption text from the design table, the forbidden-words rule for non-Available states, availability for fresh, committed to zero, allocated to zero, stale and unknown (and the check order), each comparer warning, status and URL validation, photo order rules, the file name rule, and a test that pins the property names of `SocialPublicFacts`.
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 5.1, 5.2, 5.3, 5.4, 5.5, 6.1, 8.1, 8.3, 9.2, 10.1, 12.1_
 
-- [~] 2. Persistence: EF configuration and migration
+- [x] 2. Persistence: EF configuration and migration
   - Add the DbContext sets, the entity configurations, the check constraints and indexes, and the migration `AddSocialDrafts` (additive only). Follow the model-wide restrict-delete convention and the audit interceptor.
   - Add schema integration tests against real SQL Server (constraints reject a bad status, a bad source type, a photo with both or neither of `MediaAssetId` and `StorageKey`), and run `dotnet ef migrations has-pending-model-changes`.
   - _Requirements: 6.1, 8.1, 12.2_
 
-- [~] 3. Application and contracts: boundaries, service and options
+- [x] 3. Application and contracts: boundaries, service and options
   - Create the Application boundaries (`ISocialSourceReader`, `ISocialLibraryPhotoReader`, `ISocialPhotoStore`, `ISocialDraftStore`), `SocialPlannerOptions` with validation, `SocialAvailabilityService`, and `SocialDraftService` with every use case in the design, each requiring the Owner role. Create the request and response contracts in `PenguinPlank.Contracts/Marketing`.
   - Add unit tests with hand-written fakes: Owner-only on every use case, create fills captions and a snapshot only from facts, update never touches the captions on any other action, refresh replaces both captions and the snapshot, status changes leave the other channel and the captions unchanged, copy and download paths do not change status, warnings on get, the stale-version result, the photo limit and permutation rules, availability service rules with a fixed clock, and the failure fallback to Unknown.
   - _Requirements: 1.2, 3.4, 3.5, 5.1, 5.2, 5.3, 7.2, 7.3, 7.4, 7.5, 8.2, 8.5, 8.6, 9.4, 10.1, 10.2, 10.3, 10.4, 12.1_

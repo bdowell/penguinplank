@@ -163,7 +163,7 @@ Indexes: `SocialDrafts (TargetDate, UpdatedAtUtc)`, `SocialDrafts (SourceType, S
 | Stale ETag | 412 and the existing stale-edit prompt to reload. |
 | Upload type, signature or size rejected | 400 with the existing upload messages, nothing stored. |
 | More than 10 photos | 400 "A draft can hold at most 10 photos." |
-| Reorder set differs from current | 409 so the page reloads. |
+| Reorder set differs from current | 400 with "The photos changed. Reload the draft." (the codebase has no Conflict error code, and adding one is a cross-cutting change); the editor reloads on this failure. |
 | Bad post URL | 400 naming the rule. |
 | Shopify or stock read fails | The draft still creates; availability is Unknown, with the spotlight wording and a warning. |
 | Clipboard unavailable | The page selects the caption text and says "Press Ctrl+C or long-press to copy." |
