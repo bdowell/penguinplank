@@ -3,6 +3,7 @@
 @inject ICatalogApiClient CatalogApi
 @inject IIdempotencyKeyGenerator KeyGenerator
 @inject IFulfillmentApiClient FulfillmentApi
+@inject AuthSession Auth
 
 <CatalogPage Title="@(_variant?.Sku ?? "Edit variant")" Description="Change this variant. Price changes apply to future sales only. Past sales keep the price they were sold at.">
     <p><a href="catalog/variants">Back to variants</a></p>
@@ -119,6 +120,11 @@
             </fieldset>
             <button type="submit" class="btn btn-primary" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
         </form>
+
+        @if (Auth.IsOwner)
+        {
+            <p class="my-2"><a id="create-social-draft" class="btn btn-secondary" href="@SocialDraftEntryLink.ForVariant(VariantId)">@SocialDraftEntryLink.Label</a></p>
+        }
     }
 </CatalogPage>
 
@@ -152,7 +158,19 @@
         _ => "Save changes",
     };
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Auth.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await LoadAsync();
+    }
 
     public void Dispose()
     {

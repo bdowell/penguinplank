@@ -1,0 +1,150 @@
+@* One channel of a draft: its own caption, counter, copy button and the status the owner records by hand. *@
+<section class="card h-100" aria-labelledby="@(Prefix)-heading">
+    <div class="card-body d-flex flex-column gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h2 id="@(Prefix)-heading" class="h5 mb-0">@Channel</h2>
+            <StatusBadge Id="@(Prefix + "-status-badge")" Model="SocialDraftDisplay.StatusBadge(Status)" Label="@(Channel + ": " + Status)" />
+        </div>
+        <div>
+            <label class="form-label" for="@(Prefix)-caption">@Channel caption</label>
+            <textarea class="form-control" id="@(Prefix)-caption" rows="10" aria-describedby="@(Prefix)-counter"
+                      value="@Caption" @oninput="OnCaptionInput" @onblur="OnCaptionBlur"></textarea>
+            <div id="@(Prefix)-counter" class="form-text">@CounterText</div>
+            @foreach (string note in Notes)
+            {
+                <div class="form-text text-danger" data-note="limit">Over the limit: @note</div>
+            }
+        </div>
+        <div>
+            <button type="button" id="@(Prefix)-copy" class="btn btn-primary touch-target" disabled="@Busy" @onclick="OnCopy">Copy caption</button>
+        </div>
+        @if (ShowCopyFallback)
+        {
+            <div id="@(Prefix)-copy-fallback">
+                <label class="form-label" for="@(Prefix)-fallback-text">Select the caption to copy it</label>
+                <textarea class="form-control" id="@(Prefix)-fallback-text" rows="6" readonly="readonly"
+                          onfocus="this.select()" onclick="this.select()">@Caption</textarea>
+                <div class="form-text">Press Ctrl+C or long-press to copy.</div>
+            </div>
+        }
+        <fieldset class="border-top pt-3">
+            <legend class="h6">Status in Meta Business Suite</legend>
+            <p class="form-text">Record what you did there. Nothing here changes by itself.</p>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                @foreach (string option in s_statusOptions)
+                {
+                    <button type="button" id="@StatusButtonId(option)"
+                            class="@StatusButtonClass(option)" aria-pressed="@(option == Status ? "true" : "false")"
+                            disabled="@Busy" @onclick="() => OnStatusAsync(option)">Mark @option.ToLowerInvariant()</button>
+                }
+            </div>
+            <label class="form-label" for="@(Prefix)-post-url">Live post link (optional)</label>
+            <input class="form-control" id="@(Prefix)-post-url" type="url" inputmode="url" maxlength="2048"
+                   placeholder="https://" @bind="_postUrlInput" @bind:event="oninput" />
+            <div class="form-text">Kept when you mark the post Scheduled or Published.</div>
+            @if (!string.IsNullOrWhiteSpace(PostUrl))
+            {
+                <p class="mt-2 mb-0">
+                    <a id="@(Prefix)-post-link" href="@PostUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">View the live @Channel post (opens in a new tab)</a>
+                </p>
+            }
+            @if (StatusChangedAtUtc is { } changed)
+            {
+                <p class="form-text mb-0">Status last changed @changed.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) UTC.</p>
+            }
+        </fieldset>
+    </div>
+</section>
+@code {
+    private static readonly string[] s_statusOptions =
+    [
+        SocialDraftDisplay.StatusDraft,
+        SocialDraftDisplay.StatusScheduled,
+        SocialDraftDisplay.StatusPublished,
+    ];
+
+    private string _postUrlInput = string.Empty;
+    private string? _lastPostUrl;
+
+    /// <summary>Gets or sets the channel name, <c>Facebook</c> or <c>Instagram</c>.</summary>
+    [Parameter, EditorRequired]
+    public string Channel { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the current caption text, including edits not yet saved.</summary>
+    [Parameter]
+    public string Caption { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the callback raised on each keystroke with the new caption.</summary>
+    [Parameter]
+    public EventCallback<string> CaptionChanged { get; set; }
+
+    /// <summary>Gets or sets the callback raised when the caption loses focus.</summary>
+    [Parameter]
+    public EventCallback OnCaptionBlur { get; set; }
+
+    /// <summary>Gets or sets the recorded status.</summary>
+    [Parameter]
+    public string Status { get; set; } = SocialDraftDisplay.StatusDraft;
+
+    /// <summary>Gets or sets the recorded live post URL.</summary>
+    [Parameter]
+    public string? PostUrl { get; set; }
+
+    /// <summary>Gets or sets when the status was last changed by hand.</summary>
+    [Parameter]
+    public DateTimeOffset? StatusChangedAtUtc { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether another operation is running.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to show the select-to-copy text because the clipboard was unavailable.</summary>
+    [Parameter]
+    public bool ShowCopyFallback { get; set; }
+
+    /// <summary>Gets or sets the callback raised by "Copy caption".</summary>
+    [Parameter]
+    public EventCallback OnCopy { get; set; }
+
+    /// <summary>Gets or sets the callback raised by a status button, with the status and the typed post URL.</summary>
+    [Parameter]
+    public EventCallback<ChannelStatusRequest> OnStatusChange { get; set; }
+
+    private string Prefix => Channel.ToLowerInvariant();
+
+    private bool IsInstagram => string.Equals(Channel, SocialDraftDisplay.InstagramChannel, StringComparison.Ordinal);
+
+    private IReadOnlyList<string> Notes => IsInstagram ? SocialDraftDisplay.InstagramNotes(Caption) : [];
+
+    private string CounterText => IsInstagram
+        ? $"{Caption.Length:N0} of {SocialDraftDisplay.InstagramMaxCharacters:N0} characters, {SocialDraftDisplay.CountHashtags(Caption)} of {SocialDraftDisplay.InstagramMaxHashtags} hashtags"
+        : $"{Caption.Length:N0} characters";
+
+    protected override void OnParametersSet()
+    {
+        if (!string.Equals(PostUrl, _lastPostUrl, StringComparison.Ordinal))
+        {
+            _lastPostUrl = PostUrl;
+            _postUrlInput = PostUrl ?? string.Empty;
+        }
+    }
+
+    private Task OnCaptionInput(ChangeEventArgs args) => CaptionChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
+
+    private string StatusButtonId(string option) => $"{Prefix}-status-{option.ToLowerInvariant()}";
+
+    private string StatusButtonClass(string option) =>
+        option == Status ? "btn btn-primary touch-target" : "btn btn-outline-primary touch-target";
+
+    private Task OnStatusAsync(string option)
+    {
+        string? url = string.IsNullOrWhiteSpace(_postUrlInput) ? null : _postUrlInput.Trim();
+        return OnStatusChange.InvokeAsync(new ChannelStatusRequest(Channel, option, url));
+    }
+
+    /// <summary>A status the owner chose for a channel.</summary>
+    /// <param name="Channel">The channel name.</param>
+    /// <param name="Status">The status wire value.</param>
+    /// <param name="PostUrl">The optional post URL as typed, trimmed; <see langword="null"/> when blank.</param>
+    public sealed record ChannelStatusRequest(string Channel, string Status, string? PostUrl);
+}

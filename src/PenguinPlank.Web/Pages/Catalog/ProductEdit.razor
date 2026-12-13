@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject ICatalogApiClient CatalogApi
 @inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Auth
 
 <CatalogPage Title="@(_product?.Name ?? "Edit product")" Description="Change this product. Archiving hides it from new work but keeps its history.">
     <p><a href="catalog/products">Back to products</a></p>
@@ -78,6 +79,11 @@
             <button type="submit" class="btn btn-primary" disabled="@(!Session.CanSubmit)">@SaveLabel</button>
         </form>
 
+        @if (Auth.IsOwner)
+        {
+            <p class="my-2"><a id="create-social-draft" class="btn btn-secondary" href="@SocialDraftEntryLink.ForProduct(ProductId)">@SocialDraftEntryLink.Label</a></p>
+        }
+
         <ProductVariantsSection ProductId="ProductId" />
 
         <ProductAttachmentsSection ProductId="ProductId" />
@@ -115,6 +121,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            await Auth.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
         await LoadAsync();
     }
 

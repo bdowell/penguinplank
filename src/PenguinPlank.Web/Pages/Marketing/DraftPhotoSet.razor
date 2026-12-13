@@ -1,0 +1,147 @@
+@* The draft's ordered photos, shared by both channels: library picker, device upload, move, remove and download. *@
+<section class="card" aria-labelledby="photos-heading">
+    <div class="card-body d-flex flex-column gap-3">
+        <h2 id="photos-heading" class="h5 mb-0">Photos (@Photos.Count of @SocialDraftDisplay.MaxPhotos)</h2>
+        <p class="form-text mb-0">Both channels use these photos, in this order. Removing a photo here never deletes it from the library.</p>
+        @if (Photos.Count == 0)
+        {
+            <p id="photos-empty" class="mb-0">No photos yet. Add some from the library or upload them from this device.</p>
+        }
+        else
+        {
+            <ol class="list-unstyled d-flex flex-column gap-3 mb-0" aria-label="Photos in post order">
+                @for (int index = 0; index < Photos.Count; index++)
+                {
+                    SocialDraftPhotoResponse photo = Photos[index];
+                    int position = index + 1;
+                    bool isFirst = index == 0;
+                    bool isLast = index == Photos.Count - 1;
+                    <li id="photo-@photo.Id" class="d-flex flex-column flex-sm-row gap-2 align-items-sm-center" data-position="@position">
+                        <img src="api/v1/social-drafts/@DraftId/photos/@photo.Id/content" alt="Photo @position" loading="lazy"
+                             class="img-thumbnail" width="112" height="112" />
+                        <div class="flex-grow-1">
+                            <p class="fw-semibold mb-1">Photo @position</p>
+                            <p class="form-text mb-1">@(photo.Kind == "Library" ? "From the library" : "Uploaded from a device")</p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-outline-secondary touch-target" disabled="@(Busy || isFirst)"
+                                        aria-label="Move photo @position earlier" @onclick="() => OnMove.InvokeAsync(new PhotoMove(photo.Id, -1))">Earlier</button>
+                                <button type="button" class="btn btn-outline-secondary touch-target" disabled="@(Busy || isLast)"
+                                        aria-label="Move photo @position later" @onclick="() => OnMove.InvokeAsync(new PhotoMove(photo.Id, 1))">Later</button>
+                                <button type="button" class="btn btn-outline-primary touch-target" disabled="@Busy"
+                                        aria-label="Download photo @position" @onclick="() => OnDownload.InvokeAsync(photo.Id)">Download</button>
+                                <button type="button" class="btn btn-outline-danger touch-target" disabled="@Busy"
+                                        aria-label="Remove photo @position from this draft" @onclick="() => OnRemove.InvokeAsync(photo.Id)">Remove</button>
+                            </div>
+                        </div>
+                    </li>
+                }
+            </ol>
+            <div>
+                <button type="button" id="download-all" class="btn btn-primary touch-target" disabled="@Busy" @onclick="OnDownloadAll">Download all in order</button>
+            </div>
+        }
+        <div>
+            <label class="form-label" for="photo-upload">Upload photos from this device</label>
+            <InputFile @key="_inputKey" id="photo-upload" class="form-control" multiple accept="@SocialPhotoRules.AcceptAttribute"
+                       disabled="@(Busy || Photos.Count >= SocialDraftDisplay.MaxPhotos)" OnChange="FilesChosenAsync" />
+            <div class="form-text">JPEG, PNG or WebP. On a phone you can take a photo or choose from your photo library.</div>
+        </div>
+        <div>
+            <h3 class="h6">Add from the library</h3>
+            @if (LibraryPhotos.Count == 0)
+            {
+                <p id="library-empty" class="form-text mb-0">No library photos are linked to this source.</p>
+            }
+            else
+            {
+                <ul class="list-unstyled d-flex flex-column gap-2 mb-0" aria-label="Library photos">
+                    @foreach (SocialLibraryPhotoResponse library in LibraryPhotos)
+                    {
+                        <li class="d-flex flex-wrap align-items-center gap-2" data-media-asset="@library.MediaAssetId">
+                            <span class="flex-grow-1">@(string.IsNullOrWhiteSpace(library.Caption) ? "Library photo" : library.Caption) (@LibraryKind(library.MimeType), @SizeText(library.SizeBytes))</span>
+                            <button type="button" class="btn btn-outline-primary touch-target"
+                                    disabled="@(Busy || Photos.Count >= SocialDraftDisplay.MaxPhotos)"
+                                    aria-label="Add library photo @(string.IsNullOrWhiteSpace(library.Caption) ? library.MediaAssetId.ToString() : library.Caption) to this draft"
+                                    @onclick="() => OnAddLibrary.InvokeAsync(library.MediaAssetId)">Add</button>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</section>
+@code {
+    private Guid _inputKey = Guid.NewGuid();
+
+    /// <summary>Gets or sets the draft id, used to address the photo preview route.</summary>
+    [Parameter, EditorRequired]
+    public Guid DraftId { get; set; }
+
+    /// <summary>Gets or sets the photos in order.</summary>
+    [Parameter]
+    public IReadOnlyList<SocialDraftPhotoResponse> Photos { get; set; } = [];
+
+    /// <summary>Gets or sets the library photos that may be added.</summary>
+    [Parameter]
+    public IReadOnlyList<SocialLibraryPhotoResponse> LibraryPhotos { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether another operation is running.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets the callback raised with a library asset id to add.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnAddLibrary { get; set; }
+
+    /// <summary>Gets or sets the callback raised with the files chosen on the device.</summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<IBrowserFile>> OnFilesChosen { get; set; }
+
+    /// <summary>Gets or sets the callback raised to move a photo one place.</summary>
+    [Parameter]
+    public EventCallback<PhotoMove> OnMove { get; set; }
+
+    /// <summary>Gets or sets the callback raised with a photo id to remove from the draft.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnRemove { get; set; }
+
+    /// <summary>Gets or sets the callback raised with a photo id to download.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnDownload { get; set; }
+
+    /// <summary>Gets or sets the callback raised to download every photo as a zip.</summary>
+    [Parameter]
+    public EventCallback OnDownloadAll { get; set; }
+
+    private static string LibraryKind(string mimeType) => mimeType switch
+    {
+        "image/jpeg" => "JPEG",
+        "image/png" => "PNG",
+        "image/webp" => "WebP",
+        _ => mimeType,
+    };
+
+    private static string SizeText(long bytes) => bytes >= 1024 * 1024
+        ? $"{bytes / (1024.0 * 1024.0):0.#} MB"
+        : $"{Math.Max(1, bytes / 1024)} KB";
+
+    private async Task FilesChosenAsync(InputFileChangeEventArgs args)
+    {
+        IReadOnlyList<IBrowserFile> files = args.GetMultipleFiles(Math.Max(args.FileCount, 1));
+        try
+        {
+            await OnFilesChosen.InvokeAsync(files);
+        }
+        finally
+        {
+            // A new key replaces the input so the same photo can be chosen again, but only after the files were read:
+            // replacing it first removes the element the browser reads the chosen files from.
+            _inputKey = Guid.NewGuid();
+        }
+    }
+
+    /// <summary>A request to move a photo one place.</summary>
+    /// <param name="PhotoId">The photo row.</param>
+    /// <param name="Direction">-1 for earlier, 1 for later.</param>
+    public sealed record PhotoMove(Guid PhotoId, int Direction);
+}
