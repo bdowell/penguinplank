@@ -65,7 +65,7 @@ public sealed class PublicationEligibilityPropertyTests
     }
 
     [Fact]
-    public void Evaluate_AnyPlatformAndContainerWindow_IsIndependentOfBothAndNeverEarly()
+    public void Evaluate_AnyPlatformAndLead_ContainerPreparationNeverMakesPostDue()
     {
         Gen.Select(s_genPlannedTicks, s_genOffsetTicks, s_genPlatform, s_genLeadTicks).Sample(
             sample =>

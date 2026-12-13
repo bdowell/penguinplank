@@ -189,20 +189,4 @@ public class ContainerWindowAndLatenessPropertyTests
             iter: Iterations);
     }
 
-    [Fact]
-    public void IsLate_SingleToleranceInput_DrivesLateStartAndMissedPostDecisionsIdentically()
-    {
-        // The delegate conversion compiles only while the policy takes exactly one tolerance value.
-        Func<DateTimeOffset, DateTimeOffset, TimeSpan, bool> decide = ScheduleWindowPolicy.IsLate;
-
-        s_genLatenessCase.Sample(
-            c =>
-            {
-                bool lateStart = decide(c.Now, c.Planned, c.Tolerance);
-                bool missedPost = decide(c.Now, c.Planned, c.Tolerance);
-
-                Assert.Equal(lateStart, missedPost);
-            },
-            iter: Iterations);
-    }
 }

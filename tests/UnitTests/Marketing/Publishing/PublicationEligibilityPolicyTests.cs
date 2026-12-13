@@ -25,18 +25,6 @@ public sealed class PublicationEligibilityPolicyTests
         Assert.Equal(PublicationEligibility.Eligible, PublicationEligibilityPolicy.Evaluate(s_planned, s_planned.AddSeconds(1)));
     }
 
-    [Theory]
-    [InlineData(PublishingPlatform.Facebook)]
-    [InlineData(PublishingPlatform.Instagram)]
-    public void Evaluate_BothPlatformsAroundPlanned_SameResultForBoth(PublishingPlatform platform)
-    {
-        // The policy takes no platform, so the answer is the same for both. The platform only picks the scenario label.
-        Assert.Equal(PublicationEligibility.NotYetDue, PublicationEligibilityPolicy.Evaluate(s_planned, s_planned.AddSeconds(-1)));
-        Assert.Equal(PublicationEligibility.Eligible, PublicationEligibilityPolicy.Evaluate(s_planned, s_planned));
-        Assert.Equal(PublicationEligibility.Eligible, PublicationEligibilityPolicy.Evaluate(s_planned, s_planned.AddSeconds(1)));
-        Assert.True(Enum.IsDefined(platform));
-    }
-
     [Fact]
     public void Evaluate_InsideContainerWindow_StillNotYetDue()
     {

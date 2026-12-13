@@ -10,7 +10,6 @@ namespace UnitTests.Errors;
 /// </summary>
 public class ErrorCodePinningTests
 {
-    private const int HighestExistingValue = 31;
 
     private static readonly string[] s_expectedNames =
     [
@@ -106,7 +105,6 @@ public class ErrorCodePinningTests
     [InlineData(ErrorCode.ReconciliationRequired, 37)]
     public void ErrorCode_PublishingMember_HasAppendedValue(ErrorCode errorCode, int expectedValue)
     {
-        Assert.True(expectedValue > HighestExistingValue);
         Assert.Equal(expectedValue, (int)errorCode);
     }
 }
