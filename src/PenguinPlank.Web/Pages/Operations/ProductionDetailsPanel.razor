@@ -33,6 +33,10 @@
             </p>
             <p class="small mb-2" id="details-wait">@(wait.IsWaiting ? wait.Text : NextStepText(line))</p>
             <ProductionLineActions @key="line.LineId" Row="Row" IsOwner="IsOwner" OnChanged="OnChanged" />
+            @if (IsOwner)
+            {
+                <p class="mt-2 mb-0"><a id="create-social-draft" class="btn btn-secondary btn-sm touch-target" href="@SocialDraftEntryLink.ForBatch(batch.BatchId)">@SocialDraftEntryLink.Label</a></p>
+            }
         </section>
 
         <BatchAttachmentsPanel @key="batch.BatchId" BatchId="batch.BatchId" CurrentStageId="line.StageId" Stages="batch.Stages" IsOwner="IsOwner" />

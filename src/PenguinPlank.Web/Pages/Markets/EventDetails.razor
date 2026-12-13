@@ -87,6 +87,7 @@
                 @if (Session.IsOwner)
                 {
                     <a class="btn btn-secondary" href="events/@EventId/edit">Edit event</a>
+                    <a id="create-social-draft" class="btn btn-secondary" href="@SocialDraftEntryLink.ForEvent(EventId)">@SocialDraftEntryLink.Label</a>
                 }
                 <a class="btn btn-secondary" href="events/@EventId/reconciliation">Ending count and close</a>
                 @foreach (string target in EventStatusActions.NextStatuses(_event.Status))

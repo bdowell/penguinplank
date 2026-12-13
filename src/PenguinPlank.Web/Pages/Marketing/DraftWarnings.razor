@@ -1,0 +1,26 @@
+@* Notices about a draft. They never change a caption. The text starts with "Check:" so colour is not the only cue. *@
+@if (Warnings.Count > 0)
+{
+    <div id="@Id" class="alert alert-warning" role="group" aria-label="@Heading">
+        <p class="fw-semibold mb-1">@Heading</p>
+        <ul class="mb-0 ps-3">
+            @foreach (SocialDraftWarningResponse warning in Warnings)
+            {
+                <li data-code="@warning.Code">Check: @warning.Message</li>
+            }
+        </ul>
+    </div>
+}
+@code {
+    /// <summary>Gets or sets the notices to show. Nothing renders when there are none.</summary>
+    [Parameter]
+    public IReadOnlyList<SocialDraftWarningResponse> Warnings { get; set; } = [];
+
+    /// <summary>Gets or sets the element id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets the heading.</summary>
+    [Parameter]
+    public string Heading { get; set; } = "Check before you post";
+}
