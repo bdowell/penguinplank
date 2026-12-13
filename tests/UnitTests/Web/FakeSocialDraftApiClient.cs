@@ -94,94 +94,94 @@ internal sealed class FakeSocialDraftApiClient : ISocialDraftApiClient
     public async Task<ApiResult<PagedResponse<SocialDraftListItemResponse>>> ListAsync(string? status, PagingOptions? paging = null, CancellationToken cancellationToken = default)
     {
         ListCalls.Add((status, paging));
-        return await Answer(nameof(ListAsync), ListResult);
+        return await AnswerAsync(nameof(ListAsync), ListResult);
     }
 
     public async Task<ApiResult<SocialDraftPreviewResponse>> PreviewAsync(CreateSocialDraftContract request, CancellationToken cancellationToken = default)
     {
         PreviewCalls.Add(request);
-        return await Answer(nameof(PreviewAsync), PreviewResult);
+        return await AnswerAsync(nameof(PreviewAsync), PreviewResult);
     }
 
     public async Task<ApiResult<SocialDraftCreatedResponse>> CreateAsync(CreateSocialDraftContract request, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
         CreateCalls.Add((request, idempotencyKey));
-        return await Answer(nameof(CreateAsync), CreateResult);
+        return await AnswerAsync(nameof(CreateAsync), CreateResult);
     }
 
     public async Task<ApiResult<SocialDraftResponse>> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         GetCalls.Add(id);
-        return await Answer(nameof(GetAsync), GetResult);
+        return await AnswerAsync(nameof(GetAsync), GetResult);
     }
 
     public async Task<ApiResult<IReadOnlyList<SocialDraftWarningResponse>>> GetWarningsAsync(Guid id, CancellationToken cancellationToken = default)
     {
         WarningsCalls.Add(id);
-        return await Answer(nameof(GetWarningsAsync), WarningsResult);
+        return await AnswerAsync(nameof(GetWarningsAsync), WarningsResult);
     }
 
     public async Task<ApiResult> UpdateAsync(Guid id, UpdateSocialDraftContract request, string eTag, CancellationToken cancellationToken = default)
     {
         UpdateCalls.Add((id, request, eTag));
-        return await Answer(nameof(UpdateAsync), UpdateResult);
+        return await AnswerAsync(nameof(UpdateAsync), UpdateResult);
     }
 
     public async Task<ApiResult> RefreshAsync(Guid id, string eTag, CancellationToken cancellationToken = default)
     {
         RefreshCalls.Add((id, eTag));
-        return await Answer(nameof(RefreshAsync), RefreshResult);
+        return await AnswerAsync(nameof(RefreshAsync), RefreshResult);
     }
 
     public async Task<ApiResult> SetChannelStatusAsync(Guid id, string channel, SetSocialChannelStatusContract request, string eTag, CancellationToken cancellationToken = default)
     {
         SetChannelStatusCalls.Add((id, channel, request, eTag));
-        return await Answer(nameof(SetChannelStatusAsync), SetChannelStatusResult);
+        return await AnswerAsync(nameof(SetChannelStatusAsync), SetChannelStatusResult);
     }
 
     public async Task<ApiResult<IReadOnlyList<SocialLibraryPhotoResponse>>> ListLibraryPhotosAsync(Guid id, CancellationToken cancellationToken = default)
     {
         LibraryPhotosCalls.Add(id);
-        return await Answer(nameof(ListLibraryPhotosAsync), LibraryPhotosResult);
+        return await AnswerAsync(nameof(ListLibraryPhotosAsync), LibraryPhotosResult);
     }
 
     public async Task<ApiResult<SocialPhotoAddedResponse>> AddLibraryPhotoAsync(Guid id, Guid mediaAssetId, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
         AddLibraryPhotoCalls.Add((id, mediaAssetId));
-        return await Answer(nameof(AddLibraryPhotoAsync), AddLibraryPhotoResult);
+        return await AnswerAsync(nameof(AddLibraryPhotoAsync), AddLibraryPhotoResult);
     }
 
     public async Task<ApiResult<SocialPhotosUploadedResponse>> UploadPhotosAsync(Guid id, IReadOnlyList<SocialPhotoUpload> files, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
         UploadCalls.Add((id, files));
-        return await Answer(nameof(UploadPhotosAsync), UploadResult);
+        return await AnswerAsync(nameof(UploadPhotosAsync), UploadResult);
     }
 
     public async Task<ApiResult> ReorderPhotosAsync(Guid id, IReadOnlyList<Guid> photoIds, CancellationToken cancellationToken = default)
     {
         ReorderCalls.Add((id, photoIds));
-        return await Answer(nameof(ReorderPhotosAsync), ReorderResult);
+        return await AnswerAsync(nameof(ReorderPhotosAsync), ReorderResult);
     }
 
     public async Task<ApiResult> RemovePhotoAsync(Guid id, Guid photoId, CancellationToken cancellationToken = default)
     {
         RemovePhotoCalls.Add((id, photoId));
-        return await Answer(nameof(RemovePhotoAsync), RemovePhotoResult);
+        return await AnswerAsync(nameof(RemovePhotoAsync), RemovePhotoResult);
     }
 
     public async Task<ApiResult<SocialPhotoDownload>> GetPhotoAsync(Guid id, Guid photoId, bool download, CancellationToken cancellationToken = default)
     {
         PhotoCalls.Add((id, photoId, download));
-        return await Answer(nameof(GetPhotoAsync), PhotoResult);
+        return await AnswerAsync(nameof(GetPhotoAsync), PhotoResult);
     }
 
     public async Task<ApiResult<SocialPhotoDownload>> GetPhotosZipAsync(Guid id, CancellationToken cancellationToken = default)
     {
         ZipCalls.Add(id);
-        return await Answer(nameof(GetPhotosZipAsync), ZipResult);
+        return await AnswerAsync(nameof(GetPhotosZipAsync), ZipResult);
     }
 
-    private async Task<T> Answer<T>(string name, T result)
+    private async Task<T> AnswerAsync<T>(string name, T result)
     {
         Calls.Add(name);
         if (Gate is not null)

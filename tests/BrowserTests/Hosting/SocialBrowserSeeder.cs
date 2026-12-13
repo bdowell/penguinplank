@@ -20,8 +20,8 @@ namespace BrowserTests.Hosting;
 /// </remarks>
 public sealed class SocialBrowserSeeder
 {
-    /// <summary>The public product name a wholesale batch is made of.</summary>
-    public const string BatchProductName = "Cherry cutting board";
+    /// <summary>The public product name a wholesale batch is made of. It sorts late so it never pushes other tests' products off the first page of the product list.</summary>
+    public const string BatchProductName = "Walnut cutting board";
 
     /// <summary>The workflow stage name the wholesale batch sits in.</summary>
     public const string BatchStageName = "Glue-up";

@@ -339,7 +339,7 @@ public sealed class SocialDraftServiceTests
     }
 
     [Fact]
-    public async Task GetAsync_SourceFactsChanged_ReportsWarningsAndLeavesCaptionsAlone()
+    public async Task GetAsync_SourceFactsChanged_ReportsWarningsAndLeavesCaptionsAloneAsync()
     {
         (Guid eventId, SocialDraft draft) = SeedEventDraft();
         _h.Sources.Set(SocialSourceType.Event, eventId, new SocialSourceInfo(SocialPlannerHarness.EventFacts("Winter Market"), "Winter Market", null, null));

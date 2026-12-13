@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IntegrationTests.Persistence;
+using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Application.Marketing;
 using PenguinPlank.Domain.Catalog;
 using PenguinPlank.Domain.Common;
@@ -132,17 +133,27 @@ public sealed class SocialSentinelTests
             await context.SaveChangesAsync();
         }
 
-        Result<SocialSourceInfo> result = await ReadAsync(SocialSourceType.Batch, batch.Id);
+        try
+        {
+            Result<SocialSourceInfo> result = await ReadAsync(SocialSourceType.Batch, batch.Id);
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal(
-            new SocialPublicFacts(
-                ProductName: "Cherry cutting board",
-                StorefrontUrl: "https://shop.example/products/board",
-                StageLabel: "Glue-up"),
-            result.Value.Facts);
-        AssertNoPrivateText(SocialFactsSnapshotSerializer.Serialize(result.Value.Facts));
-        AssertNoPrivateText(JsonSerializer.Serialize(result.Value));
+            Assert.True(result.IsSuccess);
+            Assert.Equal(
+                new SocialPublicFacts(
+                    ProductName: "Cherry cutting board",
+                    StorefrontUrl: "https://shop.example/products/board",
+                    StageLabel: "Glue-up"),
+                result.Value.Facts);
+            AssertNoPrivateText(SocialFactsSnapshotSerializer.Serialize(result.Value.Facts));
+            AssertNoPrivateText(JsonSerializer.Serialize(result.Value));
+        }
+        finally
+        {
+            // The shared database's seed tests expect exactly one workshop location and no stock balances.
+            await using PenguinPlankDbContext cleanup = _fixture.CreateContext();
+            await cleanup.InventoryBalances.Where(b => b.Id == cost.Id).ExecuteDeleteAsync();
+            await cleanup.Locations.Where(l => l.Id == location.Id).ExecuteDeleteAsync();
+        }
     }
 
     [Fact]
