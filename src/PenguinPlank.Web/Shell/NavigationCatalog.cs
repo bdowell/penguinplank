@@ -58,7 +58,7 @@ public static class NavigationCatalog
             new("Sales", "sales", ["sales"]),
             new("Wholesale", "wholesale", ["wholesale"]),
         ]),
-        new("Marketing", "marketing", ["marketing"], OwnerOnly: true, Tabs:
+        new("Marketing", ContentPlannerRoute, ["marketing"], OwnerOnly: true, Tabs:
         [
             new("Content Planner", ContentPlannerRoute, [ContentPlannerRoute]),
         ]),
