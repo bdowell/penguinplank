@@ -42,7 +42,7 @@ public sealed class PhaseBNavigationTests : IDisposable
         NavigationSection marketing = Section("Owner", "Marketing");
 
         Assert.Equal(Array.IndexOf(labels, "Sales") + 1, Array.IndexOf(labels, "Marketing"));
-        Assert.Equal("marketing", marketing.Href);
+        Assert.Equal("marketing/content-planner", marketing.Href);
         Assert.Equal(["Content Planner"], marketing.Tabs.Select(tab => tab.Label));
         Assert.Equal("marketing/content-planner", marketing.Tabs.Single().Href);
     }
