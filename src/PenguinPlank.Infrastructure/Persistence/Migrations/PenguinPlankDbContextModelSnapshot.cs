@@ -2542,6 +2542,152 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.ToTable("ListingTasks", (string)null);
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Marketing.SocialDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FacebookCaption")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FacebookPostUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("FacebookStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTimeOffset?>("FacebookStatusChangedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FactsSnapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("InstagramCaption")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("InstagramPostUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("InstagramStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTimeOffset?>("InstagramStatusChangedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceLabel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateOnly?>("TargetDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Template")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceType", "SourceId");
+
+                    b.HasIndex("TargetDate", "UpdatedAtUtc");
+
+                    b.ToTable("SocialDrafts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SocialDrafts_FacebookStatus", "[FacebookStatus] IN ('Draft', 'Scheduled', 'Published')");
+
+                            t.HasCheckConstraint("CK_SocialDrafts_InstagramStatus", "[InstagramStatus] IN ('Draft', 'Scheduled', 'Published')");
+
+                            t.HasCheckConstraint("CK_SocialDrafts_SourceType", "[SourceType] IN ('Event', 'Product', 'Variant', 'Batch')");
+
+                            t.HasCheckConstraint("CK_SocialDrafts_Template", "[Template] IN ('MarketAnnouncement', 'ProductRestock', 'BehindTheScenes')");
+                        });
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Marketing.SocialDraftPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Checksum")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("MediaAssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("SocialDraftId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StorageKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MediaAssetId");
+
+                    b.HasIndex("SocialDraftId", "SortOrder");
+
+                    b.ToTable("SocialDraftPhotos", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SocialDraftPhotos_ExactlyOneSource", "([MediaAssetId] IS NOT NULL AND [StorageKey] IS NULL) OR ([MediaAssetId] IS NULL AND [StorageKey] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.Markets.Event", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4736,6 +4882,20 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasOne("PenguinPlank.Domain.Inventory.InventoryMovement", null)
                         .WithMany()
                         .HasForeignKey("InventoryMovementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Marketing.SocialDraftPhoto", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Media.MediaAsset", null)
+                        .WithMany()
+                        .HasForeignKey("MediaAssetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PenguinPlank.Domain.Marketing.SocialDraft", null)
+                        .WithMany()
+                        .HasForeignKey("SocialDraftId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

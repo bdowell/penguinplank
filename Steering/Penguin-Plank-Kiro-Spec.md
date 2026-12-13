@@ -469,7 +469,7 @@ Phase B is the first useful operational release. It is not completion of the ful
 - [ ] G3 Implement platform-specific publishing, partial-success reporting and safe retry/reconciliation.
 - [ ] G4 Deliver manual export fallback and test approval invalidation, token expiry and unsupported formats.
 
-> **Scope change, 2026-12-12:** the Social Content Planner MVP (docs/social-content-planner.md) pulled forward the manual export fallback of G4 and a slice of G2 (drafts with linked media, captions, destination channel and related event or product): copy caption, ordered photo download and a link to Meta Business Suite, with channel status recorded by hand. G1 to G3 are unchanged and no G item is checked here. Approval snapshots, scheduled delivery, approval invalidation, token expiry and direct publishing remain on the roadmap.
+> **Scope change, 2026-12-12:** the Social Content Planner MVP (`docs/social-content-planner.md`) pulled forward the manual export fallback of G4 and a slice of G2 (drafts with linked media, captions, destination channel and related event or product): copy caption, ordered photo download and a link to Meta Business Suite, with channel status recorded by hand. G1 to G3 are unchanged and no G item is checked here. Approval snapshots, scheduled delivery, approval invalidation, token expiry and direct publishing remain on the roadmap.
 
 Phases E–G are requested extensions to the business app. They do not block Phase B or completion of the original seven-feature release in Phase D.
 

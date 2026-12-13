@@ -1,0 +1,721 @@
+@page "/marketing/content-planner/{Id:guid}"
+@implements IDisposable
+@inject ISocialDraftApiClient DraftApi
+@inject ISocialDeviceTools Device
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+@inject NavigationManager Navigation
+
+<PageTitle>@(_draft?.SourceLabel ?? "Social draft") - Penguin Plank</PageTitle>
+<OwnerOnly>
+    <section class="px-2" aria-labelledby="draft-heading">
+        <p><a href="marketing/content-planner">Back to Content Planner</a></p>
+        @if (_loadError is not null && _draft is null)
+        {
+            <CatalogBanner Message="@CatalogMessages.DescribeLoad(_loadError)" IsError="true" Tone="error">
+                <Actions>
+                    @if (_loadError.Kind != ApiErrorKind.NotFound)
+                    {
+                        <button type="button" class="btn btn-secondary touch-target" @onclick="RetryLoadAsync">Try again</button>
+                    }
+                </Actions>
+            </CatalogBanner>
+        }
+        else if (_draft is null)
+        {
+            <p role="status">Loading draft...</p>
+        }
+        else
+        {
+            <h1 id="draft-heading" tabindex="-1">@_draft.SourceLabel</h1>
+            <p id="draft-meta">@SocialDraftDisplay.SourceTypeName(_draft.SourceType), @SocialDraftDisplay.TemplateName(_draft.Template)</p>
+            <div id="draft-result" role="status" aria-live="polite" aria-atomic="true">
+                @if (_message is not null)
+                {
+                    <div class="@(_messageIsError ? "alert alert-danger" : "alert alert-success")">
+                        <p class="mb-0">
+                            @if (_messageIsError)
+                            {
+                                <span class="fw-semibold">Problem: </span>
+                            }
+                            @_message
+                        </p>
+                        @if (_isStale)
+                        {
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <button type="button" id="reload-draft" class="btn btn-primary touch-target" @onclick="ReloadLatestAsync">Reload latest version</button>
+                            </div>
+                        }
+                    </div>
+                }
+                @if (_checkWarnings is { Count: > 0 })
+                {
+                    <DraftWarnings Id="draft-check-warnings" Heading="Checked just now" Warnings="_checkWarnings" />
+                }
+            </div>
+            <DraftWarnings Id="draft-warnings" Warnings="_draft.Warnings" />
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-12 col-sm-6 col-md-4">
+                    <label class="form-label" for="draft-target-date">Target date</label>
+                    <input class="form-control" id="draft-target-date" type="date" @bind="_targetDate" @bind:after="SaveFromFieldAsync" />
+                </div>
+                <div class="col-12 col-sm-auto d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" id="save-draft" class="btn btn-primary touch-target" @onclick="SaveAsync">Save</button>
+                    <span id="draft-save-state">@(IsDirty ? "Unsaved changes" : "All changes saved")</span>
+                </div>
+            </div>
+            <div class="mb-3">
+                @if (!_confirmRefresh)
+                {
+                    <button type="button" id="refresh-details" class="btn btn-outline-secondary touch-target" @onclick="AskRefresh">Refresh from current details</button>
+                }
+                else
+                {
+                    <div id="refresh-confirm" class="alert alert-warning" role="group" aria-label="Confirm refresh">
+                        <p>Both captions will be replaced with new text built from the current details. Any edits you made to the captions will be lost. Your photos and statuses stay as they are.</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" id="refresh-confirm-yes" class="btn btn-danger touch-target" @onclick="RefreshAsync">Replace both captions</button>
+                            <button type="button" id="refresh-confirm-cancel" class="btn btn-secondary touch-target" @onclick="CancelRefresh">Keep my captions</button>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-lg-6">
+                    <ChannelCard Channel="@SocialDraftDisplay.FacebookChannel" Caption="@_facebookCaption" CaptionChanged="SetFacebookCaption"
+                                 OnCaptionBlur="SaveFromFieldAsync" Status="@_draft.Facebook.Status" PostUrl="@_draft.Facebook.PostUrl"
+                                 StatusChangedAtUtc="@_draft.Facebook.StatusChangedAtUtc"
+                                 ShowCopyFallback="@(_fallbackChannel == SocialDraftDisplay.FacebookChannel)"
+                                 OnCopy="() => CopyAsync(SocialDraftDisplay.FacebookChannel)" OnStatusChange="SetStatusAsync" />
+                </div>
+                <div class="col-12 col-lg-6">
+                    <ChannelCard Channel="@SocialDraftDisplay.InstagramChannel" Caption="@_instagramCaption" CaptionChanged="SetInstagramCaption"
+                                 OnCaptionBlur="SaveFromFieldAsync" Status="@_draft.Instagram.Status" PostUrl="@_draft.Instagram.PostUrl"
+                                 StatusChangedAtUtc="@_draft.Instagram.StatusChangedAtUtc"
+                                 ShowCopyFallback="@(_fallbackChannel == SocialDraftDisplay.InstagramChannel)"
+                                 OnCopy="() => CopyAsync(SocialDraftDisplay.InstagramChannel)" OnStatusChange="SetStatusAsync" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <DraftPhotoSet DraftId="_draft.Id" Photos="_draft.Photos" LibraryPhotos="_library" Busy="_busy"
+                               OnAddLibrary="AddLibraryPhotoAsync" OnFilesChosen="UploadAsync" OnMove="MovePhotoAsync"
+                               OnRemove="RemovePhotoAsync" OnDownload="DownloadPhotoAsync" OnDownloadAll="DownloadAllAsync" />
+            </div>
+            <p>
+                <a id="open-business-suite" class="btn btn-outline-primary touch-target" href="@SocialDraftDisplay.BusinessSuiteUrl"
+                   target="_blank" rel="noopener noreferrer">Open Meta Business Suite (opens in a new tab)</a>
+            </p>
+        }
+    </section>
+</OwnerOnly>
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private IDisposable? _locationHandler;
+    private Task _running = Task.CompletedTask;
+    private Guid? _loadedId;
+    private SocialDraftResponse? _draft;
+    private ApiError? _loadError;
+    private IReadOnlyList<SocialLibraryPhotoResponse> _library = [];
+    private string _facebookCaption = string.Empty;
+    private string _instagramCaption = string.Empty;
+    private DateOnly? _targetDate;
+    private string _savedFacebookCaption = string.Empty;
+    private string _savedInstagramCaption = string.Empty;
+    private DateOnly? _savedTargetDate;
+    private string? _message;
+    private bool _messageIsError;
+    private bool _isStale;
+    private bool _confirmRefresh;
+    private bool _busy;
+    private string? _fallbackChannel;
+    private IReadOnlyList<SocialDraftWarningResponse>? _checkWarnings;
+
+    /// <summary>Gets or sets the draft id from the route.</summary>
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private bool IsDirty =>
+        !string.Equals(_facebookCaption, _savedFacebookCaption, StringComparison.Ordinal)
+        || !string.Equals(_instagramCaption, _savedInstagramCaption, StringComparison.Ordinal)
+        || _targetDate != _savedTargetDate;
+
+    public void Dispose()
+    {
+        _locationHandler?.Dispose();
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId == Id)
+        {
+            return;
+        }
+
+        _loadedId = Id;
+        try
+        {
+            await Session.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (!Session.IsOwner)
+        {
+            return;
+        }
+
+        _locationHandler ??= Navigation.RegisterLocationChangingHandler(OnLocationChangingAsync);
+        await RetryLoadAsync();
+    }
+
+    private async Task RetryLoadAsync()
+    {
+        _loadError = null;
+        bool loaded = await RunExclusiveAsync(() => ReloadCoreAsync(applyLocal: true, reportFailure: false));
+        if (loaded)
+        {
+            await LoadLibraryAsync();
+        }
+    }
+
+    private async Task LoadLibraryAsync()
+    {
+        ApiResult<IReadOnlyList<SocialLibraryPhotoResponse>> result;
+        try
+        {
+            result = await DraftApi.ListLibraryPhotosAsync(Id, _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (result.IsSuccess && result.Value is { } photos)
+        {
+            _library = photos;
+        }
+        else if (result.Error is not null)
+        {
+            Show(CatalogMessages.DescribeLoad(result.Error), isError: true);
+        }
+    }
+
+    private async ValueTask OnLocationChangingAsync(LocationChangingContext context)
+    {
+        if (_draft is null || _isStale || !IsDirty)
+        {
+            return;
+        }
+
+        bool saved = await RunExclusiveAsync(() => SaveCoreAsync(announceWhenClean: false));
+        if (!saved)
+        {
+            context.PreventNavigation();
+        }
+    }
+
+    // Runs one operation at a time, in the order requested, so every call reads the ETag the previous call left behind.
+    private async Task<bool> RunExclusiveAsync(Func<Task<bool>> work)
+    {
+        Task previous = _running;
+        var completion = new TaskCompletionSource();
+        _running = completion.Task;
+        try
+        {
+            await Task.WhenAny(previous);
+            return await work();
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return false;
+        }
+        finally
+        {
+            completion.SetResult();
+        }
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+        _checkWarnings = null;
+    }
+
+    private void Fail(ApiError error)
+    {
+        if (error.IsStaleVersion)
+        {
+            _isStale = true;
+        }
+
+        Show(CatalogMessages.Describe(error), isError: true);
+    }
+
+    // Reads the draft again. A save, status change or refresh answers 204, so this is how the editor gets the new ETag.
+    private async Task<bool> ReloadCoreAsync(bool applyLocal, bool reportFailure = true)
+    {
+        ApiResult<SocialDraftResponse> result = await DraftApi.GetAsync(Id, _cts.Token);
+        if (!result.IsSuccess || result.Value is not { } draft)
+        {
+            ApiError error = result.Error ?? new ApiError(ApiErrorKind.Server, null, null, "The draft could not be read.", null, null);
+            if (_draft is null)
+            {
+                _loadError = error;
+            }
+            else if (reportFailure)
+            {
+                // The change was applied but the new version is unknown: ask the owner to reload before editing again.
+                _isStale = true;
+                Show(CatalogMessages.DescribeLoad(error), isError: true);
+            }
+
+            return false;
+        }
+
+        _draft = draft;
+        _loadError = null;
+        if (applyLocal)
+        {
+            _facebookCaption = _savedFacebookCaption = draft.Facebook.Caption;
+            _instagramCaption = _savedInstagramCaption = draft.Instagram.Caption;
+            _targetDate = _savedTargetDate = draft.TargetDate;
+        }
+
+        return true;
+    }
+
+    private Task ReloadLatestAsync() => RunExclusiveAsync(async () =>
+    {
+        bool loaded = await ReloadCoreAsync(applyLocal: true);
+        if (loaded)
+        {
+            _isStale = false;
+            _fallbackChannel = null;
+            Show("Reloaded the latest version. Your unsaved edits were replaced.", isError: false);
+        }
+
+        return loaded;
+    });
+
+    private void SetFacebookCaption(string value) => _facebookCaption = value;
+
+    private void SetInstagramCaption(string value) => _instagramCaption = value;
+
+    private Task SaveFromFieldAsync() => RunExclusiveAsync(() => SaveCoreAsync(announceWhenClean: false));
+
+    private Task SaveAsync() => RunExclusiveAsync(() => SaveCoreAsync(announceWhenClean: true));
+
+    private async Task<bool> SaveCoreAsync(bool announceWhenClean)
+    {
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        if (!IsDirty)
+        {
+            if (announceWhenClean)
+            {
+                Show("Saved.", isError: false);
+            }
+
+            return true;
+        }
+
+        if (_isStale)
+        {
+            return false;
+        }
+
+        string facebook = _facebookCaption;
+        string instagram = _instagramCaption;
+        DateOnly? targetDate = _targetDate;
+        ApiResult result = await DraftApi.UpdateAsync(
+            _draft.Id,
+            new UpdateSocialDraftContract { FacebookCaption = facebook, InstagramCaption = instagram, TargetDate = targetDate },
+            _draft.ETag,
+            _cts.Token);
+        if (!result.IsSuccess)
+        {
+            Fail(result.Error!);
+            return false;
+        }
+
+        _savedFacebookCaption = facebook;
+        _savedInstagramCaption = instagram;
+        _savedTargetDate = targetDate;
+        if (await ReloadCoreAsync(applyLocal: false))
+        {
+            Show("Saved.", isError: false);
+        }
+
+        return true;
+    }
+
+    private void AskRefresh() => _confirmRefresh = true;
+
+    private void CancelRefresh() => _confirmRefresh = false;
+
+    private Task RefreshAsync() => RunExclusiveAsync(async () =>
+    {
+        _confirmRefresh = false;
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        ApiResult result = await DraftApi.RefreshAsync(_draft.Id, _draft.ETag, _cts.Token);
+        if (!result.IsSuccess)
+        {
+            Fail(result.Error!);
+            return false;
+        }
+
+        bool loaded = await ReloadCoreAsync(applyLocal: true);
+        if (loaded)
+        {
+            _fallbackChannel = null;
+            Show("Both captions were replaced with text built from the current details.", isError: false);
+        }
+
+        return loaded;
+    });
+
+    private Task SetStatusAsync(ChannelCard.ChannelStatusRequest request) => RunExclusiveAsync(async () =>
+    {
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        ApiResult result = await DraftApi.SetChannelStatusAsync(
+            _draft.Id,
+            request.Channel.ToLowerInvariant(),
+            new SetSocialChannelStatusContract { Status = request.Status, PostUrl = request.PostUrl },
+            _draft.ETag,
+            _cts.Token);
+        if (!result.IsSuccess)
+        {
+            Fail(result.Error!);
+            return false;
+        }
+
+        bool loaded = await ReloadCoreAsync(applyLocal: false);
+        if (loaded)
+        {
+            Show($"{request.Channel} marked {request.Status.ToLowerInvariant()}.", isError: false);
+        }
+
+        return loaded;
+    });
+
+    private Task CopyAsync(string channel) => RunExclusiveAsync(async () =>
+    {
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        string text = channel == SocialDraftDisplay.FacebookChannel ? _facebookCaption : _instagramCaption;
+
+        // Copy first: the clipboard needs the tap that started this call, and the check below waits on the network.
+        bool copied = await Device.CopyTextAsync(text);
+        _fallbackChannel = copied ? null : channel;
+        string result = copied
+            ? $"{channel} caption copied."
+            : "Could not copy automatically. Select the caption below, then press Ctrl+C or long-press to copy.";
+        await ReportWithWarningCheckAsync(result);
+        return copied;
+    });
+
+    private async Task ReportWithWarningCheckAsync(string result)
+    {
+        ApiResult<IReadOnlyList<SocialDraftWarningResponse>> check = await DraftApi.GetWarningsAsync(Id, _cts.Token);
+        if (check.IsSuccess && check.Value is { } warnings)
+        {
+            Show(result, isError: false);
+            _checkWarnings = warnings;
+        }
+        else
+        {
+            Show($"{result} The draft details could not be re-checked.", isError: false);
+        }
+    }
+
+    private Task DownloadPhotoAsync(Guid photoId) => RunExclusiveAsync(async () =>
+    {
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        int position = IndexOfPhoto(photoId) + 1;
+        _busy = true;
+        try
+        {
+            ApiResult<SocialPhotoDownload> result = await DraftApi.GetPhotoAsync(_draft.Id, photoId, download: true, _cts.Token);
+            if (!result.IsSuccess || result.Value is not { } file)
+            {
+                await FailPhotoAsync(result.Error);
+                return false;
+            }
+
+            if (!await SaveFileAsync(file))
+            {
+                return false;
+            }
+
+            await ReportWithWarningCheckAsync($"Downloaded photo {position}.");
+            return true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    });
+
+    private Task DownloadAllAsync() => RunExclusiveAsync(async () =>
+    {
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        _busy = true;
+        try
+        {
+            ApiResult<SocialPhotoDownload> result = await DraftApi.GetPhotosZipAsync(_draft.Id, _cts.Token);
+            if (!result.IsSuccess || result.Value is not { } file)
+            {
+                await FailPhotoAsync(result.Error);
+                return false;
+            }
+
+            if (!await SaveFileAsync(file))
+            {
+                return false;
+            }
+
+            await ReportWithWarningCheckAsync("Downloaded all photos in order.");
+            return true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    });
+
+    private async Task<bool> SaveFileAsync(SocialPhotoDownload file)
+    {
+        try
+        {
+            await Device.SaveBytesAsync(file.FileName, file.Bytes, file.ContentType);
+            return true;
+        }
+        catch (JSException)
+        {
+            Show("The browser could not save the file. Try again.", isError: true);
+            return false;
+        }
+    }
+
+    private int IndexOfPhoto(Guid photoId)
+    {
+        if (_draft is null)
+        {
+            return -1;
+        }
+
+        for (int index = 0; index < _draft.Photos.Count; index++)
+        {
+            if (_draft.Photos[index].Id == photoId)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    // A failed photo change may mean the photo list is out of date, so show the current list as well as the error.
+    private async Task FailPhotoAsync(ApiError? error)
+    {
+        if (error is not null)
+        {
+            Fail(error);
+        }
+
+        if (!_isStale)
+        {
+            string? message = _message;
+            bool isError = _messageIsError;
+            if (await ReloadCoreAsync(applyLocal: false) && message is not null)
+            {
+                Show(message, isError);
+            }
+        }
+    }
+
+    private Task AddLibraryPhotoAsync(Guid mediaAssetId) => RunExclusiveAsync(async () =>
+    {
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        if (_draft.Photos.Count >= SocialDraftDisplay.MaxPhotos)
+        {
+            Show($"A draft can hold at most {SocialDraftDisplay.MaxPhotos} photos.", isError: true);
+            return false;
+        }
+
+        ApiResult<SocialPhotoAddedResponse> result = await DraftApi.AddLibraryPhotoAsync(_draft.Id, mediaAssetId, KeyGenerator.NewKey(), _cts.Token);
+        if (!result.IsSuccess)
+        {
+            await FailPhotoAsync(result.Error);
+            return false;
+        }
+
+        bool loaded = await ReloadCoreAsync(applyLocal: false);
+        if (loaded)
+        {
+            Show("Photo added.", isError: false);
+        }
+
+        return loaded;
+    });
+
+    private Task UploadAsync(IReadOnlyList<IBrowserFile> files) => RunExclusiveAsync(async () =>
+    {
+        if (_draft is null || files.Count == 0)
+        {
+            return false;
+        }
+
+        var accepted = new List<IBrowserFile>();
+        var rejected = new List<string>();
+        foreach (IBrowserFile file in files)
+        {
+            string? problem = SocialPhotoRules.Validate(file.Name, file.ContentType, file.Size);
+            if (problem is null)
+            {
+                accepted.Add(file);
+            }
+            else
+            {
+                rejected.Add(problem);
+            }
+        }
+
+        int room = SocialDraftDisplay.MaxPhotos - _draft.Photos.Count;
+        if (accepted.Count > room)
+        {
+            Show($"A draft can hold at most {SocialDraftDisplay.MaxPhotos} photos. You can add {Math.Max(room, 0)} more.", isError: true);
+            return false;
+        }
+
+        if (accepted.Count == 0)
+        {
+            Show(string.Join(' ', rejected), isError: true);
+            return false;
+        }
+
+        _busy = true;
+        try
+        {
+            var uploads = new List<SocialPhotoUpload>(accepted.Count);
+            foreach (IBrowserFile file in accepted)
+            {
+                using var buffer = new MemoryStream();
+                await using Stream stream = file.OpenReadStream(SocialPhotoRules.MaxClientBytes, _cts.Token);
+                await stream.CopyToAsync(buffer, _cts.Token);
+                uploads.Add(new SocialPhotoUpload(file.Name, file.ContentType, buffer.ToArray()));
+            }
+
+            ApiResult<SocialPhotosUploadedResponse> result = await DraftApi.UploadPhotosAsync(_draft.Id, uploads, KeyGenerator.NewKey(), _cts.Token);
+            if (!result.IsSuccess)
+            {
+                await FailPhotoAsync(result.Error);
+                return false;
+            }
+        }
+        catch (IOException)
+        {
+            Show("A photo could not be read. Choose it again.", isError: true);
+            return false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        bool loaded = await ReloadCoreAsync(applyLocal: false);
+        if (loaded)
+        {
+            string added = accepted.Count == 1 ? "1 photo added." : $"{accepted.Count} photos added.";
+            Show(rejected.Count == 0 ? added : $"{added} {string.Join(' ', rejected)}", isError: rejected.Count > 0);
+        }
+
+        return loaded;
+    });
+
+    private Task MovePhotoAsync(DraftPhotoSet.PhotoMove move) => RunExclusiveAsync(async () =>
+    {
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        int index = IndexOfPhoto(move.PhotoId);
+        int target = index + move.Direction;
+        if (index < 0 || target < 0 || target >= _draft.Photos.Count)
+        {
+            return false;
+        }
+
+        List<Guid> order = _draft.Photos.Select(photo => photo.Id).ToList();
+        (order[index], order[target]) = (order[target], order[index]);
+        ApiResult result = await DraftApi.ReorderPhotosAsync(_draft.Id, order, _cts.Token);
+        if (!result.IsSuccess)
+        {
+            await FailPhotoAsync(result.Error);
+            return false;
+        }
+
+        bool loaded = await ReloadCoreAsync(applyLocal: false);
+        if (loaded)
+        {
+            Show($"Photo moved to position {target + 1}.", isError: false);
+        }
+
+        return loaded;
+    });
+
+    private Task RemovePhotoAsync(Guid photoId) => RunExclusiveAsync(async () =>
+    {
+        if (_draft is null)
+        {
+            return false;
+        }
+
+        ApiResult result = await DraftApi.RemovePhotoAsync(_draft.Id, photoId, _cts.Token);
+        if (!result.IsSuccess)
+        {
+            await FailPhotoAsync(result.Error);
+            return false;
+        }
+
+        bool loaded = await ReloadCoreAsync(applyLocal: false);
+        if (loaded)
+        {
+            Show("Photo removed from this draft.", isError: false);
+        }
+
+        return loaded;
+    });
+}

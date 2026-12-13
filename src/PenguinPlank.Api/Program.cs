@@ -152,6 +152,10 @@ app.MapIntegrationEndpoints();
 app.MapCatalogImportEndpoints();
 app.MapShopifySyncEndpoints();
 
+// The Owner-only social content planner (spec social-content-planner, task 5): drafts, photos, warnings and the zip
+// under /api/v1/social-drafts. Every route is OwnerOnly, so Staff and anonymous callers never reach a draft or its photos.
+app.MapSocialDraftEndpoints();
+
 // The thin authentication/session endpoints (task 9.3): login, logout, current-actor, and the CSRF
 // token. Login/logout depend only on the IStaffAuthenticator abstraction so a future mobile client
 // can use OIDC+PKCE behind the same contract; the Phase A implementation is the secure HttpOnly

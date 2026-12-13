@@ -1,0 +1,160 @@
+@page "/marketing/content-planner"
+@implements IDisposable
+@inject ISocialDraftApiClient DraftApi
+@inject AuthSession Session
+
+<PageTitle>Content Planner - Penguin Plank</PageTitle>
+<OwnerOnly>
+    <section class="px-2" aria-labelledby="planner-heading">
+        <h1 id="planner-heading" tabindex="-1">Content Planner</h1>
+        <p class="page-intro">Facebook and Instagram post drafts built from your events, products and workshop batches. Copy a caption, download the photos, post in Meta Business Suite, then record what you did here.</p>
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-12 col-md-auto">
+                <label class="form-label" for="draft-status-filter">Show</label>
+                <select class="form-select" id="draft-status-filter" value="@_filter" @onchange="FilterChangedAsync">
+                    <option value="@SocialDraftDisplay.FilterAll">@SocialDraftDisplay.FilterName(SocialDraftDisplay.FilterAll)</option>
+                    <option value="@SocialDraftDisplay.FilterNeedsAction">@SocialDraftDisplay.FilterName(SocialDraftDisplay.FilterNeedsAction) (a channel is still Draft)</option>
+                    <option value="@SocialDraftDisplay.FilterDone">@SocialDraftDisplay.FilterName(SocialDraftDisplay.FilterDone) (both channels Published)</option>
+                </select>
+            </div>
+        </div>
+        <CatalogBanner Message="@(_error is null ? null : CatalogMessages.DescribeLoad(_error))" IsError="true" Tone="error">
+            <Actions>
+                <button type="button" class="btn btn-secondary touch-target" @onclick="RetryAsync">Try again</button>
+            </Actions>
+        </CatalogBanner>
+        <div aria-busy="@(_loading ? "true" : "false")">
+            @if (_loading && !_loaded)
+            {
+                <p role="status">Loading drafts...</p>
+            }
+            else if (_loaded && _items.Count == 0)
+            {
+                if (_filter == SocialDraftDisplay.FilterAll)
+                {
+                    <p id="drafts-empty">No social drafts yet. Create a draft from an event, product, variant or workshop batch. Open one and choose "Create social draft".</p>
+                }
+                else
+                {
+                    <p id="drafts-empty">No drafts match this filter.</p>
+                }
+            }
+            else if (_items.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table table-stack table-striped table-hover align-middle" aria-label="Social drafts">
+                        <thead>
+                            <tr>
+                                <th scope="col">Source</th>
+                                <th scope="col">Source type</th>
+                                <th scope="col">Template</th>
+                                <th scope="col">Target date</th>
+                                <th scope="col">Facebook</th>
+                                <th scope="col">Instagram</th>
+                                <th scope="col"><span class="visually-hidden">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (SocialDraftListItemResponse item in _items)
+                            {
+                                <tr>
+                                    <th scope="row" id="draft-@item.Id">@item.SourceLabel</th>
+                                    <td data-label="Source type">@SocialDraftDisplay.SourceTypeName(item.SourceType)</td>
+                                    <td data-label="Template">@SocialDraftDisplay.TemplateName(item.Template)</td>
+                                    <td data-label="Target date">@(item.TargetDate is { } date ? date.ToString("ddd, MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture) : "No date")</td>
+                                    <td data-label="Facebook"><StatusBadge Model="SocialDraftDisplay.StatusBadge(item.FacebookStatus)" Label="@("Facebook: " + item.FacebookStatus)" /></td>
+                                    <td data-label="Instagram"><StatusBadge Model="SocialDraftDisplay.StatusBadge(item.InstagramStatus)" Label="@("Instagram: " + item.InstagramStatus)" /></td>
+                                    <td data-label="" class="text-end">
+                                        <a class="btn btn-primary touch-target" href="marketing/content-planner/@item.Id" aria-label="Open draft @item.SourceLabel">Open</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+        <CatalogPager Label="Social drafts" PageNumber="_pageNumber" TotalCount="_totalCount"
+                      HasPrevious="@(_pageNumber > 1)" HasNext="@HasNext"
+                      OnPrevious="() => LoadPageAsync(_pageNumber - 1)" OnNext="() => LoadPageAsync(_pageNumber + 1)" />
+    </section>
+</OwnerOnly>
+@code {
+    private const int PageSize = 25;
+
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<SocialDraftListItemResponse> _items = [];
+    private ApiError? _error;
+    private string _filter = SocialDraftDisplay.FilterAll;
+    private int _pageNumber = 1;
+    private long _totalCount;
+    private bool _loading;
+    private bool _loaded;
+
+    private bool HasNext => (long)_pageNumber * PageSize < _totalCount;
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Session.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (Session.IsOwner)
+        {
+            await LoadPageAsync(1);
+        }
+    }
+
+    private Task FilterChangedAsync(ChangeEventArgs args)
+    {
+        _filter = args.Value?.ToString() ?? SocialDraftDisplay.FilterAll;
+        return LoadPageAsync(1);
+    }
+
+    private Task RetryAsync() => LoadPageAsync(_pageNumber);
+
+    private async Task LoadPageAsync(int pageNumber)
+    {
+        _loading = true;
+        _error = null;
+        string filterAtRequest = _filter;
+        ApiResult<PagedResponse<SocialDraftListItemResponse>> result;
+        try
+        {
+            result = await DraftApi.ListAsync(filterAtRequest, new PagingOptions(Page: pageNumber, PageSize: PageSize), _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _loading = false;
+        if (filterAtRequest != _filter)
+        {
+            return;
+        }
+
+        if (result.IsSuccess && result.Value is { } page)
+        {
+            _items = page.Items;
+            _pageNumber = page.PageNumber;
+            _totalCount = page.TotalCount;
+            _loaded = true;
+        }
+        else
+        {
+            _error = result.Error;
+        }
+    }
+}

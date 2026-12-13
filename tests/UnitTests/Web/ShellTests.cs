@@ -40,11 +40,11 @@ public sealed class ShellTests
         ApiResult.Success(new CurrentActorResponse { UserId = Guid.NewGuid(), Email = "a@example.com", Role = role });
 
     [Fact]
-    public void GetSections_Owner_ListsTheEightSidebarEntriesInOrder()
+    public void GetSections_Owner_ListsTheNineSidebarEntriesInOrder()
     {
         string[] labels = [.. NavigationCatalog.GetSections("Owner").Select(section => section.Label)];
 
-        Assert.Equal(["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Expenses", "Settings"], labels);
+        Assert.Equal(["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Marketing", "Expenses", "Settings"], labels);
     }
 
     [Fact]

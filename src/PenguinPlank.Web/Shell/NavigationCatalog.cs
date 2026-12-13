@@ -29,6 +29,9 @@ public static class NavigationCatalog
     /// <summary>The route of the Events section.</summary>
     public const string EventsRoute = "events";
 
+    /// <summary>The route of the social Content Planner.</summary>
+    public const string ContentPlannerRoute = "marketing/content-planner";
+
     /// <summary>The route of Expenses.</summary>
     public const string ExpensesRoute = "expenses";
 
@@ -54,6 +57,10 @@ public static class NavigationCatalog
         [
             new("Sales", "sales", ["sales"]),
             new("Wholesale", "wholesale", ["wholesale"]),
+        ]),
+        new("Marketing", "marketing", ["marketing"], OwnerOnly: true, Tabs:
+        [
+            new("Content Planner", ContentPlannerRoute, [ContentPlannerRoute]),
         ]),
         new("Expenses", ExpensesRoute, [ExpensesRoute], OwnerOnly: true),
         new("Settings", "settings", ["settings", "integrations"], OwnerOnly: true, Tabs:

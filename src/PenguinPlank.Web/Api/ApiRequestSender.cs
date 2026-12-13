@@ -238,6 +238,44 @@ public sealed class ApiRequestSender
         return raw.Error is null ? ApiResult.Success() : ApiResult.Failure(raw.Error);
     }
 
+    /// <summary>Sends a <c>GET</c> and returns the response body as bytes with the server-provided file name.</summary>
+    /// <param name="path">The relative path and query.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The downloaded file, or the typed failure. <see cref="DownloadedFile.FileName"/> is <see langword="null"/> when the server named none.</returns>
+    public async Task<ApiResult<DownloadedFile>> GetBytesAsync(string path, CancellationToken cancellationToken)
+    {
+        RawResponse raw = await ExecuteAsync(HttpMethod.Get, path, content: null, ifMatch: null, idempotencyKey: null, cancellationToken, readBytes: true)
+            .ConfigureAwait(false);
+        return raw.Error is null
+            ? ApiResult.Success(new DownloadedFile(raw.Bytes ?? [], raw.FileName, raw.ContentType))
+            : ApiResult.Failure<DownloadedFile>(raw.Error);
+    }
+
+    /// <summary>Sends a mutating multipart request and reads the JSON response body.</summary>
+    /// <typeparam name="TResponse">The response DTO type.</typeparam>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The relative path.</param>
+    /// <param name="content">The multipart content. The sender disposes it.</param>
+    /// <param name="idempotencyKey">The key to send; a new one is generated when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The typed result.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="content"/> is <see langword="null"/>.</exception>
+    public async Task<ApiResult<TResponse>> SendMultipartAsync<TResponse>(
+        HttpMethod method,
+        string path,
+        MultipartFormDataContent content,
+        string? idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        using (content)
+        {
+            RawResponse raw = await ExecuteAsync(method, path, content, ifMatch: null, idempotencyKey, cancellationToken)
+                .ConfigureAwait(false);
+            return ReadBody<TResponse>(raw);
+        }
+    }
+
     private static ApiResult<T> ReadBody<T>(RawResponse raw)
     {
         if (raw.Error is not null)
@@ -277,7 +315,8 @@ public sealed class ApiRequestSender
         HttpContent? content,
         string? ifMatch,
         string? idempotencyKey,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool readBytes = false)
     {
         bool isMutation = method != HttpMethod.Get;
         using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative)) { Content = content };
@@ -306,8 +345,20 @@ public sealed class ApiRequestSender
             using HttpResponseMessage response = await _httpClient
                 .SendAsync(request, cancellationToken)
                 .ConfigureAwait(false);
-            string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             int status = (int)response.StatusCode;
+            if (readBytes && response.IsSuccessStatusCode)
+            {
+                byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                return new RawResponse(
+                    status,
+                    string.Empty,
+                    Error: null,
+                    bytes,
+                    ReadFileName(response.Content.Headers.ContentDisposition),
+                    response.Content.Headers.ContentType?.MediaType);
+            }
+
+            string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
             if (response.IsSuccessStatusCode)
             {
@@ -351,7 +402,20 @@ public sealed class ApiRequestSender
         return fetched;
     }
 
-    private sealed record RawResponse(int StatusCode, string Content, ApiError? Error)
+    private static string? ReadFileName(ContentDispositionHeaderValue? disposition)
+    {
+        string? name = disposition?.FileNameStar ?? disposition?.FileName;
+        name = name?.Trim().Trim('"');
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    private sealed record RawResponse(
+        int StatusCode,
+        string Content,
+        ApiError? Error,
+        byte[]? Bytes = null,
+        string? FileName = null,
+        string? ContentType = null)
     {
         public static RawResponse Failed(ApiError error) => new(error.StatusCode ?? (int)HttpStatusCode.OK, string.Empty, error);
     }

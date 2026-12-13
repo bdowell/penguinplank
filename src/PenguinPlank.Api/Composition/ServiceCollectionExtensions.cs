@@ -119,6 +119,10 @@ public static class ServiceCollectionExtensions
         // Phase B production: workflow template reader, store, and use case (task 6.3), scoped.
         services.AddPenguinPlankProduction();
 
+        // Owner-only social content planner: validated SocialPlanner options, the source, library photo,
+        // draft and photo boundaries, and the draft and availability services, scoped except the photo store.
+        services.AddPenguinPlankSocialPlanner(configuration);
+
         // Phase B markets: Event reader, store, and use cases (task 8.3), scoped.
         services.AddPenguinPlankMarkets();
 

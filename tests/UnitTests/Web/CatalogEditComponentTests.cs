@@ -341,6 +341,59 @@ public sealed class CatalogEditComponentTests : IDisposable
         Assert.Equal("true", page.Find("#variant-unit").GetAttribute("aria-required"));
     }
 
+    [Fact]
+    public async Task ProductEdit_Owner_ShowsCreateSocialDraftLinkForTheProductAsync()
+    {
+        UseRole("Owner");
+        _api.ProductReads.Enqueue(Product("Plank", "v1"));
+
+        IRenderedComponent<ProductEdit> page = RenderProductEdit();
+        await WaitForTextAsync(page, "Create social draft");
+
+        Assert.Equal(
+            $"marketing/content-planner/new?sourceType=Product&sourceId={s_productId:D}",
+            page.Find("a#create-social-draft").GetAttribute("href"));
+    }
+
+    [Fact]
+    public async Task ProductEdit_Staff_ShowsNoCreateSocialDraftLinkAsync()
+    {
+        _api.ProductReads.Enqueue(Product("Plank", "v1"));
+
+        IRenderedComponent<ProductEdit> page = RenderProductEdit();
+        await WaitForTextAsync(page, "Save changes");
+
+        Assert.Empty(page.FindAll("#create-social-draft"));
+    }
+
+    [Fact]
+    public async Task VariantEdit_Owner_ShowsCreateSocialDraftLinkForTheVariantAsync()
+    {
+        UseRole("Owner");
+        _api.VariantReads.Enqueue(Variant("Matte", "v1"));
+
+        IRenderedComponent<VariantEdit> page = RenderVariantEdit();
+        await WaitForTextAsync(page, "Create social draft");
+
+        Assert.Equal(
+            $"marketing/content-planner/new?sourceType=Variant&sourceId={s_variantId:D}",
+            page.Find("a#create-social-draft").GetAttribute("href"));
+    }
+
+    [Fact]
+    public async Task VariantEdit_Staff_ShowsNoCreateSocialDraftLinkAsync()
+    {
+        _api.VariantReads.Enqueue(Variant("Matte", "v1"));
+
+        IRenderedComponent<VariantEdit> page = RenderVariantEdit();
+        await WaitForTextAsync(page, "Save changes");
+
+        Assert.Empty(page.FindAll("#create-social-draft"));
+    }
+
+    private void UseRole(string role) =>
+        _context.Services.AddSingleton(new AuthSession(new FixedRoleAuthClient(role)));
+
     private static async Task WaitForTextAsync<TComponent>(IRenderedComponent<TComponent> page, string text)
         where TComponent : IComponent
     {

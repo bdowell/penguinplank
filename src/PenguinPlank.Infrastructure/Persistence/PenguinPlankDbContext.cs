@@ -331,6 +331,12 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Marketing/listing tasks (designed-only).</summary>
     public DbSet<ListingTask> ListingTasks => Set<ListingTask>();
 
+    /// <summary>Owner-only social post drafts (content planner).</summary>
+    public DbSet<SocialDraft> SocialDrafts => Set<SocialDraft>();
+
+    /// <summary>Photos attached to social drafts, in order.</summary>
+    public DbSet<SocialDraftPhoto> SocialDraftPhotos => Set<SocialDraftPhoto>();
+
     /// <summary>Wholesale accounts (designed-only).</summary>
     public DbSet<WholesaleAccount> WholesaleAccounts => Set<WholesaleAccount>();
 

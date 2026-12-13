@@ -1,0 +1,304 @@
+@page "/marketing/content-planner/new"
+@implements IDisposable
+@inject ISocialDraftApiClient DraftApi
+@inject ICatalogApiClient CatalogApi
+@inject IIdempotencyKeyGenerator KeyGenerator
+@inject AuthSession Session
+@inject NavigationManager Navigation
+
+<PageTitle>New social draft - Penguin Plank</PageTitle>
+<OwnerOnly>
+    <section class="px-2" aria-labelledby="create-heading">
+        <h1 id="create-heading" tabindex="-1">Create social draft</h1>
+        <p><a href="marketing/content-planner">Back to Content Planner</a></p>
+        @if (!SocialDraftDisplay.IsKnownSourceType(SourceType) || SourceId is null || SourceId == Guid.Empty)
+        {
+            <p id="create-no-source" role="status">Open this page from an event, product, variant or workshop batch. Choose "Create social draft" there.</p>
+        }
+        else
+        {
+            <p id="create-source">Source: @SocialDraftDisplay.SourceTypeName(SourceType!)</p>
+            <fieldset class="mb-3">
+                <legend class="h6">Template</legend>
+                @foreach (string template in _templates)
+                {
+                    <div class="form-check touch-target-switch">
+                        <input class="form-check-input" type="radio" name="social-template" id="template-@template"
+                               checked="@(template == _template)" @onchange="() => SelectTemplateAsync(template)" />
+                        <label class="form-check-label touch-target-label" for="template-@template">
+                            @SocialDraftDisplay.TemplateName(template)
+                            <span class="form-text d-block">@SocialDraftDisplay.TemplateDescription(template)</span>
+                        </label>
+                    </div>
+                }
+            </fieldset>
+            @if (NeedsVariantChoice)
+            {
+                <div class="mb-3">
+                    <label class="form-label" for="create-variant">Variant to feature (required)</label>
+                    <select class="form-select" id="create-variant" aria-required="true" value="@(_variantId?.ToString() ?? string.Empty)"
+                            @onchange="SelectVariantAsync">
+                        <option value="">Choose a variant</option>
+                        @foreach (VariantResponse variant in _variants)
+                        {
+                            <option value="@variant.VariantId">@VariantLabel(variant)</option>
+                        }
+                    </select>
+                    @if (_variantsLoaded && _variants.Count == 0)
+                    {
+                        <div id="create-no-variants" class="form-text">This product has no active variants, so a restock post cannot be created.</div>
+                    }
+                </div>
+            }
+            <div role="status" aria-live="polite" aria-atomic="true">
+                @if (_previewLoading)
+                {
+                    <p id="create-preview-loading">Checking stock and writing the captions...</p>
+                }
+            </div>
+            <CatalogBanner Message="@_message" IsError="true" Tone="error" />
+            @if (_preview is { } preview)
+            {
+                if (preview.Availability is { } availability)
+                {
+                    <p id="create-availability">
+                        Stock check:
+                        <StatusBadge Id="create-availability-badge" Model="SocialDraftDisplay.AvailabilityBadge(availability)" />
+                    </p>
+                }
+                <DraftWarnings Id="create-warnings" Heading="About this draft" Warnings="preview.Warnings" />
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-lg-6">
+                        <label class="form-label" for="preview-facebook">Facebook caption preview</label>
+                        <textarea class="form-control" id="preview-facebook" rows="8" readonly="readonly">@preview.FacebookCaption</textarea>
+                    </div>
+                    <div class="col-12 col-lg-6">
+                        <label class="form-label" for="preview-instagram">Instagram caption preview</label>
+                        <textarea class="form-control" id="preview-instagram" rows="8" readonly="readonly">@preview.InstagramCaption</textarea>
+                    </div>
+                </div>
+            }
+            <button type="button" id="create-draft" class="btn btn-primary touch-target" disabled="@(!CanCreate)" @onclick="CreateAsync">Create draft</button>
+        }
+    </section>
+</OwnerOnly>
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<string> _templates = [];
+    private string? _template;
+    private IReadOnlyList<VariantResponse> _variants = [];
+    private bool _variantsLoaded;
+    private Guid? _variantId;
+    private SocialDraftPreviewResponse? _preview;
+    private bool _previewLoading;
+    private bool _creating;
+    private string? _message;
+    private string _createKey = string.Empty;
+    private int _previewVersion;
+    private string? _initializedFor;
+
+    /// <summary>Gets or sets the source kind: Event, Product, Variant or Batch.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "sourceType")]
+    public string? SourceType { get; set; }
+
+    /// <summary>Gets or sets the source record's id.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "sourceId")]
+    public Guid? SourceId { get; set; }
+
+    /// <summary>Gets or sets the variant to preselect for a product restock.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "variantId")]
+    public Guid? VariantId { get; set; }
+
+    private bool NeedsVariantChoice =>
+        SourceType == SocialDraftDisplay.SourceProduct && _template == SocialDraftDisplay.TemplateProductRestock;
+
+    private bool CanCreate =>
+        !_creating && !_previewLoading && _preview is not null && _template is not null && (!NeedsVariantChoice || _variantId is not null);
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        string signature = $"{SourceType}|{SourceId}|{VariantId}";
+        if (signature == _initializedFor)
+        {
+            return;
+        }
+
+        try
+        {
+            await Session.EnsureLoadedAsync(_cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _initializedFor = signature;
+        if (!Session.IsOwner
+            || !SocialDraftDisplay.IsKnownSourceType(SourceType)
+            || SourceId is null
+            || SourceId == Guid.Empty)
+        {
+            return;
+        }
+
+        _templates = SocialDraftDisplay.CompatibleTemplates(SourceType);
+        _template = _templates[0];
+        _variantId = null;
+        _variants = [];
+        _variantsLoaded = false;
+        _preview = null;
+        if (SourceType == SocialDraftDisplay.SourceProduct)
+        {
+            await LoadVariantsAsync();
+        }
+
+        await RefreshPreviewAsync();
+    }
+
+    private static string VariantLabel(VariantResponse variant) =>
+        string.IsNullOrWhiteSpace(variant.Name) ? variant.Sku : variant.Name;
+
+    private async Task LoadVariantsAsync()
+    {
+        ApiResult<PagedResponse<VariantResponse>> result;
+        try
+        {
+            result = await CatalogApi.ListVariantsAsync(
+                new VariantListQuery { ProductId = SourceId, Paging = new PagingOptions(Page: 1, PageSize: 100) },
+                _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _variantsLoaded = true;
+        if (result.IsSuccess && result.Value is { } page)
+        {
+            _variants = page.Items.Where(variant => variant.IsActive).ToList();
+            if (VariantId is { } preselected && _variants.Any(variant => variant.VariantId == preselected))
+            {
+                _variantId = preselected;
+            }
+        }
+        else if (result.Error is not null)
+        {
+            _message = CatalogMessages.DescribeLoad(result.Error);
+        }
+    }
+
+    private Task SelectTemplateAsync(string template)
+    {
+        _template = template;
+        return RefreshPreviewAsync();
+    }
+
+    private Task SelectVariantAsync(ChangeEventArgs args)
+    {
+        _variantId = Guid.TryParse(args.Value?.ToString(), out Guid id) ? id : null;
+        return RefreshPreviewAsync();
+    }
+
+    private CreateSocialDraftContract? BuildRequest()
+    {
+        if (_template is null || SourceType is null || SourceId is not { } sourceId)
+        {
+            return null;
+        }
+
+        if (NeedsVariantChoice && _variantId is null)
+        {
+            return null;
+        }
+
+        return new CreateSocialDraftContract
+        {
+            SourceType = SourceType,
+            SourceId = sourceId,
+            VariantId = SourceType == SocialDraftDisplay.SourceProduct && _template == SocialDraftDisplay.TemplateProductRestock ? _variantId : null,
+            Template = _template,
+        };
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        int version = ++_previewVersion;
+        _createKey = string.Empty;
+        _preview = null;
+        _message = null;
+        CreateSocialDraftContract? request = BuildRequest();
+        if (request is null)
+        {
+            _previewLoading = false;
+            return;
+        }
+
+        _previewLoading = true;
+        ApiResult<SocialDraftPreviewResponse> result;
+        try
+        {
+            result = await DraftApi.PreviewAsync(request, _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (version != _previewVersion)
+        {
+            return;
+        }
+
+        _previewLoading = false;
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _preview = result.Value;
+        }
+        else if (result.Error is not null)
+        {
+            _message = CatalogMessages.DescribeLoad(result.Error);
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        CreateSocialDraftContract? request = BuildRequest();
+        if (request is null || _creating)
+        {
+            return;
+        }
+
+        _creating = true;
+        _message = null;
+        if (_createKey.Length == 0)
+        {
+            _createKey = KeyGenerator.NewKey();
+        }
+
+        ApiResult<SocialDraftCreatedResponse> result;
+        try
+        {
+            result = await DraftApi.CreateAsync(request, _createKey, _cts.Token);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _creating = false;
+        if (result.IsSuccess && result.Value is { } created)
+        {
+            Navigation.NavigateTo($"marketing/content-planner/{created.Id}");
+        }
+        else if (result.Error is not null)
+        {
+            _message = CatalogMessages.Describe(result.Error);
+        }
+    }
+}

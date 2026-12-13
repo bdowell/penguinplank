@@ -38,6 +38,7 @@ public static class ApiClientServiceCollectionExtensions
         services.AddScoped<IShopifyOrderApiClient, ShopifyOrderApiClient>();
         services.AddScoped<IBusinessSettingsApiClient, BusinessSettingsApiClient>();
         services.AddScoped<IExpenseApiClient, ExpenseApiClient>();
+        services.AddScoped<ISocialDraftApiClient, SocialDraftApiClient>();
         return services;
     }
 }

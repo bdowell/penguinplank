@@ -14,6 +14,7 @@ public static class ShellServiceCollectionExtensions
         services.AddScoped<AuthSession>();
         services.AddScoped<PenguinPlank.Web.Fulfillment.PlanningBasket>();
         services.AddScoped<ITextFileSaver, JsTextFileSaver>();
+        services.AddScoped<PenguinPlank.Web.Marketing.ISocialDeviceTools, PenguinPlank.Web.Marketing.JsSocialDeviceTools>();
         return services;
     }
 }

@@ -141,6 +141,23 @@ public sealed class SeedApiClient : IDisposable
     public Task<PenguinPlank.Contracts.Markets.EventResponse> GetEventAsync(Guid eventId) =>
         GetAsync<PenguinPlank.Contracts.Markets.EventResponse>($"/api/v1/events/{eventId}", "read event");
 
+    /// <summary>Reads a social draft as the signed-in Owner.</summary>
+    /// <param name="draftId">The draft to read.</param>
+    /// <returns>The draft as the API returns it.</returns>
+    public Task<JsonElement> GetSocialDraftAsync(Guid draftId) =>
+        GetAsync<JsonElement>($"/api/v1/social-drafts/{draftId}", "read social draft");
+
+    /// <summary>Reads the stored bytes of a draft photo as the signed-in Owner.</summary>
+    /// <param name="draftId">The draft that holds the photo.</param>
+    /// <param name="photoId">The photo row.</param>
+    /// <returns>The photo bytes.</returns>
+    public async Task<byte[]> GetSocialPhotoBytesAsync(Guid draftId, Guid photoId)
+    {
+        using HttpResponseMessage response = await _client.GetAsync($"/api/v1/social-drafts/{draftId}/photos/{photoId}/content");
+        await EnsureSuccessAsync(response, "read social photo");
+        return await response.Content.ReadAsByteArrayAsync();
+    }
+
     private async Task<TResponse> GetAsync<TResponse>(string path, string step)
     {
         using HttpResponseMessage response = await _client.GetAsync(path);
