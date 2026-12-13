@@ -28,7 +28,7 @@ Conventions:
   - Add unit tests with hand-written fakes: Owner-only on every use case, create fills captions and a snapshot only from facts, update never touches the captions on any other action, refresh replaces both captions and the snapshot, status changes leave the other channel and the captions unchanged, copy and download paths do not change status, warnings on get, the stale-version result, the photo limit and permutation rules, availability service rules with a fixed clock, and the failure fallback to Unknown.
   - _Requirements: 1.2, 3.4, 3.5, 5.1, 5.2, 5.3, 7.2, 7.3, 7.4, 7.5, 8.2, 8.5, 8.6, 9.4, 10.1, 10.2, 10.3, 10.4, 12.1_
 
-- [~] 4. Infrastructure: source reader, library photo reader, draft store and photo store
+- [-] 4. Infrastructure: source reader, library photo reader, draft store and photo store
   - Implement `EfSocialSourceReader` with explicit projections of the allowlisted columns only (event: name, local start and end, timezone, venue, address; product: name; variant: its Shopify `ChannelListing.Url` or the product's; batch: its variant, the product name and the current stage label of the open line with the most units, ties by stage order). Implement `EfSocialLibraryPhotoReader` (JPEG, PNG and WebP `MediaAsset` images linked by `EventMedia`, `ProductMedia` and `VariantMedia` as in requirement 6.2), `EfSocialDraftStore`, and `LocalSocialPhotoStore` (own `social-photos` folder, validated with the existing upload policy, random keys, never listed in the media library).
   - Add integration tests against real SQL Server: each source type reads only the allowed fields; a wholesale batch seeded with sentinel buyer, retailer, order id and number, cost, notes and attachment names yields facts that contain none of them; eligible-photo rules; draft store round trips including photo order, concurrency and transactional reorder; photo store validation and cleanup.
   - _Requirements: 4.2, 4.3, 4.6, 6.2, 6.4, 6.5, 6.6, 6.7, 12.2_
@@ -38,7 +38,7 @@ Conventions:
   - Add acceptance tests (real SQL Server): the auth matrix on every route (anonymous 401, Staff 403, Owner success), including photo content, download and zip; a Staff request to `/api/v1/media/{id}/content` for a draft photo's key or id finds nothing; create from an event; the restock cases with real sync snapshots, an allocation and a stale snapshot; the sentinel test through the API on the draft, the warnings, the photo routes and the zip; and the status and URL rules.
   - _Requirements: 1.2, 1.4, 1.5, 3.1, 3.2, 3.3, 5.6, 6.7, 8.3, 9.2, 12.2_
 
-- [~] 6. Web foundation: API client, device tools and navigation
+- [-] 6. Web foundation: API client, device tools and navigation
   - Add `ISocialDraftApiClient` and its implementation (multipart upload, byte download, ETag handling like the other clients), `ISocialDeviceTools` with `copyText` and `saveBytes` in `wwwroot/js/file-saver.js`, the Owner-only Marketing section in `NavigationCatalog`, DI registration, and the test doubles.
   - Add unit tests: client requests and headers, the navigation entry for Owner and absent for Staff, and the existing navigation tests updated.
   - _Requirements: 1.1, 9.1, 9.3, 11.3_

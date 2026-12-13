@@ -36,6 +36,38 @@ public sealed class PhaseBNavigationTests : IDisposable
     }
 
     [Fact]
+    public void GetSections_Owner_ListsMarketingAfterSalesWithTheContentPlannerTab()
+    {
+        string[] labels = [.. NavigationCatalog.GetSections("Owner").Select(section => section.Label)];
+        NavigationSection marketing = Section("Owner", "Marketing");
+
+        Assert.Equal(Array.IndexOf(labels, "Sales") + 1, Array.IndexOf(labels, "Marketing"));
+        Assert.Equal("marketing", marketing.Href);
+        Assert.Equal(["Content Planner"], marketing.Tabs.Select(tab => tab.Label));
+        Assert.Equal("marketing/content-planner", marketing.Tabs.Single().Href);
+    }
+
+    [Fact]
+    public void GetSections_Staff_DoesNotListMarketing() =>
+        Assert.DoesNotContain(NavigationCatalog.GetSections("Staff"), section => section.Label == "Marketing");
+
+    [Theory]
+    [InlineData("marketing/content-planner")]
+    [InlineData("marketing/content-planner/new?sourceType=Event&sourceId=0b6c1f9e-0000-0000-0000-000000000000")]
+    [InlineData("marketing/content-planner/0b6c1f9e-0000-0000-0000-000000000000")]
+    public void FindTab_ContentPlannerRoutes_StayOnTheContentPlannerTab(string route)
+    {
+        NavigationSection? section = NavigationCatalog.FindSection(NavigationCatalog.GetSections("Owner"), route);
+
+        Assert.Equal("Marketing", section?.Label);
+        Assert.Equal("Content Planner", NavigationCatalog.FindTab(section!, route)?.Label);
+    }
+
+    [Fact]
+    public void FindSection_ContentPlannerRoute_IsNotFoundForStaffBecauseTheSectionIsHidden() =>
+        Assert.Null(NavigationCatalog.FindSection(NavigationCatalog.GetSections("Staff"), "marketing/content-planner"));
+
+    [Fact]
     public void GetSections_Staff_HidesOwnerOnlyTabs()
     {
         Assert.Equal(["Production", "Workflows"], Section("Staff", "Workshop").Tabs.Select(tab => tab.Label));
@@ -81,6 +113,8 @@ public sealed class PhaseBNavigationTests : IDisposable
     [InlineData("markets", "Events")]
     [InlineData("sales", "Sales")]
     [InlineData("wholesale", "Sales")]
+    [InlineData("marketing", "Marketing")]
+    [InlineData("marketing/content-planner/new", "Marketing")]
     [InlineData("expenses", "Expenses")]
     [InlineData("settings", "Settings")]
     [InlineData("integrations", "Settings")]
@@ -164,7 +198,7 @@ public sealed class PhaseBNavigationTests : IDisposable
     }
 
     [Fact]
-    public void NavMenu_Owner_RendersTheEightLinksAndMarksTheCurrentPage()
+    public void NavMenu_Owner_RendersTheNineLinksAndMarksTheCurrentPage()
     {
         _context.Services.GetRequiredService<NavigationManager>().NavigateTo("workshop/recipes?variantId=x");
 
@@ -172,7 +206,7 @@ public sealed class PhaseBNavigationTests : IDisposable
             parameters => parameters.Add(p => p.Sections, NavigationCatalog.GetSections("Owner")));
 
         string[] links = [.. menu.FindAll("nav a.nav-link").Select(a => a.TextContent.Trim())];
-        Assert.Equal(["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Expenses", "Settings"], links);
+        Assert.Equal(["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Marketing", "Expenses", "Settings"], links);
         AngleSharp.Dom.IElement active = Assert.Single(menu.FindAll("nav a.nav-link.active"));
         Assert.Equal("Workshop", active.TextContent.Trim());
         Assert.Equal("true", active.GetAttribute("aria-current"));

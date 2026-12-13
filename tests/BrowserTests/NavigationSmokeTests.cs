@@ -27,7 +27,7 @@ public sealed class NavigationSmokeTests
         ILocator sidebar = page.GetByRole(AriaRole.Navigation, new PageGetByRoleOptions { Name = "Primary" });
 
         await Assertions.Expect(sidebar.GetByRole(AriaRole.Link)).ToHaveTextAsync(
-            ["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Expenses", "Settings"]);
+            ["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Marketing", "Expenses", "Settings"]);
 
         // Products has one row of tabs: Products, Variants and Inventory, with no second strip inside the page.
         await page.GotoAsync($"{_fixture.BaseUrl}/catalog/variants");
