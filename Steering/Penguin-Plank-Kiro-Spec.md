@@ -464,12 +464,14 @@ Phase B is the first useful operational release. It is not completion of the ful
 
 ### Phase G — Approved social publishing
 
-- [ ] G1 Verify Facebook Page/Instagram professional account API eligibility and permissions.
+- [x] G1 Verify Facebook Page/Instagram professional account API eligibility and permissions.
 - [ ] G2 Implement drafts, immutable approval snapshots, schedule and approved-media delivery (R15).
 - [ ] G3 Implement platform-specific publishing, partial-success reporting and safe retry/reconciliation.
 - [ ] G4 Deliver manual export fallback and test approval invalidation, token expiry and unsupported formats.
 
 > **Scope change, 2026-12-12:** the Social Content Planner MVP (`docs/social-content-planner.md`) pulled forward the manual export fallback of G4 and a slice of G2 (drafts with linked media, captions, destination channel and related event or product): copy caption, ordered photo download and a link to Meta Business Suite, with channel status recorded by hand. G1 to G3 are unchanged and no G item is checked here. Approval snapshots, scheduled delivery, approval invalidation, token expiry and direct publishing remain on the roadmap.
+
+> **G1 complete, 2026-12-13:** the Owner approved the decision record in `docs/meta-publishing-eligibility.md` as Go with conditions for both Facebook Page and Instagram, and separately authorized marking G1 complete. The approval covers technical feasibility and continued design work only. It does not authorize production publishing, Live mode, test posts, uploads or scheduling against Meta. The unresolved conditions, including the Facebook Page discovery investigation, are carried into G2 and G3 with acceptance criteria in that document.
 
 Phases E–G are requested extensions to the business app. They do not block Phase B or completion of the original seven-feature release in Phase D.
 

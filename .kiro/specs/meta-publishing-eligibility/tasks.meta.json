@@ -1,0 +1,359 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create `docs/meta-publishing-eligibility.md` with the section headings from the design, in order: Purpose and scope, Documentation findings, Eligibility check procedure, Eligibility check results, Secret handling, Decision record": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644238
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172649973
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172682460
+      }
+    ],
+    "2.1 Fill the Facebook Page capability table from official Meta_Docs": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644387
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172687312
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172879581
+      }
+    ],
+    "2.2 Fill the Instagram capability table from official Meta_Docs": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644442
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172883906
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173102091
+      }
+    ],
+    "2.3 Record the dev-mode answer and the carousel and Reel answer": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644499
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173106810
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173144043
+      }
+    ],
+    "2.4 Derive the prerequisites and required permissions from the findings": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644560
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173147830
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173177391
+      }
+    ],
+    "3. Checkpoint - Review documentation findings": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644650
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173181232
+      }
+    ],
+    "4.1 Write the Eligibility_Check procedure, results block template and Secret handling section": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644752
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173184832
+      },
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173315439
+      }
+    ],
+    "4.2 OWNER ACTION (agent cannot perform): Prepare the Meta_Dev_App and local secret store": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644808
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175092286
+      }
+    ],
+    "5.1 OWNER ACTION (agent cannot perform): Run the Eligibility_Check": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644867
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175093284
+      }
+    ],
+    "5.2 Review the supplied output for Secrets, then record it as a results block": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644924
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175099780
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175130407
+      }
+    ],
+    "5.3 Reconcile documentation findings with the check results": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172644983
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175135661
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175289044
+      }
+    ],
+    "5.4 OWNER ACTION (agent cannot perform): Revoke or delete check-only tokens": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645042
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175093444
+      }
+    ],
+    "5.5 Record the token revocation in the Secret handling section": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645150
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175290814
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175312541
+      }
+    ],
+    "6.1 Draft the Facebook Page and Instagram platform blocks": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645235
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175315379
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175448825
+      }
+    ],
+    "6.2 Draft the shared Decision_Record blocks": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645288
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175374232
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175451826
+      }
+    ],
+    "7.1 Run the manual secret scan": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645349
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175454198
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175487848
+      }
+    ],
+    "7.2 Run the scope containment checks": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645405
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175456418
+      },
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175488356
+      }
+    ],
+    "8.1 OWNER ACTION (agent cannot perform): Review and approve or reject the Decision_Record": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645461
+      },
+      {
+        "executionId": "d63b2001-3854-42fa-a6d3-b8cc1be05af8",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797176130037
+      }
+    ],
+    "8.2 Record the Owner's decision in the Sign-off block": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645519
+      },
+      {
+        "executionId": "d63b2001-3854-42fa-a6d3-b8cc1be05af8",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797176142614
+      },
+      {
+        "executionId": "d63b2001-3854-42fa-a6d3-b8cc1be05af8",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797176306444
+      }
+    ],
+    "9. Final checkpoint - Confirm deliverables": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172645634
+      }
+    ],
+    "1. Create the Findings_Document skeleton": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797172682526
+      }
+    ],
+    "2. Research Meta_Docs and record findings": [
+      {
+        "executionId": "8560e8e5-bef3-4cb4-af09-827acb42d8f5",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797173177450
+      }
+    ],
+    "4. Write the Eligibility_Check procedure and prepare the Owner": [
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175093124
+      }
+    ],
+    "5. Run the check and record results": [
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175312606
+      }
+    ],
+    "6. Draft the Decision_Record": [
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175451883
+      }
+    ],
+    "7. Run pre-approval checks": [
+      {
+        "executionId": "0b09a5f9-9cb1-4fb1-8726-cd7dbd043339",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797175488446
+      }
+    ],
+    "8. Owner approval": [
+      {
+        "executionId": "d63b2001-3854-42fa-a6d3-b8cc1be05af8",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797176306569
+      }
+    ]
+  }
+}
