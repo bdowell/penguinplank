@@ -69,8 +69,22 @@ Hard constraints that apply to every requirement below:
 - **Idempotency_Key**: A caller-supplied key that makes a repeated mutation apply once.
 - **Publishing_Outcome_Unknown**: See Publish_Status. Used consistently instead of any earlier "needs reconciliation" name.
 - **Scheduling_Zone**: The IANA timezone identifier used to resolve an Owner-entered local planned time to a UTC instant. Default `America/Los_Angeles`; configurable and validated as a real IANA identifier.
-- **Missed_Post_Grace_Period**: The configured window after a planned time, measured from process recovery, within which the Scheduler may still start a job automatically. Beyond it, the job moves to "Needs Owner decision: missed" instead of publishing automatically.
-- **Stale_Content_Policy**: The pure, TimeProvider-driven rule that blocks publishing of an Approved snapshot whose source event has already started or ended, or whose source availability snapshot has aged past a configured staleness window, until the Owner explicitly re-approves.
+- **Late_Start_Tolerance**: The single configured window (`SocialPublishing:LateStartToleranceMinutes`, default 30 minutes) after a job's planned time within which the Scheduler may still start the job automatically. It governs both an ordinary late start and recovery after downtime. Beyond it, the job is Held with the hold reason MissedPost, which the Web client displays as "Needs Owner decision: missed". There is no second grace value.
+- **Planned_Instant**: The resolved UTC instant (`PlannedAtUtc`) at which a Destination is meant to publish.
+- **Publication_Eligibility**: The pure decision of whether the current time allows a content-publishing call for a Destination: true only when the current time is at or after the Destination's Planned_Instant. It applies to both Platforms.
+- **Container_Preparation_Eligibility**: The pure, Instagram-only decision of whether the current time allows creating an Instagram container: true only inside the Container_Preparation_Window before the Planned_Instant. It never implies Publication_Eligibility for either Platform.
+- **Container_Preparation_Window**: The configured lead time before the Planned_Instant during which an Instagram container may be created (`SocialPublishing:ContainerLeadMinutes`).
+- **Post_Intent**: The Owner-confirmed purpose of an event-related post: Announcement (an upcoming event), HappeningNow (a post made while the event is under way) or Recap (a post after the event). A post with no event relation has no Post_Intent.
+- **Stale_Content_Policy**: The pure, TimeProvider-driven rule that blocks publishing of an Approved snapshot that has become outdated: an Announcement once its event has started, a HappeningNow post once its event has ended, or any post whose source availability snapshot has aged past the configured staleness window. A Recap has no automatic event expiration. A stale snapshot stays blocked until the Owner explicitly re-approves it.
+- **Data_Protection_Certificate**: The X.509 certificate, held in a Windows certificate store, that exists only to protect the Data Protection key ring for Meta tokens. It is a different certificate from the HTTPS/TLS certificate.
+- **Key_Ring**: The set of encrypted ASP.NET Core Data Protection key files that the Token_Vault uses, held outside the database and outside source control.
+- **Key_Recovery_Set**: The pair of the encrypted Key_Ring files and the Data_Protection_Certificate with its private key. Both parts are required to recover stored tokens.
+- **Recovery_Credential**: A secret that protects an exported Data_Protection_Certificate, such as the PFX password. It is stored separately from the Key_Recovery_Set.
+- **Prepared_Image_Purger**: The component that deletes the stored bytes of a Prepared_Image after its retention period, only when no retained dependency references the image.
+- **Publishing_Evidence**: The durable record of what was published: image checksum, dimensions, size, and the remote container, media or post identifiers and URL. It does not depend on the Prepared_Image file still existing.
+- **Lease**: The time-limited database claim that lets one worker run one Publish_Job.
+- **Fencing_Token**: The value, incremented on every claim, that identifies one claim of one Publish_Job together with the attempt id. Every outcome write is checked against it.
+- **Image_Remediation**: One of three Owner-chosen ways to resolve an out-of-range source image: interactive crop with preview, padding with an Owner-selected background colour, or replacement of the photograph.
 
 ## Requirements
 
@@ -122,6 +136,7 @@ Hard constraints that apply to every requirement below:
 10. WHERE Meta requires a token in a query string, THE Meta_Gateway SHALL make that call server-to-server and SHALL NOT log, store or expose its URL.
 11. WHEN the Owner requests disconnect, THE Publishing_System SHALL delete the stored token ciphertext, set the Connection_State to NotConnected, mark every unpublished Publish_Job Held and write an Audit_Log entry.
 12. THE Publishing_System SHALL record the Business versus Creator account type as an Owner-entered value and SHALL NOT infer it from the API. (G1 I6, Q3)
+13. THE Publishing_System SHALL keep the Instagram API with Facebook Login route PROVISIONAL, and SHALL NOT record the Instagram route as final until the Page discovery outcome (Requirement 6) and the publishing-token requirements (Requirement 22) are resolved by Owner-authorized evidence. (Owner decision 3, 2026-12-13)
 
 ### Requirement 4: Token storage and secrecy
 
@@ -131,19 +146,26 @@ Hard constraints that apply to every requirement below:
 
 1. THE Token_Vault SHALL store every Meta token as ciphertext produced by ASP.NET Core Data Protection, using an encryption key held outside the database and outside source control.
 2. THE Token_Vault SHALL return a plaintext token only to a server-side Infrastructure caller and SHALL NOT include a token in any API response, DTO, log line, exception message, audit entry or URL shown to the user.
-3. THE Publishing_System SHALL bind the Token_Vault to an interface so that the key-protection mechanism (DPAPI, DPAPI-NG, or a certificate from the Windows certificate store) can change without changing Application code. (G1 Q14)
-4. THE Publishing_System SHALL select one documented key-protection mechanism for the Windows Kestrel production host, SHALL document a key rotation procedure, a key backup procedure, a key recovery procedure and a host migration procedure, and SHALL document the Connection's reconnect procedure for the case where the key ring is unavailable. (G1 Q14)
+3. THE Publishing_System SHALL bind the Token_Vault to an interface so that Application code does not depend on the key-protection mechanism. (G1 Q14)
+4. THE Publishing_System SHALL protect the Key_Ring with ASP.NET Core Data Protection `ProtectKeysWithCertificate` using the Data_Protection_Certificate, SHALL NOT protect the Key_Ring with DPAPI, DPAPI-NG or the machine key, and SHALL document the certificate creation, certificate rotation, Key_Ring backup, recovery, host migration and reconnect procedures. (G1 Q14, Owner decision 1, 2026-12-13)
 5. THE Publishing_System SHALL NOT store a real Meta token in source control, committed configuration, test fixtures or logs.
 6. THE Redactor SHALL remove every value that matches a bearer token, an `access_token`, `input_token`, `fb_exchange_token` or `client_secret` pair, or a long opaque string, from any text passed to a log, an Audit_Log entry or an error response.
 7. IF an HTTP client or Meta_Gateway call throws, THEN THE Meta_Gateway SHALL replace the exception with a failure that carries no URL, header or body before the exception leaves the gateway.
 8. THE Publishing_System SHALL show at most the last four characters of a token and only where the Owner needs to tell two tokens apart.
 9. THE Publishing_System SHALL NOT persist a raw Meta response; the Publishing_System SHALL persist only the mapped fields it needs.
-10. THE Publishing_System SHALL require Owner_Authorization before the first real token is stored by a real-Meta adapter, and THE Publishing_System SHALL require that the key recovery procedure has been rehearsed at least once using fake credentials before that authorization is granted. (G1 Q14)
+10. THE Publishing_System SHALL require Owner_Authorization before the first real token is stored by a real-Meta adapter, and THE Publishing_System SHALL require that recovery of the Key_Recovery_Set (Requirements 4.19 to 4.21) has been rehearsed and tested on a clean environment using fake credentials, with the result recorded, before that authorization is granted. (G1 Q14, Owner decision 7)
 11. THE Token_Vault SHALL restrict file-system access to the persisted key directory to the service account that runs the Publishing_System, using an access control list on that directory.
 12. THE Token_Vault SHALL keep the persisted key directory and the Data Protection application name stable across an application restart and a redeploy, so that ciphertext written before a restart remains decryptable after it.
 13. IF the key ring is unavailable or a stored ciphertext cannot be decrypted, THEN THE Token_Vault SHALL fail closed: THE Publishing_System SHALL treat the affected Connection as needing reconnect, SHALL NOT fall back to an unencrypted token, and SHALL NOT raise an unhandled exception to the caller.
 14. THE Publishing_System SHALL test encryption, decryption, key rotation, restart persistence and missing-key behavior using only fake credentials, and SHALL NOT use a real Meta token in any automated test.
 15. THE Publishing_System SHALL state, wherever the key-protection mechanism is documented, that approving this architecture does not by itself authorize storing a real Meta credential; that authorization is Requirement 4.10.
+16. THE Publishing_System SHALL use a Data_Protection_Certificate that is dedicated to Data Protection and SHALL NOT reuse the HTTPS/TLS certificate, and SHALL read the certificate by the configured thumbprint, store location and store name.
+17. THE Publishing_System SHALL restrict private-key access of the Data_Protection_Certificate to the application service identity and to authorized recovery administrators.
+18. THE Publishing_System SHALL document the certificate lifecycle: creation, the monitored expiry date, and rotation of the certificate itself. WHEN the Data_Protection_Certificate is rotated, THE Publishing_System SHALL protect new keys with the new certificate, SHALL keep every previous certificate in the configured previous-certificate list so that `UnprotectKeysWithAnyCertificate` can decrypt older keys, and SHALL retain a previous certificate until no key protected by it is still needed.
+19. THE Publishing_System SHALL require BOTH the encrypted Key_Ring files AND the Data_Protection_Certificate with its private key to recover stored tokens, and SHALL document that neither part alone is sufficient.
+20. THE Publishing_System SHALL document a recovery procedure that restores both parts of the Key_Recovery_Set on the target host before the application starts, and SHALL NOT document any recovery step that relies on the Key_Ring alone, on regenerating keys, on DPAPI, or on re-protecting the Key_Ring with the machine key.
+21. THE Publishing_System SHALL back up the Key_Recovery_Set to a dedicated, encrypted, off-host location that is separate from the routine database backup and the routine media backup, SHALL store the Recovery_Credential separately from that backup, and SHALL test recovery from that backup on a clean environment using fake credentials.
+22. IF either part of the Key_Recovery_Set is missing at runtime, THEN THE Token_Vault SHALL fail closed as Requirement 4.13 states, and THE Publishing_System SHALL require the Owner to reconnect only after the recovery procedure has been tried.
 
 ### Requirement 5: Token expiry monitoring, renewal and reconnect
 
@@ -219,7 +241,7 @@ Hard constraints that apply to every requirement below:
 1. THE Publishing_System SHALL record the accepted Facebook photo formats, the size limit, the photos-per-post limit and the fetch conditions for the photo `url` parameter, each with a Meta source, or SHALL mark each as unresolved with the controlled upload that resolves it. (G1 F4, Q10)
 2. THE Publishing_System SHALL hold Facebook photo limits in validated options, not in Domain constants.
 3. WHEN the Owner approves a Facebook Destination, THE Media_Preparer SHALL reject an image that violates a recorded Facebook limit.
-4. WHERE a Facebook limit is marked unresolved, THE Media_Preparer SHALL apply the Instagram-safe JPEG output and SHALL mark the Destination "Facebook limits unverified" in the approval review.
+4. WHERE a Facebook limit is marked unresolved, THE Media_Preparer SHALL offer the same Owner-confirmed Instagram-safe JPEG (Requirement 10) for the Facebook Destination and SHALL mark the Destination "Facebook limits unverified" in the approval review.
 5. THE Publishing_System SHALL support exactly one photo per Facebook post in the MVP.
 6. THE Publishing_System SHALL require Owner_Authorization before any Facebook upload used to resolve an unresolved limit.
 
@@ -229,15 +251,19 @@ Hard constraints that apply to every requirement below:
 
 #### Acceptance Criteria
 
-1. WHEN the Owner approves an Instagram Destination, THE Media_Preparer SHALL produce a standard baseline-or-progressive JPEG (not MPO or JPS) for the first approved photo.
+1. WHEN the Owner approves an Instagram Destination, THE Media_Preparer SHALL produce a standard baseline-or-progressive JPEG (not MPO or JPS) from the one photo the Owner chose.
 2. THE Media_Preparer SHALL produce a Prepared_Image of at most 8 MB.
 3. THE Media_Preparer SHALL produce a Prepared_Image with an aspect ratio between 4:5 and 1.91:1 and a width from 320 to 1440 pixels.
-4. IF the source image cannot be prepared within these limits, THEN THE Approval_Service SHALL reject the approval with a Result failure that names the violated limit.
+4. IF the chosen source image has an aspect ratio outside 4:5 to 1.91:1, or cannot otherwise be prepared within these limits, THEN THE Media_Preparer SHALL NOT crop, pad or otherwise change the composition automatically, and SHALL offer the Owner exactly these Image_Remediation choices: an interactive crop with a preview, padding with an Owner-selected background colour, or replacement of the photograph.
 5. THE Media_Preparer SHALL accept only JPEG, PNG and WebP source images, matching the planner's accepted types, and SHALL verify content by signature, not file name.
-6. THE Media_Preparer SHALL store the Prepared_Image with a random storage key and a SHA-256 checksum, separate from the source photo.
-7. WHEN the same source photo and the same limits are prepared twice, THE Media_Preparer SHALL produce a Prepared_Image with the same dimensions and format.
+6. WHEN the Owner confirms the final result (Requirement 10.11), THE Media_Preparer SHALL store the Prepared_Image with a random storage key and a SHA-256 checksum, separate from the source photo.
+7. WHEN the same source photo, the same limits and the same Owner-chosen Image_Remediation parameters are prepared twice, THE Media_Preparer SHALL produce a Prepared_Image with the same dimensions, format and checksum.
 8. IF a Draft has more than one photo, THEN THE Approval_Service SHALL require the Owner to choose exactly one photo per Destination for the MVP.
 9. THE Media_Preparer SHALL read the source photo only through the planner's photo store and library readers, and SHALL NOT read production attachments, CNC files, SOP files, packing slips or any file outside the Draft's ordered photos.
+10. THE Media_Preparer SHALL present the Image_Remediation choices with none pre-selected, SHALL NOT default to crop or to padding, and SHALL produce no output image until the Owner selects a choice and supplies its parameters (crop box or background colour).
+11. THE Approval_Service SHALL require the Owner to confirm the final prepared result after viewing its preview, SHALL store a Prepared_Image only after that confirmation, and SHALL bind the confirmed Prepared_Image checksum into the Approval_Snapshot.
+12. IF the Owner has not confirmed the final result, THEN THE Approval_Service SHALL reject the approval and THE Publishing_System SHALL keep no Prepared_Image for it.
+13. THE Media_Preparer SHALL treat an aspect-preserving downscale to the allowed width and the JPEG re-encode as normalization that does not change composition, SHALL apply them to the preview the Owner confirms, and SHALL NOT use them to change the aspect ratio.
 
 ### Requirement 11: Time-limited public media hosting
 
@@ -264,19 +290,21 @@ Hard constraints that apply to every requirement below:
 
 #### Acceptance Criteria
 
-1. WHEN the Owner approves a Draft for a Destination, THE Approval_Service SHALL create an Approval_Snapshot containing the caption, the Prepared_Image reference and checksum, the Platform, the planned time, the Draft's source reference, and a hash of the contents.
+1. WHEN the Owner approves a Draft for a Destination, THE Approval_Service SHALL create an Approval_Snapshot containing the caption, the Prepared_Image reference and checksum, the Platform, the planned time, the Draft's source reference, the Post_Intent where one applies, and a hash of the contents.
 2. THE Approval_Service SHALL create one Approval_Snapshot per Destination, with its own Approval_State.
 3. THE Approval_Snapshot SHALL be immutable: THE Publishing_System SHALL expose no operation that changes the content fields of an existing snapshot.
 4. WHEN the Owner edits a Draft after approval, THE Publishing_System SHALL leave existing snapshots unchanged and SHALL NOT publish any content that differs from the snapshot.
 5. WHILE Publishing_Enabled is false, THE Approval_Service SHALL create each approval with its Publish_Job in the Held status.
 6. WHEN the Owner approves, THE Approval_Service SHALL require the planned time to be at least the configured minimum lead time in the future. The default is 15 minutes and the allowed range is 10 minutes to 24 hours.
-7. WHEN the Owner approves, THE Approval_Service SHALL show a review that lists the final caption, the Prepared_Image, the Platform, the planned time, the Draft's current warnings and, where Facebook limits are unverified, the unverified note.
+7. WHEN the Owner approves, THE Approval_Service SHALL show a review that lists the final caption, the Prepared_Image preview, the Platform, the planned time, the Post_Intent, the Draft's current warnings and, where Facebook limits are unverified, the unverified note.
 8. IF the Draft has a current warning, THEN THE Approval_Service SHALL require the Owner to acknowledge each warning code before approval, and SHALL record the acknowledged codes in the snapshot.
 9. WHEN the Owner withdraws an approval that has not started publishing, THE Approval_Service SHALL set the Approval_State to Withdrawn, cancel its Publish_Job and revoke its Delivery_URL.
 10. THE Approval_Service SHALL use optimistic concurrency, and a stale edit SHALL be rejected with a stale-version result.
 11. THE Approval_Service SHALL apply an Idempotency_Key so that a repeated approval request creates one snapshot.
 12. THE Approval_Snapshot SHALL NOT contain internal order channel, buyer or retailer names, costs, prices, notes, SKUs, quantities or any other field outside the planner's closed public facts.
 13. WHEN a Draft is approved for both Platforms, THE Approval_Service SHALL treat the two Destinations as independent approvals.
+14. WHEN the Owner approves a Destination, THE Approval_Service SHALL record in the Approval_Snapshot the Image_Remediation kind and parameters the Owner confirmed and the confirmation time.
+15. WHEN the Owner approves a Destination, THE Approval_Service SHALL create the Publishing_Evidence record for that Destination, holding the Prepared_Image checksum, width, height and size in bytes.
 
 ### Requirement 13: Approval invalidation
 
@@ -286,7 +314,7 @@ Hard constraints that apply to every requirement below:
 
 1. WHEN the Draft's caption, photo set, planned date or channel is edited after approval and before the Publish_Job starts, THE Approval_Service SHALL set the affected Approval_State to Invalidated and SHALL hold its Publish_Job.
 2. WHEN the planner's facts comparer reports a stock availability change for an Approved snapshot's source before publish, THE Approval_Service SHALL set that snapshot to Invalidated.
-3. WHEN the source event's name, date, hours or location changes before publish, THE Approval_Service SHALL set that snapshot to Invalidated.
+3. WHEN the source event's name, start or end date, hours, timezone, venue or address changes before publish, THE Approval_Service SHALL set that snapshot to Invalidated, detecting the change with the planner's existing `SocialFactsComparer` over the `SocialPublicFacts` saved at approval.
 4. WHEN the source product's name, storefront URL or workshop stage changes before publish, THE Approval_Service SHALL set that snapshot to Invalidated.
 5. WHEN the source is missing before publish, THE Approval_Service SHALL set that snapshot to Invalidated.
 6. THE Publisher SHALL re-evaluate invalidation immediately before every Live_Call that would create content, and SHALL stop with an Invalidated outcome without calling Meta when any trigger applies.
@@ -294,6 +322,7 @@ Hard constraints that apply to every requirement below:
 8. WHEN a snapshot is Invalidated, THE Publishing_System SHALL require a new approval for that Destination and SHALL NOT revive the old snapshot.
 9. WHEN a snapshot is already Published, THE Approval_Service SHALL NOT invalidate it, and later edits SHALL create no change to the recorded post.
 10. THE Approval_Service SHALL evaluate invalidation as a pure function of the snapshot, the current Draft and the current facts, with the current time supplied by the caller.
+11. WHEN the Owner wants a different Post_Intent for an approved Destination, THE Approval_Service SHALL require a new approval, because the Post_Intent is part of the immutable Approval_Snapshot and the Draft's stored fields are not changed.
 
 ### Requirement 14: Application-side scheduling
 
@@ -301,11 +330,11 @@ Hard constraints that apply to every requirement below:
 
 #### Acceptance Criteria
 
-1. THE Publishing_System SHALL schedule Instagram posts application-side: THE Publishing_System SHALL create the Instagram container within a configured lead window before the planned time, and SHALL NOT create it more than 24 hours before the publish call. The lead window default is 15 minutes and the allowed range is 5 minutes to 6 hours.
-2. THE Publishing_System SHALL schedule Facebook posts application-side in the MVP, and SHALL document the native-scheduling alternative as a future option behind the same interface. (G1 I4, Q9)
+1. THE Publishing_System SHALL schedule Instagram posts application-side: THE Publishing_System SHALL create the Instagram container only inside the Container_Preparation_Window before the Planned_Instant, and SHALL NOT create it more than 24 hours before the publish call. The Container_Preparation_Window default is 15 minutes and the allowed range is 5 minutes to 6 hours. Container preparation never publishes (Requirement 26).
+2. THE Publishing_System SHALL schedule Facebook posts application-side for G2 and G3, and SHALL NOT include native Facebook scheduling, a scheduled-time parameter or an interface seam for it in the MVP. Native Facebook scheduling is a future enhancement that needs its own specification. (G1 I4, Q9, Owner decision 5, 2026-12-13)
 3. THE Scheduler SHALL persist each planned time in the database and SHALL resume pending Publish_Jobs after a process restart without creating a duplicate.
 4. WHEN the planned time is reached and the Publish_Job is Scheduled, THE Scheduler SHALL start exactly one Publisher run for that job, even when two scheduler instances poll concurrently.
-5. IF the process was down at the planned time, THEN THE Scheduler SHALL start the job on recovery only when the delay is within the configured late-start tolerance, and otherwise SHALL set the job to Held and tell the Owner. The late-start tolerance default is 30 minutes and the allowed range is 0 to 6 hours.
+5. WHEN the Scheduler finds a Scheduled job whose delay past the Planned_Instant exceeds the Late_Start_Tolerance, whether after process downtime or for any other reason, THE Scheduler SHALL NOT start it, SHALL set it to Held with the hold reason MissedPost, and SHALL tell the Owner. The Late_Start_Tolerance is the single option `SocialPublishing:LateStartToleranceMinutes`; its default is 30 minutes and its allowed range is 0 to 360 minutes. (Owner decision 2, 2026-12-13)
 6. WHEN the Owner cancels a Scheduled Publish_Job, THE Scheduler SHALL set it to Cancelled and the Publisher SHALL NOT publish it.
 7. WHEN the Owner changes a planned time, THE Approval_Service SHALL create a new Approval_Snapshot because the planned time is part of the snapshot.
 8. THE Scheduler SHALL receive the current time only through TimeProvider.
@@ -318,7 +347,7 @@ Hard constraints that apply to every requirement below:
 
 #### Acceptance Criteria
 
-1. WHEN a Publish_Job starts, THE Publisher SHALL load the Approval_Snapshot, verify Approval_State is Approved, verify the Connection is Active for the Platform, and read the live limit, in that order, before any content-creating call.
+1. WHEN a Publish_Job starts, THE Publisher SHALL load the Approval_Snapshot, verify Approval_State is Approved, verify Publication_Eligibility for a publishing call, verify invalidation and the Stale_Content_Policy, verify the Connection is Active for the Platform, and read the live limit, in that order, before any content-creating call. Instagram container creation is checked for Container_Preparation_Eligibility instead of Publication_Eligibility.
 2. WHEN Meta returns a post ID, media ID or container ID, THE Publisher SHALL store it on the Publish_Job in a committed write before any further step.
 3. WHEN the publish call succeeds, THE Publisher SHALL record the remote post ID and URL and SHALL set the Publish_Status to Published.
 4. THE Publisher SHALL record the outcome of each Destination separately and SHALL NOT report one combined success for an approval with two Destinations.
@@ -365,6 +394,11 @@ Hard constraints that apply to every requirement below:
 14. THE Publishing_System SHALL test retry safety with a fake platform that accepts a post and then times out before the application receives the response, confirming the job becomes PublishingOutcomeUnknown and not Failed, and that reconciliation finds the already-published post without a second publish call.
 15. WHEN the Owner chooses "mark as published manually", THE Publishing_System SHALL require an https post URL, SHALL record the manual resolution in the Audit_Log, and SHALL close the job without a Live_Call.
 16. THE Publishing_System SHALL treat each Destination's publish attempts, retries and reconciliation as independent per platform: WHEN a Facebook publish attempt has already reached Published, THE Publisher SHALL NOT repeat that Facebook publish because the Instagram Destination for the same approval failed, timed out or is PublishingOutcomeUnknown, and WHEN an Instagram publish attempt has already reached Published, THE Publisher SHALL NOT repeat that Instagram publish because the Facebook Destination failed, timed out or is PublishingOutcomeUnknown.
+17. THE Publishing_System SHALL give every claim of a Publish_Job a Fencing_Token and an attempt id, and SHALL record each attempt outcome, remote identifier and status change only when the supplied Fencing_Token and attempt id equal the job's current values.
+18. WHEN a Lease expires while the original worker is still running, THE Publishing_System SHALL let a second worker take over only through the lease-takeover decision, and the original worker's later outcome write SHALL be rejected as stale and SHALL cause the original worker to stop making further Meta calls.
+19. WHEN a Lease expires while an attempt has a publish call (a Facebook photo post or an Instagram container publish) that was started and has no recorded outcome, THE Publishing_System SHALL set that attempt and job to PublishingOutcomeUnknown, SHALL send the job through the Reconciler, and SHALL NOT start a second publish call solely because the Lease expired.
+20. WHEN a Lease expires while an attempt has made no publish call, or while only an Instagram container creation call was outstanding, THE Publishing_System SHALL return the job to Scheduled so that a new worker re-checks Publication_Eligibility, invalidation and staleness, and SHALL read the container status before creating another container.
+21. WHEN a stale worker observes a remote identifier after its Lease was taken over, THE Publishing_System SHALL record the identifier in an append-only Audit_Log entry so that the Reconciler can match it, and SHALL NOT change the job's status from that stale write.
 
 ### Requirement 18: Audit history
 
@@ -377,7 +411,7 @@ Hard constraints that apply to every requirement below:
 3. THE Audit_Log SHALL be append-only: THE Publishing_System SHALL expose no operation that updates or deletes an Audit_Log entry.
 4. THE Audit_Log SHALL contain no token, app secret, authorization code or Delivery_URL token.
 5. WHEN the Owner opens an approval, THE Web client SHALL show its history in time order.
-6. THE Publishing_System SHALL retain Audit_Log entries for at least as long as the approval record they describe.
+6. THE Publishing_System SHALL retain redacted Audit_Log entries indefinitely by default and SHALL implement no purge of them in G2. (Owner decision 4, 2026-12-13; Requirement 28.1)
 
 ### Requirement 19: Manual fallback
 
@@ -420,12 +454,13 @@ Hard constraints that apply to every requirement below:
 
 #### Acceptance Criteria
 
-1. THE Publishing_System SHALL name the token type used for Instagram publishing (Facebook User token as the working assumption) and the fallback in the design. (G1 I5, Q5)
+1. THE Publishing_System SHALL name the token type used for Instagram publishing (Facebook User token as the working assumption only) and the fallback in the design, and SHALL record publishing-token compatibility as UNRESOLVED until a separately authorized controlled test (G3) establishes it. (G1 I5, Q5)
 2. THE Publishing_System SHALL record which token type a controlled publish accepted only after an Owner-approved controlled test.
 3. THE G2 task plan SHALL separate each real-Meta task into its own Owner-gated task, each of which states the Owner_Authorization it needs and the checklist of items it may touch.
 4. THE G2 task plan SHALL place every task that needs the real Meta, real token storage, a public route on the production host, or a real upload after all fake-based tasks.
 5. THE G2 task plan SHALL enable no content type without a recorded Owner-approved controlled test for that type and Platform. (G1 controlled test per content type)
 6. THE G2 task plan SHALL NOT contain a task that executes a live post, test post, upload or scheduling call.
+7. THE Publishing_System SHALL treat the token exchange and read-access verification of task 7.6 as evidence of token exchange and read access only, and SHALL NOT treat it as evidence that any token type is accepted for publishing.
 
 ### Requirement 23: Testability and boundaries
 
@@ -442,22 +477,6 @@ Hard constraints that apply to every requirement below:
 7. THE Publishing_System SHALL test SQL constraints, claim behavior and transaction behavior against real SQL Server using the real migrations.
 8. THE Publishing_System SHALL register the real Meta adapters only in the composition root, and the default registration SHALL use adapters that fail closed without a Live_Call.
 
-### Requirement 25: Scheduling timezone, daylight saving and stale content
-
-**User Story:** As the Owner, who works in California, I want my scheduled times to mean what I expect through daylight saving changes, and I want a missed post or a stale approval to wait for my decision instead of publishing something outdated.
-
-#### Acceptance Criteria
-
-1. THE Publishing_System SHALL default the Scheduling_Zone to the IANA identifier `America/Los_Angeles` and SHALL hold it as a validated, configurable option that rejects a value that is not a real IANA timezone identifier.
-2. WHEN the Owner enters a planned time, THE Approval_Service SHALL store both the Owner-entered local date and time with the Scheduling_Zone identifier and the resolved UTC instant in the Approval_Snapshot, and THE Scheduler SHALL use only the resolved UTC instant to decide when to act.
-3. IF the Owner-entered local date and time falls in a spring-forward gap in the Scheduling_Zone (a wall-clock time that does not exist), THEN THE Approval_Service SHALL reject the planned time and SHALL ask the Owner to choose a valid time, and SHALL NOT silently shift it to a different time.
-4. IF the Owner-entered local date and time falls in a fall-back overlap in the Scheduling_Zone (a wall-clock time that occurs twice), THEN THE Approval_Service SHALL require the Owner to choose the first or the second occurrence explicitly, defaulting the pre-selected choice to the first occurrence, and SHALL record which occurrence was resolved in the Approval_Snapshot.
-5. THE Publishing_System SHALL be tested against the United States spring-forward transition on 2027-03-14 and the fall-back transition on 2027-11-07 in the Scheduling_Zone.
-6. IF the application was not running at a job's planned time and the elapsed delay since the planned time exceeds the configured Missed_Post_Grace_Period when the process recovers, THEN THE Scheduler SHALL NOT publish that job automatically, SHALL set it to a status that displays as "Needs Owner decision: missed", and SHALL require the Owner to re-approve or reschedule it before it can run. The Missed_Post_Grace_Period default is 30 minutes and the allowed range is 0 to 6 hours, consistent with Requirement 14.5's late-start tolerance.
-7. WHEN the Publisher is about to make a content-creating call for an Approved snapshot whose source event's start time has already passed, THE Stale_Content_Policy SHALL block that call and SHALL require the Owner to explicitly re-approve before the Publisher proceeds.
-8. WHEN the Publisher is about to make a content-creating call for an Approved snapshot whose source availability snapshot is older than a configured staleness window, THE Stale_Content_Policy SHALL block that call and SHALL require the Owner to explicitly re-approve before the Publisher proceeds. The staleness window default is 24 hours and the allowed range is 1 to 168 hours.
-9. THE Stale_Content_Policy SHALL receive the current time only through TimeProvider and SHALL be a pure function of the snapshot, the current time and the configured windows.
-
 ### Requirement 24: Future features are excluded from the MVP
 
 **User Story:** As the Owner, I want clear boundaries, so that the MVP stays small and safe.
@@ -468,6 +487,70 @@ Hard constraints that apply to every requirement below:
 2. THE Publishing_System SHALL model the content type as an enumeration whose only enabled value in the MVP is SinglePhoto.
 3. IF a Draft with more than one photo is approved, THEN THE Approval_Service SHALL require the Owner to choose the single photo for each Destination.
 4. THE Publishing_System SHALL document, for each future feature, the permissions it needs and the prerequisite controlled test.
+5. THE Publishing_System SHALL document native Facebook scheduling as a future enhancement and SHALL NOT implement it or reserve an interface parameter for it in G2. (Owner decision 5)
+
+### Requirement 25: Scheduling timezone, daylight saving and missed posts
+
+**User Story:** As the Owner, who works in California, I want my scheduled times to mean what I expect through daylight saving changes, and I want a missed post to wait for my decision instead of publishing late.
+
+#### Acceptance Criteria
+
+1. THE Publishing_System SHALL default the Scheduling_Zone to the IANA identifier `America/Los_Angeles` and SHALL hold it as a validated, configurable option that rejects a value that is not a real IANA timezone identifier.
+2. WHEN the Owner enters a planned time, THE Approval_Service SHALL store both the Owner-entered local date and time with the Scheduling_Zone identifier and the resolved UTC instant in the Approval_Snapshot, and THE Scheduler SHALL use only the resolved UTC instant to decide when to act.
+3. IF the Owner-entered local date and time falls in a spring-forward gap in the Scheduling_Zone (a wall-clock time that does not exist), THEN THE Approval_Service SHALL reject the planned time and SHALL ask the Owner to choose a valid time, and SHALL NOT silently shift it to a different time.
+4. IF the Owner-entered local date and time falls in a fall-back overlap in the Scheduling_Zone (a wall-clock time that occurs twice), THEN THE Approval_Service SHALL require the Owner to choose the first or the second occurrence explicitly, defaulting the pre-selected choice to the first occurrence, and SHALL record which occurrence was resolved in the Approval_Snapshot.
+5. THE Publishing_System SHALL be tested against the United States spring-forward transition on 2027-03-14 and the fall-back transition on 2027-11-07 in the Scheduling_Zone.
+6. WHEN the delay since the Planned_Instant exceeds the Late_Start_Tolerance at the time the Scheduler considers the job, including after process recovery, THE Scheduler SHALL NOT publish the job automatically, SHALL set it to Held with the hold reason MissedPost displayed as "Needs Owner decision: missed", and SHALL require the Owner to re-approve or reschedule it before it can run.
+7. THE Publishing_System SHALL use the single option `SocialPublishing:LateStartToleranceMinutes` (Requirement 14.5) for both the late-start decision and the missed-post decision, and SHALL NOT define a second grace value.
+8. IF a job is inside the Late_Start_Tolerance and the Stale_Content_Policy reports the snapshot stale, THEN THE Publisher SHALL block the job, SHALL make no content-creating call, and SHALL require Owner re-approval, because stale-content checks take precedence over the Late_Start_Tolerance.
+9. WHEN the Owner re-approves or reschedules a MissedPost job, THE Approval_Service SHALL create a new Approval_Snapshot, because the planned time is part of the snapshot.
+
+### Requirement 26: Publication timing: nothing publishes before its planned instant
+
+**User Story:** As the Owner, I want neither platform to publish before the time I chose, so that an early container preparation on Instagram never causes an early post on either platform.
+
+#### Acceptance Criteria
+
+1. THE Publisher SHALL NOT make a call that publishes content for a Destination on either Platform before that Destination's Planned_Instant.
+2. THE Publishing_System SHALL evaluate Publication_Eligibility (both Platforms) separately from Container_Preparation_Eligibility (Instagram only), and a true Container_Preparation_Eligibility SHALL NOT make Publication_Eligibility true.
+3. WHEN the current time is inside the Instagram Container_Preparation_Window, THE Scheduler SHALL allow only container creation for the Instagram Destination and SHALL NOT claim, start or publish any Facebook Destination because of that window.
+4. WHEN an Instagram container is ready before the Planned_Instant, THE Publishing_System SHALL leave the Instagram Publish_Job Scheduled and SHALL publish the container only when Publication_Eligibility is true.
+5. THE Publisher SHALL re-evaluate Publication_Eligibility with TimeProvider immediately before each publishing call and SHALL NOT rely on an earlier Scheduler decision.
+6. WHEN the current time is one second before the Planned_Instant, THE Publisher SHALL make no publishing call for the Destination; WHEN the current time equals the Planned_Instant, THE Publisher SHALL be allowed to publish, subject to the other publishing checks; WHEN the current time is one second after the Planned_Instant and inside the Late_Start_Tolerance, THE Publisher SHALL be allowed to publish, subject to the other publishing checks.
+7. THE Publishing_System SHALL test criteria 26.1 to 26.6 for Facebook and for Instagram with a fake TimeProvider at one second before, exactly at and one second after the Planned_Instant, and SHALL include a test that Instagram container preparation inside its window does not trigger Facebook publication.
+
+### Requirement 27: Post intent and event-aware stale content
+
+**User Story:** As the Owner, I want an event announcement to expire when the event starts, a happening-now post to expire when the event ends, and a recap to stay valid, so that I can schedule posts during a market without publishing outdated content.
+
+#### Acceptance Criteria
+
+1. WHERE the Draft's SourceType is Event, THE Approval_Service SHALL require the Owner to confirm a Post_Intent of Announcement, HappeningNow or Recap, and SHALL show a suggestion based on the event timing (before the start: Announcement; between start and end: HappeningNow; after the end: Recap) without recording the suggestion as chosen.
+2. THE Publishing_System SHALL map the Post_Intent onto the planner's existing SocialTemplate and SocialSourceType values and SHALL NOT add a template or duplicate planner caption building. A Draft whose SourceType is not Event has no Post_Intent.
+3. WHEN the Publisher is about to make a content-creating call for an Announcement snapshot and the current time is at or after the event start, THE Stale_Content_Policy SHALL block the call and require Owner re-approval.
+4. WHEN the Publisher is about to make a content-creating call for a HappeningNow snapshot and the current time is at or after the event end, THE Stale_Content_Policy SHALL block the call and require Owner re-approval.
+5. THE Stale_Content_Policy SHALL NOT block a Recap snapshot because of the event start or end.
+6. WHILE an event is under way, THE Approval_Service SHALL allow the Owner to approve a HappeningNow post whose planned time is before the event end, SHALL reject an Announcement whose planned time is at or after the event start, and SHALL reject a HappeningNow post whose planned time is at or after the event end.
+7. WHEN the Publisher is about to make a content-creating call for a snapshot whose availability snapshot is older than the staleness window, THE Stale_Content_Policy SHALL block the call and require Owner re-approval. THE Publishing_System SHALL use the planner's existing `SocialPlanner:StockFreshnessHours` as the staleness window (default 24 hours, allowed range 1 to 168 hours), so that a Product Restock post keeps its availability-based stale rule.
+8. THE Publishing_System SHALL resolve the event start and end from the local times and timezone in `SocialPublicFacts` to UTC instants using the planner's event-zone lookup (the event's zone, then the business zone, then UTC), and WHERE the event end is absent SHALL use the end of the local calendar day of the event start.
+9. WHEN the Stale_Content_Policy blocks a job, THE Publisher SHALL set the job to Held with the hold reason StaleContent naming the rule that applied, SHALL write an Audit_Log entry, and SHALL make no Live_Call.
+10. THE Stale_Content_Policy SHALL receive the current time only through TimeProvider and SHALL be a pure function of the snapshot, the Post_Intent, the resolved event instants, the current time and the staleness window.
+
+### Requirement 28: Retention, publishing evidence and prepared-image purge
+
+**User Story:** As the Owner, I want old prepared images cleaned up without losing the proof of what was published, so that storage stays small and my records stay complete.
+
+#### Acceptance Criteria
+
+1. THE Publishing_System SHALL retain redacted publishing audit history indefinitely by default.
+2. THE Prepared_Image_Purger SHALL delete the stored bytes of a Prepared_Image only after the retention period has passed since the terminal publication or cancellation of every Publish_Job that uses it. The retention period is the option `SocialPublishing:PreparedImageRetentionDays`, default 30 and allowed range 1 to 3650. Published and Cancelled are terminal; Failed is not terminal until the Owner cancels the job.
+3. THE Prepared_Image_Purger SHALL NOT delete a Prepared_Image that is referenced by a Pending approval, an Approved approval with a non-terminal Publish_Job, an active Publish_Job (Scheduled, Preparing, Publishing or Held), a retry, a Publish_Job in PublishingOutcomeUnknown, an unexpired Delivery_URL, or another retained dependency.
+4. THE Prepared_Image_Purger SHALL delete only Prepared_Image bytes in the prepared-image store and SHALL NOT delete or modify an original photograph in the planner photo store or media library.
+5. WHEN a Prepared_Image is purged, THE Publishing_System SHALL keep the Publishing_Evidence unchanged, including the image checksum, width, height, size in bytes and the remote identifiers and URL.
+6. THE Publishing_System SHALL record purging as a nullable purged-at state on the Prepared_Image record, SHALL NOT delete the record, SHALL use restrict-delete relationships with no cascade delete, and SHALL NOT make the Publishing_Evidence depend on a foreign key to the Prepared_Image file record.
+7. THE Prepared_Image_Purger SHALL run on a configured interval, SHALL re-check the references of each image immediately before deleting it, SHALL set the purged-at state only after the bytes are deleted, and SHALL leave the record unpurged for a later retry when deletion fails.
+8. WHEN a Delivery_URL is requested for a purged Prepared_Image, THE Media_Delivery SHALL respond 404 as Requirement 11.4 states.
+9. THE Publishing_System SHALL test the purge decision with pure unit and property tests, and SHALL test the foreign-key, trigger and purge-state behavior against real SQL Server.
 
 ## G1 Condition Traceability
 
@@ -480,20 +563,24 @@ Hard constraints that apply to every requirement below:
 | F5, I9, Q8 Token renewal and longer-lived token | 5.1 to 5.11 |
 | F6, I9, Q4 Page Publishing Authorization and two-factor | 15.8, 20.1 to 20.3 |
 | I1, Q11 Publishing limit | 16.1 to 16.6 |
-| I2 Instagram image preparation | 10.1 to 10.9 |
-| I3 Public image URL | 11.1 to 11.12 |
-| I4, Q9 Scheduling | 14.1 to 14.10 |
-| I5, Q5 Token type | 22.1, 22.2 |
+| I2 Instagram image preparation | 10.1 to 10.13 |
+| I3 Public image URL | 11.1 to 11.12, 28.8 |
+| I4, Q9 Scheduling (application-side for G2 and G3; native Facebook scheduling is a future enhancement) | 14.1 to 14.10, 24.5, 26.1 to 26.7 |
+| I5, Q5 Token type accepted for publishing: UNRESOLVED until a separately authorized controlled test (G3); task 7.6 verifies exchange and read access only | 22.1, 22.2, 22.7 |
 | I6, Q3 Business versus Creator | 3.12, 20.1 |
 | I8, Q6 `ads_management`, `ads_read` | 8.2, 8.5 |
-| I10, Q12 Page link and final route | 3.1, 3.2, 6.10 |
-| Q14 Production token store | 4.1 to 4.4, 4.10 |
+| I10, Q12 Page link and final route (Instagram route provisional) | 3.1, 3.2, 3.13, 6.10 |
+| Q14 Production token store, certificate protection and recovery | 4.1 to 4.22 |
 | Server-side eligibility diagnostic | 7.1 to 7.9 |
 | Controlled test per content type | 22.3 to 22.6, 24.4 |
-| Duplicate-post risk and partial success | 15.4, 15.5, 17.1 to 17.16 |
-| Token storage architecture and recovery rehearsal (Owner decision 1) | 4.1 to 4.15 |
-| Error code set for distinct business failures (Owner decision 2) | 16.1 to 16.6, 17.7, design Error Handling table |
-| Image processing package gate and policy (Owner decision 3) | 9.1 to 9.6, 10.1 to 10.9 |
-| Meta-publishes-but-times-out and per-platform independence (Owner decision 4) | 17.2, 17.3, 17.16 |
-| Scheduling timezone, DST and stale content (Owner decision 5) | 25.1 to 25.9 |
-| No live call without authorization | 1.8, 1.9, 4.10, 6.8, 7.8, 8.7, 22.3 to 22.6 |
+| Duplicate-post risk and partial success | 15.4, 15.5, 17.1 to 17.21 |
+| Token storage architecture and recovery rehearsal (Owner decisions 1 and 7) | 4.1 to 4.22 |
+| Error code set for distinct business failures (earlier Owner decision 2) | 16.1 to 16.6, 17.7, design Error Handling table |
+| Image processing package gate and policy (earlier Owner decision 3) and Owner-confirmed remediation (2026-12-13 decision 6) | 9.1 to 9.6, 10.1 to 10.13, 12.14 |
+| Meta-publishes-but-times-out and per-platform independence (earlier Owner decision 4) | 17.2, 17.3, 17.16 |
+| Scheduling timezone, DST, missed posts (single Late_Start_Tolerance, 2026-12-13 decision 2) | 14.5, 25.1 to 25.9 |
+| Event-aware stale content and post intent (correction B) | 13.3, 13.11, 27.1 to 27.10 |
+| No early publishing (correction A) | 14.1, 15.1, 26.1 to 26.7 |
+| Lease takeover and fencing (correction E) | 17.13, 17.17 to 17.21 |
+| Retention, evidence and purge (2026-12-13 decision 4) | 12.15, 18.6, 28.1 to 28.9 |
+| No live call without authorization | 1.8, 1.9, 4.10, 6.8, 7.8, 8.7, 22.3 to 22.7 |

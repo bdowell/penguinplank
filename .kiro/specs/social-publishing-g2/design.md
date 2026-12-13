@@ -23,17 +23,23 @@ Code is C# on .NET 10 in the existing layers, in a `Publishing` sub-namespace of
 
 | # | Decision | Rationale | Alternative and when to revisit |
 |---|---|---|---|
-| D1 | Instagram route: Instagram API with Facebook Login (host `graph.facebook.com`), provisional, isolated in a `MetaRoutePolicy` object. | G1 decision record. One Meta app, one login, serves both platforms, and the Page link was observed. | Instagram Login route (refreshable tokens, no Page link). A second `MetaRoutePolicy` implementation switches it with no Domain or Application change. Final choice after Page discovery and the token-type test (Req 6.10, 22.1). |
+| D1 | Instagram route: Instagram API with Facebook Login (host `graph.facebook.com`), retained as PROVISIONAL by Owner decision 3 (2026-12-13) and isolated in a `MetaRoutePolicy` object. It is not finalized until Page discovery and the publishing-token requirements are resolved by Owner-authorized evidence. | G1 decision record. One Meta app, one login, serves both platforms, and the Page link was observed. | Instagram Login route (refreshable tokens, no Page link). A second `MetaRoutePolicy` implementation switches it with no Domain or Application change. Final choice after Page discovery and the token-type test (Req 6.10, 22.1). |
 | D2 | MVP content type is a single photo only, held in a `PublishContentType` enum with one enabled value. | Req 24. Reels, carousels, video and Stories stay future features. | Add enum values and gates per content type, each after an Owner-approved controlled test. |
-| D3 | Scheduling is application-side for both platforms. | One path, one cancel and edit behavior, the approved snapshot is the only thing sent, and Meta documents no native Instagram scheduling. Facebook native scheduling needs a second reconciliation read (scheduled posts) and was not verified in development mode. | `IFacebookGateway` has a `PublishPhotoAsync` request with an optional scheduled time (unused in the MVP), so native Facebook scheduling can be added later without changing Domain. Costs: the post depends on the app running at the slot, mitigated by late-start tolerance and Held jobs. |
+| D3 | Scheduling is application-side for both platforms in G2 and G3 (Owner decision 5, 2026-12-13). | One path, one cancel and edit behavior, the approved snapshot is the only thing sent, and Meta documents no native Instagram scheduling. Facebook native scheduling needs a second reconciliation read (scheduled posts) and was not verified in development mode. | Native Facebook scheduling is a future enhancement with its own specification. G2 has no scheduled-time parameter, no optional seam and no scheduled-posts read in `IFacebookGateway`. Costs: the post depends on the app running at the slot, mitigated by the single Late_Start_Tolerance and Held jobs. |
 | D4 | Facebook media is uploaded as file bytes by the application (no public URL). Instagram media uses a time-limited public Delivery_URL. | The Page photos endpoint accepts a file attachment. Instagram has no local image upload (G1). Public exposure is limited to Instagram. | If a controlled upload shows Facebook rejects an attachment or requires a URL, Facebook can use the same Delivery_URL (Req 11 already supports it). |
-| D5 | Token store: application-layer encrypted storage in a `MetaConnections` row. Ciphertext comes from ASP.NET Core Data Protection with a dedicated purpose string (`"PenguinPlank.SocialPublishing.MetaTokens.v1"`). The key ring is persisted to a protected directory outside the database and outside source control (for example `D:\PenguinPlank\keys\social-publishing`, parallel to the existing `FileStore:RootPath` convention), with a stable Data Protection application name so the ring survives restarts and redeploys. The directory's ACL grants access only to the service account that runs the API. Hidden behind `ITokenVault`. | The app already registers Data Protection (`ServiceCollectionExtensions.AddDataProtection()` for Identity tokens); this adds a second, dedicated key ring rather than sharing Identity's, so revoking or rotating Meta-token keys cannot affect login tokens. Ciphertext in the database with the key held elsewhere meets Req 4.1 to 4.4. A database backup alone does not reveal tokens. | See "Key protection mechanism" below for the DPAPI vs DPAPI-NG vs certificate choice, listed as an open decision. Environment variables or a host secret store fit behind `ITokenVault` unchanged if the Owner prefers them later. |
+| D5 | Token store: application-layer encrypted storage in a `MetaConnections` row. Ciphertext comes from ASP.NET Core Data Protection with a dedicated purpose string (`"PenguinPlank.SocialPublishing.MetaTokens.v1"`). The key ring is persisted to a protected directory outside the database and outside source control (for example `D:\PenguinPlank\keys\social-publishing`, parallel to the existing `FileStore:RootPath` convention), with a stable Data Protection application name. The key ring is protected with `ProtectKeysWithCertificate` using a DEDICATED Windows certificate for Data Protection (Owner decision 1, 2026-12-13); the HTTPS/TLS certificate is never reused. Private-key access is restricted to the application service identity and authorized recovery administrators. Previous certificates stay configured through `UnprotectKeysWithAnyCertificate` so older keys remain readable after the certificate itself is rotated. Recovery needs BOTH the encrypted key-ring files AND the certificate with its private key. Hidden behind `ITokenVault`. | The app already registers Data Protection (`ServiceCollectionExtensions.AddDataProtection()` for Identity tokens); this adds a second, dedicated key ring built through its own `DataProtectionProvider`, so rotating or revoking Meta-token keys cannot affect login tokens. A certificate travels with a PFX export to a rebuilt host and needs no domain or machine identity. Ciphertext in the database with the key held elsewhere meets Req 4.1 to 4.4. A database backup alone does not reveal tokens, and a key-ring copy alone cannot decrypt anything. | See "Key protection mechanism" below: DPAPI and DPAPI-NG were considered and rejected. Environment variables or a host secret store would fit behind `ITokenVault` unchanged, but the Owner has decided on certificate protection. |
 | D6 | Page token acquisition uses the configured Page ID and an ordered strategy list. The production route never depends on `me/accounts`. | G1 open item: `me/accounts` returned empty. Req 6. | If the investigation finds a confirmed cause, the strategy order is reordered by configuration. |
 | D7 | Duplicate prevention is a state machine plus a database claim with a lease that expires. An uncertain publish becomes `PublishingOutcomeUnknown`, never `Failed`. The remote ID is stored in its own committed write before anything else, and the attempt record is written before the content-creating call, so a crash after the call still leaves a durable trace of the attempt. | G1 "Duplicate-post risk on retry". Meta documents no idempotency key. This design treats "Meta published successfully but the application timed out before confirmation" as the central risk: every uncertain outcome becomes `PublishingOutcomeUnknown` and is never auto-retried as a content-creating call (Req 17.2, 17.3, 17.10). | None. This is the safe default. |
 | D8 | New `ErrorCode` members are appended after the existing `OrderItemInProduction = 31` (not renumbered): see the error code table below. | The existing codes do not express these distinct business failures with distinct recovery actions. Appending is additive and preserves every existing numeric value. The ProblemDetails mapping and a pinning regression test for existing values are updated in the same task. | Reuse `Validation` with a message prefix. Rejected because callers could not branch on it in tests, and recovery differs per failure. |
 | D9 | Immutability of approval snapshots and append-only audit rows is enforced twice: no update method in code, and SQL triggers that reject UPDATE and DELETE on the protected columns (the repo already uses ledger triggers). | Req 12.3, 18.3. | None. |
 | D10 | Scheduling resolves an Owner-entered local date/time plus the `Scheduling_Zone` IANA id to a UTC instant using `TimeZoneInfo`, the same pattern `LocalDateConverter.ToStoredInstant` already uses (`src/PenguinPlank.Domain/Common/LocalDateConverter.cs`), which defines `BusinessTimeZoneId = "America/Los_Angeles"` and already resolves spring-forward and fall-back per `TimeZoneInfo` rules for Event and Market scheduling. | Reusing a tested converter keeps one DST policy in the codebase, and .NET 10's `TimeZoneInfo` reads OS/ICU tzdata, so Windows production and Linux CI resolve the same IANA id the same way. | A dedicated `SocialPublishing:SchedulingZone` option (default `America/Los_Angeles`) is bound separately from `BusinessTimeZoneId`, because a future multi-channel Owner could want a different scheduling zone than the storefront's business zone even though both default to the same value today. |
-| D11 | Image processing uses SkiaSharp behind `IImageTransformer`, added only in the Owner-gated task 10.5 after the license, version, native-dependency and CI-compatibility check in that task passes. | Owner decision: SkiaSharp selected. MIT license, actively maintained, documented native-asset auto-inclusion for Windows, explicit Linux packages available for CI. See "Image processing package gate" below. | No image library (would force rejecting every non-ready source); a Windows-only imaging API (unsuitable because CI runs on `ubuntu-latest`); a different cross-platform library (not evaluated because SkiaSharp is the Owner's selection). |
+| D11 | Image processing uses SkiaSharp behind `IImageTransformer`, added only in the Owner-gated task 3.2 after the license, version, native-dependency and CI-compatibility check in that task passes. | Owner decision: SkiaSharp selected. MIT license, actively maintained, documented native-asset auto-inclusion for Windows, explicit Linux packages available for CI. See "Image processing package gate" below. | No image library (would force rejecting every non-ready source); a Windows-only imaging API (unsuitable because CI runs on `ubuntu-latest`); a different cross-platform library (not evaluated because SkiaSharp is the Owner's selection). |
+| D12 | Publication eligibility and Instagram container preparation eligibility are two separate pure policies. Neither platform publishes before `PlannedAtUtc`. An Instagram container may be created inside its lead window, and the job then stays `Scheduled` until the planned instant. | Correction A. The earlier design claimed the job at `planned - lead window` and ran it, so a single "due" test could start Facebook early. Two policies and two scheduler queries remove that coupling. The Publisher re-checks eligibility itself immediately before the publishing call. | None. This is a safety rule. |
+| D13 | `PostIntent` (Announcement, HappeningNow, Recap) is chosen by the Owner at approval time and lives in the `ApprovalSnapshot`, not on `SocialDraft`. It applies only when `SocialDraft.SourceType` is `Event`. Stale rules: Announcement stale at event start, HappeningNow stale at event end, Recap has no event expiration, Product Restock stays availability based. | Correction B. Keeping intent in the snapshot leaves the merged planner schema and templates untouched and makes an intent change a new approval. Existing `SocialFactsComparer` and `SocialPublicFacts` already detect event detail changes, so invalidation reuses them. | Add an intent column to `SocialDraft` later if the Owner wants to set intent while editing the draft. That is a planner schema change and is not in G2. |
+| D14 | Out-of-range images are never changed automatically. The Owner chooses crop (with preview), padding (with a selected background colour) or a replacement photograph, with nothing pre-selected, and confirms the final preview. A `PreparedImage` is stored only after confirmation and is bound into the snapshot by its checksum. | Owner decision 6. Silent cropping or letterboxing changes the composition without the Owner seeing it. Preparation is deterministic, so the server can re-render the confirmed preview and compare checksums. | A default suggestion could be added only by a new Owner decision. |
+| D15 | Retention: redacted audit history is kept indefinitely. `PreparedImage` bytes are deleted by a purge job 30 days (configurable) after terminal publication or cancellation, only when no retained dependency references the image. The `PreparedImage` row is never deleted; it gets a nullable `PurgedAtUtc`. `PublishEvidence` stores checksum, dimensions, size and remote identifiers and has no foreign key to `PreparedImages`. | Owner decision 4. Evidence must outlive the file. A soft purged-at state with restrict-delete relationships means no cascade can remove evidence, and the reference check runs again immediately before each delete. | Hard-delete purged rows later only if an Owner decision says so; evidence would still survive. |
+| D16 | Lease takeover never repeats a potentially successful publication. Each claim increments a `FencingToken`; every outcome write is conditional on the token and attempt id. A lease that expires while a publish call is outstanding or unknown turns the attempt into `PublishingOutcomeUnknown` and sends it to the Reconciler. | Correction E. A timeout-based lease cannot tell a dead worker from a slow one, and a slow worker may already have published. | A longer lease reduces takeovers but cannot remove the case. |
+| D17 | One option, `SocialPublishing:LateStartToleranceMinutes` (default 30, 0 to 360), governs both late start and missed-post recovery. Stale-content checks take precedence over it. | Owner decision 2. Both rules answer "how late is too late to publish automatically". Splitting them would create two numbers that could contradict each other, and no reason to split was found. | Split only if experience shows a stuck publish retry needs a different tolerance from a missed slot. |
 
 ## Architecture
 
@@ -107,32 +113,46 @@ The hosted scheduler follows the repo's existing pattern (`IntegrationWorkerHost
 |---|---|
 | `PublishingPlatform` (Facebook, Instagram), `PublishContentType` (SinglePhoto), `ApprovalState` (Pending, Approved, Invalidated, Withdrawn), `PublishStatus` (Scheduled, Preparing, Publishing, Published, Failed, PublishingOutcomeUnknown, Held, Cancelled), `ConnectionState` (NotConnected, Active, NeedsRenewal, NeedsAttention) | Enums stored as strings. |
 | `PublishingGatePolicy.Evaluate(PublishingFlags flags, bool diagnosticRequested)` | Returns `Allowed` or a denial naming the option. Publishing is allowed only when `PublishingEnabled` is true. Contains no Meta app mode logic. |
-| `ApprovalContent` (record) | Platform, caption, `PreparedImageRef` (id and SHA-256), planned time (UTC), source type and id, acknowledged warning codes. |
+| `PostIntent` (Announcement, HappeningNow, Recap) and `PostIntentMapper` | Pure. `Applies(SocialSourceType)` is true only for `Event`. `Suggest(eventStartUtc, eventEndUtc, now)` returns a suggestion shown to the Owner (before start: Announcement; during: HappeningNow; after end: Recap) and is never recorded as chosen. It reads the planner's existing `SocialSourceType` and `SocialTemplate` and adds no template. |
+| `ApprovalContent` (record) | Platform, caption, `PreparedImageRef` (id and SHA-256), planned time (UTC), source type and id, `PostIntent?`, acknowledged warning codes, and the confirmed `ImageRemediation` (kind, parameters, confirmed-at). |
 | `ApprovalContentHasher.Hash(ApprovalContent)` | Deterministic SHA-256 over a canonical, length-prefixed encoding. Equal content gives equal hash. Any single field change gives a different hash. |
 | `ApprovalSnapshot` | `ApprovalContent` + `ContentHash` + approval metadata. No mutator. Constructed only by `ApprovalSnapshot.Create`, which computes the hash. |
-| `InvalidationFingerprint` (record) | The values of the draft and facts that the approval depends on: the platform's caption, ordered photo ids with checksums, planned date, channel, `SocialPublicFacts` (the closed allowlist), source-exists flag. |
-| `ApprovalInvalidationPolicy.Evaluate(ApprovalState state, InvalidationFingerprint approved, InvalidationFingerprint current)` | Returns `Valid` or `Invalidated(trigger)` where trigger is one of CaptionEdited, PhotosChanged, PlannedDateChanged, ChannelChanged, AvailabilityChanged, EventDetailsChanged, ProductDetailsChanged, StageChanged, SourceMissing. A state of Invalidated, Withdrawn or a published job is returned unchanged. Pure. |
+| `InvalidationFingerprint` (record) | The values of the draft and facts that the approval depends on: the platform's caption, ordered photo ids with checksums, planned date, channel, the `SocialPublicFacts` saved at approval (the closed allowlist, REUSED unchanged), source-exists flag. |
+| `ApprovalInvalidationPolicy.Evaluate(ApprovalState state, InvalidationFingerprint approved, InvalidationFingerprint current)` | Returns `Valid` or `Invalidated(trigger)` where trigger is one of CaptionEdited, PhotosChanged, PlannedDateChanged, ChannelChanged, AvailabilityChanged, EventDetailsChanged, ProductDetailsChanged, StageChanged, SourceMissing. The fact-based triggers are derived by calling the existing `SocialFactsComparer.Compare` and mapping its `SocialWarningCode` values (EventNameChanged, EventDateChanged, EventHoursChanged including timezone, EventLocationChanged to EventDetailsChanged; ProductNameChanged and StorefrontUrlChanged to ProductDetailsChanged; StageChanged; AvailabilityChanged; SourceMissing). No comparison logic is duplicated. A state of Invalidated, Withdrawn or a published job is returned unchanged. Pure. |
 | `PublishStatusMachine.Apply(PublishStatus current, PublishEvent evt)` | Returns `Result<PublishStatus>`. The allowed transition table is below. Any other pair returns `IllegalStateTransition`. |
 | `PublishRetryPolicy.Decide(IReadOnlyList<PublishAttemptRecord> attempts, AttemptOutcome last, int maxAttempts)` | Returns `RetryDecision`: `RetryNow(backoff step)`, `Reconcile`, `GiveUp`, `AlreadyPublished`. A retry of a content-creating call is only `RetryNow` when the last outcome is `NoRemoteIdReturned` for container creation or a pre-send failure. Any outcome where Meta may have accepted the call decides `Reconcile`. |
 | `ReconciliationMatcher.Match(ApprovalSnapshot, PublishAttemptRecord, IReadOnlyList<RemotePost>)` | Returns `Matched(remoteId, url)`, `NoMatch` or `Ambiguous`. Match by stored remote ID first, otherwise by caption hash within the attempt time window. Two candidates is `Ambiguous`. |
-| `InstagramImagePolicy.Check(ImageFacts facts, InstagramImageLimits limits)` | Checks format (standard JPEG, not MPO or JPS), size at most 8 MB, width 320 to 1440 and aspect ratio 4:5 to 1.91:1. Returns the list of violated limits. `PlanTransform(ImageFacts, limits)` returns the target width and crop box that satisfies the limits, or a rejection. The numbers are values of `InstagramImageLimits`, bound from options with the G1 defaults. |
+| `InstagramImagePolicy.Check(ImageFacts facts, InstagramImageLimits limits)` | Checks format (standard JPEG, not MPO or JPS), size at most 8 MB, width 320 to 1440 and aspect ratio 4:5 to 1.91:1. Returns the list of violated limits. The numbers are values of `InstagramImageLimits`, bound from options with the G1 defaults. |
+| `ImageRemediationPolicy` | `OfferChoices(ImageFacts, limits)` returns exactly Crop, Pad and Replace for an out-of-range image, none flagged as selected, and returns no choice for an in-range image. `PlanCrop(ImageFacts, CropBox, limits)` and `PlanPad(ImageFacts, BackgroundColor, limits)` validate Owner-supplied parameters and return a `TransformPlan` whose output satisfies `Check`, or a rejection naming the violated limit. There is no method that picks parameters for the Owner. An aspect-preserving downscale to the allowed width is part of every plan and does not change composition. |
 | `FacebookImagePolicy.Check(ImageFacts, FacebookImageLimits)` | Applies the configured limits. Each limit is nullable; a null limit is "unverified" and the result carries `Unverified` notes. |
 | `TokenExpiryPolicy.Evaluate(DateTimeOffset? expiresAtUtc, bool lastValidityKnownInvalid, DateTimeOffset now, TimeSpan warningWindow)` | Returns `Active`, `ActiveWarning(daysLeft)` or `NeedsRenewal`. Meta data-access expiry is a separate input that is not used for this decision. |
-| `ScheduleWindowPolicy` | `ContainerCreateAt(plannedUtc, leadWindow)`, `IsLate(now, plannedUtc, tolerance)`, `CanCreateContainer(now, plannedUtc, leadWindow)`. Container creation is never earlier than 24 hours before the planned publish and never earlier than the lead window. |
+| `PublicationEligibilityPolicy.Evaluate(DateTimeOffset plannedUtc, DateTimeOffset now)` | Returns `Eligible` only when `now >= plannedUtc`, for both platforms. Pure. It knows nothing about containers or leads. |
+| `ContainerPreparationPolicy.Evaluate(PublishingPlatform platform, DateTimeOffset plannedUtc, DateTimeOffset now, TimeSpan leadWindow)` | Instagram only: `Eligible` when `plannedUtc - leadWindow <= now < plannedUtc` and `plannedUtc - now` is at most 24 hours; always `NotApplicable` for Facebook. A result of `Eligible` never implies publication eligibility. Pure. |
+| `ScheduleWindowPolicy.IsLate(now, plannedUtc, tolerance)` | True when `now - plannedUtc` exceeds the single `LateStartToleranceMinutes` value. It is the only lateness rule; there is no second grace value. |
 | `PublishQuotaPolicy.Evaluate(int quotaUsage, int quotaTotal, DateTimeOffset resetsAtUtc)` | Returns `Available(remaining)` or `Exhausted(resetsAtUtc)`. No constant 50 or 100. |
 | `DeliveryUrlPolicy` | `ExpiresAt(issuedAt, window)`, `IsServable(link, now)`. |
 | `PublishingRedactor` | Extends the behavior of `SyncErrorRedactor`: removes `access_token`, `input_token`, `fb_exchange_token`, `client_secret` and `code` query values, bearer values, strings starting `EAA` or `IG` followed by 20 or more characters, and any long opaque string; strips URLs down to scheme and host. Pure. |
-| `ApprovalReadiness.Check(...)` | Pure pre-approval check: one chosen photo, caption non-empty and within platform caption length, planned time at least the lead time ahead, every current warning acknowledged. Returns a list of violations. |
+| `ApprovalReadiness.Check(...)` | Pure pre-approval check: one chosen photo, caption non-empty and within platform caption length, planned time at least the lead time ahead, every current warning acknowledged, the final prepared image confirmed by the Owner, a `PostIntent` chosen when the source is an event, and a planned time that is not already stale for that intent (an Announcement planned at or after event start, or a HappeningNow post planned at or after event end, is a violation). Returns a list of violations. |
+| `StaleContentPolicy.Evaluate(ApprovalSnapshot, EventInstants?, DateTimeOffset now, TimeSpan availabilityStalenessWindow)` | Returns `Fresh` or `Stale(rule)`. Rules: `AnnouncementEventStarted` when intent is Announcement and `now >= eventStartUtc`; `HappeningNowEventEnded` when intent is HappeningNow and `now >= eventEndUtc`; `AvailabilityAged` when the snapshot's availability snapshot is older than the window. A Recap and a snapshot with no intent are never stale because of event times. Pure. |
+| `SchedulingZoneResolver` | Resolves an Owner-entered local date and time plus the zone id to UTC, rejecting a spring-forward gap and requiring an explicit first or second occurrence for a fall-back overlap, using the `TimeZoneInfo` approach of `LocalDateConverter.ToStoredInstant`. |
+| `AttemptTakeoverPolicy.Decide(PublishAttemptRecord attempt, DateTimeOffset leaseExpiresUtc, DateTimeOffset now)` | Returns `LeaseHeld`, `ReRunSafe` (no publish call was started; at most a container creation was outstanding) or `OutcomeUnknown` (a Facebook photo post or an Instagram container publish was started and has no recorded outcome). Never returns a result that permits a second publish call for an `OutcomeUnknown` attempt. Pure. |
+| `FencingPolicy.Accept(long jobFencingToken, Guid jobAttemptId, long suppliedToken, Guid suppliedAttemptId)` | True only when both values equal the job's current values. Used by the store's conditional update and by the unit tests. |
+| `PreparedImagePurgePolicy.Evaluate(PreparedImageFacts image, IReadOnlyList<ImageReference> references, DateTimeOffset now, TimeSpan retention)` | Returns `Purgeable` or `Retained(reason)`. Purgeable only when the image is not already purged, every referencing job is terminal (Published or Cancelled), the latest terminal time plus retention is at or before `now`, and no reference is a Pending approval, an active job, a retry, a `PublishingOutcomeUnknown` job, an unexpired delivery link or another retained dependency. Pure. |
+| `PublishEvidence` (record) | Approval id, image SHA-256, width, height, size in bytes, remote container id, remote media or post id, post URL, published-at. No reference to the prepared-image record. |
 
 #### Publish status transition table
 
 | From | Event | To |
 |---|---|---|
 | Held | Resume (Owner confirmed, connection Active, planned time not passed) | Scheduled |
-| Scheduled | Claim | Preparing |
-| Scheduled | Hold (connection NeedsRenewal, quota, disabled flag) | Held |
+| Scheduled | ClaimForPreparation (Instagram only, inside the container preparation window, before the planned instant) | Preparing |
+| Scheduled | ClaimForPublish (planned instant reached, within the late-start tolerance) | Preparing |
+| Scheduled | Hold (connection NeedsRenewal, quota, disabled flag, MissedPost, StaleContent) | Held |
 | Scheduled | Cancel | Cancelled |
-| Preparing | ContainerReady or UploadStarted | Publishing |
+| Preparing | ContainerReady (Instagram container id committed; the claim is released) | Scheduled |
+| Preparing | PublishStarted (planned instant reached; the publishing call is about to be sent) | Publishing |
+| Preparing | LeaseExpiredReRunSafe (no publish call was started) | Scheduled |
+| Publishing | LeaseExpiredOutcomeUnknown (a publish call was started and has no recorded outcome) | PublishingOutcomeUnknown |
 | Preparing | PermanentFailure | Failed |
 | Preparing | Hold | Held |
 | Preparing | Invalidated | Held |
@@ -147,6 +167,8 @@ The hosted scheduler follows the repo's existing pattern (`IntegrationWorkerHost
 | Failed | Cancel | Cancelled |
 | Published, Cancelled | any | rejected |
 
+The status machine has no clock. `PublishStarted` is applied only after `PublicationEligibilityPolicy` returns `Eligible`, and `ClaimForPreparation` only after `ContainerPreparationPolicy` returns `Eligible`; the Publisher and Scheduler make those checks with `TimeProvider`, and the Publisher repeats the publication check itself immediately before the call. Hold reasons `MissedPost` and `StaleContent` are values of `HoldReason`, not new statuses; the Web client displays `MissedPost` as "Needs Owner decision: missed".
+
 `Invalidated` is an `ApprovalState`, not a `PublishStatus`. An invalidated approval holds its job, and the job cannot leave Held until a new approval replaces it, at which point the old job is Cancelled.
 
 ### Application (use cases and ports)
@@ -155,28 +177,29 @@ Every use case takes an `ActorContext` and returns `Result` or `Result<T>`. Ever
 
 | Item | Detail |
 |---|---|
-| `SocialPublishingOptions` | `PublishingEnabled` (false), `LiveModeApproved` (false), `DiagnosticEnabled` (false), `FacebookPageId`, `GraphApiVersion` (default `v27.0`, matches G1), `RoutePolicy` (FacebookLogin), `TokenWarningDays` (7, range 1 to 30), `MinimumLeadMinutes` (15, 10 to 1440), `ContainerLeadMinutes` (15, 5 to 360), `LateStartToleranceMinutes` (30, 0 to 360), `DeliveryWindowMinutes` (120, 10 to 1440), `MaxAttempts` (3, 1 to 10), `Backoff` (reuses `RetryBackoffOptions`), `InstagramLimits` (G1 defaults), `FacebookLimits` (nullable, unverified), `ClaimTimeoutMinutes` (10, 2 to 60), `SchedulerPollSeconds` (30, 5 to 300). `Validate()` returns `Result`; the composition root fails startup on failure. Secrets are not options: the app ID and app secret come from `ISecretSource` (see below). |
+| `SocialPublishingOptions` | `PublishingEnabled` (false), `LiveModeApproved` (false), `DiagnosticEnabled` (false), `FacebookPageId`, `GraphApiVersion` (default `v27.0`, matches G1), `RoutePolicy` (FacebookLogin), `TokenWarningDays` (7, range 1 to 30), `MinimumLeadMinutes` (15, 10 to 1440), `ContainerLeadMinutes` (15, 5 to 360), `LateStartToleranceMinutes` (30, 0 to 360; the single value for late start AND missed-post recovery), `SchedulingZone` (`America/Los_Angeles`, validated IANA id), `DeliveryWindowMinutes` (120, 10 to 1440), `MaxAttempts` (3, 1 to 10), `Backoff` (reuses `RetryBackoffOptions`), `InstagramLimits` (G1 defaults), `FacebookLimits` (nullable, unverified), `LeaseMinutes` (10, 2 to 60; the claim lease), `SchedulerPollSeconds` (30, 5 to 300), `PreparedImageRetentionDays` (30, 1 to 3650), `PreparedImagePurgeIntervalHours` (24, 1 to 168), and the nested `DataProtection` section: `CertificateThumbprint`, `CertificateStoreLocation` (`LocalMachine`), `CertificateStoreName` (`My`), `PreviousCertificateThumbprints` (list), `CertificateExpiryWarningDays` (60, 7 to 365), `KeyRingPath`, `ApplicationName`. The availability staleness window is not a new option: it is the planner's existing `SocialPlanner:StockFreshnessHours`. `Validate()` returns `Result`; the composition root fails startup on failure. Secrets are not options: the app ID and app secret come from `ISecretSource` (see below). |
 | `ISecretSource` | `GetAppSecretAsync(ct)`, `GetAppIdAsync(ct)`. The implementation reads host-protected configuration. Never an options property that is bound from `appsettings` committed to Git. |
 | `MetaRoutePolicy` | Host, permission names (MVP set), token type, renewal approach. `FacebookLoginRoutePolicy` is provisional; `InstagramLoginRoutePolicy` is a candidate. |
 | `IMetaConnectGateway` | `BuildAuthorizationUrl(state, redirectUri, scopes)`, `ExchangeCodeAsync(code, redirectUri, ct)`, `ExchangeForLongLivedAsync(shortLived, ct)`, `RefreshAsync(token, ct)` (Instagram Login route only). Returns `Result<TokenGrant>` where `TokenGrant` has the token value (never logged), type, expiry, granted scopes. |
 | `IMetaTokenInspector` | `InspectAsync(token, ct)` returns `TokenFacts`: type, validity, expiry, data-access expiry, scopes, granular scope target counts. `GetGrantedPermissionsAsync(token, ct)`. |
 | `IMetaPageGateway` | `LookupPageAsync(pageId, token, ct)`, `ListAccountsAsync(token, ct)`, `ListBusinessPagesAsync(businessId, token, ct)` (owned and client), `GetPageTokenAsync(pageId, token, ct)`, `GetPageTasksAsync(pageId, pageToken, ct)`, `GetLinkedInstagramAccountAsync(pageId, token, ct)`. Returns facts only, never raw responses. |
-| `IFacebookGateway` | `PublishPhotoAsync(pageId, pageToken, FacebookPhotoRequest(bytes, caption, scheduledUtc?), ct)` returns `PublishReceipt` (remote post id, url) or a typed `PlatformFailure`. `ListRecentPostsAsync`, `ListScheduledPostsAsync` for reconciliation. |
+| `IFacebookGateway` | `PublishPhotoAsync(pageId, pageToken, FacebookPhotoRequest(bytes, caption), ct)` returns `PublishReceipt` (remote post id, url) or a typed `PlatformFailure`. `ListRecentPostsAsync` for reconciliation. There is no scheduled-time parameter and no scheduled-posts read: native Facebook scheduling is a future enhancement with its own spec. |
 | `IInstagramGateway` | `GetPublishingLimitAsync`, `CreateContainerAsync(igUserId, token, imageUrl, caption, ct)`, `GetContainerStatusAsync`, `PublishContainerAsync`, `ListRecentMediaAsync`. |
 | `PlatformFailure` | `Kind` (Transient, RateLimited, InvalidToken, PermissionMissing, ContentRejected, AuthorizationRequired, Uncertain), `Message` (already redacted), `RetryAfter`. A gateway returns `Uncertain` for a timeout or any failure after the request was sent. |
-| `ITokenVault` | `SaveAsync(ConnectionId, TokenKind, TokenGrant, ct)`, `ReadAsync(ConnectionId, TokenKind, ct)` returns a `SecretToken` wrapper whose `ToString()` is `[redacted]` and that is not serializable, `DeleteAsync`. |
-| `IImageTransformer` | `ReadFacts(bytes)`, `Transform(bytes, TransformPlan)` returns JPEG bytes. Pure byte in, byte out. The adapter library is chosen in its task (see Testing Strategy), after a licence and dependency check, because the repo has no image library today. |
-| `IPublishingApprovalStore`, `IPublishJobStore`, `IPreparedImageStore`, `IDeliveryLinkStore`, `IPublishAuditLog`, `IMetaConnectionStore` | EF-backed persistence. `IPublishJobStore.TryClaimAsync(jobId, claimId, now, timeout, ct)` is one conditional update that returns whether this caller won the claim. No `IQueryable` leaves a store. |
+| `ITokenVault` | `SaveAsync(ConnectionId, TokenKind, TokenGrant, ct)`, `ReadAsync(ConnectionId, TokenKind, ct)` returns a `SecretToken` wrapper whose `ToString()` is `[redacted]` and that is not serializable, `DeleteAsync`, and `CheckHealthAsync` (decrypts a stored ciphertext or a probe value without returning plaintext, reports the certificate expiry date, and distinguishes a missing key ring from a missing certificate or private key). It is backed by a dedicated certificate-protected Data Protection provider. |
+| `IImageTransformer` | `ReadFacts(bytes)`, `Transform(bytes, TransformPlan)` returns JPEG bytes. Pure byte in, byte out. `TransformPlan` always comes from an Owner choice (crop box or pad colour) plus the aspect-preserving downscale. The adapter library is chosen in its task (see Testing Strategy), after a licence and dependency check, because the repo has no image library today. |
+| `IPublishingApprovalStore`, `IPublishJobStore`, `IPreparedImageStore`, `IPreparedImagePurgeStore`, `IPublishEvidenceStore`, `IDeliveryLinkStore`, `IPublishAuditLog`, `IMetaConnectionStore` | EF-backed persistence. `IPublishJobStore.TryClaimAsync(jobId, kind, now, lease, ct)` is one conditional update that returns a `Claim` (new `FencingToken` and attempt id) or nothing when another worker holds a live lease. `TryTakeOverExpiredLeaseAsync` does the same for an expired lease and returns the attempt as read at that moment. Every outcome write (`RecordOutcomeAsync`, `RecordRemoteIdAsync`, `ApplyStatusAsync`) takes the `Claim` and updates only `WHERE FencingToken = @token AND AttemptId = @attempt`; zero rows affected returns `LeaseLost`. `IPreparedImagePurgeStore` lists purge candidates, re-reads references inside the purge transaction and sets `PurgedAtUtc`. No `IQueryable` leaves a store. |
 | `IPublishingSchedulerClock` | None. Time is `TimeProvider`. |
 | `ConnectionService` | `StartConnectAsync` (creates the single-use state value, returns the Meta authorization URL), `CompleteConnectAsync` (validates state, exchanges, verifies scopes, saves token, audit), `GetStatusAsync`, `DisconnectAsync`, `RecordOwnerConfirmationAsync` (account type, Page Publishing Authorization, two-factor). |
-| `TokenMonitorService` | `EvaluateAsync` runs `TokenExpiryPolicy`, updates `ConnectionState`, and holds jobs when NeedsRenewal. `RefreshIfDueAsync` (Instagram Login route only). Called by the scheduler tick and when the connection screen loads. |
+| `TokenMonitorService` | `EvaluateAsync` runs `TokenExpiryPolicy`, updates `ConnectionState`, and holds jobs when NeedsRenewal. `RefreshIfDueAsync` (Instagram Login route only), and the Data Protection certificate expiry warning from `ITokenVault.CheckHealthAsync` against `CertificateExpiryWarningDays`. Called by the scheduler tick and when the connection screen loads. |
 | `PageDiscoveryService` | Runs the five ordered strategies (each an `IPageDiscoveryStrategy`) against the gateway, verifies Page tasks, returns a `PageDiscoveryReport` of five item statuses (Done, RuledOut, NotRun with reason). Each strategy that needs a live call is skipped with NotRun unless the caller passes an Owner authorization reference. |
 | `DiagnosticService` | Gated by `DiagnosticEnabled` and an Owner authorization reference. Builds `DiagnosticSummary` through an allowlist projector (`DiagnosticSummaryBuilder`, pure). Never accepts a token as input. |
-| `MediaPreparationService` | Reads the chosen planner photo through `ISocialPhotoStore` and `ISocialLibraryPhotoReader`, uses `InstagramImagePolicy` and `IImageTransformer`, stores the result in `IPreparedImageStore` under a random key with a SHA-256. |
+| `MediaPreparationService` | `PreviewAsync(draftId, photoId, remediation)` reads the chosen planner photo through `ISocialPhotoStore` and `ISocialLibraryPhotoReader`, applies `ImageRemediationPolicy` and `IImageTransformer`, and returns preview bytes and their SHA-256 without storing anything. `ConfirmAsync(..., confirmedSha256)` re-renders deterministically, compares the checksum with the one the Owner saw, and only then stores the result in `IPreparedImageStore` under a random key. It never chooses crop or padding parameters itself. |
+| `PreparedImagePurgeService` | `PurgeDueAsync(ct)`: lists candidates, runs `PreparedImagePurgePolicy` against references re-read inside the transaction, deletes the bytes through `IPreparedImageStore`, then sets `PurgedAtUtc`. A byte-delete failure leaves the record unpurged. Called by `PreparedImagePurgeHostedService` every `PreparedImagePurgeIntervalHours`. Purging is not gated by `PublishingEnabled` because it only deletes local files and makes no Meta call. |
 | `MediaDeliveryService` | `IssueAsync(approvalId, ct)` creates a `DeliveryLink` for one prepared image. `ServeAsync(token, ct)` returns the bytes or NotFound. `RevokeForJobAsync`. Stores the SHA-256 of the token, never the token itself. |
-| `ApprovalService` | `PreviewReadinessAsync`, `ApproveAsync` (idempotent, optimistic concurrency, creates snapshot and held-or-scheduled job in one transaction), `WithdrawAsync`, `EvaluateInvalidationAsync` (called on every draft mutation and by the scheduler), `GetAsync`, `ListAsync`. |
-| `SchedulerService` | `TickAsync(ct)`: evaluate token states, find due jobs, claim each, run `PublisherService`. Finds jobs needing a container (planned time minus lead window). Marks jobs beyond late-start tolerance Held. |
-| `PublisherService` | `RunAsync(jobId, claimId, ct)`: gate check, load snapshot, re-evaluate invalidation, verify connection, read quota (Instagram), execute the attempt, persist the remote ID in its own committed write, map outcome through `PublishStatusMachine`. `RetryAsync` and `ResolveManuallyAsync` for the Owner. |
+| `ApprovalService` | `PreviewReadinessAsync`, `ApproveAsync` (idempotent, optimistic concurrency; requires the Owner's confirmed `PostIntent` for an event source and the confirmed image checksum; creates the snapshot, the `PublishEvidence` row and the held-or-scheduled job in one transaction), `WithdrawAsync`, `EvaluateInvalidationAsync` (called on every draft mutation and by the scheduler), `GetAsync`, `ListAsync`. |
+| `SchedulerService` | `TickAsync(ct)` runs two separate queries. Query 1, publication due: Scheduled jobs where `PublicationEligibilityPolicy` is Eligible (both platforms); each is claimed with `ClaimForPublish`. Query 2, container preparation due: Instagram jobs with no container yet where `ContainerPreparationPolicy` is Eligible; each is claimed with `ClaimForPreparation`. Query 2 never selects a Facebook job and never starts a publication. Jobs past the Late_Start_Tolerance are Held with `MissedPost`. Expired leases go through `AttemptTakeoverPolicy`. |
+| `PublisherService` | `RunAsync(jobId, claim, ct)`: gate check, load snapshot, publication eligibility (publishing calls) or container eligibility (container creation), re-evaluate invalidation and `StaleContentPolicy`, verify connection, read quota (Instagram), execute the attempt, persist the remote ID in its own committed write, map outcome through `PublishStatusMachine`. Every write carries the `Claim`; a `LeaseLost` result stops the worker. `RetryAsync` and `ResolveManuallyAsync` for the Owner. |
 | `ReconcilerService` | `ReconcileAsync(jobId, ct)`: reads remote state through the gateway, applies `ReconciliationMatcher`, applies the machine event. |
 | `PublishingAuditService` | Appends entries after running details through `PublishingRedactor`. |
 | `PlannerStatusBridge` | Applies a Published outcome to the draft's channel status and post URL through the existing `SocialStatusPolicy` and `ISocialDraftStore`, touching only that channel. |
@@ -192,8 +215,9 @@ Every use case takes an `ActorContext` and returns `Result` or `Result<T>`. Ever
 | `PUT /connection/confirmations` | Owner-entered Instagram account type, Page Publishing Authorization and two-factor confirmations. |
 | `POST /diagnostic/run` | Body has only the Owner authorization reference. Disabled by default. |
 | `POST /page-discovery/run` | Body has only the Owner authorization reference. Disabled by default. |
-| `GET /drafts/{draftId}/approval-review?platform=` | Readiness check and the review contents. No state change. |
-| `POST /drafts/{draftId}/approvals` | Approve one Destination. Idempotency-Key and `If-Match` of the draft. |
+| `GET /drafts/{draftId}/approval-review?platform=` | Readiness check, the image remediation choices (none selected) and the intent suggestion. No state change. |
+| `POST /drafts/{draftId}/image-preview` | Body: photo id and the Owner's remediation choice and parameters (crop box, or background colour). Returns preview JPEG bytes and their SHA-256 with `Cache-Control: no-store`. Stores nothing. Rate limited like the planner's costly routes. |
+| `POST /drafts/{draftId}/approvals` | Approve one Destination. Body carries photo id, platform, planned local time and zone choice, `PostIntent` where it applies, the remediation choice and parameters, and the confirmed preview SHA-256. Idempotency-Key and `If-Match` of the draft. |
 | `GET /approvals`, `GET /approvals/{id}` | List and detail with history. |
 | `POST /approvals/{id}/withdraw` | Idempotency-Key. |
 | `POST /jobs/{id}/cancel`, `/resume`, `/retry`, `/resolve-manually` | Idempotency-Key. `resolve-manually` needs an https post URL. |
@@ -226,10 +250,26 @@ Draft mutation routes in the existing planner call `ApprovalService.EvaluateInva
   "MinimumLeadMinutes": 15,
   "ContainerLeadMinutes": 15,
   "LateStartToleranceMinutes": 30,
+  "SchedulingZone": "America/Los_Angeles",
   "DeliveryWindowMinutes": 120,
-  "MaxAttempts": 3
+  "MaxAttempts": 3,
+  "LeaseMinutes": 10,
+  "SchedulerPollSeconds": 30,
+  "PreparedImageRetentionDays": 30,
+  "PreparedImagePurgeIntervalHours": 24,
+  "DataProtection": {
+    "CertificateThumbprint": "",
+    "CertificateStoreLocation": "LocalMachine",
+    "CertificateStoreName": "My",
+    "PreviousCertificateThumbprints": [],
+    "CertificateExpiryWarningDays": 60,
+    "KeyRingPath": "",
+    "ApplicationName": "PenguinPlank.SocialPublishing"
+  }
 }
 ```
+
+`LateStartToleranceMinutes` is the one value for late start and missed-post recovery; there is no separate missed-post option. `CertificateThumbprint` names the dedicated Data Protection certificate, never the HTTPS/TLS certificate. Both flags stay false. The staleness window is read from the planner's existing `SocialPlanner:StockFreshnessHours`. An empty thumbprint or key-ring path leaves the Token_Vault failing closed, which is the correct default while publishing is disabled. Startup validation requires both when `PublishingEnabled` is true.
 
 Secrets are not in this section. The app ID and app secret come from host-protected configuration through `ISecretSource`. The Data Protection key ring location is configured in the composition root and points outside the repository and outside the database.
 
@@ -240,12 +280,15 @@ Migration `AddSocialPublishing` (additive only, not applied to the dev database 
 | Table | Columns and constraints |
 |---|---|
 | `MetaConnections` | `Id`, `Route` (nvarchar 24), `State` per platform (`FacebookState`, `InstagramState`), `GrantedScopes` (nvarchar max, names only), `TokenType`, `IssuedAtUtc`, `ExpiresAtUtc` null, `DataAccessExpiresAtUtc` null, `TokenLastFour` (nchar 4 null), `UserTokenCiphertext` (varbinary max null), `PageTokenCiphertext` (varbinary max null), `PageId` (nvarchar 64, not the secret), `InstagramAccountId` (nvarchar 64), `InstagramAccountType` (Business, Creator, Unknown), `PagePublishingAuthorizationConfirmedAtUtc` null, `PageTwoFactorConfirmedAtUtc` null, `VisibilityStatus` (Unknown, RoleUsersOnly, Public), `ConnectStateHash` null, `ConnectStateExpiresAtUtc` null, `RowVersion`. One active row (unique filtered index). |
-| `PublishApprovals` | `Id`, `DraftId` (FK restrict), `Platform`, `State`, immutable content columns (`Caption`, `PreparedImageId`, `PreparedImageSha256`, `PlannedAtUtc`, `SourceType`, `SourceId`, `AcknowledgedWarningCodes`, `ContentHash`), `InvalidationFingerprint` (JSON of closed facts), `InvalidatedTrigger` null, `CreatedAtUtc`, `CreatedBy`, `StateChangedAtUtc`, `RowVersion`. A SQL trigger rejects UPDATE of the immutable content columns and DELETE. Only `State`, `InvalidatedTrigger`, `StateChangedAtUtc` and `RowVersion` can change. Unique filtered index on (`DraftId`, `Platform`) where `State` in (Pending, Approved), so a Destination has one live approval. |
-| `PublishJobs` | `Id`, `ApprovalId` (FK restrict, unique), `Status`, `RemotePostId` null, `RemotePostUrl` null, `RemoteContainerId` null, `ClaimId` null, `ClaimedAtUtc` null, `HoldReason` null, `LastErrorRedacted` (nvarchar 2000) null, `NextAttemptAtUtc` null, `RowVersion`. Check: `RemotePostId` is set when `Status` = Published unless manually resolved with a URL. |
-| `PublishAttempts` | `Id`, `JobId` (FK restrict), `AttemptNumber`, `StartedAtUtc`, `CompletedAtUtc` null, `Outcome`, `RemoteContainerId` null, `RemotePostId` null, `DetailRedacted`. Unique (`JobId`, `AttemptNumber`). |
-| `PreparedImages` | `Id`, `StorageKey` (random), `MimeType` = image/jpeg, `SizeBytes`, `Width`, `Height`, `Sha256`, `SourcePhotoId`, `CreatedAtUtc`. File bytes live in a separate `publish-prepared` folder under `FileStore:RootPath` through a dedicated private store. Never a `MediaAsset`. |
+| `PublishApprovals` | `Id`, `DraftId` (FK restrict), `Platform`, `State`, immutable content columns (`Caption`, `PreparedImageId` (FK restrict to `PreparedImages`), `PreparedImageSha256`, `PlannedAtUtc`, `PlannedLocalDateTime`, `SchedulingZoneId`, `FallbackOccurrence` null, `PostIntent` null, `ImageRemediationKind`, `ImageRemediationParameters` (JSON), `ImageConfirmedAtUtc`, `SourceType`, `SourceId`, `AcknowledgedWarningCodes`, `ContentHash`), `InvalidationFingerprint` (JSON of closed facts), `InvalidatedTrigger` null, `CreatedAtUtc`, `CreatedBy`, `StateChangedAtUtc`, `RowVersion`. A SQL trigger rejects UPDATE of the immutable content columns and DELETE. Only `State`, `InvalidatedTrigger`, `StateChangedAtUtc` and `RowVersion` can change. Unique filtered index on (`DraftId`, `Platform`) where `State` in (Pending, Approved), so a Destination has one live approval. |
+| `PublishJobs` | `Id`, `ApprovalId` (FK restrict, unique), `Status`, `RemotePostId` null, `RemotePostUrl` null, `RemoteContainerId` null, `ContainerReadyAtUtc` null, `ClaimId` null, `FencingToken` (bigint, incremented on every claim), `CurrentAttemptId` null, `ClaimedAtUtc` null, `LeaseExpiresAtUtc` null, `HoldReason` null (includes `MissedPost` and `StaleContent`), `LastErrorRedacted` (nvarchar 2000) null, `NextAttemptAtUtc` null, `RowVersion`. Check: `RemotePostId` is set when `Status` = Published unless manually resolved with a URL. |
+| `PublishAttempts` | `Id`, `JobId` (FK restrict), `AttemptNumber`, `FencingToken`, `StartedAtUtc`, `PublishCallStartedAtUtc` null (set in a committed write before a Facebook post or Instagram container publish), `OutcomeRecordedAtUtc` null, `CompletedAtUtc` null, `Outcome`, `RemoteContainerId` null, `RemotePostId` null, `DetailRedacted`. Unique (`JobId`, `AttemptNumber`). An attempt with `PublishCallStartedAtUtc` set and no `OutcomeRecordedAtUtc` is an outstanding publish call. |
+| `PreparedImages` | `Id`, `StorageKey` (random), `MimeType` = image/jpeg, `SizeBytes`, `Width`, `Height`, `Sha256`, `SourcePhotoId` (no FK: the original photograph is preserved independently and may be removed from the draft), `CreatedAtUtc`, `PurgedAtUtc` null. File bytes live in a separate `publish-prepared` folder under `FileStore:RootPath` through a dedicated private store. Never a `MediaAsset`. The row is never deleted; a trigger rejects DELETE and any UPDATE other than setting `PurgedAtUtc` once. |
+| `PublishEvidence` | `Id`, `ApprovalId` (FK restrict, unique), `ImageSha256`, `ImageWidth`, `ImageHeight`, `ImageSizeBytes`, `ImageMimeType`, `RemoteContainerId` null, `RemotePostId` null, `RemotePostUrl` null, `PublishedAtUtc` null, `CreatedAtUtc`. Created with the approval from the confirmed prepared image. There is NO foreign key to `PreparedImages`, so nothing about the prepared-image file record can cascade into evidence. A trigger rejects DELETE, rejects UPDATE of the image columns, and allows each remote column to change once from null to a value. |
 | `DeliveryLinks` | `Id`, `PreparedImageId` (FK restrict), `ApprovalId`, `TokenHash` (binary 32, unique), `IssuedAtUtc`, `ExpiresAtUtc`, `RevokedAtUtc` null, `ServeCount`. Only the hash of the token is stored. |
 | `PublishAuditEntries` | `Id`, `OccurredAtUtc`, `ActorType` (Owner, System), `ActorId` null, `EventType`, `ApprovalId` null, `JobId` null, `DetailRedacted` (nvarchar 2000), `OwnerAuthorizationRef` null. SQL trigger rejects UPDATE and DELETE. |
+
+Relationship rules: every foreign key is restrict-delete and no relationship cascades a delete. `PublishApprovals.PreparedImageId` and `DeliveryLinks.PreparedImageId` point at `PreparedImages`, whose rows are only soft-purged. `PublishEvidence` references only the approval. The purge job's reference check reads approvals, jobs, attempts and delivery links for the image inside the purge transaction.
 
 Indexes: `PublishJobs (Status, NextAttemptAtUtc)` for the scheduler, `PublishAuditEntries (ApprovalId, OccurredAtUtc)`, `DeliveryLinks (ExpiresAtUtc)`.
 
@@ -305,26 +348,41 @@ Implements the G1 design rules: disabled by default, Owner-only, token from the 
 
 ### Media preparation and hosting
 
-- Preparation: `MediaPreparationService` reads one chosen photo, `InstagramImagePolicy.PlanTransform` decides crop and scale, `IImageTransformer` writes a standard JPEG (a re-encode strips MPO and JPS structure), and the result is stored under a random key with a SHA-256. If the plan cannot meet the limits (for example an extreme panorama that would need a crop the Owner has not accepted) approval is rejected with the violated limit. The Owner sees the prepared image in the review before approving. Facebook uses the same output while its limits are unverified (Req 9.4); a Facebook-specific limit set replaces it after G3 resolves it.
+- Preparation (Owner decision 6): the system never crops, pads or otherwise changes the composition on its own and never pre-selects a transformation. For an in-range photo the Owner sees a normalized preview (aspect-preserving downscale to the allowed width and a JPEG re-encode, which also strips MPO and JPS structure). For an out-of-range photo `ImageRemediationPolicy.OfferChoices` offers exactly three choices with none selected: an interactive crop with a preview, padding with an Owner-selected background colour, or replacing the photograph. Each preview request goes to `POST /drafts/{draftId}/image-preview`, which returns bytes and their SHA-256 and stores nothing. The Owner then confirms the final preview, and only that confirmation call stores a `PreparedImage` (random key, SHA-256). Because preparation is deterministic (Property 14), the server re-renders on confirmation and rejects the approval when its checksum differs from the one the Owner confirmed. The remediation kind, parameters and confirmation time are bound into the snapshot. An unconfirmed approval is rejected and leaves no stored image. Facebook uses the same Owner-confirmed output while its limits are unverified (Req 9.4); a Facebook-specific limit set replaces it after G3 resolves it.
 - Hosting: `MediaDeliveryService` issues a `DeliveryLink` at container-creation time, not at approval time, with a window of `DeliveryWindowMinutes` (default 2 hours, below the 24-hour container ceiling). The URL has a 256-bit random token; only the SHA-256 is stored. The route serves one prepared image, nothing else. The link is revoked on Published, Failed, Cancelled, Invalidated and Withdrawn, and a fresh link is issued when a container is re-created.
 - Exposure: a public route on the production host is a security change. The route returns 404 while `PublishingEnabled` is false. Exposing it publicly on the production host is an Owner-gated task. During all G2 fake-based work it is reachable only in tests.
-- Nothing else is served: the route resolves a `DeliveryLink` row to a `PreparedImage` row; there is no path or file-name parameter.
+- Nothing else is served: the route resolves a `DeliveryLink` row to a `PreparedImage` row; there is no path or file-name parameter. A purged image (`PurgedAtUtc` set) is not servable and returns the same 404.
+- Retention and purge (Owner decision 4): redacted audit history is kept indefinitely. `PreparedImagePurgeService` deletes prepared-image bytes 30 days (`PreparedImageRetentionDays`) after the terminal publication or cancellation of every job that uses the image, and never while a Pending approval, an active job (Scheduled, Preparing, Publishing, Held), a retry, a `PublishingOutcomeUnknown` job, an unexpired delivery link or another retained dependency references it. Failed is not terminal until the Owner cancels the job. The purge only touches files in `publish-prepared`; the original photograph in the planner store and the media library is never touched. Deleting the bytes and setting `PurgedAtUtc` happen after a reference re-check inside the purge transaction (`UPDLOCK`/`HOLDLOCK` on the image row), the flag is set only after the file delete succeeds, and a failed delete leaves the row for the next run. `PublishEvidence` already holds the checksum, dimensions, size and remote identifiers, so purging removes no evidence.
 
 ### Approval and invalidation
 
-`ApprovalService.ApproveAsync` runs `ApprovalReadiness.Check`, prepares media, builds `ApprovalContent`, computes the hash, stores the snapshot, the invalidation fingerprint and the job in one transaction, and writes the audit entry. When `PublishingEnabled` is false the job is created Held (Req 12.5). The snapshot has no update path. Draft edits do not change snapshots; they invalidate them through `ApprovalInvalidationPolicy`, called after every draft mutation, on a facts-comparer warning, and again at the start of every `PublisherService` run and immediately before each content-creating call.
+`ApprovalService.ApproveAsync` runs `ApprovalReadiness.Check`, confirms the Owner-approved prepared image through `MediaPreparationService.ConfirmAsync`, builds `ApprovalContent` (including the Owner-confirmed `PostIntent` and remediation), computes the hash, stores the snapshot, the invalidation fingerprint, the `PublishEvidence` row and the job in one transaction, and writes the audit entry. `PostIntent` is chosen at approval and lives only in the snapshot (D13), so a different intent is a new approval. Event detail changes (name, dates, hours, timezone, venue, address) invalidate through `SocialFactsComparer`; no intent-specific comparison exists. When `PublishingEnabled` is false the job is created Held (Req 12.5). The snapshot has no update path. Draft edits do not change snapshots; they invalidate them through `ApprovalInvalidationPolicy`, called after every draft mutation, on a facts-comparer warning, and again at the start of every `PublisherService` run and immediately before each content-creating call.
 
 ### Scheduling
 
 `SchedulerService.TickAsync` runs every `SchedulerPollSeconds`:
 
 1. `TokenMonitorService.EvaluateAsync`, which holds jobs for any platform in NeedsRenewal.
-2. Jobs with `Status = Scheduled` and `PlannedAtUtc - ContainerLeadMinutes <= now`: attempt `TryClaimAsync`. The winner runs the publisher. Late jobs beyond `LateStartToleranceMinutes` become Held with a reason.
-3. Claims older than `ClaimTimeoutMinutes` whose attempt never recorded an outcome become `PublishingOutcomeUnknown` because the process may have died after a send.
+2. Lease takeover (below), for every job whose lease has expired.
+3. Publication-due query: jobs with `Status = Scheduled` where `PublicationEligibilityPolicy.Evaluate(PlannedAtUtc, now)` is Eligible, for both platforms. A job where `ScheduleWindowPolicy.IsLate` is true (delay beyond the single `LateStartToleranceMinutes`) becomes Held with `HoldReason = MissedPost`; any other eligible job is claimed with `TryClaimAsync` and run by the Publisher.
+4. Container-preparation query: Instagram jobs with `Status = Scheduled`, no `RemoteContainerId` and `ContainerPreparationPolicy` Eligible. The winner of the claim creates the container and, on success, commits the container id, sets `ContainerReadyAtUtc`, releases the claim and leaves the job `Scheduled`. This query never selects a Facebook job and never makes a publishing call.
 
-Two scheduler instances polling together cannot both claim a job because the claim is one conditional `UPDATE ... WHERE Status = 'Scheduled' AND ClaimId IS NULL` and the caller checks the affected row count.
+The Publisher itself calls `PublicationEligibilityPolicy` with `TimeProvider` immediately before each publishing call (Facebook photo post, Instagram container publish), so even a mistaken claim cannot publish early (Req 26.5).
 
-For Instagram: claim, quota read, issue a delivery link, create the container with its URL, poll container status with a bounded count and overall timeout, publish at the planned time, store the media ID immediately, revoke the link. For Facebook: claim, upload the bytes at the planned time, store the post ID immediately.
+Two scheduler instances polling together cannot both claim a job because the claim is one conditional `UPDATE ... WHERE Status = 'Scheduled' AND (ClaimId IS NULL OR LeaseExpiresAtUtc <= @now)` that increments `FencingToken`, and the caller checks the affected row count.
+
+For Instagram: a preparation claim (quota read, issue a delivery link, create the container with its URL, poll container status with a bounded count and overall timeout, commit the container id), then later a publish claim at the planned instant (confirm the container is still valid, publish, store the media ID immediately, revoke the link). For Facebook: one publish claim at the planned instant, upload the bytes, store the post ID immediately.
+
+#### Lease expiry, takeover and fencing (correction E)
+
+A lease cannot tell a dead worker from a slow one, so takeover is decided from what the attempt had already done, never from the lease alone:
+
+1. Every claim increments `FencingToken` and creates an attempt id. Every outcome, remote-id and status write is a conditional update on `FencingToken` and attempt id, and a write with a stale token returns `LeaseLost`. A worker that gets `LeaseLost` stops and makes no further Meta call.
+2. Before the publishing call, the Publisher commits `PublishCallStartedAtUtc` on the attempt under its token. After the call returns, it commits the outcome and remote id under the same token.
+3. On takeover, `AttemptTakeoverPolicy.Decide` reads the attempt. `OutcomeUnknown` (a publish call started, no outcome recorded): the attempt and job become `PublishingOutcomeUnknown` and `ReconcilerService` runs. No second publish call is made because the lease expired. `ReRunSafe` (no publish call started, or only a container creation outstanding): the job returns to `Scheduled`, the new worker re-checks eligibility, invalidation and staleness first, and reads the container status before creating another container.
+4. If the original worker finishes after the takeover, its writes are rejected. If it observed a remote id, it appends an audit entry with that id (the audit write is not fenced because it is append-only and never changes status), so the Reconciler can match it.
+
+The fake-gateway test (Properties 40 and 41) holds the original worker inside the fake `PublishPhotoAsync` after the fake platform has accepted the post, advances the fake clock past the lease, lets a second worker take over, then releases the first worker, and asserts exactly one remote post, an `OutcomeUnknown` takeover, a rejected stale write and a reconciled `Published` result. A second test does the same while the gateway call is still outstanding and has not yet been accepted.
 
 ### Publish execution, failure recovery and duplicate prevention
 
@@ -332,7 +390,9 @@ For Instagram: claim, quota read, issue a delivery link, create the container wi
 flowchart TD
     A[Job claimed] --> B{Gate enabled and connection Active}
     B -- no --> H[Held with reason, no Meta call]
-    B -- yes --> C{Invalidated? re-evaluate}
+    B -- yes --> T{Publication eligible: now at or after planned instant}
+    T -- no --> W[Stay Scheduled, no publishing call]
+    T -- yes --> C{Invalidated or stale? re-evaluate}
     C -- yes --> H
     C -- no --> D[Read quota - Instagram]
     D -- exhausted or read failed --> H
@@ -359,15 +419,36 @@ Rules enforced by `PublishRetryPolicy` and `PublishStatusMachine`: no blind retr
 
 ### Key protection mechanism (Windows host)
 
-The approved architecture is ASP.NET Core Data Protection encrypting the token ciphertext stored in `MetaConnections`. That architecture choice is separate from, and does not by itself authorize, storing a real Meta credential (Req 4.15); the first real token still needs its own Owner authorization (Req 4.10) after the recovery procedure below is rehearsed with fake credentials. Three Windows key-protection mechanisms are compared; the recommendation and the final choice are listed under "Remaining decisions requiring Owner input" because they trade off host-migration simplicity against domain dependence:
+**Decided (Owner decision 1, 2026-12-13):** the Data Protection key ring is protected with `ProtectKeysWithCertificate` using a DEDICATED Windows certificate for Data Protection. The HTTPS/TLS certificate is never reused. Private-key access is limited to the application service identity and authorized recovery administrators. This architecture decision is separate from, and does not by itself authorize, storing a real Meta credential (Req 4.15). The first real token still needs its own Owner authorization (Req 4.10) after recovery has been tested on a clean environment with fake credentials (task 7.2).
 
-| Mechanism | How it protects the key ring | Host migration | Recovery if the host is rebuilt | Trade-off |
-|---|---|---|---|---|
-| `ProtectKeysWithDpapi()` | Windows DPAPI ties the encrypted key ring to the local machine (or, with `protectToLocalMachine: true`, to any account on that machine). | Keys do not travel with a database backup or a copy of the key directory to a new machine; DPAPI-protected keys are unreadable off the originating machine. | A full rebuild on the same machine (same DPAPI machine key) can still decrypt if the key directory survives; a new machine cannot, so every Connection must be reconnected by the Owner. | Simplest to configure, no certificate or AD dependency, but ties the deployment to one physical or virtual machine identity. |
-| `ProtectKeysWithDpapiNG()` | Windows DPAPI-NG (CNG DPAPI), available on Windows 8/Server 2012 and later, ties the key ring to a domain-joined account SID or to a rule the AD domain controller distributes. | A domain-joined replacement host running as the same account SID can decrypt the ring without an Owner reconnect, because AD (not the originating machine) distributes the protection key. | Works across a host rebuild as long as the service account's SID and the AD domain controller are both still available; does not help if the host leaves the domain or if there is no AD domain controller. | Needs an Active Directory domain; the deploy scripts in `deploy/config` do not currently describe a domain-joined host, so adopting this needs an explicit infrastructure decision first. |
-| `ProtectKeysWithCertificate(thumbprint)` | An X.509 certificate (`.pfx`) in the Windows certificate store (`LocalMachine\My`, the same store Kestrel already reads its TLS certificate from per `appsettings.Production.template.json`) encrypts the key ring. | The `.pfx` (private key included) can be exported and imported into the new host's certificate store, independent of machine identity or domain membership. | A rebuilt or replacement host recovers access by importing the same certificate; the certificate itself needs its own backup (outside the database, outside source control, for example alongside the TLS certificate in the Owner's secure offline backup). | Needs one more certificate to provision and back up, but matches the host's existing TLS-certificate-in-store pattern and needs no AD dependency, making it the most portable of the three for a non-domain-joined single Windows host. |
+| Mechanism | How it protects the key ring | Decision | Reason |
+|---|---|---|---|
+| `ProtectKeysWithDpapi()` | Ties the key ring to the local machine or account through Windows DPAPI. | Rejected | Keys cannot move to a rebuilt or replacement host, so every host loss forces a reconnect, and recovery by "re-protecting with the machine key" is not possible off the original machine. |
+| `ProtectKeysWithDpapiNG()` | Ties the key ring to an Active Directory identity. | Rejected | Needs a domain controller; `deploy/config` describes a single host with no domain. |
+| `ProtectKeysWithCertificate(...)` with a dedicated certificate | An X.509 certificate in the Windows store (`LocalMachine\My`) encrypts the key ring. | Chosen | The certificate and its private key export to a protected PFX and import on any Windows host, with no domain or machine identity. A dedicated certificate keeps the TLS certificate's renewal, ACL and exposure independent of token protection. |
 
-Key rotation: `IKeyManager` already rotates Data Protection keys on their default 90-day lifetime; this design does not shorten that default. Key backup: the key directory is added to the backup runbook (`docs/runbook-deployment-backup-restore.md`, `deploy/backup/Backup-PenguinPlank.ps1`) as a protected item, backed up with the same "database first, then files" ordering the runbook already uses for media, and restored before the database on recovery. Key recovery and host migration procedure: documented in `docs/social-publishing.md` as (1) restore the key directory (or import the certificate) to the new host before starting the API, (2) if the key ring could not be restored, every `MetaConnections` row's `ConnectionState` becomes `NeedsAttention` on first read because decryption fails closed (Req 4.13), never falling back to plaintext, and (3) the Owner reconnects each platform. Task 15.5 requires this procedure to be rehearsed at least once with fake credentials before the first real token is stored.
+Implementation notes. The vault builds its own `DataProtectionProvider` (separate from the process-wide registration that Identity uses) with `PersistKeysToFileSystem(KeyRingPath)`, `SetApplicationName(ApplicationName)`, `ProtectKeysWithCertificate(currentCertificate)` and `UnprotectKeysWithAnyCertificate(previousCertificates)`. The certificate objects come from the Windows store by the configured thumbprint, store location and store name, and must have a private key. The exact API overloads are confirmed against the pinned ASP.NET Core version in task 2.4. If the certificate or key ring is missing, the vault fails closed (Req 4.13, 4.22).
+
+#### Certificate lifecycle
+
+- **Creation.** An authorized administrator creates the certificate once on the production host (self-signed is acceptable because only this application uses it). Proposed parameters: RSA 3072 bit, three-year validity, key usage for key encipherment, a subject that names its purpose ("PenguinPlank Data Protection (Meta tokens)"). The Owner may amend these; see the open items. The certificate is installed in `LocalMachine\My`. Its private key is exportable only for the backup ceremony below.
+- **Private-key ACL.** Read access to the private key goes only to the application service identity and the authorized recovery administrators, and is verified after installation and after every import.
+- **Configuration.** `SocialPublishing:DataProtection:CertificateThumbprint`, `CertificateStoreLocation` and `CertificateStoreName` identify the certificate. The thumbprint is never the TLS certificate's thumbprint; startup validation rejects a configured thumbprint that equals the configured Kestrel certificate thumbprint.
+- **Expiry monitoring.** The connection screen and the Token_Monitor warn when the certificate is within `CertificateExpiryWarningDays` (default 60) of its expiry date, so rotation happens before expiry.
+- **Rotating the certificate itself.** (1) Create the new certificate and ACL it. (2) Back up the new Key_Recovery_Set (see below). (3) Move the current thumbprint into `PreviousCertificateThumbprints` and set `CertificateThumbprint` to the new one. (4) Restart; new Data Protection keys are protected with the new certificate and keys written earlier stay readable through `UnprotectKeysWithAnyCertificate`. (5) Have the vault re-save stored ciphertext under the newest key (a re-protect of tokens, not of the key ring). (6) Keep the old certificate, with its private key, and the backup that holds it until no key protected by it is still needed, then retire it and remove its thumbprint from the previous-certificate list. Removing a previous certificate too early makes older keys unreadable, so the vault fails closed and the Owner must reconnect.
+- **Data Protection key rotation.** Data Protection's own 90-day key lifetime is not shortened. A new key appears in the key ring on that cycle and must reach the backup (below).
+
+#### Backup, recovery and host migration (Owner decision 7)
+
+Recovery needs BOTH parts of the Key_Recovery_Set: the encrypted key-ring files AND the Data_Protection_Certificate with its private key. Neither alone decrypts anything.
+
+- **Backup location.** A dedicated, encrypted, off-host location that is separate from the routine database backup and the routine media backup (`deploy/backup/Backup-PenguinPlank.ps1` does not carry it). It holds the encrypted key-ring files and the PFX export of the certificate with its private key. Backups are taken when the certificate is created, after every certificate rotation, after each new key appears in the key ring, and before a host migration. The Owner names the actual location (open item).
+- **Recovery_Credential.** The PFX password is stored separately from the backup location, for example in the Owner's password manager or an offline sealed copy. It is never in the repository, the database, a log or the same location as the PFX.
+- **Recovery procedure.** (1) Prepare the target host. (2) Import the PFX into `LocalMachine\My` using the Recovery_Credential, and set the private-key ACL. (3) Restore the key-ring files to `KeyRingPath` with the directory ACL. (4) Set the thumbprint (and previous thumbprints) in configuration. (5) Start the application and run the vault health check, which decrypts a stored ciphertext without returning the plaintext. Both parts must be restored before the application starts. No procedure here relies on the key ring alone, on regenerating keys, on DPAPI or on re-protecting the key ring with the machine key, because none of those can recover existing tokens.
+- **If either part is missing or wrong.** The vault fails closed and the Connection shows NeedsAttention. The Owner tries the recovery procedure first, and reconnects only when the Key_Recovery_Set cannot be recovered. Reconnecting creates new tokens under a new or restored key ring.
+- **Host migration.** Migration is a recovery performed before cutover: export and back up both parts, restore both on the new host, verify the health check there, cut over, then delete the old host's private key.
+- **Test and rehearsal (gate).** An automated test (task 2.9) runs the whole cycle with a generated test certificate and fake tokens in a temporary directory: protect, back up both parts, wipe, restore both parts, decrypt; then restore only the key ring, and only the certificate, and assert fail-closed. The Owner then rehearses the same cycle on a clean Windows environment with fake credentials (task 7.2) and the result is recorded. Task 7.3 cannot start until that record exists.
+- **Runbook.** `docs/runbook-deployment-backup-restore.md` gains a pointer stating that the Key_Recovery_Set is backed up outside the routine set and is restored before the application starts. The detailed procedure lives in `docs/social-publishing.md`.
 
 ### Error codes
 
@@ -380,29 +461,50 @@ Each new code expresses a business failure whose recovery differs from every exi
 | `ApprovalInvalidated` | 34 | 409 Conflict | Not retryable; the existing snapshot is never revived. | "This approval is out of date because [trigger]." | Owner reviews the change and approves again (Req 13.8). |
 | `QuotaExhausted` | 35 | 429 Too Many Requests | Not retryable until the platform's quota window resets; no immediate backoff loop. | "The daily posting limit is reached. It resets at [time]." | Owner waits for the reset or raises the quota at the platform if available (Req 16.3). |
 | `PlatformRejected` | 36 | 422 Unprocessable Entity | Not retryable automatically; Meta rejected the content itself, so repeating the same content-creating call would fail again. | A Redactor-processed, platform-reported reason (Req 15.7). | Owner edits the content and creates a new approval, or uses the manual export. |
-| `ReconciliationRequired` | 37 | 409 Conflict | Not retryable automatically; this is exactly the ambiguous-outcome case from Owner decision 4, where an automated retry risks a duplicate post. | "We could not confirm whether this was posted. Please review before retrying." | Owner reviews the job (remote state, recent posts) and chooses retry or mark-as-published (Req 17.7). |
+| `ReconciliationRequired` | 37 | 409 Conflict | Not retryable automatically; this is exactly the ambiguous-outcome case from the earlier duplicate-post decision, where an automated retry risks a duplicate post. | "We could not confirm whether this was posted. Please review before retrying." | Owner reviews the job (remote state, recent posts) and chooses retry or mark-as-published (Req 17.7). |
 
 A unit test pins the HTTP status and `nameof` string for every pre-existing `ErrorCode` member (32 and below) so this change cannot alter existing public API behavior, alongside the new exhaustive-mapping test for 32 to 37 (task 1.1).
 
 ### Image processing package gate
 
-SkiaSharp is the Owner's selection, but no package reference is added until the gated check in task 10.5 passes and is written up in `docs/social-publishing-image-processing.md`. Findings available without adding the package, each from an official source:
+SkiaSharp is the Owner's selection, but no package reference is added until the gated check in task 3.2 passes and is written up in `docs/social-publishing-image-processing.md`. Findings available without adding the package, each from an official source:
 
 - **License**: SkiaSharp is released under the MIT license ([nuget.org/packages/SkiaSharp](https://www.nuget.org/packages/SkiaSharp), read at design time). The underlying Skia engine is BSD-3-Clause; SkiaSharp's README states it wraps Google's Skia Graphics Library ([github.com/mono/SkiaSharp](https://github.com/mono/SkiaSharp/blob/master/README.md)).
 - **Current stable line**: the 4.x line is SkiaSharp's current stable major version, confirmed first-stable at 4.148.0 by the .NET team's announcement ([devblogs.microsoft.com/dotnet/skiasharp-4-0-stable](https://devblogs.microsoft.com/dotnet/skiasharp-4-0-stable/)), with the GitHub releases page showing ongoing 4.15x stable patch releases, most recently 4.159.0 ([github.com/mono/SkiaSharp/releases](https://github.com/mono/SkiaSharp/releases)). Task 10.5 MUST re-read the NuGet package page at pin time to confirm the exact current stable version and its publish date, because this list is a snapshot from design time, not a pin.
-- **Native dependencies**: SkiaSharp's own packaging documentation states that the core `SkiaSharp` package auto-includes the matching native asset for most platforms, but Linux, WebAssembly, NanoServer and WinUI need an explicit `NativeAssets` package added by the application ([github.com/mono/SkiaSharp/blob/main/documentation/dev/packages.md](https://github.com/mono/SkiaSharp/blob/main/documentation/dev/packages.md)). Skia's bundled native libraries (Brotli, Expat, libpng, zlib, and historically libwebp) are updated across SkiaSharp's stable 4.15x releases per the GitHub release notes; task 10.5 MUST record from the pinned release's `cgmanifest`/release notes the exact bundled versions of libjpeg-turbo, libpng, zlib, libwebp and freetype/harfbuzz, because this design does not pin a version.
-- **Host compatibility**: Production is Windows with Kestrel (per `deploy/config/appsettings.Production.template.json`), where the core package's Win32 native asset is auto-included, consistent with the packaging documentation above; task 10.5 MUST confirm the x64 (or arm64, if applicable) asset and VC runtime presence on the actual host. CI (`.github/workflows/ci.yml`) runs every job on `runs-on: ubuntu-latest`, so the test project (never a library project, per the packaging guidance) needs `SkiaSharp.NativeAssets.Linux.NoDependencies` added as a test-only reference for the image transformer's tests to run in CI and for a local Linux dev container, while `PenguinPlank.Infrastructure` itself takes no Linux-specific reference.
-- **Security**: the SkiaSharp repository's GitHub Security Advisories page lists no published advisories as of the date this design was read ([github.com/mono/SkiaSharp/security/advisories](https://github.com/mono/SkiaSharp/security/advisories)). The historical libwebp heap-overflow, CVE-2023-4863, was tracked against SkiaSharp as GitHub issue #2608 and fixed by updating the bundled libwebp to 1.3.2 on the `release/2.x` branch via PR #2623 ([github.com/mono/SkiaSharp/issues/2608](https://github.com/mono/SkiaSharp/issues/2608), [github.com/mono/SkiaSharp/pull/2623](https://github.com/mono/SkiaSharp/pull/2623)); task 10.5 MUST confirm the pinned 4.x version's bundled libwebp is at or above 1.3.2 and MUST run `dotnet list package --vulnerable` (the repo already enforces NuGet audit) before the package reference is committed.
+- **Native dependencies**: SkiaSharp's own packaging documentation states that the core `SkiaSharp` package auto-includes the matching native asset for most platforms, but Linux, WebAssembly, NanoServer and WinUI need an explicit `NativeAssets` package added by the application ([github.com/mono/SkiaSharp/blob/main/documentation/dev/packages.md](https://github.com/mono/SkiaSharp/blob/main/documentation/dev/packages.md)). Skia's bundled native libraries (Brotli, Expat, libpng, zlib, and historically libwebp) are updated across SkiaSharp's stable 4.15x releases per the GitHub release notes; task 3.2 MUST record from the pinned release's `cgmanifest`/release notes the exact bundled versions of libjpeg-turbo, libpng, zlib, libwebp and freetype/harfbuzz, because this design does not pin a version.
+- **Host compatibility**: Production is Windows with Kestrel (per `deploy/config/appsettings.Production.template.json`), where the core package's Win32 native asset is auto-included, consistent with the packaging documentation above; task 3.2 MUST confirm the x64 (or arm64, if applicable) asset and VC runtime presence on the actual host. CI (`.github/workflows/ci.yml`) runs every job on `runs-on: ubuntu-latest`, so the test project (never a library project, per the packaging guidance) needs `SkiaSharp.NativeAssets.Linux.NoDependencies` added as a test-only reference for the image transformer's tests to run in CI and for a local Linux dev container, while `PenguinPlank.Infrastructure` itself takes no Linux-specific reference.
+- **Security**: the SkiaSharp repository's GitHub Security Advisories page lists no published advisories as of the date this design was read ([github.com/mono/SkiaSharp/security/advisories](https://github.com/mono/SkiaSharp/security/advisories)). The historical libwebp heap-overflow, CVE-2023-4863, was tracked against SkiaSharp as GitHub issue #2608 and fixed by updating the bundled libwebp to 1.3.2 on the `release/2.x` branch via PR #2623 ([github.com/mono/SkiaSharp/issues/2608](https://github.com/mono/SkiaSharp/issues/2608), [github.com/mono/SkiaSharp/pull/2623](https://github.com/mono/SkiaSharp/pull/2623)); task 3.2 MUST confirm the pinned 4.x version's bundled libwebp is at or above 1.3.2 and MUST run `dotnet list package --vulnerable` (the repo already enforces NuGet audit) before the package reference is committed.
 
 Content from the cited GitHub and NuGet pages was rephrased for compliance with licensing restrictions; no passage above reproduces more than a short paraphrase of any single source.
 
-### Scheduling, timezone and stale content
+### Scheduling, timezone, missed posts and stale content
 
-`Scheduling_Zone` defaults to the IANA id `America/Los_Angeles`, matching `LocalDateConverter.BusinessTimeZoneId` (`src/PenguinPlank.Domain/Common/LocalDateConverter.cs:28`) used elsewhere for Event and Market scheduling. `ApprovalService.ApproveAsync` resolves the Owner-entered local date and time to UTC with the same `TimeZoneInfo`-based approach as `LocalDateConverter.ToStoredInstant`: a wall-clock value inside a spring-forward gap is rejected rather than silently shifted (Req 25.3), and a wall-clock value inside a fall-back overlap requires the Owner to pick the first or second occurrence, defaulting the pre-selected UI choice to the first occurrence (Req 25.4); both the local value, the zone id and the resolved UTC instant are stored on the `ApprovalSnapshot` (Req 25.2). `ScheduleWindowPolicy` and the Scheduler act only on the resolved UTC instant, so DST changes between approval and publish never shift the planned moment.
+`Scheduling_Zone` defaults to the IANA id `America/Los_Angeles`, matching `LocalDateConverter.BusinessTimeZoneId` (`src/PenguinPlank.Domain/Common/LocalDateConverter.cs:28`) used elsewhere for Event and Market scheduling. `ApprovalService.ApproveAsync` resolves the Owner-entered local date and time to UTC with `SchedulingZoneResolver`, which follows the same `TimeZoneInfo` approach as `LocalDateConverter.ToStoredInstant`: a wall-clock value inside a spring-forward gap is rejected rather than silently shifted (Req 25.3), and a wall-clock value inside a fall-back overlap requires the Owner to pick the first or second occurrence, defaulting the pre-selected UI choice to the first occurrence (Req 25.4). The local value, the zone id and the resolved UTC instant are stored on the approval (Req 25.2). The Scheduler and every policy act only on the resolved UTC instant, so DST changes between approval and publish never move the planned moment.
 
-Missed posts: `SchedulerService.TickAsync`, on recovery after downtime, computes the delay past `PlannedAtUtc` using `TimeProvider`. Within `MissedPostGraceMinutes` (default 30, range 0 to 360, the same configured value as the existing `LateStartToleranceMinutes` in Requirement 14.5) the job still starts automatically; beyond it the job is set to a status that the Web client displays as "Needs Owner decision: missed" and the Owner must re-approve or reschedule (new `ApprovalSnapshot`) before it can run (Req 25.6).
+Late start and missed posts (Owner decision 2): one option, `SocialPublishing:LateStartToleranceMinutes` (default 30, range 0 to 360), decides both whether a slightly late job still starts and whether a job missed during downtime is recovered. The Scheduler measures `now - PlannedAtUtc` whenever it considers a Scheduled job. Within the tolerance the job starts. Beyond it the job is Held with `HoldReason = MissedPost`, shown as "Needs Owner decision: missed", and the Owner must re-approve or reschedule it, which creates a new snapshot. No second grace value exists, so no two numbers can contradict each other. A reason to split would be a case where a stuck publish retry needs a different window from a missed slot; none has been found.
 
-Stale content: `StaleContentPolicy.Evaluate(snapshot, now, eventStaleness, availabilityStalenessWindow)` is a pure function, time supplied only by `TimeProvider`, run by `PublisherService` immediately before the content-creating call, alongside `ApprovalInvalidationPolicy`. It blocks the call and requires Owner re-approval when the snapshot's source event's start time is at or before `now` (Req 25.7), or when the snapshot's source availability snapshot age exceeds the configured window, default 24 hours, range 1 to 168 hours (Req 25.8). This is a second, narrower check than invalidation: invalidation catches a changed fact, staleness catches an unchanged-but-now-outdated fact (an event that simply arrived, or an availability figure that aged past its window without anyone editing anything).
+Stale content (correction B): `StaleContentPolicy.Evaluate` is pure and runs in `PublisherService` immediately before every content-creating call, after `ApprovalInvalidationPolicy`. It distinguishes three post intents, chosen by the Owner at approval and stored in the snapshot (D13):
+
+| Intent | Meaning | Stale when | Planned time allowed at approval |
+|---|---|---|---|
+| Announcement | An upcoming event | `now >= event start` | Strictly before event start |
+| HappeningNow | A post made while the event is under way | `now >= event end` | Before event end, including during the event |
+| Recap | A post after the event | Never because of event times | Any future time |
+
+Intent applies only when `SocialDraft.SourceType` is `Event`; the planner already enforces that an Event source uses `MarketAnnouncement` and no other source does (`SocialDraftService`, create validation). The mapping onto the planner's existing templates does not add a template:
+
+| Planner template (`SocialTemplate`) | Source type | Intent | Stale rule |
+|---|---|---|---|
+| `MarketAnnouncement` | Event | Announcement, HappeningNow or Recap, confirmed by the Owner (suggestion from event timing) | Per the table above, plus the availability window if the draft carries availability |
+| `ProductRestock` | Product (with a variant) | None | Availability based: stale when the availability snapshot is older than `SocialPlanner:StockFreshnessHours` |
+| `BehindTheScenes` | Product, Variant or Batch | None | No event rule; invalidated by stage or product changes (the existing comparer) |
+
+A Recap reuses the `MarketAnnouncement` draft with an Owner-written caption; a dedicated recap template is a planner change and is not in G2.
+
+Event instants. `SocialPublicFacts` holds the event start and end as local wall-clock values in `EventTimezone`. The policy needs UTC instants, so the Application layer resolves them with the planner's event-zone rule (the event's own zone, then the business zone, then UTC), which today lives in the internal `SocialEventZone` class of Infrastructure. Increment G2-D extracts that lookup into a small public pure function that `SocialEventZone` then calls, so the rule is shared and not copied. Where `EventEndLocal` is absent, the end of the local calendar day of the event start is used (an assumption listed under the open items).
+
+Precedence. Stale-content checks always take precedence over the late-start tolerance: a job inside the tolerance whose snapshot is stale is Held with `HoldReason = StaleContent`, makes no content-creating call and needs Owner re-approval. Invalidation checks (changed event name, dates, hours, timezone, venue or address through `SocialFactsComparer`) run first and stop the call with an `ApprovalInvalidated` outcome, so changed event details can never publish under an old approval. This staleness check is narrower than invalidation: invalidation catches a changed fact, staleness catches an unchanged but now outdated fact.
+
 
 ### Live mode and visibility
 
@@ -416,7 +518,9 @@ Planner behavior is unchanged (Req 19). New code reads drafts through the existi
 
 *A property is a characteristic or behavior that should hold true across all valid executions of a system-essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees.*
 
-Reflection on the prework: it found these redundancies, which are merged. Disabled-flag rejection for publish and for the scheduler (1.3, 1.4) is one property. The token-never-leaks criteria (3.9, 4.2, 11.11, 15.11, 18.4) are all covered by the redaction property. Missing-permission and extra-permission detection (3.7, 8.6) are one set-comparison property. Invalidation triggers 13.1 to 13.5 are one property over the fingerprint. Terminal-state, cancel, withdraw, resume and "Published rejects publish" criteria (5.6, 5.7, 12.9, 13.7, 14.6, 17.10) are one state-machine property. Idempotent approve and idempotent manual actions (12.11, 17.11) are one property. Per-destination independence (12.13, 15.4, 15.5, 15.6) is one property (Property 23); Property 36 is not redundant with it because it specifically targets the case this update adds (Owner decision 4): an already-Published Destination must stay untouched regardless of what later happens on the other Destination, which Property 23's general "independent outcomes" framing does not by itself pin down for an *already-terminal* Destination. Delivery URL expiry, revocation and the identical 404 (11.1, 11.3 to 11.5) are one property. Criteria classed as documentation, process or task-plan constraints (4.3, 4.4, 4.9, 4.14, 6.6, 6.7, 6.10, 8.4, 8.5, 9.1, 22.x, 23.x) have no property and are covered by examples, integration tests and the task plan. Properties 32 to 36 were added for this update's four owner decisions (token fail-closed, DST, missed-post grace period, staleness, and cross-platform non-repetition); none duplicates an existing property because each targets a distinct new rule (fail-closed vault behavior, timezone resolution, recovery-time gating, pre-publish staleness gating, and already-terminal-Destination protection, respectively).
+Reflection on the prework: it found these redundancies, which are merged. Disabled-flag rejection for publish and for the scheduler (1.3, 1.4) is one property. The token-never-leaks criteria (3.9, 4.2, 11.11, 15.11, 18.4) are all covered by the redaction property. Missing-permission and extra-permission detection (3.7, 8.6) are one set-comparison property. Invalidation triggers 13.1 to 13.5 and the event detail change in 13.3 (name, dates, hours, timezone, venue, address, derived from `SocialFactsComparer`) are one property over the fingerprint. Terminal-state, cancel, withdraw, resume and "Published rejects publish" criteria (5.6, 5.7, 12.9, 13.7, 14.6, 17.11) are one state-machine property. Idempotent approve and idempotent manual actions (12.11, 17.12) are one property. Per-destination independence (12.13, 15.4, 15.5, 15.6) is Property 23; Property 36 is not redundant with it because it pins the already-terminal Destination case. Delivery URL expiry, revocation and the identical 404 (11.1, 11.3 to 11.5, 28.8) are one property. Criteria classed as documentation, process or task-plan constraints (3.13, 4.3, 4.4, 4.9, 4.14, 4.16, 4.17, 4.20, 4.21, 6.6, 6.7, 6.10, 8.4, 8.5, 9.1, 22.x, 23.x, 24.5) have no property and are covered by examples, integration tests, the task plan and review.
+
+The update of 2026-12-13 changed and added properties as follows, and none duplicates another. Property 5 and Property 32 now run against a certificate-protected key ring. Property 44 covers certificate rotation (4.18). Property 13 now covers the three Image_Remediation choices and Owner-supplied parameters instead of an automatic plan. Property 14 includes the Owner's parameters. Property 42 covers confirmation binding (10.11, 10.12). Property 34 covers the single Late_Start_Tolerance. Property 35 covers stale content by post intent and Property 39 covers stale precedence over the tolerance; they differ because 35 is the stale decision itself and 39 is the ordering against lateness. Property 37 covers publication eligibility and Property 38 covers independence of Instagram container preparation from Facebook publication. Properties 40 and 41 cover lease takeover and fencing. Property 43 covers the purge decision and evidence survival.
 
 ### Property 1: Disabled publishing makes no Meta call
 
@@ -426,9 +530,9 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 ### Property 2: Out-of-range options fail validation by name
 
-*For any* `SocialPublishingOptions` with at least one value outside its documented range, `Validate` returns a failure whose message names that option, and *for any* options with all values in range `Validate` succeeds.
+*For any* `SocialPublishingOptions` with at least one value outside its documented range (including `LateStartToleranceMinutes`, `PreparedImageRetentionDays`, `LeaseMinutes`, an invalid `SchedulingZone`, or a Data Protection thumbprint equal to the TLS thumbprint when publishing is enabled), `Validate` returns a failure whose message names that option, and *for any* options with all values in range `Validate` succeeds.
 
-**Validates: Requirements 1.7**
+**Validates: Requirements 1.7, 4.16, 14.5, 25.1, 28.2**
 
 ### Property 3: Connect state is single-use and bound
 
@@ -444,9 +548,9 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 ### Property 5: Token vault round trip hides plaintext
 
-*For any* token string, saving it through the vault and reading it back returns the same token, and the stored ciphertext bytes do not contain the plaintext token bytes.
+*For any* token string, saving it through the certificate-protected vault and reading it back returns the same token, and the stored ciphertext bytes do not contain the plaintext token bytes.
 
-**Validates: Requirements 4.1**
+**Validates: Requirements 4.1, 4.4**
 
 ### Property 6: Redaction removes every planted secret
 
@@ -490,15 +594,15 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 **Validates: Requirements 6.9, 7.5, 7.6, 7.9**
 
-### Property 13: Instagram image plan satisfies the limits
+### Property 13: Image limits and remediation choices
 
-*For any* image facts, `Check` reports no violation if and only if the format is standard JPEG, the size is at most 8 MB, the width is 320 to 1440 and the aspect ratio is 4:5 to 1.91:1; and *for any* image facts where `PlanTransform` returns a plan, the planned output satisfies `Check`, and otherwise the result is a rejection that names a violated limit.
+*For any* image facts, `Check` reports no violation if and only if the format is standard JPEG, the size is at most 8 MB, the width is 320 to 1440 and the aspect ratio is 4:5 to 1.91:1. *For any* image facts whose aspect ratio is out of range, `OfferChoices` returns exactly the choices Crop, Pad and Replace with none marked selected and produces no output image. *For any* Owner-supplied crop box or background colour, `PlanCrop` and `PlanPad` return a plan whose output satisfies `Check`, or a rejection that names a violated limit.
 
-**Validates: Requirements 10.1, 10.2, 10.3, 10.4**
+**Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.10, 10.13**
 
 ### Property 14: Image preparation is deterministic
 
-*For any* source image and limits, preparing it twice produces the same dimensions, format and checksum.
+*For any* source image, limits and Owner-chosen remediation parameters, preparing it twice produces the same dimensions, format and checksum.
 
 **Validates: Requirements 10.7**
 
@@ -510,15 +614,15 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 ### Property 16: Delivery URL servability
 
-*For any* delivery link, request time and approval or job state, the link is servable if and only if the token hash matches, the time is before the expiry, the link is not revoked, and the approval is Approved with a non-terminal job; and *for any* non-servable request (unknown, expired or revoked) the response is the same 404 with the same body.
+*For any* delivery link, request time and approval, job or image state, the link is servable if and only if the token hash matches, the time is before the expiry, the link is not revoked, the prepared image is not purged, and the approval is Approved with a non-terminal job; and *for any* non-servable request (unknown, expired, revoked or purged) the response is the same 404 with the same body.
 
-**Validates: Requirements 11.1, 11.3, 11.4, 11.5**
+**Validates: Requirements 11.1, 11.3, 11.4, 11.5, 28.8**
 
 ### Property 17: Approval content hash is canonical
 
-*For any* two approval contents, their hashes are equal if and only if every content field (platform, caption, prepared image reference and checksum, planned time, source and acknowledged warning codes) is equal.
+*For any* two approval contents, their hashes are equal if and only if every content field (platform, caption, prepared image reference and checksum, planned time, source, post intent, confirmed remediation and acknowledged warning codes) is equal.
 
-**Validates: Requirements 12.1, 12.2, 14.7**
+**Validates: Requirements 12.1, 12.2, 12.14, 14.7**
 
 ### Property 18: Snapshots survive draft edits
 
@@ -528,13 +632,13 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 ### Property 19: Readiness check matches the rules exactly
 
-*For any* draft, photo choice, planned time, current time, platform limits and acknowledged warning set, `ApprovalReadiness.Check` returns a violation for each rule that is broken (not exactly one photo, empty or over-length caption, planned time earlier than the lead time, an unacknowledged warning) and returns no violation when none is broken.
+*For any* draft, photo choice, planned time, current time, post intent, event instants, platform limits, image confirmation and acknowledged warning set, `ApprovalReadiness.Check` returns a violation for each rule that is broken (not exactly one photo, empty or over-length caption, planned time earlier than the lead time, an unacknowledged warning, an unconfirmed image, a missing intent for an event source, an Announcement planned at or after event start, a HappeningNow post planned at or after event end) and returns no violation when none is broken.
 
-**Validates: Requirements 9.5, 10.8, 12.6, 12.7, 12.8**
+**Validates: Requirements 9.5, 10.8, 10.11, 12.6, 12.7, 12.8, 27.1, 27.6**
 
 ### Property 20: Invalidation follows the fingerprint
 
-*For any* approved fingerprint and current fingerprint, the evaluation returns Valid when they are equal; returns Invalidated with the trigger that matches the first differing field (caption, photos, planned date, channel, availability, event details, product details, stage or source missing) when they differ; returns the state unchanged when the approval is already Invalidated, Withdrawn or Published; and an Invalidated approval is never returned to Approved.
+*For any* approved fingerprint and current fingerprint, the evaluation returns Valid when they are equal; returns Invalidated with the trigger that matches the first differing field (caption, photos, planned date, channel, availability, event details including name, dates, hours, timezone, venue and address, product details, stage or source missing) when they differ, where every fact-based trigger equals the one derived from `SocialFactsComparer`; returns the state unchanged when the approval is already Invalidated, Withdrawn or Published; and an Invalidated approval is never returned to Approved.
 
 **Validates: Requirements 13.1, 13.2, 13.3, 13.4, 13.5, 13.7, 13.8, 13.9**
 
@@ -548,7 +652,7 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 *For any* approve, retry or resolve-manually request, applying it twice with the same Idempotency_Key yields the same result as applying it once, creates exactly one snapshot, attempt or resolution, and makes no extra gateway call.
 
-**Validates: Requirements 12.11, 17.11**
+**Validates: Requirements 12.11, 17.12**
 
 ### Property 23: Destinations are independent
 
@@ -558,13 +662,13 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 ### Property 24: Publish status machine
 
-*For any* current status and event, `PublishStatusMachine.Apply` returns a transition if and only if the pair is in the transition table; every other pair returns `IllegalStateTransition`; Published and Cancelled accept no event; Cancel from Scheduled yields Cancelled and the Publisher then makes no call; Resume is accepted only from Held with a future planned time and an Active connection; and Withdraw of a not-yet-started approval cancels its job.
+*For any* current status and event, `PublishStatusMachine.Apply` returns a transition if and only if the pair is in the transition table (including ClaimForPreparation, ClaimForPublish, ContainerReady, PublishStarted and the lease-expiry events); every other pair returns `IllegalStateTransition`; Published and Cancelled accept no event; Cancel from Scheduled yields Cancelled and the Publisher then makes no call; Resume is accepted only from Held with a future planned time and an Active connection; and Withdraw of a not-yet-started approval cancels its job.
 
-**Validates: Requirements 5.6, 5.7, 12.9, 14.6, 17.10**
+**Validates: Requirements 5.6, 5.7, 12.9, 14.6, 17.11**
 
-### Property 25: Schedule windows
+### Property 25: Container window and lateness
 
-*For any* planned time, current time, container lead window and late-start tolerance, a container may be created if and only if the current time is within the lead window before the planned time and not more than 24 hours before it, and a job is late if and only if the delay past the planned time exceeds the tolerance.
+*For any* platform, planned time, current time, container preparation window and late-start tolerance, `ContainerPreparationPolicy` is Eligible if and only if the platform is Instagram, the current time is at or after `planned - window`, before the planned time and not more than 24 hours before it, and `ScheduleWindowPolicy.IsLate` is true if and only if the delay past the planned time exceeds the tolerance.
 
 **Validates: Requirements 14.1, 14.5**
 
@@ -594,9 +698,9 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 ### Property 30: No duplicate remote post
 
-*For any* sequence of fault injections (timeout after acceptance, error before acceptance, read failure, restart, concurrent scheduler ticks) applied to a fake platform, the fake platform never holds more than one remote post for one approval snapshot, and a job whose outcome is uncertain is never reported Failed.
+*For any* sequence of fault injections (timeout after acceptance, error before acceptance, read failure, restart, concurrent scheduler ticks, lease expiry with the original worker still running) applied to a fake platform, the fake platform never holds more than one remote post for one approval snapshot, and a job whose outcome is uncertain is never reported Failed.
 
-**Validates: Requirements 14.4, 17.1, 17.2, 17.3, 17.14**
+**Validates: Requirements 14.4, 17.1, 17.2, 17.3, 17.14, 17.19**
 
 ### Property 31: Enabling publishing requires the Owner confirmations
 
@@ -606,9 +710,9 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 ### Property 32: Token vault fails closed
 
-*For any* ciphertext that cannot be decrypted (wrong, rotated-away, or missing key) and any plaintext token, reading it returns a failure that marks the Connection as needing reconnect, the Token_Vault returns no plaintext and raises no unhandled exception, and no caller falls back to an unencrypted value.
+*For any* ciphertext that cannot be decrypted (wrong, rotated-away, or missing key), *for any* configuration in which the Key_Ring files or the Data_Protection_Certificate private key is missing, and any plaintext token, reading it returns a failure that marks the Connection as needing reconnect, the Token_Vault returns no plaintext and raises no unhandled exception, and no caller falls back to an unencrypted value.
 
-**Validates: Requirements 4.13**
+**Validates: Requirements 4.13, 4.19, 4.22**
 
 ### Property 33: Scheduling zone resolves DST consistently
 
@@ -616,23 +720,71 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 
 **Validates: Requirements 25.1, 25.2, 25.3, 25.4, 25.5**
 
-### Property 34: Missed-post grace period gates automatic resume
+### Property 34: One tolerance gates automatic start and missed-post recovery
 
-*For any* planned time, recovery time and Missed_Post_Grace_Period, the Scheduler starts the job automatically if and only if the elapsed delay at recovery is within the grace period; otherwise the job becomes the "Needs Owner decision: missed" status and is not published automatically.
+*For any* planned time, current time and `LateStartToleranceMinutes` value, the Scheduler starts the job automatically if and only if the delay is within the single tolerance (whether the job is ordinarily late or recovered after downtime), and otherwise the job is Held with the hold reason MissedPost and is not published automatically. No second grace value changes the outcome.
 
-**Validates: Requirements 25.6**
+**Validates: Requirements 14.5, 25.6, 25.7**
 
-### Property 35: Stale content blocks publishing until re-approval
+### Property 35: Stale content is decided by post intent
 
-*For any* Approved snapshot, current time and staleness configuration, `StaleContentPolicy.Evaluate` blocks the content-creating call if and only if the source event's start time is at or before the current time, or the source availability snapshot's age exceeds the configured window; in every blocking case the Publisher makes zero content-creating calls and the job requires Owner re-approval.
+*For any* approved snapshot, post intent, event start and end instants, current time and staleness window, `StaleContentPolicy.Evaluate` returns Stale if and only if the intent is Announcement and the current time is at or after the event start, or the intent is HappeningNow and the current time is at or after the event end, or the availability snapshot is older than the window. A Recap and a snapshot with no intent are never stale because of event times, and in every Stale case the Publisher makes zero content-creating calls and the job requires Owner re-approval.
 
-**Validates: Requirements 25.7, 25.8, 25.9**
+**Validates: Requirements 27.2, 27.3, 27.4, 27.5, 27.7, 27.9, 27.10**
 
 ### Property 36: Published Destinations are never repeated by the other Destination's outcome
 
 *For any* approval with independent Facebook and Instagram attempt histories, *for any* sequence of outcomes (success, failure, timeout-then-success, PublishingOutcomeUnknown) applied to one Destination after the other Destination has already reached Published, the already-Published Destination's remote ID, URL and attempt count are unchanged and the fake gateway records no further content-creating call for it.
 
 **Validates: Requirements 17.16**
+
+### Property 37: Publication eligibility starts at the planned instant
+
+*For any* platform (Facebook or Instagram), planned instant, current time and container preparation window, `PublicationEligibilityPolicy` is Eligible if and only if the current time is at or after the planned instant, and a true `ContainerPreparationPolicy` result for the same inputs never makes it Eligible.
+
+**Validates: Requirements 26.1, 26.2, 26.6**
+
+### Property 38: Nothing publishes early, and container preparation never triggers Facebook publication
+
+*For any* platform, planned instant, current time and container preparation window, running the Scheduler and Publisher against the fake platform with a fake clock makes zero publishing calls (a Facebook photo post or an Instagram container publish) while the current time is before the planned instant, including one second before; makes a publishing call at exactly the planned instant and one second after when the other checks pass; and, when the current time is inside the Instagram container preparation window, creates at most the Instagram container, leaves the Instagram job Scheduled, and records no Facebook call of any kind for the same approval.
+
+**Validates: Requirements 26.1, 26.3, 26.4, 26.5, 26.6, 26.7**
+
+### Property 39: Stale content takes precedence over the late-start tolerance
+
+*For any* job inside the late-start tolerance whose snapshot is stale, the Publisher makes zero content-creating calls and the job is Held with the hold reason StaleContent and requires Owner re-approval, whatever the tolerance value.
+
+**Validates: Requirements 25.8**
+
+### Property 40: Lease takeover never repeats a potentially successful publication
+
+*For any* attempt state at the moment a lease expires, `AttemptTakeoverPolicy` returns OutcomeUnknown whenever a publish call was started and has no recorded outcome (whether the original worker is still running or the remote request is still outstanding), and the second worker then makes zero publishing calls and the job goes to reconciliation; it returns ReRunSafe only when no publish call was started.
+
+**Validates: Requirements 17.18, 17.19, 17.20**
+
+### Property 41: A stale fencing token cannot record an outcome
+
+*For any* interleaving of claims, lease expiry, takeover and outcome writes by two workers on a fake store and fake clock, an outcome, remote-id or status write is accepted if and only if its fencing token and attempt id equal the job's current values, a rejected writer makes no further gateway call, and a remote identifier observed by a stale writer appears only in an append-only audit entry.
+
+**Validates: Requirements 17.17, 17.18, 17.21**
+
+### Property 42: A prepared image exists only after Owner confirmation
+
+*For any* sequence of preview and remediation requests without a confirmation, the prepared-image store is unchanged; and *for any* confirmation whose checksum equals the re-rendered preview checksum, exactly one prepared image is stored and its checksum is the one bound into the snapshot, while a confirmation with a different checksum stores nothing and rejects the approval.
+
+**Validates: Requirements 10.6, 10.11, 10.12**
+
+### Property 43: Purge never removes a referenced image and never removes evidence
+
+*For any* prepared image, set of references, current time and retention period, `PreparedImagePurgePolicy` returns Purgeable if and only if the image is not already purged, every referencing job is terminal (Published or Cancelled) with its terminal time plus the retention period at or before the current time, and no reference is a Pending approval, an active job, a retry, a PublishingOutcomeUnknown job or an unexpired delivery link; and after any purge the Publishing_Evidence rows are unchanged.
+
+**Validates: Requirements 28.2, 28.3, 28.5, 28.7**
+
+### Property 44: Certificate rotation preserves decryptability only while the old certificate is retained
+
+*For any* set of tokens protected under a key ring written while certificate A was current, after rotating to certificate B with A in the previous-certificate list every token still decrypts to its original value, and after A is removed from the list those tokens fail closed with no plaintext.
+
+**Validates: Requirements 4.18, 4.19**
 
 ## Error Handling
 
@@ -644,14 +796,18 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 | Bad connect state or callback error | 400 problem, no detail from Meta beyond a redacted code. Connection data unchanged. |
 | Missing permission after connect | Connection NeedsAttention, the missing permission names shown. |
 | Page tasks missing | NeedsAttention for Facebook, names the missing tasks. |
-| Image cannot meet a limit | `Validation` 400 naming the limit. No approval created. |
+| Image is out of range, or cannot meet a limit | The review shows the three remediation choices (crop with preview, pad with a chosen colour, replace the photograph) with none selected. No image is produced automatically. An approval without a confirmed result is rejected with `Validation` 400 naming the limit or the missing confirmation, and no prepared image is stored. |
+| Confirmed checksum does not match the re-rendered preview | `Validation` 400 asking the Owner to preview and confirm again. Nothing is stored. |
+| Intent missing for an event post, or the planned time is already stale for the intent | `Validation` 400 naming the rule (Announcement at or after event start, HappeningNow at or after event end). |
+| A publishing call is attempted before the planned instant | Never sent. The Publisher leaves the job Scheduled without a Meta call; the attempt is a programming error covered by Property 37. |
+| Lease lost (stale fencing token) | The write is rejected, the worker stops, and the job follows the takeover decision (`PublishingOutcomeUnknown` when a publish call was outstanding). No user-facing error. |
 | Warnings not acknowledged, or planned time too soon | `Validation` 400 listing each violation. |
 | Planned time in a spring-forward gap | `Validation` 400 asking the Owner to choose a valid local time (Req 25.3). |
 | Planned time in a fall-back overlap without a chosen occurrence | `Validation` 400 asking the Owner to choose the first or second occurrence (Req 25.4). |
 | Stale draft or approval version | `StaleVersion` 412, the existing reload prompt. |
 | Approval invalidated | `ApprovalInvalidated` (34), 409. The Owner sees the trigger and approves again. |
-| Approved snapshot is stale (event passed, or availability aged out) | `ApprovalInvalidated`-style block via `StaleContentPolicy`: the Publisher makes no call and the job needs Owner re-approval naming which staleness rule applied (Req 25.7, 25.8). |
-| Missed post beyond the grace period | Job set to "Needs Owner decision: missed"; no Live_Call; Owner re-approves or reschedules (Req 25.6). |
+| Approved snapshot is stale (Announcement after event start, HappeningNow after event end, or availability aged out) | `StaleContentPolicy` blocks the call: the job is Held with `HoldReason = StaleContent`, the Publisher makes no call and the Owner must re-approve, with the rule named (Req 27.3, 27.4, 27.7, 27.9). Stale takes precedence over the late-start tolerance (Req 25.8). |
+| Missed post beyond the late-start tolerance | Job Held with `HoldReason = MissedPost`, displayed as "Needs Owner decision: missed"; no Live_Call; Owner re-approves or reschedules (Req 25.6). |
 | Quota exhausted or quota read failed | `QuotaExhausted` (35), 429. Job Held, reason shown with the reset time when known. |
 | Rate limited by Meta | Backoff per `RetryBackoffOptions`, no loop. After the maximum attempts the job is Held. |
 | Meta permanent rejection | `PlatformRejected` (36), 422, job Failed, redacted message, manual export shown. |
@@ -659,9 +815,10 @@ Reflection on the prework: it found these redundancies, which are merged. Disabl
 | Uncertain outcome (including a timeout after Meta may have already published) | Job `PublishingOutcomeUnknown`, never Failed, never silently retried. The Reconciler reads remote state. If ambiguous or the read fails, `ReconciliationRequired` (37), 409, and the Owner reviews before any repeated publish. |
 | Delivery URL unknown, expired, revoked or flag off | 404, identical body. |
 | Scheduler cannot claim a job | Skip it silently. Another instance owns it. |
-| Process dies mid-attempt | Claim lease timeout turns the job into `PublishingOutcomeUnknown`. |
+| Process dies mid-attempt, or the lease expires while the worker is slow | `AttemptTakeoverPolicy` decides: a started publish call with no recorded outcome makes the job `PublishingOutcomeUnknown` and sends it to the Reconciler; otherwise the job returns to Scheduled and is re-checked (Req 17.18 to 17.20). |
 | Unsupported content type (carousel, Reel, video) | `Validation` with the actionable message and the manual export option. |
-| Key ring unavailable or ciphertext cannot be decrypted | Fails closed: Connection marked needing reconnect, no plaintext fallback, no unhandled exception (Req 4.13). |
+| Key ring files, Data Protection certificate or its private key unavailable, or ciphertext cannot be decrypted | Fails closed: Connection marked NeedsAttention, no plaintext fallback, no unhandled exception (Req 4.13, 4.22). The Owner runs the recovery procedure (both parts of the Key_Recovery_Set) first and reconnects only if recovery is not possible. |
+| Prepared image already purged | Never reached for a live job (purge excludes referenced images). A request for a purged image's delivery URL returns the same 404. |
 | Unexpected exception | Logged once at the use-case boundary with the redactor, returned as a 500 problem with no detail. |
 
 ProblemDetails mapping gains the six new error codes (D8, numeric values 32 to 37, table above) with an exhaustive mapping test and a regression test that pins every pre-existing code's status and string unchanged.
@@ -678,8 +835,13 @@ G2 is mostly pure rules and state machines, so it uses both unit tests and prope
 - **Integration (real SQL Server, existing `AcceptanceApiFactory`):** the migration and its constraints, the unique and filtered indexes, the immutable-column and append-only triggers, the job claim under concurrent callers, restart resume, the Owner auth matrix on every route, the delivery route (expiry, revocation, one file only, headers, rate limit, flag off), the sentinel test that no internal order, buyer, cost or note text reaches a snapshot, and the token vault with real Data Protection to a temporary key directory.
 - **Component (bUnit):** connection page, approval panel (review, acknowledgement, state display, manual export always visible), history.
 - **Browser (Playwright):** one narrow flow against fakes: approve, see Scheduled or Held, invalidate by editing, manual export still works. No Meta.
-- **Image adapter:** the real `IImageTransformer` is tested with small generated fixture images (JPEG, PNG, WebP, MPO-like, and a wide-gamut/ICC-tagged fixture to verify sRGB conversion keeps colors within a stated tolerance rather than silently shifting them). `InstagramImagePolicy`/`FacebookImagePolicy` (pure dimension and aspect decisions) are unit- and property-tested without SkiaSharp; only the adapter itself needs the real library, in its own Owner-gated task after the license and dependency check (task 10.5) passes. The test project references `SkiaSharp.NativeAssets.Linux.NoDependencies` so the adapter's tests run on CI's `ubuntu-latest` runners as well as on the Windows production host, which gets the auto-included Win32 native asset.
+- **Image adapter:** the real `IImageTransformer` is tested with small generated fixture images (JPEG, PNG, WebP, MPO-like, and a wide-gamut/ICC-tagged fixture to verify sRGB conversion keeps colors within a stated tolerance rather than silently shifting them). `InstagramImagePolicy`/`FacebookImagePolicy` (pure dimension and aspect decisions) are unit- and property-tested without SkiaSharp; only the adapter itself needs the real library, in its own Owner-gated task after the license and dependency check (task 3.2) passes. The test project references `SkiaSharp.NativeAssets.Linux.NoDependencies` so the adapter's tests run on CI's `ubuntu-latest` runners as well as on the Windows production host, which gets the auto-included Win32 native asset.
 - **Timezone and DST fixtures:** unit and property tests exercise the 2027-03-14 spring-forward and 2027-11-07 fall-back transitions in `America/Los_Angeles` (Req 25.5), reusing the existing `LocalDateConverter` test pattern.
+- **Publication timing tests (Properties 37 and 38):** `FakeTimeProvider` (already referenced) drives the Publisher and Scheduler with a `FakeMetaPlatform` for BOTH Facebook and Instagram at one second before, exactly at and one second after the planned instant, asserting no publishing call before and a publishing call at and after. A separate test puts the clock inside the Instagram container preparation window, runs the Scheduler, and asserts that the container is created, the Instagram job stays Scheduled, and the fake platform records no Facebook publishing call.
+- **Event-aware stale tests (Properties 35 and 39):** boundary tests at one second before, at and after event start for an Announcement, event end for a HappeningNow post, an active-event scheduling test that approves a HappeningNow post during the event, a Recap that is never event-stale, a restock post that goes stale on availability age only, event detail edits (name, dates, hours, timezone, venue, address) invalidating the approval through `SocialFactsComparer`, and a stale-but-inside-tolerance job that is blocked.
+- **Lease and fencing tests (Properties 30, 40 and 41):** a fake gateway that can hold a call open, a fake clock and a fake job store. Test 1: the original worker is running when the lease expires and the fake platform has already accepted the post; a second worker takes over; the attempt becomes `PublishingOutcomeUnknown`, the reconciler finds the existing post, the original worker's later write is rejected, and the platform holds one post. Test 2: the same with the remote request still outstanding and unaccepted. Test 3: a lease that expires before any publish call lets the second worker re-run safely. Test 4: container creation outstanding only, the second worker reads the container status first. Real SQL Server tests cover the conditional-update fencing under concurrent callers.
+- **Certificate and recovery tests (Properties 5, 32 and 44):** a test certificate is generated in the test (fake credentials only), the vault runs against a temporary key-ring directory, and the tests cover restart persistence, certificate rotation with and without the previous certificate listed, and the recovery cycle: back up both parts, wipe, restore both and decrypt, then restore only the key ring and only the certificate and assert fail-closed. Private-key ACL and the Windows store are covered by the Owner's clean-environment rehearsal (task 7.2), not by CI.
+- **Retention tests (Property 43):** pure purge-policy unit and property tests; SQL Server integration tests for restrict-delete relationships, the `PreparedImages` and `PublishEvidence` triggers, the reference re-check inside the purge transaction, a purge that cannot delete the file, and evidence surviving a purge.
 - **Real Meta adapters (Owner-gated):** tested only with an `HttpMessageHandler` fake that returns canned documented response shapes. They never run against Meta without an Owner authorization, which is separate from the build.
 - **Repository scan test:** fails the build if a token-like string or `client_secret=` literal appears in source, config or fixtures.
 - **Coverage of G1 conditions:** the traceability table in requirements.md maps each condition to criteria, and each criterion maps to a property, example or integration test above.
@@ -691,8 +853,8 @@ G2 is mostly pure rules and state machines, so it uses both unit tests and prope
 | Add `business_management` to a check token and run discovery (strategy 1) | Owner authorization before the permission request and the call |
 | Business `owned_pages` and `client_pages` reads, Page token acquisition for the configured Page ID | Owner authorization |
 | First diagnostic run | Owner authorization, `DiagnosticEnabled` on for the stated run |
-| Longer-lived token exchange (G1 step 7) | Owner authorization before the app secret is handled |
-| Store the first real token | Owner authorization and confirmation of the token store (D5) |
+| Longer-lived token exchange (G1 step 7) and read verification (task 7.6) | Owner authorization before the app secret is handled. Verifies token exchange and READ access only; it does not show that any token type is accepted for publishing, which stays UNRESOLVED until a separately authorized controlled test (G3) |
+| Store the first real token | Owner authorization, the dedicated Data Protection certificate in place (D5), and a recorded clean-environment recovery rehearsal of the Key_Recovery_Set with fake credentials (task 7.2) |
 | Public delivery route on the production host | Owner approval of the security change |
 | Facebook upload to resolve photo limits, Instagram controlled publish, visibility test | G3, Owner authorization per test. Not part of G2 |
 
@@ -700,14 +862,163 @@ G2 is mostly pure rules and state machines, so it uses both unit tests and prope
 
 Reels, carousels, video, Stories, engagement management, ads access, analytics, and any live publishing or Live mode change. Master spec update of G2 is made only after the Owner accepts the result of these tasks.
 
-## Remaining decisions requiring Owner input
+## Implementation increments
 
-| Decision | Options | Recommendation | Trade-offs |
+No single implementation pull request may cover all of G2. G2 is delivered as seven increments, G2-A to G2-G, and most increments are several pull requests. Each pull request is reviewable on its own, merges with the build and tests green, enables nothing at runtime (both flags stay false) and makes no Meta call. G2-G is Owner-gated and is never executed automatically.
+
+### What the merged Social Content Planner already provides (reused, not rebuilt)
+
+The planner is merged on `main`. G2 adds a `Publishing` sub-namespace beside it and touches planner code only at the seams listed here.
+
+| Reused item | Location | Reused by | How it is reused |
 |---|---|---|---|
-| Key protection mechanism for the Data Protection key ring | `ProtectKeysWithDpapi()`, `ProtectKeysWithDpapiNG()`, `ProtectKeysWithCertificate()` from the Windows certificate store | Certificate-based, because the host is a single non-domain-joined Windows machine (no evidence of Active Directory in `deploy/config`) and the certificate approach matches the existing TLS-certificate-in-store pattern and survives a full host rebuild by re-importing the `.pfx`. | DPAPI is simplest but ties keys to one machine identity with no migration path; DPAPI-NG needs a domain controller the deployment does not appear to have; the certificate option needs one more secret (the `.pfx`) to back up securely, outside source control. |
-| Missed_Post_Grace_Period value | Keep it equal to the existing `LateStartToleranceMinutes` (30 min default) or set it independently | Keep equal by default, since both describe "how late is too late to still act automatically," and a lower grace specifically for social posts versus Meta publish attempts has not been requested. | A single shared value is simpler to reason about; a separate value would let the Owner tune "retry a stuck publish attempt" independently from "catch up a missed schedule slot" if experience shows they should differ. |
-| Instagram route confirmation (Facebook Login vs Instagram Login) | Facebook Login (current provisional choice, D1) vs Instagram Login | Keep Facebook Login provisional until the Page discovery investigation (task 15.2, Owner-gated) and the token-type test (task 15.4) run, because switching needs no Domain/Application change (D1) so there is no cost to deciding later with real evidence. | Facebook Login reuses one Meta app and login for both platforms but depends on the still-unresolved Page link and token-type questions (G1 Conflict rows); Instagram Login needs no Page link and has refreshable tokens but was not exercised by the G1 read-only check. |
-| Retention period for Audit_Log entries and Prepared_Images | Retain indefinitely (current design: "at least as long as the approval record") vs a fixed purge window like `CatalogImport:PreviewRetentionHours` | Retain indefinitely for the Audit_Log (it is small, append-only, and is evidence for disputes or Meta support questions); add a configurable purge window for `PreparedImages` only, since they are derived JPEG files that can be regenerated from the source photo and the original planner photo is preserved separately. | Indefinite audit retention costs little storage; indefinite prepared-image retention costs more and duplicates the original photo's content without adding evidence value once a job is terminal. |
-| Whether Facebook ever uses native scheduling instead of application-side scheduling | Keep application-side only (current D3) vs add native `scheduled_publish_time` behind the same `IFacebookGateway.PublishPhotoAsync` interface | Keep application-side only for G2 and G3; native scheduling needs its own reconciliation read (scheduled posts) that has not been exercised, and the interface already reserves a `scheduledUtc` field so adding it later needs no Domain change. | Application-side scheduling is one consistent path across both platforms with one cancel/edit behavior; native scheduling would survive a longer application outage without a missed-post decision, but doubles the reconciliation surface. |
-| Crop vs letterbox/pad default when an image is out of Instagram's aspect-ratio range | Offer both as explicit Owner choices with no default (current design, Req 12.7/Media preparation) vs pre-select one as the default suggestion | Offer both with no pre-selected default, because the "no automatic cropping without Owner approval" instruction treats this as an Owner decision each time, and pre-selecting one risks the Owner accepting a pre-filled choice without reviewing it. | No default keeps every out-of-range image an explicit Owner decision; a pre-selected default (for example, letterbox, which never discards image content) would be faster for the Owner but risks rubber-stamping a crop that loses part of the photo. |
-| Key-ring backup location | Same backup destination as the database/media backup (`deploy/backup`) vs a separate, more restricted location | Separate from the database/media backup destination: the runbook already treats media and database backups as the routine nightly set, while the key ring (like the TLS certificate) is a smaller, higher-sensitivity artifact better suited to the Owner's existing secure offline backup practice for the TLS certificate, backed up on key rotation and before any host migration rather than nightly. | A shared backup destination is simpler to operate but mixes a high-sensitivity secret into the same rotation as routine data backups; a separate location adds one more thing for the Owner to maintain but limits exposure if the routine backup destination is ever compromised. |
+| `SocialDraft` (captions, ordered photos, per-channel status, `FactsSnapshot`, `RowVersion`) | `src/PenguinPlank.Domain/Marketing/SocialDraft.cs` | A, D | Read through `ISocialDraftStore`. No column is added to `SocialDraft`; `PostIntent` lives in the approval snapshot (D13). |
+| `SocialPublicFacts`, `SocialFactsComparer`, `SocialWarningCode` | `src/PenguinPlank.Domain/Marketing/SocialFactsComparer.cs`, `SocialPublicFacts.cs` | A, D | The closed fact allowlist and the comparison. Invalidation triggers are derived from the comparer's warning codes; nothing is compared a second time. |
+| `SocialStatusPolicy` | `src/PenguinPlank.Domain/Marketing/SocialStatusPolicy.cs` | D | `PlannerStatusBridge` records Published and the https post URL through it. |
+| `SocialTemplate`, `SocialSourceType` | `src/PenguinPlank.Domain/Marketing` | A | `PostIntentMapper` reads them. The planner already ties an Event source to `MarketAnnouncement`. No template is added. |
+| `SocialAvailabilityService` and `SocialPlannerOptions.StockFreshnessHours` (24, 1 to 168) | `src/PenguinPlank.Application/Marketing` | A, D | The availability staleness window for `StaleContentPolicy` and the restock stale rule. |
+| `ISocialPhotoStore`, `LocalSocialPhotoStore`, `ISocialLibraryPhotoReader` | `src/PenguinPlank.Application/Marketing`, `Infrastructure/Marketing` | B, C | Source photos are read only through them. `LocalPreparedImageStore` copies the private random-key folder pattern. |
+| `SocialEventZone` (event zone, then business zone, then UTC) | `src/PenguinPlank.Infrastructure/Marketing/SocialEventZone.cs` (internal) | D | Its lookup is extracted into a small public pure function and `SocialEventZone` calls it, so event instants are resolved by one rule. |
+| `LocalDateConverter` and `BusinessTimeZoneId` | `src/PenguinPlank.Domain/Common/LocalDateConverter.cs` | A | `SchedulingZoneResolver` follows its `TimeZoneInfo` approach. |
+| Idempotency pipeline (`IdempotencyPipeline`, `IIdempotencyStore`, `EfIdempotencyStore`) | `src/PenguinPlank.Application/Idempotency`, `Infrastructure/Idempotency` | D, F | Approve, withdraw, retry, resolve and disconnect use it. |
+| `OwnerOnly` endpoint pattern, `RateLimitingOptions.CostlyPolicyName`, `ErrorCodeHttpMapping`, `Result`, `ErrorCode` | `src/PenguinPlank.Api/Endpoints/SocialDraftEndpoints.cs`, `Api/Errors`, `Domain/Common` | A, F | Same route-group shape; the six new error codes extend the existing mapping. |
+| `SyncErrorRedactor`, hosted-service pattern (`IntegrationWorkerHostedService`, `ImportPreviewRetentionHostedService`), restrict-delete and audit-interceptor conventions, `VersionedEntity` | Application, Api, Infrastructure | A, B, F | `PublishingRedactor` extends the redactor; hosted services copy the pattern; entities follow the conventions. |
+| Web: `OwnerOnly` wrapper, `ApiRequestSender`, `SocialDraftEditor`, `ChannelCard`, `DraftWarnings` | `src/PenguinPlank.Web` | F | The approval panel is added to the editor; the typed client reuses the sender. |
+| Test tooling: CsCheck 4.9.1, `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`), `AcceptanceApiFactory`, existing `*PropertyTests.cs` layout | `tests/UnitTests`, `tests/IntegrationTests` | All | No new test package. |
+| Manual export path | planner | F | Unchanged and always visible. |
+
+New in G2: everything under `Domain.Marketing.Publishing`, `Application.Marketing.Publishing` and `Infrastructure.Marketing.Publishing`; the migration `AddSocialPublishing`; the six `ErrorCode` members; the Owner-only publishing endpoints and the delivery route; the Web publishing screens; and the Owner-gated Meta adapters.
+
+### Increment map
+
+| Increment | Name | PR sequence | Depends on | Exit criteria |
+|---|---|---|---|---|
+| G2-A | Domain models, policies and error codes | A1 foundation (the first PR); A2 approval, media and options policies; A3 execution and safety policies | None (A1); A1 (A2, A3) | All pure policies and their property tests pass without a database, host or network; the six error codes are mapped and pinned. |
+| G2-B | Persistence and credential protection | B1 ports, in-memory fakes; B2 entities, migration, triggers; B3 EF stores; B4 certificate-protected token vault, prepared-image store, secret source and recovery tests | G2-A | Migration and stores pass real SQL Server tests; vault round trip, rotation, fail-closed and the automated recovery cycle pass with fake credentials. |
+| G2-C | Image preparation and preview | C1 transformer port, fake, preview and confirm service; C2 SkiaSharp adapter after the package gate | G2-A (image policies), G2-B (prepared-image store) | The Owner can preview and confirm a remediation with a fake transformer; the real adapter passes fixture tests on Windows and CI; no default transformation exists. |
+| G2-D | Scheduling, approval and duplicate prevention | D1 gateway ports and `FakeMetaPlatform`; D2 approval, planner bridge and invalidation hook; D3 publisher and reconciler; D4 scheduler, lease takeover, delivery and purge | G2-A, G2-B, G2-C | Properties 1, 16, 18, 21 to 23, 26, 29, 30, 34 to 36, 38 to 41 and 43 pass; no early publication; no duplicate post under lease expiry. |
+| G2-E | Platform integrations using fakes | E1 connect, token and Page ports, route policies and fakes; E2 connection and token monitor; E3 discovery, diagnostic and fail-closed adapters | G2-A, G2-B | All connect, monitor, discovery and diagnostic behavior passes against fakes; default adapters fail closed with no network. |
+| G2-F | UI, diagnostics and recovery | F1 contracts, endpoints and composition; F2 client and connection page; F3 approval panel, image preview and history; F4 documentation and recovery runbook | G2-D, G2-E | Owner-only routes and screens work end to end against fakes; manual export always visible; recovery documentation covers both parts of the Key_Recovery_Set and a clean-environment rehearsal is ready to run. |
+| G2-G | Separately authorized live integration work | One task per authorization (7.1 to 7.7), never auto-executed | G2-F, plus the named Owner authorization per task | Each task records its Owner authorization; no content type is enabled without its controlled test (G3). |
+
+### G2-A: Domain models, policies and error codes
+
+- **PR scope.** A1 is the first PR (defined below). A2 adds `SocialPublishingOptions`, `PublishingRedactor`, `GatewayFailureScrubber`, approval content, hasher, snapshot, fingerprint, invalidation policy, readiness, `PostIntentMapper`, `StaleContentPolicy`, and the image and remediation policies. A3 adds the status machine, retry policy, reconciliation matcher, `AttemptTakeoverPolicy`, `FencingPolicy`, token, quota, delivery, permission, Page task and enabling policies, `SchedulingZoneResolver`, `PreparedImagePurgePolicy` and `PublishEvidence`.
+- **Reused.** `SocialPublicFacts`, `SocialFactsComparer`, `SocialTemplate`, `SocialSourceType`, `SocialPlannerOptions.StockFreshnessHours`, `LocalDateConverter`, `SyncErrorRedactor`, `ErrorCode`, `ErrorCodeHttpMapping`, `Result`.
+- **New.** Everything in the Domain `Publishing` namespace, the options type and the six error codes.
+- **Dependencies.** A1 none. A2 and A3 depend on A1 only and can run in parallel.
+- **Exit criteria.** Pure unit and property tests pass; no EF, ASP.NET Core, file or network reference in the Domain project; the pinning test is green.
+
+### G2-B: Persistence and credential protection
+
+- **PR scope.** Four PRs as listed in the map. B2 is one migration (`AddSocialPublishing`, not applied to any database by the PR) with its triggers; B3 is the EF stores; B4 is the vault and recovery tests.
+- **Reused.** `VersionedEntity`, audit interceptor and restrict-delete conventions, the `LocalSocialPhotoStore` pattern, the existing Data Protection registration (left untouched; the vault builds its own provider).
+- **New.** Store ports and fakes, seven tables plus `PublishEvidence`, `DataProtectionTokenVault`, certificate loader, `LocalPreparedImageStore`, `ISecretSource`.
+- **Dependencies.** G2-A.
+- **Exit criteria.** Real SQL Server tests for indexes, triggers, fencing under concurrent callers and restrict-delete relationships; vault tests for round trip, restart, rotation, fail-closed and the recovery cycle, all with fake credentials and a generated test certificate.
+
+### G2-C: Image preparation and preview
+
+- **PR scope.** C1 (service and fake) and C2 (SkiaSharp adapter, after the package gate in task 3.2; the only PR in G2 that adds a package).
+- **Reused.** `ISocialPhotoStore`, `ISocialLibraryPhotoReader`, the image policies from G2-A, `IPreparedImageStore` from G2-B.
+- **New.** `IImageTransformer`, `MediaPreparationService` (preview and confirm), the transformer adapter.
+- **Dependencies.** G2-A, G2-B.
+- **Exit criteria.** Nothing is stored before confirmation; no default crop or pad; deterministic output; fixture tests on Windows and `ubuntu-latest`.
+
+### G2-D: Scheduling, approval and duplicate prevention
+
+- **PR scope.** Four PRs as listed in the map. D2 is the only PR that edits planner code (one call-out in `SocialDraftService` after saves, plus the extraction of the event-zone lookup).
+- **Reused.** Planner draft store and status policy, idempotency pipeline, facts comparer, event-zone lookup, `StockFreshnessHours`.
+- **New.** Gateway ports and `FakeMetaPlatform`, `ApprovalService`, `PlannerStatusBridge`, `MediaDeliveryService`, `PublisherService`, `ReconcilerService`, `SchedulerService`, `PreparedImagePurgeService`.
+- **Dependencies.** G2-A, G2-B, G2-C.
+- **Exit criteria.** The timing, stale, lease, fencing, duplicate-post and purge properties pass against fakes with `FakeTimeProvider`; existing planner tests are unchanged and green.
+
+### G2-E: Platform integrations using fakes
+
+- **PR scope.** Three PRs as listed in the map. May run in parallel with G2-C and G2-D.
+- **Reused.** `PublishingRedactor`, `PageTaskPolicy`, `PermissionSetEvaluator`, vault and connection store.
+- **New.** Connect, token, Page ports, route policies, fakes, `ConnectionService`, `TokenMonitorService`, `PageDiscoveryService`, `DiagnosticService`, fail-closed adapters.
+- **Dependencies.** G2-A, G2-B.
+- **Exit criteria.** Properties 3, 9, 11 and 12 pass; the default registration contains only fail-closed adapters.
+
+### G2-F: UI, diagnostics and recovery
+
+- **PR scope.** Four PRs as listed in the map.
+- **Reused.** Owner-only route pattern, rate limiting, `ApiRequestSender`, `SocialDraftEditor`, hosted-service pattern.
+- **New.** Contracts, endpoints, composition wiring, hosted services (scheduler and purge), typed client, connection page, approval panel with image remediation and intent selection, history page, `docs/social-publishing.md`, runbook pointer.
+- **Dependencies.** G2-D, G2-E.
+- **Exit criteria.** Auth matrix passes on every route; bUnit and one Playwright flow pass against fakes; documentation states that recovery needs both the key-ring files and the certificate with its private key.
+
+### G2-G: Separately authorized live integration work
+
+- **PR scope.** One task per Owner authorization. Nothing here starts without the named authorization recorded outside the code, and none enables publishing, changes Live mode, posts, uploads or schedules at Meta.
+- **Dependencies.** G2-F, and for task 7.3 the recorded recovery rehearsal of task 7.2.
+- **Exit criteria.** Per task, as in the task list.
+
+### First pull request: G2-A1
+
+G2-A1 is the smallest independently testable PR: pure Domain policies, the six error codes, the API mapping and a pinning regression test. It has no dependency on infrastructure.
+
+**New or changed production files**
+
+| Path | Change |
+|---|---|
+| `src/PenguinPlank.Domain/Common/ErrorCode.cs` | Append `PublishingDisabled = 32`, `ConnectionNotActive = 33`, `ApprovalInvalidated = 34`, `QuotaExhausted = 35`, `PlatformRejected = 36`, `ReconciliationRequired = 37`, each with an XML doc comment. No existing value changes. |
+| `src/PenguinPlank.Api/Errors/ErrorCodeHttpMapping.cs` | Six new cases using the HTTP statuses in the error code table (409, 409, 409, 429, 422, 409). |
+| `src/PenguinPlank.Domain/Marketing/Publishing/PublishingPlatform.cs`, `PublishContentType.cs`, `ApprovalState.cs`, `PublishStatus.cs`, `ConnectionState.cs`, `PostIntent.cs` | New enums. `PublishContentType` has only `SinglePhoto`. |
+| `src/PenguinPlank.Domain/Marketing/Publishing/PublishingFlags.cs`, `PublishingGatePolicy.cs` | New. The gate allows publishing only when `PublishingEnabled` is true and names the disabled option otherwise. No Meta app mode logic. |
+| `src/PenguinPlank.Domain/Marketing/Publishing/PublicationEligibilityPolicy.cs` | New. Eligible only when `now >= plannedUtc`, both platforms. |
+| `src/PenguinPlank.Domain/Marketing/Publishing/ContainerPreparationPolicy.cs`, `ScheduleWindowPolicy.cs` | New. Instagram-only container window (at most 24 hours ahead) and the single-tolerance `IsLate`. |
+
+**Tests (all in `tests/UnitTests`, no database, host or network)**
+
+| Path | Content |
+|---|---|
+| `Errors/ErrorCodeHttpMappingTests.cs` | Six new `InlineData` rows; the existing no-gaps and unique-code tests cover the new members. |
+| `Errors/ErrorCodePinningTests.cs` (new) | Pins the numeric value, HTTP status and `nameof` string of every pre-existing member (1 to 31) in one table, written against the unchanged enum first so it proves the change alters no existing contract. |
+| `Marketing/Publishing/PublishingGatePolicyTests.cs` | Defaults and denial naming the option. |
+| `Marketing/Publishing/PublicationEligibilityPolicyTests.cs` | One second before, exactly at and one second after the planned instant, for Facebook and Instagram. |
+| `Marketing/Publishing/ContainerPreparationPolicyTests.cs` | Window start, window end, 24-hour ceiling, Facebook not applicable, and an inside-the-window case where publication eligibility is still false. |
+| `Marketing/Publishing/PublicationEligibilityPropertyTests.cs`, `ScheduleWindowPropertyTests.cs` (new, CsCheck 4.9.1, at least 100 iterations) | Property 37 and Property 25, tagged `Feature: social-publishing-g2, Property N: <title>`. |
+
+**Explicitly excluded.** `SocialPublishingOptions`, the redactor, approval and image policies, the status machine, any Application port, any EF entity or migration, any hosted service, endpoint, DTO, Web code, any package, and any change to planner files.
+
+**Review checklist**
+
+- The enum numeric values 32 to 37 are appended; the pinning test passes on the unchanged enum and still passes after the change.
+- `ErrorCodeHttpMapping` has no `default` branch and the no-gaps test passes; HTTP statuses match the error code table.
+- The Domain project has no new project or package reference and no `HttpContext`, EF Core, file or network type.
+- No policy reads `DateTime.UtcNow` or `TimeProvider`; time is a parameter.
+- `PublicationEligibilityPolicy` has no container or lead-window input, and `ContainerPreparationPolicy` returns `NotApplicable` for Facebook.
+- `PublishContentType` contains only `SinglePhoto`; `PostIntent` contains exactly Announcement, HappeningNow and Recap.
+- Names follow the coding standards (PascalCase, XML docs on public API, file-scoped namespaces, Allman braces) and `dotnet format --verify-no-changes`, build and the relevant tests were run and reported.
+- The PR does not set either flag, register a service or touch `appsettings`.
+
+## Decisions
+
+Recorded by the Owner on 2026-12-13. Each earlier open item is now decided unless it appears under "Remaining open items".
+
+| # | Decision | Date | Where it is reflected |
+|---|---|---|---|
+| 1 | Key protection is `ProtectKeysWithCertificate` with a DEDICATED Windows certificate for Data Protection. The HTTPS/TLS certificate is never reused. Private-key access is limited to the application service identity and authorized recovery administrators. | 2026-12-13 | D5, "Key protection mechanism", Req 4.3, 4.4, 4.16 to 4.22, tasks 2.4, 6.10, 7.2, 7.3 |
+| 2 | The missed-post grace is 30 minutes, configurable, held in the single option `SocialPublishing:LateStartToleranceMinutes` that also governs late start. Stale-content checks always take precedence over it. | 2026-12-13 | D17, "Scheduling, timezone, missed posts and stale content", Req 14.5, 25.6 to 25.8, Properties 34 and 39 |
+| 3 | The Instagram API with Facebook Login route stays PROVISIONAL until Page discovery and the publishing-token requirements are resolved. | 2026-12-13 | D1, Req 3.13, 6.10, 22.1 |
+| 4 | Redacted audit history is retained indefinitely by default. Prepared images are retained 30 days after terminal publication or cancellation (configurable) and are never purged while referenced. Original photographs are preserved independently. Evidence survives prepared-image cleanup. | 2026-12-13 | D15, Data Models, Req 18.6, 28.1 to 28.9, Property 43 |
+| 5 | Facebook scheduling is application-side for G2 and G3. Native Facebook scheduling is a future enhancement and has no seam in the MVP. | 2026-12-13 | D3, Req 14.2, 24.5 |
+| 6 | No automatic cropping and no preselected transformation. The Owner chooses crop with preview, padding with a selected colour, or a replacement photograph, and confirms the final result before a prepared image is stored. | 2026-12-13 | D14, Req 10.4, 10.10 to 10.13, 12.14, Properties 13, 14 and 42 |
+| 7 | The key ring and its certificate are backed up to a dedicated encrypted off-host location, separate from routine database and media backups. Recovery credentials are stored separately. Recovery is documented and tested on a clean environment with fake credentials before any real token is stored. | 2026-12-13 | "Backup, recovery and host migration", Req 4.10, 4.19 to 4.22, tasks 2.9, 7.2, 7.3 |
+
+## Remaining open items
+
+None of these blocks G2-A1. Each is needed before the increment or task named.
+
+| Item | Why it is open | Needed before |
+|---|---|---|
+| Final Instagram route (Facebook Login or Instagram Login) | Decision 3 keeps it provisional until the Page link and publishing-token questions are resolved by Owner-authorized evidence. | Task 7.4 outcome and G3 |
+| Publishing-token compatibility | UNRESOLVED. Task 7.6 verifies token exchange and read access only. Only a separately authorized controlled publish test (G3) can show which token type publishing accepts. | G3 |
+| Facebook photo limits | Unresolved until the documentation re-read (task 6.12) or a G3 upload. | G3 |
+| Certificate parameters (RSA 3072, three-year validity, 60-day expiry warning) | Proposed by this design, not decided by the Owner. | Task 2.4 documentation |
+| The actual off-host encrypted backup location, the backup cadence and who holds the Recovery_Credential | Decision 7 requires the separate location; the Owner has not named it. | Task 7.2 |
+| Event end absent for a HappeningNow post | This design uses the end of the local calendar day of the event start. | Increment G2-D |
+| A Failed job is non-terminal for the purge rule until the Owner cancels it | This design's reading of "terminal publication or cancellation". | Increment G2-D |
+| An aspect-preserving downscale and JPEG re-encode are applied to every preview and are not treated as composition changes (Req 10.13) | This design's reading of "no automatic cropping and no preselected transformation". | Increment G2-C |
