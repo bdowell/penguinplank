@@ -128,8 +128,16 @@
     private async Task FilesChosenAsync(InputFileChangeEventArgs args)
     {
         IReadOnlyList<IBrowserFile> files = args.GetMultipleFiles(Math.Max(args.FileCount, 1));
-        _inputKey = Guid.NewGuid();
-        await OnFilesChosen.InvokeAsync(files);
+        try
+        {
+            await OnFilesChosen.InvokeAsync(files);
+        }
+        finally
+        {
+            // A new key replaces the input so the same photo can be chosen again, but only after the files were read:
+            // replacing it first removes the element the browser reads the chosen files from.
+            _inputKey = Guid.NewGuid();
+        }
     }
 
     /// <summary>A request to move a photo one place.</summary>
