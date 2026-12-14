@@ -33,95 +33,95 @@ Conventions for every task:
 ## Tasks
 
 - [ ] 1. G2-A: Domain models, policies and error codes
-  - [ ] 1.1 [G2-A1] Add the six error codes, their API mapping and a pinning test
+  - [x] 1.1 [G2-A1] Add the six error codes, their API mapping and a pinning test
     - Append `PublishingDisabled = 32`, `ConnectionNotActive = 33`, `ApprovalInvalidated = 34`, `QuotaExhausted = 35`, `PlatformRejected = 36`, `ReconciliationRequired = 37` to `ErrorCode` (`src/PenguinPlank.Domain/Common/ErrorCode.cs`) after `OrderItemInProduction = 31`, without renumbering, each with an XML doc comment.
     - Add the six cases to `ErrorCodeHttpMapping` (`src/PenguinPlank.Api/Errors/ErrorCodeHttpMapping.cs`) with the statuses in the design error code table, and six `InlineData` rows in `tests/UnitTests/Errors/ErrorCodeHttpMappingTests.cs`.
     - Add `tests/UnitTests/Errors/ErrorCodePinningTests.cs` that pins the numeric value, HTTP status and `nameof` string of every existing member (1 to 31). Write and run it against the unchanged enum first.
     - _Requirements: 1.3, 5.9, 13.8, 15.7, 16.3, 17.7, 23.4_
 
-  - [ ] 1.2 [G2-A1] Add the publishing enums, `PostIntent`, `PublishingFlags` and `PublishingGatePolicy`
+  - [x] 1.2 [G2-A1] Add the publishing enums, `PostIntent`, `PublishingFlags` and `PublishingGatePolicy`
     - In `src/PenguinPlank.Domain/Marketing/Publishing`: `PublishingPlatform`, `PublishContentType` (only `SinglePhoto`), `ApprovalState`, `PublishStatus`, `ConnectionState`, `PostIntent` (Announcement, HappeningNow, Recap), `PublishingFlags` and `PublishingGatePolicy.Evaluate`, which allows publishing only when `PublishingEnabled` is true and names the disabled option otherwise. No Meta app mode logic.
     - Add unit tests that publishing is disabled by default (both flags default to false, so the gate denies a default `PublishingFlags`), the denial message that names the option, and the single-value content type.
     - _Requirements: 1.1, 1.2, 1.3, 1.5, 24.2, 27.1_
 
-  - [ ] 1.3 [G2-A1] Add the publication eligibility, container preparation and schedule window policies
+  - [x] 1.3 [G2-A1] Add the publication eligibility, container preparation and schedule window policies
     - `PublicationEligibilityPolicy.Evaluate(plannedUtc, now)`: Eligible only when `now >= plannedUtc` (planned instant inclusive), for both platforms, with no container or lead input.
     - `ContainerPreparationPolicy.Evaluate(platform, plannedUtc, now, leadWindow)`: Instagram only, `plannedUtc - leadWindow <= now < plannedUtc` (window start inclusive, planned instant exclusive) and at most 24 hours ahead; `NotApplicable` for Facebook.
     - `ScheduleWindowPolicy.IsLate(now, plannedUtc, tolerance)` using the single late-start tolerance: late only when the delay is strictly greater than the tolerance.
     - Add unit tests (the Owner's boundary tests) in `PublicationEligibilityPolicyTests`, `ContainerPreparationPolicyTests` and `ScheduleWindowPolicyTests`: one second before, exactly at and one second after the planned instant for Facebook and Instagram; Instagram container preparation boundaries (one second before the window start, exactly at the window start, one second before the planned instant, exactly at the planned instant, the 24-hour ceiling); Facebook never using container preparation (`NotApplicable` at every one of those instants); exactly at the late-start tolerance (not late) and immediately beyond it (late); and an inside-the-window case where publication eligibility is still false.
     - _Requirements: 14.1, 14.5, 25.6, 25.7, 26.1, 26.2, 26.6, 26.7_
 
-  - [ ] 1.4 [G2-A1] Write property test for publication eligibility (MANDATORY, not optional)
+  - [x] 1.4 [G2-A1] Write property test for publication eligibility (MANDATORY, not optional)
     - **Property 37: Publication eligibility starts at the planned instant**
     - Mandatory in the first PR: this test must be written and passing before A1 is complete.
     - **Validates: Requirements 26.1, 26.2, 26.6**
 
-  - [ ] 1.5 [G2-A1] Write property test for the container window and lateness (MANDATORY, not optional)
+  - [x] 1.5 [G2-A1] Write property test for the container window and lateness (MANDATORY, not optional)
     - **Property 25: Container window and lateness**
     - Mandatory in the first PR: this test must be written and passing before A1 is complete.
     - **Validates: Requirements 14.1, 14.5**
 
-  - [ ] 1.6 [G2-A1] Checkpoint - Ensure all tests pass
+  - [x] 1.6 [G2-A1] Checkpoint - Ensure all tests pass
     - Ensure all tests pass, ask the user if questions arise.
 
-  - [ ] 1.7 [G2-A2] Create `SocialPublishingOptions` and its validation
+  - [x] 1.7 [G2-A2] Create `SocialPublishingOptions` and its validation
     - Add the options in `Application.Marketing.Publishing` with the defaults and ranges in the design: both flags false, `FacebookPageId`, `GraphApiVersion`, `RoutePolicy`, `TokenWarningDays`, `MinimumLeadMinutes`, `ContainerLeadMinutes`, the single `LateStartToleranceMinutes` (30, 0 to 360), `SchedulingZone` (validated IANA id, default `America/Los_Angeles`), `DeliveryWindowMinutes`, `MaxAttempts`, `LeaseMinutes`, `SchedulerPollSeconds`, `PreparedImageRetentionDays` (30, 1 to 3650), `PreparedImagePurgeIntervalHours`, `UnresolvedFailureAttentionDays` (7, 1 to 90), image limits and the nested `DataProtection` section (thumbprint, store location and name, previous thumbprints, `CertificateExpiryWarningDays` as a list defaulting to `[60, 30, 7]` with each value 1 to 365 and no duplicates, key ring path, application name).
     - `Validate()` returns `Result` naming the failing option, rejects a Data Protection thumbprint equal to the configured TLS certificate thumbprint, and requires the thumbprint and key ring path when `PublishingEnabled` is true. Define no separate missed-post option.
     - Add example unit tests for defaults and ranges.
     - _Requirements: 1.1, 1.2, 1.7, 4.16, 4.18, 14.2, 14.5, 23.5, 25.1, 25.7, 28.2, 28.10_
 
-  - [ ] 1.8 [G2-A2] Create `PublishingRedactor` and `GatewayFailureScrubber`
+  - [x] 1.8 [G2-A2] Create `PublishingRedactor` and `GatewayFailureScrubber`
     - `PublishingRedactor.Redact` extends the behavior of `SyncErrorRedactor`: removes bearer values, `access_token`, `input_token`, `fb_exchange_token`, `client_secret` and `code` values, strings starting `EAA` or `IG` followed by 20 or more characters, and long opaque strings, and reduces URLs to scheme and host.
     - `GatewayFailureScrubber.ToFailure(Exception)` returns a failure message with no URL, header or body.
     - Add example unit tests for each pattern.
     - _Requirements: 3.9, 3.10, 4.6, 4.7_
 
-  - [ ] 1.9 [G2-A2] Create `PostIntentMapper` and `StaleContentPolicy`
+  - [x] 1.9 [G2-A2] Create `PostIntentMapper` and `StaleContentPolicy`
     - `PostIntentMapper.Applies(SocialSourceType)` is true only for `Event`; `Suggest(eventStartUtc, eventEndUtc, now)` returns a suggestion that is never recorded as chosen. Read the planner's `SocialSourceType` and `SocialTemplate`; add no template.
     - `EventInstants` is (`StartUtc`, exclusive `EndBoundaryUtc`); `Suggest(EventInstants, now)` suggests Announcement for `now < StartUtc`, HappeningNow for `StartUtc <= now < EndBoundaryUtc` and Recap for `now >= EndBoundaryUtc`.
     - `StaleContentPolicy.Evaluate(snapshot, eventInstants, now, availabilityStalenessWindow, checkPoint)` with `StaleCheckPoint` (`ContainerCreation`, `PublishCall`): Announcement stale at or after the start (start exclusive for validity); HappeningNow stale at or after the end boundary and, for a publishing call only, before the start (valid from the start inclusive until the end boundary exclusive); Recap stale before the end boundary for a publishing call only and never stale afterwards because of event times; a snapshot without intent never stale because of event times; availability age beyond the window stale. Include a pure `IntentWindow` check that a planned time lies inside the intent's window.
     - Add unit tests at one second before, exactly at and one second after the event start (Announcement and HappeningNow), the end boundary (HappeningNow and Recap), an active-event HappeningNow case, advance approval of a HappeningNow planned time days ahead, a HappeningNow container created before the start not being blocked, and the restock availability rule.
     - _Requirements: 27.1, 27.2, 27.3, 27.4, 27.5, 27.6, 27.7, 27.8, 27.10, 27.11_
 
-  - [ ] 1.10 [G2-A2] Create approval content, hasher, snapshot, fingerprint, invalidation policy and readiness check
+  - [x] 1.10 [G2-A2] Create approval content, hasher, snapshot, fingerprint, invalidation policy and readiness check
     - Add `ApprovalContent` (including `PostIntent?` and the confirmed image remediation), `ApprovalContentHasher` (canonical length-prefixed SHA-256), `ApprovalSnapshot` with no mutator, `InvalidationFingerprint` (holding the planner's `SocialPublicFacts`), `ApprovalInvalidationPolicy.Evaluate` that derives fact-based triggers by calling `SocialFactsComparer.Compare` and mapping its warning codes, and `ApprovalReadiness.Check`.
     - The fingerprint uses only `SocialPublicFacts` fields and draft fields; add a unit test that pins its property names. Add example unit tests for each invalidation trigger (event name, dates, hours, timezone, venue, address, product, stage, availability, source missing) and each readiness rule, including an unconfirmed image, a missing intent for an event source and a planned time outside the intent window (including a HappeningNow time exactly at the start, accepted, and exactly at the end boundary, rejected).
     - _Requirements: 9.5, 10.8, 10.11, 12.1, 12.2, 12.3, 12.6, 12.7, 12.8, 12.12, 12.14, 13.1, 13.2, 13.3, 13.4, 13.5, 13.7, 13.8, 13.9, 13.10, 13.11, 27.1, 27.6_
 
-  - [ ] 1.11 [G2-A2] Create the Instagram and Facebook image policies and the remediation policy
+  - [x] 1.11 [G2-A2] Create the Instagram and Facebook image policies and the remediation policy
     - Add `ImageFacts`, `InstagramImageLimits`, `FacebookImageLimits` (nullable values mean unverified), `InstagramImagePolicy.Check`, `FacebookImagePolicy.Check`, and `ImageRemediationPolicy` with `OfferChoices` (exactly Crop, Pad and Replace for an out-of-range image, none selected), `PlanCrop` and `PlanPad` (validate Owner-supplied parameters, return a plan that satisfies `Check` or a rejection naming the limit). Include no method that chooses parameters for the Owner.
     - Add example unit tests for each limit boundary (8 MB, 320 and 1440 width, 4:5 and 1.91:1, MPO and JPS rejection) and for the three choices.
     - _Requirements: 9.2, 9.3, 9.4, 10.1, 10.2, 10.3, 10.4, 10.10, 10.13_
 
-  - [ ]* 1.12 [G2-A2] Write property test for options validation
+  - [x]* 1.12 [G2-A2] Write property test for options validation
     - **Property 2: Out-of-range options fail validation by name**
     - **Validates: Requirements 1.7, 4.16, 4.18, 14.5, 25.1, 28.2, 28.10**
 
-  - [ ]* 1.13 [G2-A2] Write property test for redaction
+  - [x]* 1.13 [G2-A2] Write property test for redaction
     - **Property 6: Redaction removes every planted secret**
     - **Validates: Requirements 3.9, 3.10, 4.2, 4.6, 11.11, 15.11, 18.4**
 
-  - [ ]* 1.14 [G2-A2] Write property test for gateway failure scrubbing
+  - [x]* 1.14 [G2-A2] Write property test for gateway failure scrubbing
     - **Property 7: Gateway failures carry no request detail**
     - **Validates: Requirements 4.7, 7.7**
 
-  - [ ]* 1.15 [G2-A2] Write property test for image limits and remediation choices
+  - [x]* 1.15 [G2-A2] Write property test for image limits and remediation choices
     - **Property 13: Image limits and remediation choices**
     - **Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.10, 10.13**
 
-  - [ ]* 1.16 [G2-A2] Write property test for Facebook limit evaluation
+  - [x]* 1.16 [G2-A2] Write property test for Facebook limit evaluation
     - **Property 15: Facebook limit evaluation reports violations and unverified limits**
     - **Validates: Requirements 9.3, 9.4**
 
-  - [ ]* 1.17 [G2-A2] Write property test for approval content hash
+  - [x]* 1.17 [G2-A2] Write property test for approval content hash
     - **Property 17: Approval content hash is canonical**
     - **Validates: Requirements 12.1, 12.2, 12.14, 14.7**
 
-  - [ ]* 1.18 [G2-A2] Write property test for readiness check
+  - [x]* 1.18 [G2-A2] Write property test for readiness check
     - **Property 19: Readiness check matches the rules exactly**
     - **Validates: Requirements 9.5, 10.8, 10.11, 12.6, 12.7, 12.8, 27.1, 27.6, 27.11**
 
-  - [ ]* 1.19 [G2-A2] Write property test for invalidation policy
+  - [x]* 1.19 [G2-A2] Write property test for invalidation policy
     - **Property 20: Invalidation follows the fingerprint**
     - **Validates: Requirements 13.1, 13.2, 13.3, 13.4, 13.5, 13.7, 13.8, 13.9**
 
