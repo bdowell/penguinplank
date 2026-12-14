@@ -45,7 +45,7 @@ public sealed class ImportCostSentinelTests
         using HttpResponseMessage created = await SendAsync(owner, HttpMethod.Post, $"{Root}/previews?connectionId={connectionId}&unitOfMeasure=each&fileName=export.csv", Csv(export));
         string previewText = await created.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        JsonElement preview = JsonDocument.Parse(previewText).RootElement;
+        JsonElement preview = JsonElement.Parse(previewText);
         Guid previewId = preview.GetProperty("previewId").GetGuid();
         Assert.Contains("Cost per item", preview.GetProperty("notImportedColumns").EnumerateArray().Select(column => column.GetString()));
         string rowsText = await ReadAllRowPagesAsync(owner, previewId);
@@ -80,7 +80,7 @@ public sealed class ImportCostSentinelTests
             new StringContent($$"""{"expectedCreateRows":{{creates}},"expectedUpdateRows":0}""", System.Text.Encoding.UTF8, "application/json"));
         string appliedText = await applied.Content.ReadAsStringAsync();
         Assert.True(applied.StatusCode == HttpStatusCode.OK, $"Apply returned {(int)applied.StatusCode}: {appliedText}");
-        Guid runId = JsonDocument.Parse(appliedText).RootElement.GetProperty("runId").GetGuid();
+        Guid runId = JsonElement.Parse(appliedText).GetProperty("runId").GetGuid();
         using HttpResponseMessage run = await owner.GetAsync($"{Root}/runs/{runId}");
         string runText = await run.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK, run.StatusCode);
@@ -160,7 +160,7 @@ public sealed class ImportCostSentinelTests
             string text = await response.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             all.Append(text);
-            int count = JsonDocument.Parse(text).RootElement.GetProperty("items").GetArrayLength();
+            int count = JsonElement.Parse(text).GetProperty("items").GetArrayLength();
             if (count < 100)
             {
                 break;
