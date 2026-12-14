@@ -125,61 +125,61 @@ Conventions for every task:
     - **Property 20: Invalidation follows the fingerprint**
     - **Validates: Requirements 13.1, 13.2, 13.3, 13.4, 13.5, 13.7, 13.8, 13.9**
 
-  - [ ] 1.20 [G2-A3] Create the publish status machine, retry policy and reconciliation matcher
-    - Add `PublishEvent`, `PublishStatusMachine.Apply` implementing the transition table in the design (including ClaimForPreparation, ClaimForPublish, ContainerReady, PublishStarted and the lease-expiry events), `PublishAttemptRecord`, `AttemptOutcome`, `PublishRetryPolicy.Decide` and `ReconciliationMatcher.Match`.
+  - [x] 1.20 [G2-A3] Create the publish status machine, retry policy and reconciliation matcher
+    - Add `PublishEvent`, `PublishStatusMachine.Apply` implementing the transition table in the design (including ClaimForPreparation, ClaimForPublish, ContainerReady, PublishStarted and the lease-expiry events), `PublishAttemptRecord`, `AttemptOutcome`, `PublishRetryPolicy.Decide` and `ReconciliationMatcher.Match`. Also create the single publishing `HoldReason` enum in `src/PenguinPlank.Domain/Marketing/Publishing/HoldReason.cs` with explicit stable values and the members `PublishingDisabled`, `ConnectionNeedsRenewal`, `QuotaExhausted`, `QuotaReadFailed`, `MissedPost`, `StaleContent`, `ImageChecksumMismatch`, `ApprovalInvalidated`, `OwnerDisconnected` and `RetriesExhausted`; no other task defines it (the later platform-disabled member belongs to G3 task 1.1).
     - Uncertain outcomes decide `Reconcile`. `RetryNow` is only possible without a returned remote ID and below the attempt maximum. The machine has no clock.
     - Add example unit tests for each table row and for Matched, Ambiguous and NoMatch.
     - _Requirements: 5.6, 5.7, 12.9, 14.6, 17.1, 17.2, 17.3, 17.4, 17.5, 17.7, 17.9, 17.11_
 
-  - [ ] 1.21 [G2-A3] Create the lease takeover and fencing policies
+  - [x] 1.21 [G2-A3] Create the lease takeover and fencing policies
     - `AttemptTakeoverPolicy.Decide(attempt, leaseExpiresUtc, now)` returns `LeaseHeld`, `ReRunSafe` (no publish call started) or `OutcomeUnknown` (a Facebook photo post or Instagram container publish started with no recorded outcome). `FencingPolicy.Accept` is true only when both the fencing token and the attempt id match.
     - Add example unit tests for each decision, including a started publish call with the original worker still running and with the remote request outstanding, and for a container creation that is the only outstanding call.
     - _Requirements: 17.13, 17.17, 17.18, 17.19, 17.20_
 
-  - [ ] 1.22 [G2-A3] Create token, quota, delivery, permission, Page task and enabling policies
+  - [x] 1.22 [G2-A3] Create token, quota, delivery, permission, Page task and enabling policies
     - Add `TokenExpiryPolicy`, `PublishQuotaPolicy`, `DeliveryUrlPolicy` (including the purged-image case), `PermissionSetEvaluator` (missing and extra permissions), `PageTaskPolicy` (requires CREATE_CONTENT, MANAGE, MODERATE) and `PublishingEnableGate` (three Owner confirmations plus an Active connection).
     - Contain no 50 or 100 constants. Time is an input. Add example unit tests for boundaries.
     - _Requirements: 3.7, 5.1, 5.2, 5.3, 5.10, 6.3, 6.4, 8.6, 11.1, 11.3, 11.5, 16.1, 16.2, 20.2, 28.8_
 
-  - [ ] 1.23 [G2-A3] Create the scheduling zone resolver
+  - [x] 1.23 [G2-A3] Create the scheduling zone resolver
     - `SchedulingZoneResolver` resolves an Owner-entered local date and time plus the IANA zone id to UTC using the `TimeZoneInfo` approach of `LocalDateConverter.ToStoredInstant` (`src/PenguinPlank.Domain/Common/LocalDateConverter.cs`): reject a spring-forward-gap time, require an explicit first or second occurrence for a fall-back overlap, default the pre-selected choice to the first.
     - Add example unit tests for the 2027-03-14 spring-forward and 2027-11-07 fall-back transitions in `America/Los_Angeles`.
     - _Requirements: 25.1, 25.2, 25.3, 25.4, 25.5_
 
-  - [ ] 1.24 [G2-A3] Create the prepared-image purge policy and the evidence record
+  - [x] 1.24 [G2-A3] Create the prepared-image purge policy and the evidence record
     - `PreparedImagePurgePolicy.Evaluate(image, references, now, retention)` returns Purgeable only when the image is not purged, every referencing job is terminal (Published or Cancelled) and its terminal time plus retention has passed, and no reference is a Pending approval, an active job, a retry, a `PublishingOutcomeUnknown` job or an unexpired delivery link. Add the `PublishEvidence` record with no reference to the prepared-image record.
     - A `Failed` job is non-terminal for the purge decision until the Owner cancels or resolves it. Add example unit tests for each retained reason (including an uncancelled Failed job) and the Purgeable case.
     - _Requirements: 12.15, 28.2, 28.3, 28.4, 28.5, 28.6_
 
-  - [ ]* 1.25 [G2-A3] Write property test for the publish status machine
+  - [x]* 1.25 [G2-A3] Write property test for the publish status machine
     - **Property 24: Publish status machine**
     - **Validates: Requirements 5.6, 5.7, 12.9, 14.6, 17.11**
 
-  - [ ]* 1.26 [G2-A3] Write property test for retry decisions
+  - [x]* 1.26 [G2-A3] Write property test for retry decisions
     - **Property 28: Retry decisions never repeat an uncertain publish**
     - **Validates: Requirements 17.1, 17.2, 17.9**
 
-  - [ ]* 1.27 [G2-A3] Write property test for token expiry evaluation
+  - [x]* 1.27 [G2-A3] Write property test for token expiry evaluation
     - **Property 8: Token expiry evaluation**
     - **Validates: Requirements 5.1, 5.2, 5.3, 5.10**
 
-  - [ ]* 1.28 [G2-A3] Write property test for quota evaluation
+  - [x]* 1.28 [G2-A3] Write property test for quota evaluation
     - **Property 27: Quota evaluation uses the platform's numbers**
     - **Validates: Requirements 16.1, 16.2**
 
-  - [ ]* 1.29 [G2-A3] Write property test for permission set evaluation
+  - [x]* 1.29 [G2-A3] Write property test for permission set evaluation
     - **Property 4: Granted-permission evaluation is exact set comparison**
     - **Validates: Requirements 3.7, 8.6**
 
-  - [ ]* 1.30 [G2-A3] Write property test for Page task gating
+  - [x]* 1.30 [G2-A3] Write property test for Page task gating
     - **Property 10: Page tasks gate the Facebook connection**
     - **Validates: Requirements 6.3, 6.4**
 
-  - [ ]* 1.31 [G2-A3] Write property test for the enabling gate
+  - [x]* 1.31 [G2-A3] Write property test for the enabling gate
     - **Property 31: Enabling publishing requires the Owner confirmations**
     - **Validates: Requirements 1.6, 20.2**
 
-  - [ ]* 1.32 [G2-A3] Write property test for scheduling-zone DST resolution
+  - [x]* 1.32 [G2-A3] Write property test for scheduling-zone DST resolution
     - **Property 33: Scheduling zone resolves DST consistently**
     - **Validates: Requirements 25.1, 25.2, 25.3, 25.4, 25.5**
 
