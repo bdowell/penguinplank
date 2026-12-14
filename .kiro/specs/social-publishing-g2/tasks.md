@@ -105,7 +105,7 @@ Conventions for every task:
     - **Property 7: Gateway failures carry no request detail**
     - **Validates: Requirements 4.7, 7.7**
 
-  - [-]* 1.15 [G2-A2] Write property test for image limits and remediation choices
+  - [x]* 1.15 [G2-A2] Write property test for image limits and remediation choices
     - **Property 13: Image limits and remediation choices**
     - **Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.10, 10.13**
 
