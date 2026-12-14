@@ -148,6 +148,7 @@ The hosted scheduler follows the repo's existing pattern (`IntegrationWorkerHost
 | From | Event | To |
 |---|---|---|
 | Held | Resume (Owner confirmed, connection Active, planned time not passed) | Scheduled |
+| Held | Cancel (Owner cancels a held job, for example after RetriesExhausted or a missed planned time; makes the job terminal so retention can start) | Cancelled |
 | Scheduled | ClaimForPreparation (Instagram only, inside the container preparation window, before the planned instant) | Preparing |
 | Scheduled | ClaimForPublish (planned instant reached, within the late-start tolerance) | Preparing |
 | Scheduled | Hold (connection NeedsRenewal, quota, disabled flag, MissedPost, StaleContent, ImageChecksumMismatch) | Held |

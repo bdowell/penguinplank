@@ -281,6 +281,17 @@ public sealed class ReconciliationMatcherTests
     }
 
     [Fact]
+    public void Match_DestinationsDifferingOnlyByCase_Throws()
+    {
+        // Destination ids are compared ordinally: two ids that differ only by case are different destinations.
+        PublishAttemptRecord lower = Attempt() with { Destination = "destination-a" };
+        PublishAttemptRecord upper = Attempt() with { Destination = "DESTINATION-A" };
+
+        Assert.Throws<ArgumentException>(() => ReconciliationMatcher.Match(Snapshot(), [lower, upper], [], s_window));
+        Assert.Throws<ArgumentException>(() => AttemptHistoryScope.EnsureSingleScope(lower.Platform, [lower, upper]));
+    }
+
+    [Fact]
     public void Match_NoAttemptAtAll_ReturnsAmbiguous()
     {
         Assert.Equal(ReconciliationKind.Ambiguous, ReconciliationMatcher.Match(Snapshot(), [], [], s_window).Kind);

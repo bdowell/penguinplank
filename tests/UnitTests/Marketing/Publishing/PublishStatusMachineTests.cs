@@ -15,6 +15,7 @@ public sealed class PublishStatusMachineTests
     private static readonly (PublishStatus From, PublishEvent Event, PublishStatus To)[] s_table =
     [
         (Held, PublishEvent.Resume, Scheduled),
+        (Held, PublishEvent.Cancel, PublishStatus.Cancelled),
         (Scheduled, PublishEvent.ClaimForPreparation, Preparing),
         (Scheduled, PublishEvent.ClaimForPublish, Preparing),
         (Scheduled, PublishEvent.Hold, Held),
@@ -98,11 +99,11 @@ public sealed class PublishStatusMachineTests
     }
 
     [Fact]
-    public void Apply_TableRows_HasTwentyFiveDistinctRows()
+    public void Apply_TableRows_HasTwentySixDistinctRows()
     {
         var pairs = s_table.Select(row => (row.From, row.Event)).ToList();
 
-        Assert.Equal(25, pairs.Count);
+        Assert.Equal(26, pairs.Count);
         Assert.Equal(pairs.Count, pairs.Distinct().Count());
     }
 
@@ -205,13 +206,13 @@ public sealed class PublishStatusMachineTests
     }
 
     [Fact]
-    public void Apply_HeldAfterRetriesExhausted_ResumesOnlyThroughTheOwnersResumeEvent()
+    public void Apply_HeldAfterRetriesExhausted_LeavesOnlyThroughTheOwnersResumeOrCancel()
     {
         foreach (PublishEvent publishEvent in Enum.GetValues<PublishEvent>())
         {
             PublishTransitionResult result = PublishStatusMachine.Apply(Held, publishEvent);
 
-            Assert.Equal(publishEvent == PublishEvent.Resume, result.IsAllowed);
+            Assert.Equal(publishEvent is PublishEvent.Resume or PublishEvent.Cancel, result.IsAllowed);
         }
     }
 

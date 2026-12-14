@@ -44,6 +44,7 @@ public static class PublishStatusMachine
         (current, publishEvent) switch
         {
             (PublishStatus.Held, PublishEvent.Resume) => PublishStatus.Scheduled,
+            (PublishStatus.Held, PublishEvent.Cancel) => PublishStatus.Cancelled,
 
             (PublishStatus.Scheduled, PublishEvent.ClaimForPreparation) => PublishStatus.Preparing,
             (PublishStatus.Scheduled, PublishEvent.ClaimForPublish) => PublishStatus.Preparing,
