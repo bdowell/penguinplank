@@ -59,4 +59,16 @@ public enum PublishEvent
 
     /// <summary>The Owner retried a failed job and the policy allows a new attempt.</summary>
     OwnerRetry = 17,
+
+    /// <summary>A pre-send (preparation) attempt failed, no publish call was sent and the preparation budget allows another attempt: Preparing to Scheduled. Never applied after <see cref="PublishStarted"/>.</summary>
+    PreparationRetry = 18,
+
+    /// <summary>A sent publish call was confirmed refused (no acceptance), the automatic repeat is unspent and the publication budget allows another call: Publishing to Scheduled. Never applied from <see cref="PublishStatus.PublishingOutcomeUnknown"/>, and never used for an ambiguous response (that is <see cref="Uncertain"/>).</summary>
+    PublicationRefusedRetry = 19,
+
+    /// <summary>The preparation budget is spent: Preparing to Held with <see cref="HoldReason.RetriesExhausted"/>. The Owner decides; the job never resumes automatically.</summary>
+    PreparationRetriesExhausted = 20,
+
+    /// <summary>The publication budget is spent, or the single automatic repeat was already used and a later confirmed refusal occurred: Publishing to Held with <see cref="HoldReason.RetriesExhausted"/>. The Owner decides; the job never resumes automatically.</summary>
+    PublicationRetriesExhausted = 21,
 }

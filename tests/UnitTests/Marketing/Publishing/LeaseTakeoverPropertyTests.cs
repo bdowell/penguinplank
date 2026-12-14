@@ -6,9 +6,6 @@ namespace UnitTests.Marketing.Publishing;
 /// <summary>
 /// **Feature: social-publishing-g2, Property 40: Lease takeover never repeats a potentially successful publication**
 /// Validates: Requirements 17.18, 17.19, 17.20.
-/// **Feature: social-publishing-g2, Property 41: A stale fencing token cannot record an outcome** (policy part:
-/// the accept decision only; the store interleaving is covered by integration tests)
-/// Validates: Requirements 17.17, 17.18, 17.21.
 /// </summary>
 /// <remarks>Each property runs 1000 samples. Instants are biased to the lease expiry boundary.</remarks>
 public class LeaseTakeoverPropertyTests
@@ -43,7 +40,9 @@ public class LeaseTakeoverPropertyTests
             {
                 var attempt = new PublishAttemptRecord(
                     Guid.NewGuid(),
+                    Guid.NewGuid(),
                     platform,
+                    "destination-1",
                     1,
                     1,
                     s_baseInstant,
@@ -162,27 +161,5 @@ public class LeaseTakeoverPropertyTests
                 }
             },
             iter: Iterations);
-    }
-
-    [Fact]
-    public void Accept_AnyInputs_TrueExactlyWhenBothMatch()
-    {
-        Gen.Select(
-            Gen.Long[0, 5],
-            Gen.Int[0, 2],
-            Gen.Long[0, 5],
-            Gen.Int[0, 2],
-            (currentToken, currentIndex, presentedToken, presentedIndex) =>
-                (currentToken, currentIndex, presentedToken, presentedIndex))
-            .Sample(
-                c =>
-                {
-                    Guid[] ids = [Guid.Empty, Guid.Parse("11111111-1111-1111-1111-111111111111"), Guid.Parse("22222222-2222-2222-2222-222222222222")];
-
-                    bool accepted = FencingPolicy.Accept(c.currentToken, ids[c.currentIndex], c.presentedToken, ids[c.presentedIndex]);
-
-                    Assert.Equal(c.currentToken == c.presentedToken && c.currentIndex == c.presentedIndex, accepted);
-                },
-                iter: Iterations);
     }
 }

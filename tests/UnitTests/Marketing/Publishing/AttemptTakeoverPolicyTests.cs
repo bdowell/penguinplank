@@ -14,7 +14,9 @@ public class AttemptTakeoverPolicyTests
     {
         return new PublishAttemptRecord(
             Guid.NewGuid(),
+            Guid.NewGuid(),
             platform,
+            "destination-1",
             1,
             1,
             s_expiry.AddMinutes(-5),

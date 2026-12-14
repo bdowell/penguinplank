@@ -88,18 +88,65 @@ public sealed class PreparedImagePurgePolicyTests
     [Fact]
     public void Evaluate_PendingApproval_IsRetained()
     {
-        PreparedImagePurgeResult result = Evaluate(ImageReference.ForApproval(ApprovalState.Pending));
+        PreparedImagePurgeResult result = Evaluate(ImageReference.ForApproval(ApprovalState.Pending, false));
 
         Assert.Equal([PurgeRetentionReason.ApprovalPending], result.Reasons);
     }
 
     [Theory]
-    [InlineData(ApprovalState.Approved)]
-    [InlineData(ApprovalState.Invalidated)]
-    [InlineData(ApprovalState.Withdrawn)]
-    public void Evaluate_NonPendingApprovalAlone_IsPurgeable(ApprovalState state)
+    [InlineData(ApprovalState.Invalidated, true)]
+    [InlineData(ApprovalState.Invalidated, false)]
+    [InlineData(ApprovalState.Withdrawn, true)]
+    [InlineData(ApprovalState.Withdrawn, false)]
+    public void Evaluate_InvalidatedOrWithdrawnApprovalAlone_IsPurgeable(ApprovalState state, bool hasJob)
     {
-        Assert.True(Evaluate(ImageReference.ForApproval(state)).IsPurgeable);
+        Assert.True(Evaluate(ImageReference.ForApproval(state, hasJob)).IsPurgeable);
+    }
+
+    [Fact]
+    public void Evaluate_PendingApprovalWithJob_IsRetainedAsApprovalPending()
+    {
+        PreparedImagePurgeResult result = Evaluate(ImageReference.ForApproval(ApprovalState.Pending, true));
+
+        Assert.Equal([PurgeRetentionReason.ApprovalPending], result.Reasons);
+    }
+
+    [Fact]
+    public void Evaluate_ApprovedApprovalWithoutJob_IsRetainedAsApprovedWithoutJob()
+    {
+        PreparedImagePurgeResult result = Evaluate(ImageReference.ForApproval(ApprovalState.Approved, false));
+
+        Assert.False(result.IsPurgeable);
+        Assert.Equal([PurgeRetentionReason.ApprovedWithoutJob], result.Reasons);
+    }
+
+    [Fact]
+    public void Evaluate_ApprovedApprovalWithJobAlone_IsPurgeable()
+    {
+        Assert.True(Evaluate(ImageReference.ForApproval(ApprovalState.Approved, true)).IsPurgeable);
+    }
+
+    [Fact]
+    public void Evaluate_ApprovedApprovalWithActiveJob_IsRetainedByTheJobOnly()
+    {
+        PreparedImagePurgeResult result = Evaluate(ImageReference.ForApproval(ApprovalState.Approved, true), ImageReference.ForJob(PublishStatus.Held));
+
+        Assert.Equal([PurgeRetentionReason.JobNotTerminal, PurgeRetentionReason.ActiveJob], result.Reasons);
+    }
+
+    [Fact]
+    public void PurgeRetentionReason_Values_AreStable()
+    {
+        Assert.Equal(0, (int)PurgeRetentionReason.AlreadyPurged);
+        Assert.Equal(1, (int)PurgeRetentionReason.JobNotTerminal);
+        Assert.Equal(2, (int)PurgeRetentionReason.JobOutcomeUnknown);
+        Assert.Equal(3, (int)PurgeRetentionReason.ActiveJob);
+        Assert.Equal(4, (int)PurgeRetentionReason.ActiveRetry);
+        Assert.Equal(5, (int)PurgeRetentionReason.RetentionNotElapsed);
+        Assert.Equal(6, (int)PurgeRetentionReason.ApprovalPending);
+        Assert.Equal(7, (int)PurgeRetentionReason.DeliveryLinkUnexpired);
+        Assert.Equal(8, (int)PurgeRetentionReason.OtherDependency);
+        Assert.Equal(9, (int)PurgeRetentionReason.ApprovedWithoutJob);
     }
 
     [Fact]
@@ -174,7 +221,7 @@ public sealed class PreparedImagePurgePolicyTests
     {
         PreparedImagePurgeResult result = Evaluate(
             Terminal(),
-            ImageReference.ForApproval(ApprovalState.Approved),
+            ImageReference.ForApproval(ApprovalState.Approved, true),
             ImageReference.ForDeliveryLink(s_now - s_second),
             ImageReference.ForJob(PublishStatus.Failed));
 
@@ -187,7 +234,7 @@ public sealed class PreparedImagePurgePolicyTests
         PreparedImagePurgeResult result = PreparedImagePurgePolicy.Evaluate(
             new PreparedImageFacts(s_image.Id, s_now),
             [
-                ImageReference.ForApproval(ApprovalState.Pending),
+                ImageReference.ForApproval(ApprovalState.Pending, false),
                 ImageReference.ForJob(PublishStatus.Failed),
                 ImageReference.ForJob(PublishStatus.Failed),
                 ImageReference.ForDeliveryLink(s_now + s_second),
@@ -222,7 +269,7 @@ public sealed class PreparedImagePurgePolicyTests
         Guid approvalId = Guid.NewGuid();
         DateTimeOffset publishedAt = new(2027, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
-        PublishEvidence evidence = new(approvalId, PublishingPlatform.Instagram, "17900000", new string('A', 64), 1080, 1350, 250_000, new string('B', 64), publishedAt);
+        PublishEvidence evidence = new(approvalId, PublishingPlatform.Instagram, "17900000", new string('A', 64), 1080, 1350, 250_000, "image/jpeg", new string('B', 64), publishedAt);
 
         Assert.Equal(approvalId, evidence.ApprovalId);
         Assert.Equal(PublishingPlatform.Instagram, evidence.Platform);
@@ -231,24 +278,54 @@ public sealed class PreparedImagePurgePolicyTests
         Assert.Equal(new string('b', 64), evidence.ApprovedContentHash);
         Assert.Equal((1080, 1350, 250_000L), (evidence.ImageWidth, evidence.ImageHeight, evidence.ImageSizeBytes));
         Assert.Equal(publishedAt, evidence.PublishedAtUtc);
+        Assert.Equal("image/jpeg", evidence.MimeType);
     }
 
     [Fact]
     public void Constructor_NonUtcPublishedAt_Throws()
     {
         Assert.Throws<ArgumentException>(() => new PublishEvidence(
-            Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", s_hash, 10, 10, 10, s_hash, new DateTimeOffset(2027, 6, 1, 12, 0, 0, TimeSpan.FromHours(2))));
+            Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", s_hash, 10, 10, 10, "image/jpeg", s_hash, new DateTimeOffset(2027, 6, 1, 12, 0, 0, TimeSpan.FromHours(2))));
     }
 
     [Fact]
     public void Constructor_BadValues_Throw()
     {
         DateTimeOffset at = s_terminalAt;
-        Assert.Throws<ArgumentException>(() => new PublishEvidence(Guid.Empty, PublishingPlatform.Facebook, "1_2", s_hash, 10, 10, 10, s_hash, at));
-        Assert.Throws<ArgumentException>(() => new PublishEvidence(Guid.NewGuid(), PublishingPlatform.Facebook, " ", s_hash, 10, 10, 10, s_hash, at));
-        Assert.Throws<ArgumentException>(() => new PublishEvidence(Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", "short", 10, 10, 10, s_hash, at));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PublishEvidence(Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", s_hash, 0, 10, 10, s_hash, at));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PublishEvidence(Guid.NewGuid(), (PublishingPlatform)99, "1_2", s_hash, 10, 10, 10, s_hash, at));
+        Assert.Throws<ArgumentException>(() => new PublishEvidence(Guid.Empty, PublishingPlatform.Facebook, "1_2", s_hash, 10, 10, 10, "image/jpeg", s_hash, at));
+        Assert.Throws<ArgumentException>(() => new PublishEvidence(Guid.NewGuid(), PublishingPlatform.Facebook, " ", s_hash, 10, 10, 10, "image/jpeg", s_hash, at));
+        Assert.Throws<ArgumentException>(() => new PublishEvidence(Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", "short", 10, 10, 10, "image/jpeg", s_hash, at));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PublishEvidence(Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", s_hash, 0, 10, 10, "image/jpeg", s_hash, at));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PublishEvidence(Guid.NewGuid(), (PublishingPlatform)99, "1_2", s_hash, 10, 10, 10, "image/jpeg", s_hash, at));
+    }
+
+    [Theory]
+    [InlineData("IMAGE/JPEG")]
+    [InlineData("Image/Jpeg")]
+    public void Constructor_JpegMimeTypeInAnyCase_StoresLowerCase(string mimeType)
+    {
+        PublishEvidence evidence = new(Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", s_hash, 10, 10, 10, mimeType, s_hash, s_terminalAt);
+
+        Assert.Equal("image/jpeg", evidence.MimeType);
+    }
+
+    [Theory]
+    [InlineData("image/png")]
+    [InlineData("image/webp")]
+    [InlineData("image/jpg")]
+    [InlineData("image/jpeg; charset=x")]
+    [InlineData(" image/jpeg")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Constructor_UnsupportedOrBlankMimeType_Throws(string mimeType)
+    {
+        Assert.Throws<ArgumentException>(() => new PublishEvidence(Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", s_hash, 10, 10, 10, mimeType, s_hash, s_terminalAt));
+    }
+
+    [Fact]
+    public void Constructor_NullMimeType_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => new PublishEvidence(Guid.NewGuid(), PublishingPlatform.Facebook, "1_2", s_hash, 10, 10, 10, null!, s_hash, s_terminalAt));
     }
 
     [Fact]
@@ -258,5 +335,7 @@ public sealed class PreparedImagePurgePolicyTests
 
         Assert.DoesNotContain(properties, p => p.PropertyType == typeof(PreparedImageRef) || p.PropertyType == typeof(PreparedImageFacts));
         Assert.DoesNotContain(properties, p => p.Name.Contains("PreparedImage", StringComparison.Ordinal));
+        Assert.Contains(properties, p => p.Name == "MimeType" && p.PropertyType == typeof(string));
+        Assert.DoesNotContain(properties, p => p.Name.Contains("Container", StringComparison.Ordinal) || p.Name.Contains("Url", StringComparison.OrdinalIgnoreCase));
     }
 }

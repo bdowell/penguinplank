@@ -33,6 +33,6 @@ public enum AttemptOutcome
     /// <summary>The platform rejected the token. Retrying cannot help until the connection is renewed.</summary>
     InvalidToken = 8,
 
-    /// <summary>A reconciliation read succeeded and found no matching post, so this attempt produced no post. It counts as resolved and as the platform's one automatic repeat (Requirement 17.6).</summary>
+    /// <summary>A reconciliation read succeeded and found no matching post, so this attempt produced no post. It counts as resolved and as the job's one automatic repeat (Requirement 17.6). Once any attempt of a job and destination has this outcome, no further automatic publication attempt is authorised for that job and destination.</summary>
     ReconciledNoMatch = 9,
 }

@@ -13,8 +13,8 @@ public static class ReconciliationMatcher
     /// <summary>Matches remote posts to the attempts of the snapshot's platform.</summary>
     /// <param name="snapshot">The approval snapshot whose caption and platform identify the post.</param>
     /// <param name="attempts">
-    /// Every attempt recorded for the job. Only attempts of the snapshot's platform are used, so a late post of an
-    /// earlier attempt can still be matched after a repeat attempt.
+    /// Every attempt recorded for ONE job and ONE destination of the snapshot's platform, so a late post of an earlier
+    /// attempt can still be matched after a repeat attempt.
     /// </param>
     /// <param name="remotePosts">The recent posts read from the snapshot's platform.</param>
     /// <param name="window">
@@ -32,6 +32,7 @@ public static class ReconciliationMatcher
     /// </returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="window"/> is negative.</exception>
+    /// <exception cref="ArgumentException">The attempts mix jobs, platforms or destinations, or an attempt belongs to another platform than the snapshot's.</exception>
     public static ReconciliationResult Match(
         ApprovalSnapshot snapshot,
         IReadOnlyList<PublishAttemptRecord> attempts,
@@ -42,13 +43,14 @@ public static class ReconciliationMatcher
         ArgumentNullException.ThrowIfNull(attempts);
         ArgumentNullException.ThrowIfNull(remotePosts);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
+        AttemptHistoryScope.EnsureSingleScope(snapshot.Content.Platform, attempts);
 
-        List<PublishAttemptRecord> samePlatform = [.. attempts.Where(attempt => attempt.Platform == snapshot.Content.Platform)];
-        if (samePlatform.Count == 0)
+        if (attempts.Count == 0)
         {
             return ReconciliationResult.Ambiguous;
         }
 
+        List<PublishAttemptRecord> samePlatform = [.. attempts];
         List<string> storedIds = [.. samePlatform
             .Where(attempt => !string.IsNullOrWhiteSpace(attempt.RemotePostId))
             .Select(attempt => attempt.RemotePostId!)

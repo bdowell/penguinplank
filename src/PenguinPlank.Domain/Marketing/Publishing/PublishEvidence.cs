@@ -3,11 +3,18 @@ using System.Globalization;
 namespace PenguinPlank.Domain.Marketing.Publishing;
 
 /// <summary>
-/// Immutable proof of what was published. It stores the image checksum and dimensions as values and has no reference to the
-/// prepared-image record, so it survives the purge of the image bytes.
+/// Immutable proof of what was published. It stores the image checksum, MIME type and dimensions as values and has no reference to
+/// the prepared-image record, so it survives the purge of the image bytes.
 /// </summary>
+/// <remarks>
+/// The container id and the post URL are deliberately not part of the evidence. They are retained durably on the publish attempt
+/// rows (<c>RemoteContainerId</c> and <c>RemotePostId</c>).
+/// </remarks>
 public sealed record PublishEvidence
 {
+    /// <summary>The only image MIME type the MVP records. Other formats cannot be published, so they cannot be recorded.</summary>
+    public const string JpegMimeType = "image/jpeg";
+
     private const int Sha256HexLength = 64;
 
     /// <summary>Creates the evidence.</summary>
@@ -18,9 +25,10 @@ public sealed record PublishEvidence
     /// <param name="imageWidth">The image width in pixels. Must be positive.</param>
     /// <param name="imageHeight">The image height in pixels. Must be positive.</param>
     /// <param name="imageSizeBytes">The image size in bytes. Must be positive.</param>
+    /// <param name="mimeType">The image MIME type. For the MVP only <c>image/jpeg</c> is accepted, compared case-insensitively and stored in lower case.</param>
     /// <param name="approvedContentHash">The hash of the approved content as 64 hexadecimal characters. Stored in lower case.</param>
     /// <param name="publishedAtUtc">When the publication happened. Must have a zero offset.</param>
-    /// <exception cref="ArgumentException">A value is empty, blank, malformed or not UTC.</exception>
+    /// <exception cref="ArgumentException">A value is empty, blank, malformed or not UTC, or the MIME type is not image/jpeg.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The platform is undefined or a dimension or size is not positive.</exception>
     public PublishEvidence(
         Guid approvalId,
@@ -30,6 +38,7 @@ public sealed record PublishEvidence
         int imageWidth,
         int imageHeight,
         long imageSizeBytes,
+        string mimeType,
         string approvedContentHash,
         DateTimeOffset publishedAtUtc)
     {
@@ -47,6 +56,12 @@ public sealed record PublishEvidence
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(imageWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(imageHeight);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(imageSizeBytes);
+        ArgumentException.ThrowIfNullOrWhiteSpace(mimeType);
+        if (!string.Equals(mimeType, JpegMimeType, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Only image/jpeg can be recorded as publish evidence.", nameof(mimeType));
+        }
+
         if (publishedAtUtc.Offset != TimeSpan.Zero)
         {
             throw new ArgumentException("The published time must be UTC.", nameof(publishedAtUtc));
@@ -59,6 +74,7 @@ public sealed record PublishEvidence
         ImageWidth = imageWidth;
         ImageHeight = imageHeight;
         ImageSizeBytes = imageSizeBytes;
+        MimeType = JpegMimeType;
         ApprovedContentHash = NormalizeHash(approvedContentHash, nameof(approvedContentHash));
         PublishedAtUtc = publishedAtUtc;
     }
@@ -83,6 +99,9 @@ public sealed record PublishEvidence
 
     /// <summary>Gets the image size in bytes.</summary>
     public long ImageSizeBytes { get; }
+
+    /// <summary>Gets the image MIME type in lower case. For the MVP this is always <c>image/jpeg</c>.</summary>
+    public string MimeType { get; }
 
     /// <summary>Gets the lower-case hexadecimal hash of the approved content.</summary>
     public string ApprovedContentHash { get; }
