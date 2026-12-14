@@ -93,15 +93,15 @@ Conventions for every task:
     - Add example unit tests for each limit boundary (8 MB, 320 and 1440 width, 4:5 and 1.91:1, MPO and JPS rejection) and for the three choices.
     - _Requirements: 9.2, 9.3, 9.4, 10.1, 10.2, 10.3, 10.4, 10.10, 10.13_
 
-  - [-]* 1.12 [G2-A2] Write property test for options validation
+  - [x]* 1.12 [G2-A2] Write property test for options validation
     - **Property 2: Out-of-range options fail validation by name**
     - **Validates: Requirements 1.7, 4.16, 4.18, 14.5, 25.1, 28.2, 28.10**
 
-  - [-]* 1.13 [G2-A2] Write property test for redaction
+  - [x]* 1.13 [G2-A2] Write property test for redaction
     - **Property 6: Redaction removes every planted secret**
     - **Validates: Requirements 3.9, 3.10, 4.2, 4.6, 11.11, 15.11, 18.4**
 
-  - [-]* 1.14 [G2-A2] Write property test for gateway failure scrubbing
+  - [x]* 1.14 [G2-A2] Write property test for gateway failure scrubbing
     - **Property 7: Gateway failures carry no request detail**
     - **Validates: Requirements 4.7, 7.7**
 
@@ -109,19 +109,19 @@ Conventions for every task:
     - **Property 13: Image limits and remediation choices**
     - **Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.10, 10.13**
 
-  - [-]* 1.16 [G2-A2] Write property test for Facebook limit evaluation
+  - [x]* 1.16 [G2-A2] Write property test for Facebook limit evaluation
     - **Property 15: Facebook limit evaluation reports violations and unverified limits**
     - **Validates: Requirements 9.3, 9.4**
 
-  - [-]* 1.17 [G2-A2] Write property test for approval content hash
+  - [x]* 1.17 [G2-A2] Write property test for approval content hash
     - **Property 17: Approval content hash is canonical**
     - **Validates: Requirements 12.1, 12.2, 12.14, 14.7**
 
-  - [-]* 1.18 [G2-A2] Write property test for readiness check
+  - [x]* 1.18 [G2-A2] Write property test for readiness check
     - **Property 19: Readiness check matches the rules exactly**
     - **Validates: Requirements 9.5, 10.8, 10.11, 12.6, 12.7, 12.8, 27.1, 27.6, 27.11**
 
-  - [-]* 1.19 [G2-A2] Write property test for invalidation policy
+  - [x]* 1.19 [G2-A2] Write property test for invalidation policy
     - **Property 20: Invalidation follows the fingerprint**
     - **Validates: Requirements 13.1, 13.2, 13.3, 13.4, 13.5, 13.7, 13.8, 13.9**
 
