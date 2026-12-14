@@ -32,7 +32,7 @@ Conventions for every task:
 
 ## Tasks
 
-- [ ] 1. G2-A: Domain models, policies and error codes
+- [x] 1. G2-A: Domain models, policies and error codes
   - [x] 1.1 [G2-A1] Add the six error codes, their API mapping and a pinning test
     - Append `PublishingDisabled = 32`, `ConnectionNotActive = 33`, `ApprovalInvalidated = 34`, `QuotaExhausted = 35`, `PlatformRejected = 36`, `ReconciliationRequired = 37` to `ErrorCode` (`src/PenguinPlank.Domain/Common/ErrorCode.cs`) after `OrderItemInProduction = 31`, without renumbering, each with an XML doc comment.
     - Add the six cases to `ErrorCodeHttpMapping` (`src/PenguinPlank.Api/Errors/ErrorCodeHttpMapping.cs`) with the statuses in the design error code table, and six `InlineData` rows in `tests/UnitTests/Errors/ErrorCodeHttpMappingTests.cs`.
@@ -183,7 +183,7 @@ Conventions for every task:
     - **Property 33: Scheduling zone resolves DST consistently**
     - **Validates: Requirements 25.1, 25.2, 25.3, 25.4, 25.5**
 
-  - [-] 1.33 [G2-A3] Checkpoint - Ensure all tests pass
+  - [x] 1.33 [G2-A3] Checkpoint - Ensure all tests pass
     - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 2. G2-B: Persistence and credential protection
