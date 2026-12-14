@@ -147,6 +147,75 @@ public sealed class StaleContentPolicyTests
         AssertRule(StaleRule.AvailabilityAged, StaleContentPolicy.Evaluate(snapshot, s_instants, s_start.AddHours(1), s_window, StaleCheckPoint.PublishCall));
     }
 
+    [Theory]
+    [InlineData(PostIntent.Announcement, StaleCheckPoint.ContainerCreation)]
+    [InlineData(PostIntent.Announcement, StaleCheckPoint.PublishCall)]
+    [InlineData(PostIntent.HappeningNow, StaleCheckPoint.ContainerCreation)]
+    [InlineData(PostIntent.HappeningNow, StaleCheckPoint.PublishCall)]
+    [InlineData(PostIntent.Recap, StaleCheckPoint.ContainerCreation)]
+    [InlineData(PostIntent.Recap, StaleCheckPoint.PublishCall)]
+    public void Evaluate_EventIntentWithoutEventTimes_FailsClosedAtAnyInstant(PostIntent intent, StaleCheckPoint checkPoint)
+    {
+        StaleContentInput snapshot = new(intent, null);
+        DateTimeOffset[] instantsToTry =
+        [
+            s_start - s_second,
+            s_start,
+            s_end - s_second,
+            s_end,
+            s_end.AddYears(5),
+        ];
+
+        foreach (DateTimeOffset now in instantsToTry)
+        {
+            AssertRule(StaleRule.EventTimesUnavailable, StaleContentPolicy.Evaluate(snapshot, null, now, s_window, checkPoint));
+        }
+    }
+
+
+
+    [Fact]
+    public void Evaluate_EventIntentWithoutEventTimesAndAgedAvailability_ReportsMissingTimesFirst()
+    {
+        StaleContentInput snapshot = new(PostIntent.HappeningNow, s_start.AddDays(-30));
+
+        AssertRule(StaleRule.EventTimesUnavailable, StaleContentPolicy.Evaluate(snapshot, null, s_start, s_window, StaleCheckPoint.PublishCall));
+    }
+
+    [Fact]
+    public void Evaluate_EventIntentWithEventTimes_StillUsesTheBoundaryRules()
+    {
+        // The fail-closed branch must not change behaviour when the times are present.
+        AssertRule(null, Evaluate(PostIntent.Announcement, s_start - s_second, StaleCheckPoint.PublishCall));
+        AssertRule(StaleRule.AnnouncementEventStarted, Evaluate(PostIntent.Announcement, s_start, StaleCheckPoint.PublishCall));
+        AssertRule(null, Evaluate(PostIntent.HappeningNow, s_end - s_second, StaleCheckPoint.PublishCall));
+        AssertRule(StaleRule.HappeningNowEventEnded, Evaluate(PostIntent.HappeningNow, s_end, StaleCheckPoint.PublishCall));
+        AssertRule(StaleRule.RecapEventNotEnded, Evaluate(PostIntent.Recap, s_end - s_second, StaleCheckPoint.PublishCall));
+        AssertRule(null, Evaluate(PostIntent.Recap, s_end, StaleCheckPoint.PublishCall));
+    }
+
+    [Theory]
+    [InlineData(StaleCheckPoint.ContainerCreation)]
+    [InlineData(StaleCheckPoint.PublishCall)]
+    public void Evaluate_NonEventPostWithoutEventTimes_FreshAtAnyInstant(StaleCheckPoint checkPoint)
+    {
+        StaleContentInput snapshot = new(null, null);
+
+        AssertRule(null, StaleContentPolicy.Evaluate(snapshot, null, s_start, s_window, checkPoint));
+        AssertRule(null, StaleContentPolicy.Evaluate(snapshot, null, s_end.AddYears(5), s_window, checkPoint));
+    }
+
+    [Fact]
+    public void StaleRule_Members_KeepTheirPinnedNumericValues()
+    {
+        Assert.Equal(0, (int)StaleRule.AnnouncementEventStarted);
+        Assert.Equal(1, (int)StaleRule.HappeningNowEventEnded);
+        Assert.Equal(2, (int)StaleRule.AvailabilityAged);
+        Assert.Equal(3, (int)StaleRule.HappeningNowNotStarted);
+        Assert.Equal(4, (int)StaleRule.RecapEventNotEnded);
+        Assert.Equal(5, (int)StaleRule.EventTimesUnavailable);
+    }
+
     [Fact]
     public void Evaluate_NegativeWindow_Throws()
     {
