@@ -183,7 +183,7 @@ Conventions for every task:
     - **Property 33: Scheduling zone resolves DST consistently**
     - **Validates: Requirements 25.1, 25.2, 25.3, 25.4, 25.5**
 
-  - [ ] 1.33 [G2-A3] Checkpoint - Ensure all tests pass
+  - [-] 1.33 [G2-A3] Checkpoint - Ensure all tests pass
     - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 2. G2-B: Persistence and credential protection
@@ -288,10 +288,12 @@ Conventions for every task:
     - `RunAsync` takes a claim: gate check, snapshot load, `PublicationEligibilityPolicy` for publishing calls (or `ContainerPreparationPolicy` for container creation), invalidation and `StaleContentPolicy` checks (check point `ContainerCreation` before a container, `PublishCall` before a publishing call), a check that the stored prepared-image bytes hash to the snapshot checksum (mismatch: Held with `ImageChecksumMismatch`, no call), connection check, Instagram quota read, delivery link, container creation and bounded status polling, publish, commit the remote ID in its own write, status machine, planner bridge, link revocation, audit. Re-check publication eligibility with `TimeProvider` immediately before every publishing call. Facebook publishes by direct upload.
     - Commit the attempt record and `PublishCallStartedAtUtc` before the publishing call, under the claim's fencing token. Every write carries the claim; a `LeaseLost` result stops the worker. Treat every outcome where Meta may have accepted the call as `PublishingOutcomeUnknown`, never `Failed`, and never auto-retry it. Keep each Destination independent. Hold with `StaleContent` when stale and record the rule. Show Page Publishing Authorization and two-factor failures in plain words. Reject carousel, Reel and video as unsupported.
     - `RetryAsync` and `ResolveManuallyAsync` take Idempotency-Keys. Pass `CancellationToken` to every gateway call.
+    - Obligations carried from G2-A3 (one transaction for call start and `PublishStarted`, guarded `OwnerRetry` and `PermanentFailure`, where a retryable failure runs, gateway classification): see design.md, "Application-layer obligations carried from G2-A3", items 1, 2, 6 and 7.
     - _Requirements: 1.3, 5.4, 13.6, 14.9, 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 15.8, 15.9, 15.10, 15.11, 16.3, 16.4, 16.5, 17.1, 17.2, 17.3, 17.8, 17.9, 17.10, 17.11, 17.12, 17.14, 17.16, 17.17, 26.1, 26.5, 27.3, 27.4, 27.5, 27.7, 27.9, 27.11_
 
   - [ ] 4.7 [G2-D3] Implement `ReconcilerService`
     - Read remote state through the gateway for the job's platform, apply `ReconciliationMatcher`, apply the status event, and allow exactly one repeated attempt only when the read succeeded and found no match. Keep the job `PublishingOutcomeUnknown` (returning `ReconciliationRequired`) when the read fails or is ambiguous. Match a remote identifier that a stale worker appended to the audit log.
+    - Obligations carried from G2-A3 (atomic `ReconciledNoMatch` record with `ReconcileNoMatch` after `RepeatAttemptPolicy.Decide`, complete reconciliation read, Requirement 17.4 Confirmed-method gate): see design.md, "Application-layer obligations carried from G2-A3", items 3, 4 and 5.
     - _Requirements: 17.4, 17.5, 17.6, 17.7, 17.21_
 
   - [ ] 4.8 [G2-D4] Implement `SchedulerService` with lease takeover
