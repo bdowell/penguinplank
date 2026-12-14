@@ -412,4 +412,159 @@ public sealed class PublishingRedactorTests
 
         Assert.Equal(once, PublishingRedactor.Redact(once));
     }
+
+    [Fact]
+    public void Redact_EscapedJsonBearerThenLaterQuotedSecret_RemovesBothWithoutLeakingTail()
+    {
+        string result = PublishingRedactor.Redact(
+            "{\\\"authorization\\\":\\\"Bearer FK4ZRB\\\"} words here {\"sessionid\" : \"AAA \\\" TAILSECRET\"}");
+
+        Assert.DoesNotContain("FK4ZRB", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("AAA", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("TAILSECRET", result, StringComparison.Ordinal);
+        Assert.Contains("words here", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_EscapedJsonBearerFollowedByDiagnostics_KeepsDiagnostics()
+    {
+        string result = PublishingRedactor.Redact(
+            "{\\\"authorization\\\":\\\"Bearer abc\\\"}\nHTTP status 400, reason: invalid image\n{\\\"detail\\\":\\\"ok\\\"}");
+
+        Assert.DoesNotContain("abc", result, StringComparison.Ordinal);
+        Assert.Contains("HTTP status 400, reason: invalid image", result, StringComparison.Ordinal);
+        Assert.Contains("{\\\"detail\\\":\\\"ok\\\"}", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_EscapedJsonValueWithoutClosingQuoteOnItsLine_DoesNotReachNextLine()
+    {
+        string result = PublishingRedactor.Redact("{\\\"password\\\":\\\"abc12\nkept line \\\" end");
+
+        Assert.DoesNotContain("abc12", result, StringComparison.Ordinal);
+        Assert.Contains("kept line", result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{\"error\":{\"message\":\"x\",\"type\":\"OAuthException\",\"code\":190,\"error_subcode\":463}}", "\"code\":190")]
+    [InlineData("OAuthException code: 4 (rate limit)", "code: 4 (rate limit)")]
+    [InlineData("{\"code\":\"100\"}", "\"code\":\"100\"")]
+    [InlineData("{\\\"code\\\":190}", "\\\"code\\\":190")]
+    [InlineData("CODE: 12345 done", "CODE: 12345 done")]
+    public void Redact_ErrorCodeColonWithPlainInteger_IsKept(string raw, string expected)
+    {
+        Assert.Contains(expected, PublishingRedactor.Redact(raw), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("code=190", "190")]
+    [InlineData("?code=12345&state=s", "12345")]
+    [InlineData("code%3D190", "190")]
+    [InlineData("code: ab12cd34ef", "ab12cd34ef")]
+    [InlineData("code: 123456", "123456")]
+    [InlineData("code: 12ab", "12ab")]
+    [InlineData("{\"code\":\"AQD8fake\"}", "AQD8fake")]
+    public void Redact_OAuthCodeFormsOtherThanShortIntegerAfterColon_AreRemoved(string raw, string secretPart)
+    {
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain(secretPart, result, StringComparison.Ordinal);
+        Assert.Contains(PublishingRedactor.RedactionMarker, result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_ErrorCodeFollowedByCredential_StillRemovesTheCredential()
+    {
+        string result = PublishingRedactor.Redact("code: 4 password=abc123 end");
+
+        Assert.DoesNotContain("abc123", result, StringComparison.Ordinal);
+        Assert.Contains("code: 4", result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Error validating access token: Session has expired", "Error validating access token=[redacted]")]
+    [InlineData("Invalid key: page 123", "Invalid key=[redacted]")]
+    [InlineData("secret is required", "secret=[redacted]")]
+    public void Redact_CredentialNameFollowedByProse_RemovesProseAsKnownAcceptedLimit(string raw, string expected)
+    {
+        // Documented limit (safety over diagnostics): prose cannot be told apart from a multi-word secret.
+        Assert.Equal(expected, PublishingRedactor.Redact(raw));
+    }
+
+    [Theory]
+    [InlineData("password=a,b", "password=[redacted]")]
+    [InlineData("password=a;b", "password=[redacted]")]
+    [InlineData("pwd=a,b;c d\nnext", "pwd=[redacted]\nnext")]
+    [InlineData("password=a,b&x=1", "password=[redacted]&x=1")]
+    [InlineData("password=a,b\"", "password=[redacted]\"")]
+    [InlineData("secret=a;b}", "secret=[redacted]}")]
+    public void Redact_UnquotedValueWithCommaOrSemicolonInside_RemovesWholeValue(string raw, string expected)
+    {
+        Assert.Equal(expected, PublishingRedactor.Redact(raw));
+    }
+
+    [Fact]
+    public void Redact_UnquotedValueFollowedByCommaAndSpace_KeepsTextAfterComma()
+    {
+        Assert.Equal("token=[redacted], next", PublishingRedactor.Redact("token=abc, next"));
+    }
+
+    [Theory]
+    [InlineData("authKey=abc123")]
+    [InlineData("{\"authKey\":\"abc123\"}")]
+    [InlineData("userSession: abc123")]
+    [InlineData("pass=abc123")]
+    [InlineData("PASS=abc123")]
+    [InlineData("<password>abc123</password>")]
+    [InlineData("<Password id=\"p\">abc123</Password>")]
+    [InlineData("<access_token>abc123</access_token>")]
+    [InlineData("{\"tokens\":[\"abc123\",\"abc123def\"]}")]
+    [InlineData("{\"tokens\": [ \"abc123\" , 'abc123x' ], \"ok\": true}")]
+    [InlineData("{\\\"tokens\\\":[\\\"abc123\\\",\\\"abc123def\\\"]}")]
+    [InlineData("tokens=[abc123, abc123def")]
+    [InlineData("Authorization: Digest username=\"bob\", response=\"abc123\"")]
+    [InlineData("authorization: digest username=\"abc123\", realm=\"r\", nonce=\"n\"")]
+    [InlineData("Authorization: OAuth oauth_nonce=\"n\", oauth_token=\"abc123\"")]
+    public void Redact_AdditionalCredentialShapes_RemoveSecret(string raw)
+    {
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain("abc123", result, StringComparison.Ordinal);
+        Assert.Contains(PublishingRedactor.RedactionMarker, result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_JsonArrayValue_KeepsFollowingMembersAndStructure()
+    {
+        Assert.Equal(
+            "{\"tokens=[redacted],\"ok\":true}",
+            PublishingRedactor.Redact("{\"tokens\":[\"abc\",\"def\"],\"ok\":true}"));
+    }
+
+    [Fact]
+    public void Redact_XmlPasswordElement_KeepsTagsAndSurroundingText()
+    {
+        Assert.Equal(
+            "a <password>[redacted]</password> b",
+            PublishingRedactor.Redact("a <password>x1</password> b"));
+    }
+
+    [Theory]
+    [InlineData("<code>190</code>")]
+    [InlineData("<keyboard>x</keyboard>")]
+    public void Redact_XmlElementWithNonCredentialName_IsKept(string raw)
+    {
+        Assert.Equal(raw, PublishingRedactor.Redact(raw));
+    }
+
+    [Fact]
+    public void Redact_ManyUnterminatedArrayAndElementStarts_DoesNotThrowAndIsBounded()
+    {
+        string raw = string.Concat(Enumerable.Repeat("token=[\"a ", 5_000)) + string.Concat(Enumerable.Repeat("<token>a", 5_000));
+
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.NotEmpty(result);
+        Assert.True(result.Length <= PublishingRedactor.MaximumLength);
+    }
 }

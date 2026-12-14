@@ -49,6 +49,7 @@ public sealed class RedactionPropertyTests
         "session_id",
         "auth",
         "sid",
+        "pass",
     };
 
     private static readonly string[] s_bareSeparators = { "=", ": ", " = ", " : ", "%3D", "%3A", "%3d" };

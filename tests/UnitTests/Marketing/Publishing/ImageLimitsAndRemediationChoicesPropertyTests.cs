@@ -26,6 +26,8 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
     private const long MaximumDecodePixels = 40_000_000;
     private static readonly InstagramImageLimits s_limits = InstagramImageLimits.G1Defaults;
 
+    private static readonly int[] s_widthBoundaries = [319, 320, 321, 1439, 1440, 1441];
+
     private static readonly Gen<long> s_genByteSize = Gen.Frequency(
         (3, Gen.OneOfConst(0L, 1L, EightMegabytes - 1, EightMegabytes, EightMegabytes + 1, -1L)),
         (3, Gen.Long[0L, 2 * EightMegabytes]));
@@ -43,20 +45,17 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
         (1, GenFacts(widthMaximum: 20000, heightMaximum: 20000)));
 
     // Valid metadata, at least 320 wide, within the decode limits, and out of range only because of the aspect ratio.
-    private static readonly Gen<ImageFacts> s_genAspectOnlyFacts = Gen.Frequency(
-            (1, Gen.OneOfConst(320, 321, 1439, 1440, 1441)),
-            (4, Gen.Int[320, 3000]),
-            (1, Gen.Int[3000, MaximumDecodeDimension]))
-        .SelectMany(width => Gen.Frequency(
-                (1, Gen.Int[1, (int)(((100L * width) - 1) / 191)]),
-                (1, Gen.Int[Math.Min((int)(5L * width / 4) + 1, MaximumDecodeDimension), MaximumDecodeDimension]))
-            .Select(height => new ImageFacts(width, height, 1_000_000, ImageFileFormat.Jpeg)))
-        .Where(facts => IsAspectRatioOutOfRange(facts) && IsWithinDecodeLimits(facts));
+    // Built directly from feasible height ranges per width, so no sample is ever rejected.
+    private static readonly Gen<ImageFacts> s_genAspectOnlyFacts = GenAspectOnlyFacts(minimumWideHeight: 1);
 
-    private static readonly Gen<(ImageFacts Facts, CropBox Box)> s_genCropSuccess = s_genAspectOnlyFacts
-        .Where(facts => WidestInRangeCropWidth(facts) >= 320)
+    // As above, and also wide enough that a box with a 320 pixel width fits inside the image.
+    private static readonly Gen<(ImageFacts Facts, CropBox Box)> s_genCropSuccess = GenAspectOnlyFacts(minimumWideHeight: 168)
         .SelectMany(facts => GenInRangeBox(facts).Select(box => (facts, box)));
 
+    // Any width of at least one pixel; the aspect ratio is chosen by construction.
+    private static readonly Gen<ImageFacts> s_genOutOfRangeFacts = Gen.Frequency(
+        (1, GenAspectOutFacts(widthMaximum: 2000, heightMaximum: 4000)),
+        (1, GenBelowMinimumWidthInRangeFacts()));
     private static readonly Gen<BackgroundColor> s_genColor = Gen.Select(
         Gen.Byte,
         Gen.Byte,
@@ -79,7 +78,8 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
     [Fact]
     public void OfferChoices_AnyOutOfRangeFacts_OffersReplaceLastAndExactlyTheChoicesThatCanSucceed()
     {
-        s_genFacts.Where(facts => facts.Width > 0 && facts.Height > 0 && (IsAspectRatioOutOfRange(facts) || facts.Width < 320)).Sample(
+        s_genOutOfRangeFacts.Sample(
+
             facts =>
             {
                 IReadOnlyList<ImageRemediationChoice> choices = ImageRemediationPolicy.OfferChoices(facts, s_limits);
@@ -102,7 +102,8 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
     [Fact]
     public void OfferChoices_AnyFactsBelowMinimumWidthWithRatioInRange_OffersOnlyReplace()
     {
-        s_genFacts.Where(facts => facts.Width is > 0 and < 320 && facts.Height > 0 && !IsAspectRatioOutOfRange(facts)).Sample(
+        GenBelowMinimumWidthInRangeFacts().Sample(
+
             facts => ImageRemediationPolicy.OfferChoices(facts, s_limits).Select(choice => choice.Kind)
                 .SequenceEqual([ImageRemediationKind.Replace]),
             iter: Iterations);
@@ -111,10 +112,9 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
     [Fact]
     public void OfferChoices_AnyFactsWithinAspectRatioAndWidth_OffersNoChoices()
     {
-        s_genFacts.Where(facts => facts.Width > 0 && facts.Height > 0 && !IsAspectRatioOutOfRange(facts) && facts.Width >= 320)
-            .Sample(
-                facts => ImageRemediationPolicy.OfferChoices(facts, s_limits).Count == 0,
-                iter: Iterations);
+        GenWithinRangeFacts().Sample(
+            facts => ImageRemediationPolicy.OfferChoices(facts, s_limits).Count == 0,
+            iter: Iterations);
     }
 
     [Fact]
@@ -207,6 +207,81 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
             },
             iter: Iterations);
     }
+
+    private static Gen<ImageFacts> GenAspectOnlyFacts(int minimumWideHeight)
+    {
+        Gen<int> genWidth = Gen.Frequency(
+            (1, Gen.OneOfConst(320, 321, 1439, 1440, 1441)),
+            (4, Gen.Int[320, 3000]),
+            (1, Gen.Int[3000, MaximumDecodeDimension]));
+
+        return genWidth.SelectMany(width =>
+        {
+            long pixelCeiling = Math.Min(MaximumDecodeDimension, MaximumDecodePixels / width);
+            var heightGens = new List<Gen<int>>();
+            int wideMaximum = (int)Math.Min((100L * width) - 1, 191L * pixelCeiling) / 191;
+            if (wideMaximum >= minimumWideHeight)
+            {
+                heightGens.Add(GenIntInclusive(minimumWideHeight, wideMaximum));
+            }
+
+            int tallMinimum = (int)(5L * width / 4) + 1;
+            if (tallMinimum <= pixelCeiling)
+            {
+                heightGens.Add(GenIntInclusive(tallMinimum, (int)pixelCeiling));
+            }
+
+            if (heightGens.Count == 0)
+            {
+                throw new InvalidOperationException($"No aspect-only height exists for width {width}.");
+            }
+
+            return Gen.OneOf([.. heightGens]).Select(height => new ImageFacts(width, height, 1_000_000, ImageFileFormat.Jpeg));
+        });
+    }
+
+    private static Gen<ImageFacts> GenBelowMinimumWidthInRangeFacts() =>
+        GenWidth(1, 319).SelectMany(width => GenInRangeHeight(width).SelectMany(height => GenMetadata(width, height)));
+
+    private static Gen<ImageFacts> GenWithinRangeFacts() =>
+        GenWidth(320, 2000).SelectMany(width => GenInRangeHeight(width).SelectMany(height => GenMetadata(width, height)));
+
+    private static Gen<ImageFacts> GenAspectOutFacts(int widthMaximum, int heightMaximum) =>
+        GenWidth(1, widthMaximum).SelectMany(width =>
+        {
+            var heightGens = new List<Gen<int>>();
+            int wideMaximum = (int)(((100L * width) - 1) / 191);
+            if (wideMaximum >= 1)
+            {
+                heightGens.Add(GenIntInclusive(1, wideMaximum));
+            }
+
+            int tallMinimum = (int)(5L * width / 4) + 1;
+            heightGens.Add(GenIntInclusive(tallMinimum, Math.Max(tallMinimum, heightMaximum)));
+            return Gen.OneOf([.. heightGens]).SelectMany(height => GenMetadata(width, height));
+        });
+
+    // Heights whose ratio is 4:5 to 1.91:1 for the width; this range is never empty because a square is in range.
+    private static Gen<int> GenInRangeHeight(int width) =>
+        GenIntInclusive((int)(((100L * width) + 190) / 191), (int)(5L * width / 4));
+
+    private static Gen<int> GenWidth(int minimum, int maximum)
+    {
+        int[] boundaries = [.. s_widthBoundaries.Where(value => value >= minimum && value <= maximum)];
+        Gen<int> range = GenIntInclusive(minimum, maximum);
+        return boundaries.Length == 0
+            ? range
+            : Gen.Frequency((3, Gen.OneOfConst(boundaries)), (5, range));
+    }
+
+    // Both ends of the range are sampled often because the policy boundaries sit there.
+    private static Gen<int> GenIntInclusive(int minimum, int maximum) =>
+        minimum == maximum
+            ? Gen.Const(minimum)
+            : Gen.Frequency((1, Gen.OneOfConst(minimum, maximum)), (4, Gen.Int[minimum, maximum]));
+
+    private static Gen<ImageFacts> GenMetadata(int width, int height) =>
+        Gen.Select(s_genByteSize, s_genFormat, (size, format) => new ImageFacts(width, height, size, format));
 
     private static Gen<ImageFacts> GenFacts(int widthMaximum, int heightMaximum)
     {
