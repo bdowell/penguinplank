@@ -49,14 +49,35 @@ public sealed class RepeatAttemptPolicyTests
     [Fact]
     public void Decide_OtherPlatformUsedItsRepeat_DoesNotAffectThisPlatform()
     {
-        PublishAttemptRecord[] attempts =
-        [
-            Attempt(PublishingPlatform.Facebook, 1, AttemptOutcome.ReconciledNoMatch),
-            Attempt(PublishingPlatform.Instagram, 1, AttemptOutcome.TimeoutAfterSend),
-        ];
+        PublishAttemptRecord[] facebook = [Attempt(PublishingPlatform.Facebook, 1, AttemptOutcome.ReconciledNoMatch)];
+        PublishAttemptRecord[] instagram = [Attempt(PublishingPlatform.Instagram, 1, AttemptOutcome.TimeoutAfterSend, jobId: Guid.NewGuid())];
 
-        Assert.Equal(RepeatAttemptDecision.RepeatAllowed, RepeatAttemptPolicy.Decide(PublishingPlatform.Instagram, attempts));
-        Assert.Equal(RepeatAttemptDecision.OwnerResolutionRequired, RepeatAttemptPolicy.Decide(PublishingPlatform.Facebook, attempts));
+        Assert.Equal(RepeatAttemptDecision.RepeatAllowed, RepeatAttemptPolicy.Decide(PublishingPlatform.Instagram, instagram));
+        Assert.Equal(RepeatAttemptDecision.OwnerResolutionRequired, RepeatAttemptPolicy.Decide(PublishingPlatform.Facebook, facebook));
+    }
+
+    [Fact]
+    public void Decide_RepeatSpentByAnotherJobOfTheSamePlatform_DoesNotAffectThisJob()
+    {
+        PublishAttemptRecord[] jobA = [Attempt(PublishingPlatform.Facebook, 1, AttemptOutcome.ReconciledNoMatch, jobId: Guid.NewGuid())];
+        PublishAttemptRecord[] jobB = [Attempt(PublishingPlatform.Facebook, 1, AttemptOutcome.TimeoutAfterSend, jobId: Guid.NewGuid())];
+
+        Assert.Equal(RepeatAttemptDecision.OwnerResolutionRequired, RepeatAttemptPolicy.Decide(PublishingPlatform.Facebook, jobA));
+        Assert.Equal(RepeatAttemptDecision.RepeatAllowed, RepeatAttemptPolicy.Decide(PublishingPlatform.Facebook, jobB));
+    }
+
+    [Fact]
+    public void Decide_HistoryMixingJobsPlatformsOrDestinations_Throws()
+    {
+        PublishAttemptRecord facebook = Attempt(PublishingPlatform.Facebook, 1, AttemptOutcome.TimeoutAfterSend);
+        PublishAttemptRecord otherJob = Attempt(PublishingPlatform.Facebook, 2, AttemptOutcome.ReconciledNoMatch, jobId: Guid.NewGuid());
+        PublishAttemptRecord otherDestination = Attempt(PublishingPlatform.Facebook, 2, AttemptOutcome.ReconciledNoMatch, destination: "destination-2");
+        PublishAttemptRecord instagram = Attempt(PublishingPlatform.Instagram, 2, AttemptOutcome.ReconciledNoMatch);
+
+        Assert.Throws<ArgumentException>(() => RepeatAttemptPolicy.Decide(PublishingPlatform.Facebook, [facebook, otherJob]));
+        Assert.Throws<ArgumentException>(() => RepeatAttemptPolicy.Decide(PublishingPlatform.Facebook, [facebook, otherDestination]));
+        Assert.Throws<ArgumentException>(() => RepeatAttemptPolicy.Decide(PublishingPlatform.Facebook, [facebook, instagram]));
+        Assert.Throws<ArgumentException>(() => RepeatAttemptPolicy.Decide(PublishingPlatform.Instagram, [facebook]));
     }
 
     [Fact]
@@ -95,6 +116,11 @@ public sealed class RepeatAttemptPolicyTests
         Assert.Equal(1, (int)RepeatAttemptDecision.OwnerResolutionRequired);
     }
 
-    private static PublishAttemptRecord Attempt(PublishingPlatform platform, int number, AttemptOutcome outcome) =>
-        PublishRetryPolicyTests.Attempt(platform, number, outcome);
+    private static PublishAttemptRecord Attempt(
+        PublishingPlatform platform,
+        int number,
+        AttemptOutcome outcome,
+        Guid? jobId = null,
+        string destination = PublishRetryPolicyTests.DefaultDestination) =>
+        PublishRetryPolicyTests.Attempt(platform, number, outcome, jobId: jobId, destination: destination);
 }

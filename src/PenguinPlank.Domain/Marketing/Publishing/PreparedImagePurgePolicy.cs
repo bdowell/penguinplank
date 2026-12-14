@@ -3,6 +3,8 @@ namespace PenguinPlank.Domain.Marketing.Publishing;
 /// <summary>Decides whether the bytes of a prepared image may be purged. Pure; the caller re-reads the references in its transaction.</summary>
 /// <remarks>
 /// <para>An image is Purgeable only when none of the reasons in <see cref="PurgeRetentionReason"/> applies. Every applicable reason is reported.</para>
+/// <para>An Approved approval protects its image only through its job: with a job, the job reference governs; without one, the image is retained (fail closed).
+/// Pending approvals always retain the image. Invalidated and Withdrawn approvals do not.</para>
 /// <para>Only Published and Cancelled jobs are terminal. A Failed job stays non-terminal until the Owner cancels or resolves it.</para>
 /// <para>
 /// Retention boundary: a terminal job allows a purge when <c>now &gt;= terminalAt + retention</c> (inclusive). Exactly at the boundary
@@ -56,11 +58,7 @@ public static class PreparedImagePurgePolicy
                 AddJobReasons(reference, now, retention, reasons);
                 break;
             case ImageReferenceKind.Approval:
-                if (reference.ApprovalState == ApprovalState.Pending)
-                {
-                    reasons.Add(PurgeRetentionReason.ApprovalPending);
-                }
-
+                AddApprovalReasons(reference, reasons);
                 break;
             case ImageReferenceKind.DeliveryLink:
                 if (reference.LinkExpiresAtUtc is not { } expiresAt || now < expiresAt)
@@ -76,6 +74,18 @@ public static class PreparedImagePurgePolicy
             default:
                 reasons.Add(PurgeRetentionReason.OtherDependency);
                 break;
+        }
+    }
+
+    private static void AddApprovalReasons(ImageReference reference, HashSet<PurgeRetentionReason> reasons)
+    {
+        if (reference.ApprovalState == ApprovalState.Pending)
+        {
+            reasons.Add(PurgeRetentionReason.ApprovalPending);
+        }
+        else if (reference.ApprovalState == ApprovalState.Approved && reference.ApprovalHasAssociatedJob != true)
+        {
+            reasons.Add(PurgeRetentionReason.ApprovedWithoutJob);
         }
     }
 

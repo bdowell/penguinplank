@@ -35,6 +35,10 @@ public sealed class PublishStatusMachineTests
         (Unknown, PublishEvent.OwnerResolvedNotPublished, PublishStatus.Cancelled),
         (Failed, PublishEvent.OwnerRetry, Scheduled),
         (Failed, PublishEvent.Cancel, PublishStatus.Cancelled),
+        (Preparing, PublishEvent.PreparationRetry, Scheduled),
+        (Preparing, PublishEvent.PreparationRetriesExhausted, Held),
+        (Publishing, PublishEvent.PublicationRefusedRetry, Scheduled),
+        (Publishing, PublishEvent.PublicationRetriesExhausted, Held),
     ];
 
     /// <summary>Every row of the design's publish status transition table.</summary>
@@ -94,12 +98,121 @@ public sealed class PublishStatusMachineTests
     }
 
     [Fact]
-    public void Apply_TableRows_HasTwentyOneDistinctRows()
+    public void Apply_TableRows_HasTwentyFiveDistinctRows()
     {
         var pairs = s_table.Select(row => (row.From, row.Event)).ToList();
 
-        Assert.Equal(21, pairs.Count);
+        Assert.Equal(25, pairs.Count);
         Assert.Equal(pairs.Count, pairs.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(PublishEvent.PreparationRetry, PublishStatus.Preparing, PublishStatus.Scheduled)]
+    [InlineData(PublishEvent.PreparationRetriesExhausted, PublishStatus.Preparing, PublishStatus.Held)]
+    [InlineData(PublishEvent.PublicationRefusedRetry, PublishStatus.Publishing, PublishStatus.Scheduled)]
+    [InlineData(PublishEvent.PublicationRetriesExhausted, PublishStatus.Publishing, PublishStatus.Held)]
+    public void Apply_RetryEvent_IsAcceptedOnlyFromItsOwnStatus(PublishEvent publishEvent, PublishStatus allowedFrom, PublishStatus expected)
+    {
+        foreach (PublishStatus status in Enum.GetValues<PublishStatus>())
+        {
+            PublishTransitionResult result = PublishStatusMachine.Apply(status, publishEvent);
+
+            Assert.Equal(status == allowedFrom, result.IsAllowed);
+            if (result.IsAllowed)
+            {
+                Assert.Equal(expected, result.NewStatus);
+            }
+        }
+    }
+
+    [Fact]
+    public void Apply_OutcomeUnknown_RejectsEveryRetryAndClaimEvent()
+    {
+        PublishEvent[] retryAndClaimEvents =
+        [
+            PublishEvent.PreparationRetry,
+            PublishEvent.PublicationRefusedRetry,
+            PublishEvent.PreparationRetriesExhausted,
+            PublishEvent.PublicationRetriesExhausted,
+            PublishEvent.ClaimForPreparation,
+            PublishEvent.ClaimForPublish,
+            PublishEvent.PublishStarted,
+            PublishEvent.ContainerReady,
+            PublishEvent.LeaseExpiredReRunSafe,
+            PublishEvent.OwnerRetry,
+            PublishEvent.Resume,
+            PublishEvent.Hold,
+        ];
+
+        foreach (PublishEvent publishEvent in retryAndClaimEvents)
+        {
+            Assert.False(PublishStatusMachine.Apply(Unknown, publishEvent).IsAllowed);
+        }
+    }
+
+    [Fact]
+    public void PublishEvent_Values_ArePinnedAndNewEventsAppendedAfterOwnerRetry()
+    {
+        var expected = new Dictionary<PublishEvent, int>
+        {
+            [PublishEvent.Resume] = 0,
+            [PublishEvent.ClaimForPreparation] = 1,
+            [PublishEvent.ClaimForPublish] = 2,
+            [PublishEvent.Hold] = 3,
+            [PublishEvent.Cancel] = 4,
+            [PublishEvent.ContainerReady] = 5,
+            [PublishEvent.PublishStarted] = 6,
+            [PublishEvent.LeaseExpiredReRunSafe] = 7,
+            [PublishEvent.LeaseExpiredOutcomeUnknown] = 8,
+            [PublishEvent.PermanentFailure] = 9,
+            [PublishEvent.Invalidated] = 10,
+            [PublishEvent.RemoteIdConfirmed] = 11,
+            [PublishEvent.Uncertain] = 12,
+            [PublishEvent.ReconcileMatched] = 13,
+            [PublishEvent.ReconcileNoMatch] = 14,
+            [PublishEvent.OwnerResolvedPublished] = 15,
+            [PublishEvent.OwnerResolvedNotPublished] = 16,
+            [PublishEvent.OwnerRetry] = 17,
+            [PublishEvent.PreparationRetry] = 18,
+            [PublishEvent.PublicationRefusedRetry] = 19,
+            [PublishEvent.PreparationRetriesExhausted] = 20,
+            [PublishEvent.PublicationRetriesExhausted] = 21,
+        };
+
+        Assert.Equal(expected.Count, Enum.GetValues<PublishEvent>().Length);
+        foreach ((PublishEvent publishEvent, int value) in expected)
+        {
+            Assert.Equal(value, (int)publishEvent);
+        }
+    }
+
+    [Fact]
+    public void ImpliedHoldReason_EveryEvent_IsRetriesExhaustedOnlyForTheTwoExhaustedEvents()
+    {
+        foreach (PublishEvent publishEvent in Enum.GetValues<PublishEvent>())
+        {
+            HoldReason? reason = PublishStatusMachine.ImpliedHoldReason(publishEvent);
+
+            if (publishEvent is PublishEvent.PreparationRetriesExhausted or PublishEvent.PublicationRetriesExhausted)
+            {
+                Assert.Equal(HoldReason.RetriesExhausted, reason);
+            }
+            else
+            {
+                Assert.Null(reason);
+            }
+        }
+    }
+
+    [Fact]
+    public void Apply_HeldAfterRetriesExhausted_ResumesOnlyThroughTheOwnersResumeEvent()
+    {
+        foreach (PublishEvent publishEvent in Enum.GetValues<PublishEvent>())
+        {
+            PublishTransitionResult result = PublishStatusMachine.Apply(Held, publishEvent);
+
+            Assert.Equal(publishEvent == PublishEvent.Resume, result.IsAllowed);
+        }
     }
 
     [Theory]

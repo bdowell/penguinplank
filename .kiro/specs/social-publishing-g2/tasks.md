@@ -125,21 +125,21 @@ Conventions for every task:
     - **Property 20: Invalidation follows the fingerprint**
     - **Validates: Requirements 13.1, 13.2, 13.3, 13.4, 13.5, 13.7, 13.8, 13.9**
 
-  - [x] 1.20 [G2-A3] Create the publish status machine, retry policy and reconciliation matcher
-    - Add `PublishEvent`, `PublishStatusMachine.Apply` implementing the transition table in the design (including ClaimForPreparation, ClaimForPublish, ContainerReady, PublishStarted and the lease-expiry events), `PublishAttemptRecord`, `AttemptOutcome`, `PublishRetryPolicy.Decide`, `ReconciliationMatcher.Match` (takes all attempts of the platform) and `RepeatAttemptPolicy.Decide` (exactly one automatic repeat per platform after a no-match read; `AttemptOutcome.ReconciledNoMatch` records it). Also create the single publishing `HoldReason` enum in `src/PenguinPlank.Domain/Marketing/Publishing/HoldReason.cs` with explicit stable values and the members `PublishingDisabled`, `ConnectionNeedsRenewal`, `QuotaExhausted`, `QuotaReadFailed`, `MissedPost`, `StaleContent`, `ImageChecksumMismatch`, `ApprovalInvalidated`, `OwnerDisconnected` and `RetriesExhausted`; no other task defines it (the later platform-disabled member belongs to G3 task 1.1).
-    - Uncertain outcomes decide `Reconcile`. `RetryNow` is only possible without a returned remote ID, without an unresolved uncertain attempt of the same platform, and below the attempt maximum. The matcher returns `Ambiguous`, never `NoMatch`, for a stored remote post ID missing from the read and for an in-window post with an unreadable caption. The machine has no clock.
-    - Add example unit tests for each table row and for Matched, Ambiguous and NoMatch.
-    - _Requirements: 5.6, 5.7, 12.9, 14.6, 17.1, 17.2, 17.3, 17.4, 17.5, 17.7, 17.9, 17.11_
+  - [-] 1.20 [G2-A3] Create the publish status machine, retry policy and reconciliation matcher
+    - Add `PublishEvent`, `PublishStatusMachine.Apply` implementing the transition table in the design (including ClaimForPreparation, ClaimForPublish, ContainerReady, PublishStarted and the lease-expiry events), `PublishAttemptRecord`, `AttemptOutcome`, `PublishRetryPolicy.Decide`, `ReconciliationMatcher.Match` (takes all attempts of one job and destination) and `RepeatAttemptPolicy.Decide` (exactly one automatic repeat per job and destination after a no-match read; `AttemptOutcome.ReconciledNoMatch` records it). Also create the single publishing `HoldReason` enum in `src/PenguinPlank.Domain/Marketing/Publishing/HoldReason.cs` with explicit stable values and the members `PublishingDisabled`, `ConnectionNeedsRenewal`, `QuotaExhausted`, `QuotaReadFailed`, `MissedPost`, `StaleContent`, `ImageChecksumMismatch`, `ApprovalInvalidated`, `OwnerDisconnected` and `RetriesExhausted`; no other task defines it (the later platform-disabled member belongs to G3 task 1.1).
+    - Uncertain outcomes always decide `Reconcile`. The history passed to every policy belongs to one job and one destination (`PublishAttemptRecord` carries `JobId` and `Destination`; `AttemptHistoryScope` makes the policies throw on a mixed list). `PublishRetryPolicy.Decide(platform, attempts, last, RetryLimits)` separates preparation attempts (no publish call sent: `RetryPreparation`, own budget) from publication attempts (`RetryPublication` only while no attempt has `ReconciledNoMatch` and the publication budget allows), never restores the single repeat after a later refusal (`HoldRetriesExhausted`), and never retries with an unresolved uncertain attempt or a returned remote post ID. Add the events `PreparationRetry`, `PublicationRefusedRetry`, `PreparationRetriesExhausted` and `PublicationRetriesExhausted` (values 18 to 21), their machine rows, `PublishRetryPolicy.ToEvent` and `PublishStatusMachine.ImpliedHoldReason`. The matcher returns `Ambiguous`, never `NoMatch`, for a stored remote post ID missing from the read and for an in-window post with an unreadable caption. The machine has no clock.
+    - Add example unit tests for each table row and for Matched, Ambiguous and NoMatch, and combined-policy tests that drive only the retry, repeat, matcher and status policies (one repeat after a no-match, refusal or timeout on the repeat, preparation versus publication budgets, independent platforms and jobs).
+    - _Requirements: 5.6, 5.7, 12.9, 14.6, 17.1, 17.2, 17.3, 17.4, 17.5, 17.6, 17.7, 17.9, 17.10, 17.11, 17.22, 17.23, 17.24, 17.25, 17.26, 17.27, 17.28_
 
-  - [x] 1.21 [G2-A3] Create the lease takeover and fencing policies
-    - `AttemptTakeoverPolicy.Decide(attempt, leaseExpiresUtc, now)` returns `LeaseHeld`, `ReRunSafe` (no publish call started) or `OutcomeUnknown` (a Facebook photo post or Instagram container publish started with no recorded outcome, or an inconsistent record with a send-time outcome or a remote post ID and no call start). `FencingPolicy.Accept` is true only when both the fencing token and the attempt id match.
+  - [-] 1.21 [G2-A3] Create the lease takeover and fencing policies
+    - `AttemptTakeoverPolicy.Decide(attempt, leaseExpiresUtc, now)` returns `LeaseHeld`, `ReRunSafe` (no publish call started) or `OutcomeUnknown` (a Facebook photo post or Instagram container publish started with no recorded outcome, or an inconsistent record with a send-time outcome or a remote post ID and no call start). `FencingPolicy.Accept` is true only when both the fencing token and the attempt id match the job's current values and all four values are initialised (fencing token greater than 0, attempt id not `Guid.Empty`), so matching uninitialised values never authorise an outcome write.
     - Add example unit tests for each decision, including a started publish call with the original worker still running and with the remote request outstanding, and for a container creation that is the only outstanding call.
     - _Requirements: 17.13, 17.17, 17.18, 17.19, 17.20_
 
-  - [x] 1.22 [G2-A3] Create token, quota, delivery, permission, Page task and enabling policies
-    - Add `TokenExpiryPolicy`, `PublishQuotaPolicy`, `DeliveryUrlPolicy` (including the purged-image case), `PermissionSetEvaluator` (missing and extra permissions), `PageTaskPolicy` (requires CREATE_CONTENT, MANAGE, MODERATE) and `PublishingEnableGate` (three Owner confirmations plus an Active connection).
+  - [-] 1.22 [G2-A3] Create token, quota, delivery, permission, Page task and enabling policies
+    - Add `TokenExpiryPolicy` (separate warning and renewal windows, both non-negative with the renewal window not longer than the warning window; warning window default 7 days, renewal window proposed at 1 day until the options task sets it; the warning window keeps the connection Active and publishable with a warning, while the renewal window, an expired token or a token Meta reported invalid is NeedsRenewal with jobs Held as `ConnectionNeedsRenewal`; an unknown expiry is Active unless Meta reported the token invalid; documented in Requirement 5.2 and the design), `PublishQuotaPolicy`, `DeliveryUrlPolicy` (including the purged-image case), `PermissionSetEvaluator` (missing and extra permissions), `PageTaskPolicy` (requires CREATE_CONTENT, MANAGE, MODERATE) and `PublishingEnableGate` (three Owner confirmations plus an Active connection).
     - Contain no 50 or 100 constants. Time is an input. Add example unit tests for boundaries.
-    - _Requirements: 3.7, 5.1, 5.2, 5.3, 5.10, 6.3, 6.4, 8.6, 11.1, 11.3, 11.5, 16.1, 16.2, 20.2, 28.8_
+    - _Requirements: 3.7, 5.1, 5.2, 5.3, 5.4, 5.10, 6.3, 6.4, 8.6, 11.1, 11.3, 11.5, 16.1, 16.2, 20.2, 28.8_
 
   - [x] 1.23 [G2-A3] Create the scheduling zone resolver
     - `SchedulingZoneResolver` resolves an Owner-entered local date and time plus the IANA zone id to UTC using the `TimeZoneInfo` approach of `LocalDateConverter.ToStoredInstant` (`src/PenguinPlank.Domain/Common/LocalDateConverter.cs`): reject a spring-forward-gap time, require an explicit first or second occurrence for a fall-back overlap, default the pre-selected choice to the first.
@@ -147,21 +147,21 @@ Conventions for every task:
     - _Requirements: 25.1, 25.2, 25.3, 25.4, 25.5_
 
   - [x] 1.24 [G2-A3] Create the prepared-image purge policy and the evidence record
-    - `PreparedImagePurgePolicy.Evaluate(image, references, now, retention)` returns Purgeable only when the image is not purged, every referencing job is terminal (Published or Cancelled) and its terminal time plus retention has passed, and no reference is a Pending approval, an active job, a retry, a `PublishingOutcomeUnknown` job or an unexpired delivery link. Add the `PublishEvidence` record with no reference to the prepared-image record.
+    - `PreparedImagePurgePolicy.Evaluate(image, references, now, retention)` returns Purgeable only when the image is not purged, every referencing job is terminal (Published or Cancelled) and its terminal time plus retention has passed, and no reference is a Pending approval, an active job, a retry, a `PublishingOutcomeUnknown` job or an unexpired delivery link. Add the `PublishEvidence` record with no reference to the prepared-image record; it records the image MIME type (`image/jpeg` is the only accepted value in the MVP; the container id and post URL are not duplicated there) and its signature ends `..., imageSizeBytes, mimeType, approvedContentHash, publishedAtUtc`. The purge policy retains an image for an Approved approval with no associated job (`ImageReference.ForApproval(ApprovalState, bool hasAssociatedJob)`, `PurgeRetentionReason.ApprovedWithoutJob = 9`), relying on the lifecycle invariant that `ApproveAsync` creates the approval, the evidence row and the job in one transaction (Requirement 28.11; G2-B and G2-D prove it).
     - A `Failed` job is non-terminal for the purge decision until the Owner cancels or resolves it. Add example unit tests for each retained reason (including an uncancelled Failed job) and the Purgeable case.
-    - _Requirements: 12.15, 28.2, 28.3, 28.4, 28.5, 28.6_
+    - _Requirements: 12.15, 28.2, 28.3, 28.4, 28.5, 28.6, 28.11_
 
   - [x]* 1.25 [G2-A3] Write property test for the publish status machine
     - **Property 24: Publish status machine**
-    - **Validates: Requirements 5.6, 5.7, 12.9, 14.6, 17.11**
+    - **Validates: Requirements 5.6, 5.7, 12.9, 14.6, 17.11, 17.26, 17.27**
 
   - [x]* 1.26 [G2-A3] Write property test for retry decisions
     - **Property 28: Retry decisions never repeat an uncertain publish**
-    - **Validates: Requirements 17.1, 17.2, 17.9**
+    - **Validates: Requirements 17.1, 17.2, 17.6, 17.9, 17.10, 17.22, 17.23, 17.24, 17.25, 17.26, 17.27, 17.28**
 
   - [x]* 1.27 [G2-A3] Write property test for token expiry evaluation
     - **Property 8: Token expiry evaluation**
-    - **Validates: Requirements 5.1, 5.2, 5.3, 5.10**
+    - **Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.10**
 
   - [x]* 1.28 [G2-A3] Write property test for quota evaluation
     - **Property 27: Quota evaluation uses the platform's numbers**
@@ -197,6 +197,7 @@ Conventions for every task:
     - Add entities and configurations for `MetaConnections`, `PublishApprovals` (including intent, local planned time, zone id, remediation and confirmation columns), `PublishJobs` (fencing token, lease, hold reason, `FailedAtUtc`), `PublishAttempts` (fencing token, publish-call-started and outcome-recorded times), `PreparedImages` (nullable `PurgedAtUtc`), `PublishEvidence`, `DeliveryLinks`, `PublishAuditEntries` as in the design.
     - Every foreign key is restrict-delete with no cascade. `PublishEvidence` has no foreign key to `PreparedImages`. Add the filtered unique index for one live approval per draft and platform, triggers that reject UPDATE of immutable approval columns and DELETE on approvals, UPDATE or DELETE on audit entries, DELETE on `PreparedImages` and any `PreparedImages` UPDATE other than setting `PurgedAtUtc` once, and DELETE on `PublishEvidence` and UPDATE of its image columns.
     - Generate the migration `AddSocialPublishing`. Do not apply it to the dev database.
+    - `PublishEvidence` stores the image MIME type (a check constraint allows only `image/jpeg` in the MVP) and does not duplicate the container id or post id, which stay on `PublishAttempts` (`RemoteContainerId`, `RemotePostId`). The intended rule is that the post URL is derived from `RemotePostId` and the platform; the design has no URL column, so this task decides and records whether to keep the derivation or add a column.
     - _Requirements: 12.3, 12.15, 14.3, 17.13, 17.17, 18.3, 23.7, 28.6_
 
   - [ ] 2.3 [G2-B3] Implement the EF stores
@@ -230,7 +231,8 @@ Conventions for every task:
 
   - [ ]* 2.10 [G2-B3] Write SQL Server integration tests for persistence
     - Use isolated SQL Server and the real migration. Cover the unique and filtered indexes, the immutable-column and append-only triggers, restrict-delete relationships with no cascade, the `PreparedImages` and `PublishEvidence` triggers, concurrent `TryClaimAsync` callers (exactly one wins), a stale fencing token being rejected, restart resume without duplicates, and the purge reference re-check including a failed byte delete.
-    - _Requirements: 12.3, 14.3, 14.4, 17.13, 17.17, 18.3, 23.7, 28.6, 28.7, 28.9_
+    - Also prove the approval lifecycle invariant (an Approved approval always has an associated job) with a database constraint or a transaction test, and prove that the fencing conditional update rejects uninitialised values.
+    - _Requirements: 12.3, 14.3, 14.4, 17.13, 17.17, 18.3, 23.7, 28.6, 28.7, 28.9, 28.12_
 
   - [ ] 2.11 [G2-B4] Checkpoint - Ensure all tests pass
     - Ensure all tests pass, ask the user if questions arise.
@@ -270,7 +272,8 @@ Conventions for every task:
   - [ ] 4.2 [G2-D2] Implement `ApprovalService` and extract the event-zone lookup
     - `PreviewReadinessAsync`, `ApproveAsync` (idempotent through the existing idempotency pipeline, optimistic concurrency, requires the Owner-confirmed `PostIntent` for an event source and the confirmed image checksum, resolves the local time through `SchedulingZoneResolver`, creates the snapshot, the `PublishEvidence` row and a Held-or-Scheduled job in one transaction), `WithdrawAsync`, `EvaluateInvalidationAsync`, `GetAsync`, `ListAsync`. Require acknowledgement of every current warning and write audit entries.
     - Extract the lookup in the internal `SocialEventZone` (event zone, business zone, UTC) into a small public pure function that `SocialEventZone` calls, and use it to resolve event start and end instants; where the event end is absent use the next local midnight in the event's timezone after the start as the exclusive end boundary, so the result is an `EventInstants` pair. `ApproveAsync` validates the planned time against the intent window (via `ApprovalReadiness`), allowing advance approval of a correctly scheduled post. Do not copy the lookup.
-    - _Requirements: 2.3, 2.5, 10.8, 10.11, 12.1, 12.2, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 12.11, 12.13, 12.14, 12.15, 13.1, 13.7, 13.8, 13.11, 18.1, 18.2, 24.3, 25.2, 25.3, 25.4, 27.1, 27.6, 27.8, 27.11_
+    - Add a transaction test proving the lifecycle invariant: a failure after the approval row is written leaves no Approved approval without a job (the purge policy relies on it and still fails closed).
+    - _Requirements: 2.3, 2.5, 10.8, 10.11, 12.1, 12.2, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 12.11, 12.13, 12.14, 12.15, 13.1, 13.7, 13.8, 13.11, 18.1, 18.2, 24.3, 25.2, 25.3, 25.4, 27.1, 27.6, 27.8, 27.11, 28.11, 28.12_
 
   - [ ] 4.3 [G2-D2] Implement `PlannerStatusBridge`
     - Apply a Published outcome to only the matching channel of the draft through `SocialStatusPolicy` and `ISocialDraftStore`. Block manual status recording for a channel that has an open approval.
@@ -334,7 +337,7 @@ Conventions for every task:
 
   - [ ]* 4.17 [G2-D3] Write property test for reconciliation matching
     - **Property 29: Reconciliation matching**
-    - **Validates: Requirements 17.3, 17.4, 17.5, 17.7**
+    - **Validates: Requirements 17.3, 17.4, 17.5, 17.6, 17.7, 17.28**
 
   - [ ]* 4.18 [G2-D4] Write property test for no duplicate remote post
     - **Property 30: No duplicate remote post**
@@ -362,7 +365,7 @@ Conventions for every task:
 
   - [ ]* 4.24 [G2-D4] Write property test for lease takeover
     - **Property 40: Lease takeover never repeats a potentially successful publication**
-    - **Validates: Requirements 17.18, 17.19, 17.20**
+    - **Validates: Requirements 17.18, 17.19, 17.20, 17.27**
 
   - [ ]* 4.25 [G2-D4] Write property test for fencing
     - **Property 41: A stale fencing token cannot record an outcome**
@@ -370,7 +373,7 @@ Conventions for every task:
 
   - [ ]* 4.26 [G2-D4] Write property test for the purge decision and evidence survival
     - **Property 43: Purge never removes a referenced image and never removes evidence**
-    - **Validates: Requirements 28.2, 28.3, 28.5, 28.7**
+    - **Validates: Requirements 28.2, 28.3, 28.5, 28.7, 28.11**
 
   - [ ]* 4.27 [G2-D4] Write unit tests for approval, publisher, reconciler, scheduler, delivery and purge
     - Cover the order of checks, failure message mapping per failure kind, quota exhausted and read failed Held jobs, unsupported content type, late start Held as MissedPost, manual resolution needing an https URL, `CancellationToken` propagation, an event-zone extraction test, an active-event HappeningNow approval, event detail edits invalidating the approval, and a stale job inside the tolerance being blocked.

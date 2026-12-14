@@ -29,4 +29,7 @@ public enum PurgeRetentionReason
 
     /// <summary>Another retained dependency references the image.</summary>
     OtherDependency = 8,
+
+    /// <summary>An Approved approval that references the image has no associated job yet, so nothing protects the image. This is a fail-closed guard; approving creates the job in the same transaction.</summary>
+    ApprovedWithoutJob = 9,
 }

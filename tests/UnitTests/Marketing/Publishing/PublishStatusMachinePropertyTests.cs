@@ -211,6 +211,72 @@ public sealed class PublishStatusMachinePropertyTests
             iter: Iterations);
     }
 
+    [Fact]
+    public void Apply_RandomSequence_LeavesPublishingOnlyThroughKnownOutcomeEvents()
+    {
+        // Publishing may return to Scheduled only by a confirmed refusal retry and may be Held only by an exhausted
+        // budget; lease expiry never stands in for an ordinary failure, and no retry event is accepted from an unknown outcome.
+        Gen.Select(s_genStatus, s_genEvents).Sample(
+            sample =>
+            {
+                PublishStatus current = sample.Item1;
+                foreach (PublishEvent publishEvent in sample.Item2)
+                {
+                    PublishTransitionResult result = PublishStatusMachine.Apply(current, publishEvent);
+                    if (result.NewStatus is not { } next)
+                    {
+                        continue;
+                    }
+
+                    if (current == PublishStatus.Publishing && next == PublishStatus.Scheduled
+                        && publishEvent != PublishEvent.PublicationRefusedRetry)
+                    {
+                        return false;
+                    }
+
+                    if (current == PublishStatus.Publishing && next == PublishStatus.Held
+                        && publishEvent != PublishEvent.PublicationRetriesExhausted)
+                    {
+                        return false;
+                    }
+
+                    if (current == PublishStatus.PublishingOutcomeUnknown && next == PublishStatus.Scheduled
+                        && publishEvent != PublishEvent.ReconcileNoMatch)
+                    {
+                        return false;
+                    }
+
+                    current = next;
+                }
+
+                return true;
+            },
+            iter: Iterations);
+    }
+
+    [Fact]
+    public void Apply_RetryEventsFromAnyStatus_AreAcceptedOnlyFromPreparingOrPublishing()
+    {
+        Gen.Select(
+                s_genStatus,
+                Gen.OneOfConst(
+                    PublishEvent.PreparationRetry,
+                    PublishEvent.PublicationRefusedRetry,
+                    PublishEvent.PreparationRetriesExhausted,
+                    PublishEvent.PublicationRetriesExhausted))
+            .Sample(
+                sample =>
+                {
+                    PublishTransitionResult result = PublishStatusMachine.Apply(sample.Item1, sample.Item2);
+                    bool preparationEvent = sample.Item2 is PublishEvent.PreparationRetry or PublishEvent.PreparationRetriesExhausted;
+                    PublishStatus owner = preparationEvent ? PublishStatus.Preparing : PublishStatus.Publishing;
+
+                    return result.IsAllowed == (sample.Item1 == owner)
+                        && (!result.IsAllowed || result.NewStatus is PublishStatus.Scheduled or PublishStatus.Held);
+                },
+                iter: Iterations);
+    }
+
     private static List<PublishStatus> Walk(PublishStatus start, IEnumerable<PublishEvent> events)
     {
         List<PublishStatus> path = [start];

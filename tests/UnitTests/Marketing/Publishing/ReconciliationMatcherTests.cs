@@ -7,6 +7,7 @@ namespace UnitTests.Marketing.Publishing;
 public sealed class ReconciliationMatcherTests
 {
     private const string Caption = "Come see us!";
+    private static readonly Guid s_jobId = Guid.Parse("33333333-3333-3333-3333-333333333333");
     private static readonly TimeSpan s_window = TimeSpan.FromMinutes(10);
     private static readonly DateTimeOffset s_callStart = new(2027, 6, 1, 17, 0, 0, TimeSpan.Zero);
 
@@ -255,23 +256,34 @@ public sealed class ReconciliationMatcherTests
     }
 
     [Fact]
-    public void Match_OtherPlatformAttemptsAreIgnored()
+    public void Match_AttemptOfAnotherPlatform_ThrowsInsteadOfFiltering()
     {
         PublishAttemptRecord facebook = Attempt(postId: "fb-post") with { Platform = PublishingPlatform.Facebook };
-        RemotePost[] posts = [Post("post-1", Caption)];
 
-        ReconciliationResult result = ReconciliationMatcher.Match(Snapshot(), [facebook, Attempt()], posts, s_window);
-
-        Assert.Equal(ReconciliationResult.Matched("post-1", null), result);
+        Assert.Throws<ArgumentException>(() => ReconciliationMatcher.Match(Snapshot(), [facebook], [], s_window));
+        Assert.Throws<ArgumentException>(() => ReconciliationMatcher.Match(Snapshot(), [facebook, Attempt()], [], s_window));
     }
 
     [Fact]
-    public void Match_NoSamePlatformAttempt_ReturnsAmbiguous()
+    public void Match_AttemptsOfTwoJobs_Throws()
     {
-        PublishAttemptRecord facebook = Attempt() with { Platform = PublishingPlatform.Facebook };
+        PublishAttemptRecord otherJob = Attempt(postId: "post-1") with { JobId = Guid.NewGuid() };
 
+        Assert.Throws<ArgumentException>(() => ReconciliationMatcher.Match(Snapshot(), [Attempt(), otherJob], [], s_window));
+    }
+
+    [Fact]
+    public void Match_AttemptsOfTwoDestinations_Throws()
+    {
+        PublishAttemptRecord otherDestination = Attempt() with { Destination = "destination-2" };
+
+        Assert.Throws<ArgumentException>(() => ReconciliationMatcher.Match(Snapshot(), [Attempt(), otherDestination], [], s_window));
+    }
+
+    [Fact]
+    public void Match_NoAttemptAtAll_ReturnsAmbiguous()
+    {
         Assert.Equal(ReconciliationKind.Ambiguous, ReconciliationMatcher.Match(Snapshot(), [], [], s_window).Kind);
-        Assert.Equal(ReconciliationKind.Ambiguous, ReconciliationMatcher.Match(Snapshot(), [facebook], [], s_window).Kind);
     }
 
     [Fact]
@@ -307,7 +319,9 @@ public sealed class ReconciliationMatcherTests
         DateTimeOffset started = callStart ?? s_callStart;
         return new(
             Guid.NewGuid(),
+            s_jobId,
             PublishingPlatform.Instagram,
+            "destination-1",
             1,
             1,
             started.AddSeconds(-5),

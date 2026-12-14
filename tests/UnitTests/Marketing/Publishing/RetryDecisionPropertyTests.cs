@@ -6,16 +6,20 @@ namespace UnitTests.Marketing.Publishing;
 /// <summary>
 /// **Feature: social-publishing-g2, Property 28: Retry decisions never repeat an uncertain publish**
 /// <para>
-/// For any attempt history and last outcome, <see cref="PublishRetryPolicy"/> never decides RetryNow after an
-/// uncertain outcome, decides RetryNow only after a confirmed transient failure or rate limit with no remote id and
-/// attempts below the maximum, never repeats a succeeded platform, decides each platform independently, and bounds
-/// the number of retries.
+/// For any attempt history of one job and destination, <see cref="PublishRetryPolicy"/> never retries after an uncertain
+/// outcome or while an uncertain attempt or returned post id is in the history, retries a pre-send failure only within
+/// the preparation budget and a confirmed publication refusal only while the automatic repeat is unspent and the
+/// publication budget allows, never restores the spent repeat, never repeats a succeeded platform, bounds retries, and
+/// fails closed on a history that mixes jobs, platforms or destinations.
 /// </para>
-/// Validates: Requirements 17.1, 17.2, 17.9
+/// Validates: Requirements 17.1, 17.2, 17.6, 17.9, 17.10, 17.22, 17.23, 17.24, 17.25, 17.26, 17.27, 17.28
 /// </summary>
 public sealed class RetryDecisionPropertyTests
 {
     private const int Iterations = 1000;
+    private const string Destination = "destination-1";
+
+    private static readonly Guid s_job = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 
     private static readonly AttemptOutcome[] s_uncertainOutcomes =
     [
@@ -24,22 +28,6 @@ public sealed class RetryDecisionPropertyTests
         AttemptOutcome.ConnectionLostAfterSend,
         AttemptOutcome.OutcomeUnknown,
     ];
-
-    private static readonly Gen<PublishingPlatform> s_genPlatform = Gen.OneOfConst(
-        PublishingPlatform.Facebook,
-        PublishingPlatform.Instagram);
-
-    private static readonly Gen<AttemptOutcome> s_genOutcome = Gen.OneOfConst(
-        AttemptOutcome.Pending,
-        AttemptOutcome.Succeeded,
-        AttemptOutcome.TransientFailure,
-        AttemptOutcome.RateLimited,
-        AttemptOutcome.PlatformRejected,
-        AttemptOutcome.TimeoutAfterSend,
-        AttemptOutcome.ConnectionLostAfterSend,
-        AttemptOutcome.OutcomeUnknown,
-        AttemptOutcome.InvalidToken,
-        AttemptOutcome.ReconciledNoMatch);
 
     // Outcomes that leave no doubt whether the attempt produced a post.
     private static readonly AttemptOutcome[] s_definiteOutcomes =
@@ -52,35 +40,72 @@ public sealed class RetryDecisionPropertyTests
         AttemptOutcome.ReconciledNoMatch,
     ];
 
-    private static readonly Gen<AttemptOutcome> s_genOutcomeWithUndefined = Gen.Frequency(
-        (9, s_genOutcome),
+    private static readonly Gen<PublishingPlatform> s_genPlatform = Gen.OneOfConst(PublishingPlatform.Facebook, PublishingPlatform.Instagram);
+
+    private static readonly Gen<AttemptOutcome> s_genOutcome = Gen.Frequency(
+        (9, Gen.OneOfConst(
+            AttemptOutcome.Pending,
+            AttemptOutcome.Succeeded,
+            AttemptOutcome.TransientFailure,
+            AttemptOutcome.RateLimited,
+            AttemptOutcome.PlatformRejected,
+            AttemptOutcome.TimeoutAfterSend,
+            AttemptOutcome.ConnectionLostAfterSend,
+            AttemptOutcome.OutcomeUnknown,
+            AttemptOutcome.InvalidToken,
+            AttemptOutcome.ReconciledNoMatch)),
         (1, Gen.Const((AttemptOutcome)99)));
+
+    private static readonly Gen<AttemptOutcome> s_genOutcomeWithoutSuccess = Gen.OneOfConst(
+        AttemptOutcome.Pending,
+        AttemptOutcome.TransientFailure,
+        AttemptOutcome.RateLimited,
+        AttemptOutcome.PlatformRejected,
+        AttemptOutcome.TimeoutAfterSend,
+        AttemptOutcome.ConnectionLostAfterSend,
+        AttemptOutcome.OutcomeUnknown,
+        AttemptOutcome.InvalidToken,
+        AttemptOutcome.ReconciledNoMatch);
 
     private static readonly Gen<AttemptOutcome> s_genUncertainOutcome = Gen.OneOfConst(s_uncertainOutcomes);
 
-    private static readonly Gen<AttemptOutcome> s_genRetryableOutcome = Gen.OneOfConst(
-        AttemptOutcome.TransientFailure,
-        AttemptOutcome.RateLimited);
+    private static readonly Gen<AttemptOutcome> s_genRetryableOutcome = Gen.OneOfConst(AttemptOutcome.TransientFailure, AttemptOutcome.RateLimited);
 
-    // Remote-id shapes: absent, blank, container id only, post id only, or both.
+    // Refusal-only prefix outcomes: confirmed refusals and the one repeat marker, never an uncertainty.
+    private static readonly Gen<AttemptOutcome> s_genResolvedRefusal = Gen.OneOfConst(
+        AttemptOutcome.TransientFailure,
+        AttemptOutcome.RateLimited,
+        AttemptOutcome.ReconciledNoMatch);
+
+    // Remote-id shapes: 0 none, 1 blank container, 2 container only, 3 post only, 4 both, 5 blank post.
     private static readonly Gen<int> s_genIdShape = Gen.Int[0, 5];
 
-    private static readonly Gen<int> s_genMaxAttempts = Gen.Frequency(
-        (4, Gen.Int[1, 10]),
-        (1, Gen.Int[11, 25]));
+    private static readonly Gen<RetryLimits> s_genLimits = Gen.Select(
+        Gen.Frequency((4, Gen.Int[1, 10]), (1, Gen.Int[11, 25])),
+        Gen.Frequency((4, Gen.Int[1, 10]), (1, Gen.Int[11, 25])),
+        (preparation, publication) => new RetryLimits(preparation, publication));
 
-    private static PublishAttemptRecord Record(PublishingPlatform platform, AttemptOutcome outcome, int idShape, int number)
+    private static PublishAttemptRecord Record(
+        PublishingPlatform platform,
+        int number,
+        AttemptOutcome outcome,
+        int idShape,
+        bool callStarted,
+        Guid? job = null,
+        string destination = Destination)
     {
         string? container = idShape is 2 or 4 ? "container-" + number : idShape == 1 ? "  " : null;
         string? post = idShape is 3 or 4 ? "post-" + number : idShape == 5 ? string.Empty : null;
         DateTimeOffset start = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
         return new PublishAttemptRecord(
             Guid.NewGuid(),
+            job ?? s_job,
             platform,
+            destination,
             number,
             number,
             start,
-            null,
+            callStarted ? start : null,
             null,
             null,
             outcome,
@@ -91,41 +116,51 @@ public sealed class RetryDecisionPropertyTests
     private static Gen<List<PublishAttemptRecord>> GenHistory(
         Gen<PublishingPlatform> genPlatform,
         Gen<AttemptOutcome> genOutcome,
+        int minimumLength,
         int maximumLength)
     {
-        return Gen.Select(genPlatform, genOutcome, s_genIdShape)
-            .List[0, maximumLength]
-            .Select(items =>
+        // One platform per history: the list shares the first sampled platform.
+        return Gen.Select(genPlatform, Gen.Select(genOutcome, s_genIdShape, Gen.Bool).List[minimumLength, maximumLength])
+            .Select(sample =>
             {
-                var records = new List<PublishAttemptRecord>(items.Count);
-                for (int i = 0; i < items.Count; i++)
+                var records = new List<PublishAttemptRecord>(sample.Item2.Count);
+                for (int i = 0; i < sample.Item2.Count; i++)
                 {
-                    records.Add(Record(items[i].Item1, items[i].Item2, items[i].Item3, i + 1));
+                    records.Add(Record(sample.Item1, i + 1, sample.Item2[i].Item1, sample.Item2[i].Item2, sample.Item2[i].Item3));
                 }
 
                 return records;
             });
     }
 
-    private static Gen<List<PublishAttemptRecord>> GenHistoryOf(PublishingPlatform platform, int maximumLength) =>
-        GenHistory(Gen.Const(platform), s_genOutcome, maximumLength);
+    private static AttemptOutcome LastOutcome(List<PublishAttemptRecord> history) => history[^1].Outcome;
 
-    private static int CountOn(IEnumerable<PublishAttemptRecord> history, PublishingPlatform platform) =>
-        history.Count(attempt => attempt.Platform == platform);
+    private static Gen<(List<PublishAttemptRecord> History, PublishingPlatform Platform)> GenHistoryWithLast(Gen<AttemptOutcome> genLast, Gen<AttemptOutcome> genPrefix, int maximumPrefixLength)
+    {
+        return Gen.Select(s_genPlatform, Gen.Select(genPrefix, s_genIdShape, Gen.Bool).List[0, maximumPrefixLength], genLast, s_genIdShape, Gen.Bool)
+            .Select(sample =>
+            {
+                var records = new List<PublishAttemptRecord>();
+                for (int i = 0; i < sample.Item2.Count; i++)
+                {
+                    records.Add(Record(sample.Item1, i + 1, sample.Item2[i].Item1, sample.Item2[i].Item2, sample.Item2[i].Item3));
+                }
 
-    private static bool HasRemoteIdOn(IEnumerable<PublishAttemptRecord> history, PublishingPlatform platform) =>
-        history.Any(attempt => attempt.Platform == platform && attempt.HasRemoteId);
+                records.Add(Record(sample.Item1, records.Count + 1, sample.Item3, sample.Item4, sample.Item5));
+                return (records, sample.Item1);
+            });
+    }
 
     [Fact]
-    public void Decide_UncertainLastOutcome_NeverRetriesNow()
+    public void Decide_UncertainLastOutcome_NeverRetries()
     {
-        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 12), s_genUncertainOutcome, s_genPlatform, s_genMaxAttempts)
+        Gen.Select(GenHistoryWithLast(s_genUncertainOutcome, s_genOutcome, 11), s_genLimits)
             .Sample(
                 sample =>
                 {
-                    (List<PublishAttemptRecord> history, AttemptOutcome last, PublishingPlatform platform, int max) = sample;
+                    ((List<PublishAttemptRecord> history, PublishingPlatform platform), RetryLimits limits) = sample;
 
-                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
+                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, LastOutcome(history), limits);
 
                     return decision.Kind is RetryDecisionKind.Reconcile or RetryDecisionKind.AlreadyPublished;
                 },
@@ -133,50 +168,63 @@ public sealed class RetryDecisionPropertyTests
     }
 
     [Fact]
-    public void Decide_AnyInputs_RetryNowImpliesNoUncertaintyRemoteIdOrSuccessAndBelowMaximum()
+    public void Decide_AnyInputs_RetryImpliesCleanHistoryAndRemainingBudget()
     {
-        // Independent invariants, not a restatement of the policy: whenever RetryNow is decided, the same-platform
-        // history holds no unresolved uncertain attempt, no returned remote id and no success, and is below the maximum.
-        Gen.Select(GenHistory(s_genPlatform, s_genOutcomeWithUndefined, 12), s_genOutcome, s_genPlatform, s_genMaxAttempts)
+        // Independent invariants, not a restatement of the policy: whenever a retry is decided, the history holds only
+        // definite outcomes, no returned post id and no success; a publication retry also needs the repeat unspent and
+        // the publication count below its maximum; a preparation retry needs the preparation count below its maximum.
+        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 1, 12), s_genLimits)
             .Sample(
                 sample =>
                 {
-                    (List<PublishAttemptRecord> history, AttemptOutcome last, PublishingPlatform platform, int max) = sample;
+                    (List<PublishAttemptRecord> history, RetryLimits limits) = sample;
+                    PublishingPlatform platform = history[0].Platform;
 
-                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
+                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, LastOutcome(history), limits);
 
-                    if (decision.Kind != RetryDecisionKind.RetryNow)
+                    if (decision.Kind is not (RetryDecisionKind.RetryPreparation or RetryDecisionKind.RetryPublication))
                     {
                         return true;
                     }
 
-                    IEnumerable<PublishAttemptRecord> samePlatform = history.Where(a => a.Platform == platform);
-                    bool onlyDefiniteOutcomes = samePlatform.All(a => s_definiteOutcomes.Contains(a.Outcome));
+                    bool common = LastOutcome(history) is AttemptOutcome.TransientFailure or AttemptOutcome.RateLimited
+                        && history.All(a => s_definiteOutcomes.Contains(a.Outcome))
+                        && !history.Any(a => a.Outcome == AttemptOutcome.Succeeded)
+                        && !history.Any(a => !string.IsNullOrWhiteSpace(a.RemotePostId));
+                    int preparations = history.Count(a => !a.IsPublicationAttempt);
+                    int publications = history.Count(a => a.IsPublicationAttempt);
 
-                    return last is AttemptOutcome.TransientFailure or AttemptOutcome.RateLimited
-                        && onlyDefiniteOutcomes
-                        && !samePlatform.Any(a => a.Outcome == AttemptOutcome.Succeeded)
-                        && !HasRemoteIdOn(history, platform)
-                        && CountOn(history, platform) < max;
+                    return decision.Kind == RetryDecisionKind.RetryPreparation
+                        ? common && !history[^1].IsPublicationAttempt && preparations < limits.MaxPreparationAttempts
+                        : common
+                            && history[^1].IsPublicationAttempt
+                            && !history.Any(a => a.Outcome == AttemptOutcome.ReconciledNoMatch)
+                            && publications < limits.MaxPublicationAttempts;
                 },
                 iter: Iterations);
     }
 
     [Fact]
-    public void Decide_AnyUnresolvedUncertainAttemptOrRemoteIdInSamePlatformHistory_NeverRetriesNow()
+    public void Decide_UnresolvedUncertainAttemptOrRemotePostIdAnywhereInHistory_NeverRetries()
     {
-        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 12), s_genUncertainOutcome, s_genRetryableOutcome, s_genPlatform, s_genMaxAttempts, Gen.Int[0, 12], Gen.Bool)
+        Gen.Select(
+                GenHistoryWithLast(s_genRetryableOutcome, s_genResolvedRefusal, 10),
+                s_genUncertainOutcome,
+                s_genLimits,
+                Gen.Int[0, 12],
+                Gen.Bool,
+                Gen.Bool)
             .Sample(
                 sample =>
                 {
-                    (List<PublishAttemptRecord> history, AttemptOutcome uncertain, AttemptOutcome last, PublishingPlatform platform, int max, int position, bool useRemoteId) = sample;
+                    ((List<PublishAttemptRecord> history, PublishingPlatform platform), AttemptOutcome uncertain, RetryLimits limits, int position, bool useRemoteId, bool callStarted) = sample;
                     PublishAttemptRecord poison = useRemoteId
-                        ? Record(platform, AttemptOutcome.TransientFailure, 3, 98)
-                        : Record(platform, uncertain, 0, 98);
-                    history.Insert(position % (history.Count + 1), poison);
-                    history.RemoveAll(a => a.Platform == platform && a.Outcome == AttemptOutcome.Succeeded);
+                        ? Record(platform, 0, AttemptOutcome.TransientFailure, 3, callStarted)
+                        : Record(platform, 0, uncertain, 0, callStarted);
+                    history.Insert(position % history.Count, poison);
+                    List<PublishAttemptRecord> numbered = [.. history.Select((attempt, index) => attempt with { AttemptNumber = index + 1 })];
 
-                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
+                    RetryDecision decision = PublishRetryPolicy.Decide(platform, numbered, LastOutcome(numbered), limits);
 
                     return decision.Kind == RetryDecisionKind.Reconcile;
                 },
@@ -184,55 +232,191 @@ public sealed class RetryDecisionPropertyTests
     }
 
     [Fact]
-    public void Decide_HistoryOfOnlyDefiniteOutcomesWithoutRemoteIds_RetriesNowBelowMaximum()
+    public void Decide_CleanRefusalHistories_FollowThePreparationAndPublicationBudgets()
     {
-        // A ReconciledNoMatch attempt resolves an earlier uncertainty, so it does not block a later retry.
-        Gen.Select(s_genPlatform, s_genRetryableOutcome, s_genMaxAttempts, Gen.Int[0, 30], Gen.Int[0, 30])
+        // Independent oracle: counts built directly from the generated shape, not from the policy.
+        Gen.Select(s_genPlatform, s_genLimits, s_genRetryableOutcome, Gen.Int[0, 12], Gen.Int[0, 12], Gen.Bool, Gen.Bool)
             .Sample(
                 sample =>
                 {
-                    (PublishingPlatform platform, AttemptOutcome last, int max, int rawCount, int resolvedAt) = sample;
-                    int count = (rawCount % max) + 1;
+                    (PublishingPlatform platform, RetryLimits limits, AttemptOutcome last, int priorPreparations, int priorPublications, bool repeatSpent, bool lastIsPublication) = sample;
+                    bool spent = repeatSpent && priorPublications > 0;
                     var history = new List<PublishAttemptRecord>();
-                    for (int i = 0; i < count; i++)
+                    for (int i = 0; i < priorPreparations; i++)
                     {
-                        AttemptOutcome outcome = i == count - 1
-                            ? last
-                            : i == resolvedAt % count ? AttemptOutcome.ReconciledNoMatch : AttemptOutcome.TransientFailure;
-                        history.Add(Record(platform, outcome, 0, i + 1));
+                        history.Add(Record(platform, history.Count + 1, AttemptOutcome.TransientFailure, 0, false));
                     }
 
-                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
+                    for (int i = 0; i < priorPublications; i++)
+                    {
+                        AttemptOutcome outcome = spent && i == 0 ? AttemptOutcome.ReconciledNoMatch : AttemptOutcome.RateLimited;
+                        history.Add(Record(platform, history.Count + 1, outcome, 0, true));
+                    }
 
-                    return count < max
-                        ? decision.Kind == RetryDecisionKind.RetryNow
-                        : decision.Kind != RetryDecisionKind.RetryNow;
+                    history.Add(Record(platform, history.Count + 1, last, 0, lastIsPublication));
+                    int preparationCount = priorPreparations + (lastIsPublication ? 0 : 1);
+                    int publicationCount = priorPublications + (lastIsPublication ? 1 : 0);
+
+                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, limits);
+
+                    RetryDecisionKind expected = lastIsPublication
+                        ? !spent && publicationCount < limits.MaxPublicationAttempts ? RetryDecisionKind.RetryPublication : RetryDecisionKind.HoldRetriesExhausted
+                        : preparationCount < limits.MaxPreparationAttempts ? RetryDecisionKind.RetryPreparation : RetryDecisionKind.HoldRetriesExhausted;
+                    int expectedStep = lastIsPublication ? publicationCount - 1 : preparationCount - 1;
+
+                    return decision.Kind == expected
+                        && (decision.Kind == RetryDecisionKind.HoldRetriesExhausted || decision.BackoffStep == expectedStep);
                 },
                 iter: Iterations);
     }
 
     [Fact]
-    public void Decide_RepeatAfterNoMatch_AllowedAtMostOncePerPlatform()
+    public void Decide_SpentRepeatAndLaterConfirmedRefusal_NeverRestoresTheRepeat()
     {
-        // Independent oracle: simulate unknown outcomes that reconcile to no match over and over. The policy must allow
-        // the first repeat and then require the Owner, whatever the interleaving with the other platform.
-        Gen.Select(s_genPlatform, Gen.Int[1, 8], Gen.Bool.List[8])
+        Gen.Select(
+                s_genPlatform,
+                s_genLimits,
+                s_genRetryableOutcome,
+                Gen.Select(s_genRetryableOutcome, Gen.Bool).List[0, 6],
+                Gen.Int[0, 6])
             .Sample(
                 sample =>
                 {
-                    (PublishingPlatform platform, int cycles, List<bool> otherFirst) = sample;
+                    (PublishingPlatform platform, RetryLimits limits, AttemptOutcome last, List<(AttemptOutcome, bool)> prefix, int markerAt) = sample;
+                    var history = new List<PublishAttemptRecord>();
+                    int marker = markerAt % (prefix.Count + 1);
+                    for (int i = 0; i <= prefix.Count; i++)
+                    {
+                        if (i == marker)
+                        {
+                            history.Add(Record(platform, history.Count + 1, AttemptOutcome.ReconciledNoMatch, 0, true));
+                        }
+
+                        if (i < prefix.Count)
+                        {
+                            history.Add(Record(platform, history.Count + 1, prefix[i].Item1, 0, prefix[i].Item2));
+                        }
+                    }
+
+                    history.Add(Record(platform, history.Count + 1, last, 0, true));
+
+                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, limits);
+
+                    return decision.Kind == RetryDecisionKind.HoldRetriesExhausted;
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_HistoryHasSucceededAttempt_ReturnsAlreadyPublished()
+    {
+        Gen.Select(GenHistory(s_genPlatform, s_genOutcomeWithoutSuccess, 0, 10), s_genLimits, Gen.Int[0, 10], s_genOutcome)
+            .Sample(
+                sample =>
+                {
+                    (List<PublishAttemptRecord> prefix, RetryLimits limits, int position, AttemptOutcome last) = sample;
+                    PublishingPlatform platform = prefix.Count > 0 ? prefix[0].Platform : PublishingPlatform.Facebook;
+                    List<PublishAttemptRecord> history = [.. prefix];
+                    history.Insert(position % (history.Count + 1), Record(platform, 0, AttemptOutcome.Succeeded, 3, true));
+                    history.Add(Record(platform, 0, last, 0, true));
+                    List<PublishAttemptRecord> numbered = [.. history.Select((attempt, index) => attempt with { AttemptNumber = index + 1 })];
+
+                    RetryDecision decision = PublishRetryPolicy.Decide(platform, numbered, last, limits);
+
+                    return decision.Kind == RetryDecisionKind.AlreadyPublished;
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_LastOutcomeSucceeded_ReturnsAlreadyPublished()
+    {
+        Gen.Select(GenHistoryWithLast(Gen.Const(AttemptOutcome.Succeeded), s_genOutcome, 10), s_genLimits)
+            .Sample(
+                sample =>
+                {
+                    ((List<PublishAttemptRecord> history, PublishingPlatform platform), RetryLimits limits) = sample;
+
+                    return PublishRetryPolicy.Decide(platform, history, AttemptOutcome.Succeeded, limits).Kind == RetryDecisionKind.AlreadyPublished;
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_HistoryMixingJobsPlatformsOrDestinations_ThrowsForEveryPosition()
+    {
+        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 2, 10), s_genLimits, Gen.Int[0, 9], Gen.Int[0, 2])
+            .Sample(
+                sample =>
+                {
+                    (List<PublishAttemptRecord> history, RetryLimits limits, int position, int kind) = sample;
+                    PublishingPlatform platform = history[0].Platform;
+                    int index = position % history.Count;
+                    history[index] = kind switch
+                    {
+                        0 => history[index] with { JobId = Guid.NewGuid() },
+                        1 => history[index] with { Destination = "another-destination" },
+                        _ => history[index] with { Platform = platform == PublishingPlatform.Facebook ? PublishingPlatform.Instagram : PublishingPlatform.Facebook },
+                    };
+
+                    return ThrowsArgumentException(() => PublishRetryPolicy.Decide(platform, history, LastOutcome(history), limits))
+                        && ThrowsArgumentException(() => RepeatAttemptPolicy.Decide(platform, history));
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_JobAndDestinationIdentity_NeverChangesTheDecision()
+    {
+        // Separate jobs: the identity of the job and destination is irrelevant, only the job's own history counts.
+        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 1, 12), s_genLimits)
+            .Sample(
+                sample =>
+                {
+                    (List<PublishAttemptRecord> history, RetryLimits limits) = sample;
+                    PublishingPlatform platform = history[0].Platform;
+                    Guid otherJob = Guid.NewGuid();
+                    List<PublishAttemptRecord> relabelled = [.. history.Select(a => a with { JobId = otherJob, Destination = "other-destination" })];
+
+                    return PublishRetryPolicy.Decide(platform, history, LastOutcome(history), limits)
+                        == PublishRetryPolicy.Decide(platform, relabelled, LastOutcome(relabelled), limits);
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_PlatformLabel_NeverChangesTheDecision()
+    {
+        // Facebook and Instagram follow the same rules and share no state.
+        Gen.Select(GenHistory(Gen.Const(PublishingPlatform.Facebook), s_genOutcome, 1, 12), s_genLimits)
+            .Sample(
+                sample =>
+                {
+                    (List<PublishAttemptRecord> facebook, RetryLimits limits) = sample;
+                    List<PublishAttemptRecord> instagram = [.. facebook.Select(a => a with { Platform = PublishingPlatform.Instagram })];
+
+                    return PublishRetryPolicy.Decide(PublishingPlatform.Facebook, facebook, LastOutcome(facebook), limits)
+                        == PublishRetryPolicy.Decide(PublishingPlatform.Instagram, instagram, LastOutcome(instagram), limits);
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_RepeatAfterNoMatch_AllowedAtMostOncePerJob()
+    {
+        // Independent oracle: unknown outcomes that reconcile to no match over and over. The repeat is allowed the
+        // first time only.
+        Gen.Select(s_genPlatform, Gen.Int[1, 8])
+            .Sample(
+                sample =>
+                {
+                    (PublishingPlatform platform, int cycles) = sample;
                     var history = new List<PublishAttemptRecord>();
                     int allowed = 0;
-                    PublishingPlatform other = platform == PublishingPlatform.Facebook ? PublishingPlatform.Instagram : PublishingPlatform.Facebook;
 
                     for (int cycle = 0; cycle < cycles; cycle++)
                     {
-                        if (otherFirst[cycle])
-                        {
-                            history.Add(Record(other, AttemptOutcome.ReconciledNoMatch, 0, history.Count + 1));
-                        }
-
-                        history.Add(Record(platform, AttemptOutcome.TimeoutAfterSend, 0, history.Count + 1));
+                        history.Add(Record(platform, history.Count + 1, AttemptOutcome.TimeoutAfterSend, 0, true));
                         if (RepeatAttemptPolicy.Decide(platform, history) == RepeatAttemptDecision.RepeatAllowed)
                         {
                             allowed++;
@@ -246,194 +430,55 @@ public sealed class RetryDecisionPropertyTests
     }
 
     [Fact]
-    public void Decide_RetryableOutcomeWithNoRemoteIdBelowMaximum_RetriesNow()
+    public void Decide_GrowingHistoryOfRefusals_BoundsRetriesByBothBudgets()
     {
-        Gen.Select(s_genPlatform, s_genRetryableOutcome, s_genMaxAttempts, Gen.Int[0, 30])
+        Gen.Select(s_genPlatform, s_genLimits, s_genRetryableOutcome, Gen.Bool.List[1, 60])
             .Sample(
                 sample =>
                 {
-                    (PublishingPlatform platform, AttemptOutcome last, int max, int rawCount) = sample;
-                    int count = (rawCount % max) + 1;
+                    (PublishingPlatform platform, RetryLimits limits, AttemptOutcome outcome, List<bool> callStarts) = sample;
                     var history = new List<PublishAttemptRecord>();
-                    for (int i = 0; i < count; i++)
+                    int preparationRetries = 0;
+                    int publicationRetries = 0;
+
+                    foreach (bool callStarted in callStarts)
                     {
-                        history.Add(Record(platform, i < count - 1 ? AttemptOutcome.TransientFailure : last, 0, i + 1));
-                    }
-
-                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
-
-                    return count < max
-                        ? decision.Kind == RetryDecisionKind.RetryNow
-                        : decision.Kind != RetryDecisionKind.RetryNow;
-                },
-                iter: Iterations);
-    }
-
-    [Fact]
-    public void Decide_PlatformHasSucceededAttempt_ReturnsAlreadyPublishedAndNeverRetries()
-    {
-        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 10), s_genPlatform, s_genOutcome, s_genMaxAttempts, Gen.Int[0, 10])
-            .Sample(
-                sample =>
-                {
-                    (List<PublishAttemptRecord> history, PublishingPlatform platform, AttemptOutcome last, int max, int position) = sample;
-                    history.Insert(position % (history.Count + 1), Record(platform, AttemptOutcome.Succeeded, 3, 99));
-
-                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
-
-                    return decision.Kind == RetryDecisionKind.AlreadyPublished;
-                },
-                iter: Iterations);
-    }
-
-    [Fact]
-    public void Decide_LastOutcomeSucceeded_ReturnsAlreadyPublished()
-    {
-        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 12), s_genPlatform, s_genMaxAttempts)
-            .Sample(
-                sample =>
-                {
-                    (List<PublishAttemptRecord> history, PublishingPlatform platform, int max) = sample;
-
-                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, AttemptOutcome.Succeeded, max);
-
-                    return decision.Kind == RetryDecisionKind.AlreadyPublished;
-                },
-                iter: Iterations);
-    }
-
-    [Fact]
-    public void Decide_OtherPlatformHistoryChanges_FacebookDecisionIsUnchanged()
-    {
-        Gen.Select(
-                GenHistoryOf(PublishingPlatform.Facebook, 8),
-                GenHistoryOf(PublishingPlatform.Instagram, 8),
-                GenHistoryOf(PublishingPlatform.Instagram, 8),
-                s_genOutcome,
-                s_genMaxAttempts)
-            .Sample(
-                sample =>
-                {
-                    (List<PublishAttemptRecord> facebook, List<PublishAttemptRecord> instagramA, List<PublishAttemptRecord> instagramB, AttemptOutcome last, int max) = sample;
-
-                    RetryDecision alone = PublishRetryPolicy.Decide(PublishingPlatform.Facebook, facebook, last, max);
-                    RetryDecision withA = PublishRetryPolicy.Decide(PublishingPlatform.Facebook, [.. facebook, .. instagramA], last, max);
-                    RetryDecision withB = PublishRetryPolicy.Decide(PublishingPlatform.Facebook, [.. instagramB, .. facebook], last, max);
-
-                    return alone == withA && alone == withB;
-                },
-                iter: Iterations);
-    }
-
-    [Fact]
-    public void Decide_OtherPlatformHistoryChanges_InstagramDecisionIsUnchanged()
-    {
-        Gen.Select(
-                GenHistoryOf(PublishingPlatform.Instagram, 8),
-                GenHistoryOf(PublishingPlatform.Facebook, 8),
-                GenHistoryOf(PublishingPlatform.Facebook, 8),
-                s_genOutcome,
-                s_genMaxAttempts)
-            .Sample(
-                sample =>
-                {
-                    (List<PublishAttemptRecord> instagram, List<PublishAttemptRecord> facebookA, List<PublishAttemptRecord> facebookB, AttemptOutcome last, int max) = sample;
-
-                    RetryDecision alone = PublishRetryPolicy.Decide(PublishingPlatform.Instagram, instagram, last, max);
-                    RetryDecision withA = PublishRetryPolicy.Decide(PublishingPlatform.Instagram, [.. instagram, .. facebookA], last, max);
-                    RetryDecision withB = PublishRetryPolicy.Decide(PublishingPlatform.Instagram, [.. facebookB, .. instagram], last, max);
-
-                    return alone == withA && alone == withB;
-                },
-                iter: Iterations);
-    }
-
-    [Fact]
-    public void Decide_FacebookSucceededAndInstagramFailed_FacebookIsNeverRetried()
-    {
-        Gen.Select(
-                GenHistoryOf(PublishingPlatform.Instagram, 8),
-                s_genOutcome,
-                s_genRetryableOutcome,
-                s_genMaxAttempts)
-            .Sample(
-                sample =>
-                {
-                    (List<PublishAttemptRecord> instagram, AttemptOutcome facebookLast, AttemptOutcome instagramLast, int max) = sample;
-                    var history = new List<PublishAttemptRecord>
-                    {
-                        Record(PublishingPlatform.Facebook, AttemptOutcome.Succeeded, 3, 1),
-                    };
-                    history.AddRange(instagram);
-                    history.Add(Record(PublishingPlatform.Instagram, instagramLast, 0, instagram.Count + 1));
-
-                    RetryDecision facebook = PublishRetryPolicy.Decide(PublishingPlatform.Facebook, history, facebookLast, max);
-
-                    return facebook.Kind == RetryDecisionKind.AlreadyPublished;
-                },
-                iter: Iterations);
-    }
-
-    [Fact]
-    public void Decide_RepeatedApplicationWithGrowingHistory_TerminatesWithBoundedRetries()
-    {
-        Gen.Select(s_genPlatform, s_genMaxAttempts, Gen.Select(s_genOutcome, s_genIdShape).List[1, 30])
-            .Sample(
-                sample =>
-                {
-                    (PublishingPlatform platform, int max, List<(AttemptOutcome, int)> script) = sample;
-                    var history = new List<PublishAttemptRecord>();
-                    int retries = 0;
-                    bool terminated = false;
-
-                    for (int step = 0; step < script.Count && !terminated; step++)
-                    {
-                        (AttemptOutcome outcome, int idShape) = script[step];
-                        history.Add(Record(platform, outcome, idShape, step + 1));
-                        RetryDecision decision = PublishRetryPolicy.Decide(platform, history, outcome, max);
-                        if (decision.Kind == RetryDecisionKind.RetryNow)
+                        history.Add(Record(platform, history.Count + 1, outcome, 0, callStarted));
+                        RetryDecision decision = PublishRetryPolicy.Decide(platform, history, outcome, limits);
+                        preparationRetries += decision.Kind == RetryDecisionKind.RetryPreparation ? 1 : 0;
+                        publicationRetries += decision.Kind == RetryDecisionKind.RetryPublication ? 1 : 0;
+                        if (decision.Kind is not (RetryDecisionKind.RetryPreparation or RetryDecisionKind.RetryPublication))
                         {
-                            retries++;
-                        }
-                        else
-                        {
-                            terminated = true;
+                            break;
                         }
                     }
 
-                    // Retries never exceed maxAttempts - 1, and a run that is not cut short ends only by exhausting
-                    // its script, in which case every step was a retry.
-                    return retries <= max - 1 && (terminated || retries == script.Count);
+                    return preparationRetries <= limits.MaxPreparationAttempts - 1
+                        && publicationRetries <= limits.MaxPublicationAttempts - 1;
                 },
                 iter: Iterations);
     }
 
     [Fact]
-    public void Decide_AlwaysRetryableOutcomes_StopsAfterExactlyMaximumAttempts()
+    public void ToEvent_AnyDecisionAndStatus_IsNullOrAcceptedByTheMachine()
     {
-        Gen.Select(s_genPlatform, s_genMaxAttempts, s_genRetryableOutcome)
+        Gen.Select(Gen.Enum<PublishStatus>(), Gen.OneOfConst(
+                RetryDecisionKind.Reconcile,
+                RetryDecisionKind.GiveUp,
+                RetryDecisionKind.AlreadyPublished,
+                RetryDecisionKind.RetryPreparation,
+                RetryDecisionKind.RetryPublication,
+                RetryDecisionKind.HoldRetriesExhausted))
             .Sample(
                 sample =>
                 {
-                    (PublishingPlatform platform, int max, AttemptOutcome outcome) = sample;
-                    var history = new List<PublishAttemptRecord>();
-                    int retries = 0;
-                    RetryDecision decision;
+                    (PublishStatus status, RetryDecisionKind kind) = sample;
 
-                    do
-                    {
-                        history.Add(Record(platform, outcome, 0, history.Count + 1));
-                        decision = PublishRetryPolicy.Decide(platform, history, outcome, max);
-                        if (decision.Kind == RetryDecisionKind.RetryNow)
-                        {
-                            retries++;
-                        }
-                    }
-                    while (decision.Kind == RetryDecisionKind.RetryNow && history.Count <= max);
+                    PublishEvent? publishEvent = PublishRetryPolicy.ToEvent(status, new RetryDecision(kind, 0));
 
-                    return decision.Kind is RetryDecisionKind.GiveUp or RetryDecisionKind.Reconcile
-                        && retries == max - 1
-                        && history.Count == max;
+                    return publishEvent is not { } mapped
+                        || (PublishStatusMachine.Apply(status, mapped).IsAllowed
+                            && status is PublishStatus.Preparing or PublishStatus.Publishing);
                 },
                 iter: Iterations);
     }
@@ -441,17 +486,31 @@ public sealed class RetryDecisionPropertyTests
     [Fact]
     public void Decide_SameInputs_IsDeterministic()
     {
-        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 12), s_genOutcome, s_genPlatform, s_genMaxAttempts)
+        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 1, 12), s_genLimits)
             .Sample(
                 sample =>
                 {
-                    (List<PublishAttemptRecord> history, AttemptOutcome last, PublishingPlatform platform, int max) = sample;
+                    (List<PublishAttemptRecord> history, RetryLimits limits) = sample;
+                    PublishingPlatform platform = history[0].Platform;
 
-                    RetryDecision first = PublishRetryPolicy.Decide(platform, history, last, max);
-                    RetryDecision second = PublishRetryPolicy.Decide(platform, [.. history], last, max);
+                    RetryDecision first = PublishRetryPolicy.Decide(platform, history, LastOutcome(history), limits);
+                    RetryDecision second = PublishRetryPolicy.Decide(platform, [.. history], LastOutcome(history), limits);
 
                     return first == second;
                 },
                 iter: Iterations);
+    }
+
+    private static bool ThrowsArgumentException(Action action)
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
     }
 }

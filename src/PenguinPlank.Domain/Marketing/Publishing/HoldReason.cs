@@ -35,10 +35,10 @@ public enum HoldReason
     OwnerDisconnected = 8,
 
     /// <summary>
-    /// Automatic retries reached the configured attempt maximum, so the job waits for the Owner (Requirement 17.10).
-    /// The status machine allows <see cref="PublishEvent.Hold"/> only from <see cref="PublishStatus.Scheduled"/> and
-    /// <see cref="PublishStatus.Preparing"/>, as in the design table; the Application layer records this reason when it
-    /// holds a job from one of those statuses at the persistence boundary. The machine has no Hold from Publishing or Failed.
+    /// Automatic retries are spent, so the job waits for the Owner and never resumes automatically (Requirements 17.10
+    /// and 17.22 to 17.28). The status machine reaches this hold through <see cref="PublishEvent.PreparationRetriesExhausted"/>
+    /// (from Preparing) and <see cref="PublishEvent.PublicationRetriesExhausted"/> (from Publishing);
+    /// <see cref="PublishStatusMachine.ImpliedHoldReason"/> names this reason for both.
     /// </summary>
     RetriesExhausted = 9,
 }
