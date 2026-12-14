@@ -10,10 +10,11 @@ public static class StaleContentPolicy
     /// the same rule as <see cref="SocialAvailabilityPolicy"/>). Not-yet-valid rules apply to
     /// <see cref="StaleCheckPoint.PublishCall"/> only: HappeningNow before the start and Recap before the end
     /// boundary. A snapshot without intent, or a Recap at or after its end boundary, is never stale because of event times.
-    /// Event rules are skipped when <paramref name="instants"/> is <see langword="null"/>.
+    /// A snapshot that has a post intent but no event instants fails closed with <see cref="StaleRule.EventTimesUnavailable"/>: an event post must never pass because its timing is missing.
+    /// A snapshot without intent (a non-event source) ignores <paramref name="instants"/>.
     /// </remarks>
     /// <param name="snapshot">The snapshot values.</param>
-    /// <param name="instants">The event instants, or <see langword="null"/> when the source has no event.</param>
+    /// <param name="instants">The event instants. Required when the snapshot has a post intent; ignored otherwise.</param>
     /// <param name="now">The current instant.</param>
     /// <param name="availabilityStalenessWindow">The longest acceptable age of the availability capture. Must not be negative.</param>
     /// <param name="checkPoint">The check point.</param>
@@ -34,8 +35,13 @@ public static class StaleContentPolicy
         }
 
         bool isPublishCall = checkPoint == StaleCheckPoint.PublishCall;
-        if (snapshot.Intent is PostIntent intent && instants is not null)
+        if (snapshot.Intent is PostIntent intent)
         {
+            if (instants is null)
+            {
+                return StaleContentResult.Stale(StaleRule.EventTimesUnavailable);
+            }
+
             StaleRule? eventRule = EvaluateEventRule(intent, instants, now, isPublishCall);
             if (eventRule is StaleRule rule)
             {

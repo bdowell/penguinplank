@@ -17,4 +17,7 @@ public enum StaleRule
 
     /// <summary>A Recap before the end boundary. Publishing calls only.</summary>
     RecapEventNotEnded = 4,
+
+    /// <summary>The snapshot has a post intent but the event start and end are unavailable. The policy fails closed.</summary>
+    EventTimesUnavailable = 5,
 }
