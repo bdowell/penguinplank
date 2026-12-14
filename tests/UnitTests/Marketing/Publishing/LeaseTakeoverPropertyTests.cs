@@ -26,16 +26,20 @@ public class LeaseTakeoverPropertyTests
     private static readonly Gen<DateTimeOffset?> s_genOptionalInstant =
         Gen.Bool.SelectMany(has => has ? s_genInstant.Select(i => (DateTimeOffset?)i) : Gen.Const((DateTimeOffset?)null));
 
+    // Every defined outcome plus an undefined one, with the id shape as a bit mask: 1 = container id, 2 = post id.
+    private static readonly Gen<(AttemptOutcome Outcome, int IdShape)> s_genOutcomeAndIds =
+        Gen.Select(Gen.OneOfConst([.. Enum.GetValues<AttemptOutcome>(), (AttemptOutcome)99]), Gen.Int[0, 3], (outcome, idShape) => (outcome, idShape));
+
     private static readonly Gen<(PublishAttemptRecord Attempt, DateTimeOffset Expiry, DateTimeOffset Now)> s_genCase =
         Gen.Select(
             s_genPlatform,
             s_genOptionalInstant,
             s_genOptionalInstant,
-            Gen.Bool,
+            s_genOutcomeAndIds,
             s_genInstant,
             Gen.Int[0, 5],
             Gen.Int[-100_000, 100_000],
-            (platform, callStarted, outcome, hasContainer, expiry, kind, rawSeconds) =>
+            (platform, callStarted, outcomeRecorded, outcomeAndIds, expiry, kind, rawSeconds) =>
             {
                 var attempt = new PublishAttemptRecord(
                     Guid.NewGuid(),
@@ -44,11 +48,11 @@ public class LeaseTakeoverPropertyTests
                     1,
                     s_baseInstant,
                     callStarted,
-                    outcome,
+                    outcomeRecorded,
                     null,
-                    AttemptOutcome.Pending,
-                    hasContainer ? "container" : null,
-                    null);
+                    outcomeAndIds.Outcome,
+                    (outcomeAndIds.IdShape & 1) != 0 ? "container" : null,
+                    (outcomeAndIds.IdShape & 2) != 0 ? "post" : null);
                 DateTimeOffset now = kind switch
                 {
                     0 => expiry,
@@ -87,10 +91,43 @@ public class LeaseTakeoverPropertyTests
             {
                 TakeoverDecision decision = AttemptTakeoverPolicy.Decide(c.Attempt, c.Expiry, c.Now);
 
-                Assert.Equal(
-                    c.Now >= c.Expiry && c.Attempt.PublishCallStartedAtUtc is null,
-                    decision == TakeoverDecision.ReRunSafe);
+                // ReRunSafe is possible only for an expired lease with no publish call start and no sign of a post: no
+                // post id and an outcome that is either none yet or a definite no-post outcome.
+                AttemptOutcome[] noPostOutcomes =
+                [
+                    AttemptOutcome.Pending,
+                    AttemptOutcome.TransientFailure,
+                    AttemptOutcome.RateLimited,
+                    AttemptOutcome.PlatformRejected,
+                    AttemptOutcome.InvalidToken,
+                    AttemptOutcome.ReconciledNoMatch,
+                ];
+                bool consistentNoCall = c.Attempt.PublishCallStartedAtUtc is null
+                    && c.Attempt.RemotePostId is null
+                    && noPostOutcomes.Contains(c.Attempt.Outcome);
+
+                Assert.Equal(c.Now >= c.Expiry && consistentNoCall, decision == TakeoverDecision.ReRunSafe);
                 Assert.Equal(c.Now < c.Expiry, decision == TakeoverDecision.LeaseHeld);
+            },
+            iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_RecordedSendTimeOutcomeOrPostId_NeverReRunSafeWhateverTheCallStart()
+    {
+        s_genCase.Sample(
+            c =>
+            {
+                bool uncertainOutcome = c.Attempt.Outcome is AttemptOutcome.TimeoutAfterSend
+                    or AttemptOutcome.ConnectionLostAfterSend
+                    or AttemptOutcome.OutcomeUnknown;
+                TakeoverDecision decision = AttemptTakeoverPolicy.Decide(c.Attempt, c.Expiry, c.Now);
+
+                if (uncertainOutcome || c.Attempt.RemotePostId is not null)
+                {
+                    Assert.NotEqual(TakeoverDecision.ReRunSafe, decision);
+                    Assert.Equal(c.Now >= c.Expiry, decision == TakeoverDecision.OutcomeUnknown);
+                }
             },
             iter: Iterations);
     }

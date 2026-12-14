@@ -38,7 +38,23 @@ public sealed class RetryDecisionPropertyTests
         AttemptOutcome.TimeoutAfterSend,
         AttemptOutcome.ConnectionLostAfterSend,
         AttemptOutcome.OutcomeUnknown,
-        AttemptOutcome.InvalidToken);
+        AttemptOutcome.InvalidToken,
+        AttemptOutcome.ReconciledNoMatch);
+
+    // Outcomes that leave no doubt whether the attempt produced a post.
+    private static readonly AttemptOutcome[] s_definiteOutcomes =
+    [
+        AttemptOutcome.Succeeded,
+        AttemptOutcome.TransientFailure,
+        AttemptOutcome.RateLimited,
+        AttemptOutcome.PlatformRejected,
+        AttemptOutcome.InvalidToken,
+        AttemptOutcome.ReconciledNoMatch,
+    ];
+
+    private static readonly Gen<AttemptOutcome> s_genOutcomeWithUndefined = Gen.Frequency(
+        (9, s_genOutcome),
+        (1, Gen.Const((AttemptOutcome)99)));
 
     private static readonly Gen<AttemptOutcome> s_genUncertainOutcome = Gen.OneOfConst(s_uncertainOutcomes);
 
@@ -117,9 +133,11 @@ public sealed class RetryDecisionPropertyTests
     }
 
     [Fact]
-    public void Decide_AnyInputs_RetryNowOnlyForConfirmedTransientWithNoRemoteIdBelowMaximum()
+    public void Decide_AnyInputs_RetryNowImpliesNoUncertaintyRemoteIdOrSuccessAndBelowMaximum()
     {
-        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 12), s_genOutcome, s_genPlatform, s_genMaxAttempts)
+        // Independent invariants, not a restatement of the policy: whenever RetryNow is decided, the same-platform
+        // history holds no unresolved uncertain attempt, no returned remote id and no success, and is below the maximum.
+        Gen.Select(GenHistory(s_genPlatform, s_genOutcomeWithUndefined, 12), s_genOutcome, s_genPlatform, s_genMaxAttempts)
             .Sample(
                 sample =>
                 {
@@ -127,13 +145,102 @@ public sealed class RetryDecisionPropertyTests
 
                     RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
 
-                    bool confirmedTransient = last is AttemptOutcome.TransientFailure or AttemptOutcome.RateLimited;
-                    bool noRemoteId = !HasRemoteIdOn(history, platform);
-                    bool belowMaximum = CountOn(history, platform) < max;
-                    bool notSucceeded = !history.Any(a => a.Platform == platform && a.Outcome == AttemptOutcome.Succeeded);
-                    bool mayRetry = confirmedTransient && noRemoteId && belowMaximum && notSucceeded;
+                    if (decision.Kind != RetryDecisionKind.RetryNow)
+                    {
+                        return true;
+                    }
 
-                    return (decision.Kind == RetryDecisionKind.RetryNow) == mayRetry;
+                    IEnumerable<PublishAttemptRecord> samePlatform = history.Where(a => a.Platform == platform);
+                    bool onlyDefiniteOutcomes = samePlatform.All(a => s_definiteOutcomes.Contains(a.Outcome));
+
+                    return last is AttemptOutcome.TransientFailure or AttemptOutcome.RateLimited
+                        && onlyDefiniteOutcomes
+                        && !samePlatform.Any(a => a.Outcome == AttemptOutcome.Succeeded)
+                        && !HasRemoteIdOn(history, platform)
+                        && CountOn(history, platform) < max;
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_AnyUnresolvedUncertainAttemptOrRemoteIdInSamePlatformHistory_NeverRetriesNow()
+    {
+        Gen.Select(GenHistory(s_genPlatform, s_genOutcome, 12), s_genUncertainOutcome, s_genRetryableOutcome, s_genPlatform, s_genMaxAttempts, Gen.Int[0, 12], Gen.Bool)
+            .Sample(
+                sample =>
+                {
+                    (List<PublishAttemptRecord> history, AttemptOutcome uncertain, AttemptOutcome last, PublishingPlatform platform, int max, int position, bool useRemoteId) = sample;
+                    PublishAttemptRecord poison = useRemoteId
+                        ? Record(platform, AttemptOutcome.TransientFailure, 3, 98)
+                        : Record(platform, uncertain, 0, 98);
+                    history.Insert(position % (history.Count + 1), poison);
+                    history.RemoveAll(a => a.Platform == platform && a.Outcome == AttemptOutcome.Succeeded);
+
+                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
+
+                    return decision.Kind == RetryDecisionKind.Reconcile;
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_HistoryOfOnlyDefiniteOutcomesWithoutRemoteIds_RetriesNowBelowMaximum()
+    {
+        // A ReconciledNoMatch attempt resolves an earlier uncertainty, so it does not block a later retry.
+        Gen.Select(s_genPlatform, s_genRetryableOutcome, s_genMaxAttempts, Gen.Int[0, 30], Gen.Int[0, 30])
+            .Sample(
+                sample =>
+                {
+                    (PublishingPlatform platform, AttemptOutcome last, int max, int rawCount, int resolvedAt) = sample;
+                    int count = (rawCount % max) + 1;
+                    var history = new List<PublishAttemptRecord>();
+                    for (int i = 0; i < count; i++)
+                    {
+                        AttemptOutcome outcome = i == count - 1
+                            ? last
+                            : i == resolvedAt % count ? AttemptOutcome.ReconciledNoMatch : AttemptOutcome.TransientFailure;
+                        history.Add(Record(platform, outcome, 0, i + 1));
+                    }
+
+                    RetryDecision decision = PublishRetryPolicy.Decide(platform, history, last, max);
+
+                    return count < max
+                        ? decision.Kind == RetryDecisionKind.RetryNow
+                        : decision.Kind != RetryDecisionKind.RetryNow;
+                },
+                iter: Iterations);
+    }
+
+    [Fact]
+    public void Decide_RepeatAfterNoMatch_AllowedAtMostOncePerPlatform()
+    {
+        // Independent oracle: simulate unknown outcomes that reconcile to no match over and over. The policy must allow
+        // the first repeat and then require the Owner, whatever the interleaving with the other platform.
+        Gen.Select(s_genPlatform, Gen.Int[1, 8], Gen.Bool.List[8])
+            .Sample(
+                sample =>
+                {
+                    (PublishingPlatform platform, int cycles, List<bool> otherFirst) = sample;
+                    var history = new List<PublishAttemptRecord>();
+                    int allowed = 0;
+                    PublishingPlatform other = platform == PublishingPlatform.Facebook ? PublishingPlatform.Instagram : PublishingPlatform.Facebook;
+
+                    for (int cycle = 0; cycle < cycles; cycle++)
+                    {
+                        if (otherFirst[cycle])
+                        {
+                            history.Add(Record(other, AttemptOutcome.ReconciledNoMatch, 0, history.Count + 1));
+                        }
+
+                        history.Add(Record(platform, AttemptOutcome.TimeoutAfterSend, 0, history.Count + 1));
+                        if (RepeatAttemptPolicy.Decide(platform, history) == RepeatAttemptDecision.RepeatAllowed)
+                        {
+                            allowed++;
+                            history[^1] = history[^1] with { Outcome = AttemptOutcome.ReconciledNoMatch };
+                        }
+                    }
+
+                    return allowed == 1;
                 },
                 iter: Iterations);
     }

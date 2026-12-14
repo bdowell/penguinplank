@@ -84,6 +84,49 @@ public class AttemptTakeoverPolicyTests
         Assert.Equal(TakeoverDecision.OutcomeUnknown, AttemptTakeoverPolicy.Decide(attempt, s_expiry, s_expiry.AddSeconds(1)));
     }
 
+    [Theory]
+    [InlineData(AttemptOutcome.TimeoutAfterSend)]
+    [InlineData(AttemptOutcome.ConnectionLostAfterSend)]
+    [InlineData(AttemptOutcome.OutcomeUnknown)]
+    [InlineData(AttemptOutcome.Succeeded)]
+    [InlineData((AttemptOutcome)99)]
+    public void Decide_RecordedUncertainOutcomeWithoutCallStart_OutcomeUnknownNeverReRunSafe(AttemptOutcome outcome)
+    {
+        PublishAttemptRecord attempt = Attempt(PublishingPlatform.Facebook) with { Outcome = outcome };
+
+        Assert.Equal(TakeoverDecision.OutcomeUnknown, AttemptTakeoverPolicy.Decide(attempt, s_expiry, s_expiry));
+    }
+
+    [Theory]
+    [InlineData(PublishingPlatform.Facebook)]
+    [InlineData(PublishingPlatform.Instagram)]
+    public void Decide_RemotePostIdWithoutCallStart_OutcomeUnknownNeverReRunSafe(PublishingPlatform platform)
+    {
+        PublishAttemptRecord attempt = Attempt(platform) with { RemotePostId = "post-1" };
+
+        Assert.Equal(TakeoverDecision.OutcomeUnknown, AttemptTakeoverPolicy.Decide(attempt, s_expiry, s_expiry.AddSeconds(1)));
+    }
+
+    [Theory]
+    [InlineData(AttemptOutcome.Pending)]
+    [InlineData(AttemptOutcome.TransientFailure)]
+    [InlineData(AttemptOutcome.RateLimited)]
+    [InlineData(AttemptOutcome.ReconciledNoMatch)]
+    public void Decide_DefiniteNoPostOutcomeWithoutCallStart_ReRunSafe(AttemptOutcome outcome)
+    {
+        PublishAttemptRecord attempt = Attempt(PublishingPlatform.Instagram, containerId: "container-1") with { Outcome = outcome };
+
+        Assert.Equal(TakeoverDecision.ReRunSafe, AttemptTakeoverPolicy.Decide(attempt, s_expiry, s_expiry));
+    }
+
+    [Fact]
+    public void Decide_InconsistentRecordBeforeExpiry_LeaseHeld()
+    {
+        PublishAttemptRecord attempt = Attempt(PublishingPlatform.Facebook) with { Outcome = AttemptOutcome.TimeoutAfterSend };
+
+        Assert.Equal(TakeoverDecision.LeaseHeld, AttemptTakeoverPolicy.Decide(attempt, s_expiry, s_expiry.AddSeconds(-1)));
+    }
+
     [Fact]
     public void Decide_InstagramContainerCreationOnlyOutstanding_ReRunSafe()
     {

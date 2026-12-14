@@ -165,6 +165,94 @@ public sealed class PublishRetryPolicyTests
     }
 
     [Fact]
+    public void Decide_TwoTimeoutsThenRateLimited_ReconcilesNotRetries()
+    {
+        PublishAttemptRecord[] attempts =
+        [
+            Attempt(PublishingPlatform.Facebook, 1, AttemptOutcome.TimeoutAfterSend),
+            Attempt(PublishingPlatform.Facebook, 2, AttemptOutcome.TimeoutAfterSend),
+            Attempt(PublishingPlatform.Facebook, 3, AttemptOutcome.RateLimited),
+        ];
+
+        RetryDecision decision = PublishRetryPolicy.Decide(PublishingPlatform.Facebook, attempts, AttemptOutcome.RateLimited, 5);
+
+        Assert.Equal(RetryDecision.Reconcile, decision);
+    }
+
+    [Theory]
+    [InlineData(AttemptOutcome.Pending, AttemptOutcome.TransientFailure)]
+    [InlineData(AttemptOutcome.TimeoutAfterSend, AttemptOutcome.TransientFailure)]
+    [InlineData(AttemptOutcome.ConnectionLostAfterSend, AttemptOutcome.RateLimited)]
+    [InlineData(AttemptOutcome.OutcomeUnknown, AttemptOutcome.RateLimited)]
+    [InlineData((AttemptOutcome)99, AttemptOutcome.TransientFailure)]
+    public void Decide_EarlierUnresolvedUncertainAttempt_LaterConfirmedFailureStillReconciles(AttemptOutcome earlier, AttemptOutcome last)
+    {
+        PublishAttemptRecord[] attempts =
+        [
+            Attempt(PublishingPlatform.Instagram, 1, earlier),
+            Attempt(PublishingPlatform.Instagram, 2, last),
+        ];
+
+        RetryDecision decision = PublishRetryPolicy.Decide(PublishingPlatform.Instagram, attempts, last, 5);
+
+        Assert.Equal(RetryDecision.Reconcile, decision);
+    }
+
+    [Theory]
+    [InlineData(AttemptOutcome.TransientFailure)]
+    [InlineData(AttemptOutcome.RateLimited)]
+    public void Decide_EarlierUncertainAttemptResolvedByReconciledNoMatch_RetriesNow(AttemptOutcome last)
+    {
+        PublishAttemptRecord[] attempts =
+        [
+            Attempt(PublishingPlatform.Facebook, 1, AttemptOutcome.ReconciledNoMatch),
+            Attempt(PublishingPlatform.Facebook, 2, last),
+        ];
+
+        RetryDecision decision = PublishRetryPolicy.Decide(PublishingPlatform.Facebook, attempts, last, 5);
+
+        Assert.Equal(RetryDecision.RetryNow(1), decision);
+    }
+
+    [Fact]
+    public void Decide_UnresolvedInstagramAttempt_DoesNotBlockFacebookRetry()
+    {
+        PublishAttemptRecord[] attempts =
+        [
+            Attempt(PublishingPlatform.Instagram, 1, AttemptOutcome.OutcomeUnknown),
+            Attempt(PublishingPlatform.Facebook, 1, AttemptOutcome.RateLimited),
+        ];
+
+        RetryDecision decision = PublishRetryPolicy.Decide(PublishingPlatform.Facebook, attempts, AttemptOutcome.RateLimited, MaxAttempts);
+
+        Assert.Equal(RetryDecision.RetryNow(0), decision);
+    }
+
+    [Fact]
+    public void AttemptOutcome_Values_ArePinned()
+    {
+        var expected = new Dictionary<AttemptOutcome, int>
+        {
+            [AttemptOutcome.Pending] = 0,
+            [AttemptOutcome.Succeeded] = 1,
+            [AttemptOutcome.TransientFailure] = 2,
+            [AttemptOutcome.RateLimited] = 3,
+            [AttemptOutcome.PlatformRejected] = 4,
+            [AttemptOutcome.TimeoutAfterSend] = 5,
+            [AttemptOutcome.ConnectionLostAfterSend] = 6,
+            [AttemptOutcome.OutcomeUnknown] = 7,
+            [AttemptOutcome.InvalidToken] = 8,
+            [AttemptOutcome.ReconciledNoMatch] = 9,
+        };
+
+        Assert.Equal(expected.Count, Enum.GetValues<AttemptOutcome>().Length);
+        foreach ((AttemptOutcome outcome, int value) in expected)
+        {
+            Assert.Equal(value, (int)outcome);
+        }
+    }
+
+    [Fact]
     public void Decide_MaxAttemptsBelowOne_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => PublishRetryPolicy.Decide(PublishingPlatform.Facebook, [], AttemptOutcome.TransientFailure, 0));

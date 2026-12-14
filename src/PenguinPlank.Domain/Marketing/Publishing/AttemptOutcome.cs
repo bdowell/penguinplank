@@ -15,7 +15,7 @@ public enum AttemptOutcome
     /// <summary>A confirmed transient failure: the platform definitely did not accept the call and returned no remote id (for example a container creation failure or a failure before the request was sent).</summary>
     TransientFailure = 2,
 
-    /// <summary>The platform rate-limited the request without accepting it.</summary>
+    /// <summary>The platform rate-limited the request without accepting it. The gateway layer records this only when the response proves the call was refused; a rate-limit response that may follow an accepted call must be recorded as <see cref="OutcomeUnknown"/>.</summary>
     RateLimited = 3,
 
     /// <summary>The platform permanently rejected the content itself.</summary>
@@ -32,4 +32,7 @@ public enum AttemptOutcome
 
     /// <summary>The platform rejected the token. Retrying cannot help until the connection is renewed.</summary>
     InvalidToken = 8,
+
+    /// <summary>A reconciliation read succeeded and found no matching post, so this attempt produced no post. It counts as resolved and as the platform's one automatic repeat (Requirement 17.6).</summary>
+    ReconciledNoMatch = 9,
 }
