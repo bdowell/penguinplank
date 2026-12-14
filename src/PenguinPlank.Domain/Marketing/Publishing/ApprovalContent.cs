@@ -5,8 +5,18 @@ namespace PenguinPlank.Domain.Marketing.Publishing;
 /// image binding; nothing about orders, buyers, costs or notes.
 /// </summary>
 /// <remarks>
+/// Naming: the older <c>PenguinPlank.Domain.Publishing</c> entities (<c>PublishingApproval</c>, <c>PublishingDraft</c>,
+/// <c>PublishingResult</c>) are earlier design-only entities. This type and <see cref="ApprovalSnapshot"/> are the approval
+/// snapshot model used by G2; they are unrelated types, not a replacement or wrapper of those entities.
+/// <para>
+/// The caption and the remediation parameters must be well-formed UTF-16. A lone surrogate is rejected with an
+/// <see cref="ArgumentException"/>, because UTF-8 encoding would otherwise turn it into U+FFFD and give two different
+/// texts the same hash.
+/// </para>
+/// <para>
 /// The acknowledged warning codes are stored sorted and distinct, so their input order never matters. Value
 /// equality of the list is by reference; compare content through <see cref="ApprovalContentHasher.Hash"/>.
+/// </para>
 /// </remarks>
 public sealed record ApprovalContent
 {
@@ -35,6 +45,16 @@ public sealed record ApprovalContent
         ArgumentNullException.ThrowIfNull(preparedImage);
         ArgumentNullException.ThrowIfNull(acknowledgedWarningCodes);
         ArgumentNullException.ThrowIfNull(remediation);
+
+        if (!Utf16Text.IsWellFormed(caption))
+        {
+            throw new ArgumentException("The caption contains invalid UTF-16 (a lone surrogate).", nameof(caption));
+        }
+
+        if (!Utf16Text.IsWellFormed(remediation.Parameters))
+        {
+            throw new ArgumentException("The remediation parameters contain invalid UTF-16 (a lone surrogate).", nameof(remediation));
+        }
 
         Platform = platform;
         Caption = caption;

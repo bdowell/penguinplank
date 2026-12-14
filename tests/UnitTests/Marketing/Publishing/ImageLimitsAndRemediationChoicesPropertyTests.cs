@@ -8,10 +8,13 @@ namespace UnitTests.Marketing.Publishing;
 /// <para>
 /// For any image facts, <see cref="InstagramImagePolicy.Check"/> reports no violation if and only if the format is
 /// standard JPEG, the size is at most 8 MB, the width is 320 to 1440 and the aspect ratio is 4:5 to 1.91:1. For any image
-/// facts whose aspect ratio is out of range, <see cref="ImageRemediationPolicy.OfferChoices"/> returns exactly the choices
-/// Crop, Pad and Replace with none marked selected and produces no output image. For any Owner-supplied crop box or
-/// background colour, <see cref="ImageRemediationPolicy.PlanCrop"/> and <see cref="ImageRemediationPolicy.PlanPad"/> return
-/// a plan whose output satisfies <see cref="InstagramImagePolicy.Check"/>, or a rejection that names a violated limit.
+/// facts that are out of range, <see cref="ImageRemediationPolicy.OfferChoices"/> returns Replace last, with none marked
+/// selected and produces no output image, and offers Crop and Pad exactly when each can succeed (neither enlarges, so an
+/// image below the minimum width whose ratio is in range gets Replace only). For any valid-metadata image at least 320
+/// pixels wide within the decode limits whose only fault is the aspect ratio, <see cref="ImageRemediationPolicy.PlanPad"/>
+/// succeeds with output that satisfies <see cref="InstagramImagePolicy.Check"/>; for any in-range crop box inside an
+/// out-of-range image, <see cref="ImageRemediationPolicy.PlanCrop"/> succeeds. For arbitrary crop boxes and colours the
+/// plan is compliant or the rejection names a violated limit, and the plans that must succeed do succeed.
 /// </para>
 /// Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.10, 10.13
 /// </summary>
@@ -19,7 +22,8 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
 {
     private const int Iterations = 1000;
     private const long EightMegabytes = 8_000_000;
-
+    private const int MaximumDecodeDimension = 16_384;
+    private const long MaximumDecodePixels = 40_000_000;
     private static readonly InstagramImageLimits s_limits = InstagramImageLimits.G1Defaults;
 
     private static readonly Gen<long> s_genByteSize = Gen.Frequency(
@@ -38,6 +42,21 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
         (3, GenFacts(widthMaximum: 6000, heightMaximum: 8000)),
         (1, GenFacts(widthMaximum: 20000, heightMaximum: 20000)));
 
+    // Valid metadata, at least 320 wide, within the decode limits, and out of range only because of the aspect ratio.
+    private static readonly Gen<ImageFacts> s_genAspectOnlyFacts = Gen.Frequency(
+            (1, Gen.OneOfConst(320, 321, 1439, 1440, 1441)),
+            (4, Gen.Int[320, 3000]),
+            (1, Gen.Int[3000, MaximumDecodeDimension]))
+        .SelectMany(width => Gen.Frequency(
+                (1, Gen.Int[1, (int)(((100L * width) - 1) / 191)]),
+                (1, Gen.Int[Math.Min((int)(5L * width / 4) + 1, MaximumDecodeDimension), MaximumDecodeDimension]))
+            .Select(height => new ImageFacts(width, height, 1_000_000, ImageFileFormat.Jpeg)))
+        .Where(facts => IsAspectRatioOutOfRange(facts) && IsWithinDecodeLimits(facts));
+
+    private static readonly Gen<(ImageFacts Facts, CropBox Box)> s_genCropSuccess = s_genAspectOnlyFacts
+        .Where(facts => WidestInRangeCropWidth(facts) >= 320)
+        .SelectMany(facts => GenInRangeBox(facts).Select(box => (facts, box)));
+
     private static readonly Gen<BackgroundColor> s_genColor = Gen.Select(
         Gen.Byte,
         Gen.Byte,
@@ -51,7 +70,6 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
             facts =>
             {
                 ImageCheckResult result = InstagramImagePolicy.Check(facts, s_limits);
-
                 bool expected = IsWithinInstagramLimits(facts);
                 return result.IsCompliant == expected && (result.Violations.Count == 0) == expected;
             },
@@ -59,18 +77,34 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
     }
 
     [Fact]
-    public void OfferChoices_AnyFactsWithAspectRatioOutOfRange_OffersCropPadReplaceUnselected()
+    public void OfferChoices_AnyOutOfRangeFacts_OffersReplaceLastAndExactlyTheChoicesThatCanSucceed()
     {
-        s_genFacts.Where(IsAspectRatioOutOfRange).Sample(
+        s_genFacts.Where(facts => facts.Width > 0 && facts.Height > 0 && (IsAspectRatioOutOfRange(facts) || facts.Width < 320)).Sample(
             facts =>
             {
                 IReadOnlyList<ImageRemediationChoice> choices = ImageRemediationPolicy.OfferChoices(facts, s_limits);
-
                 ImageRemediationKind[] kinds = [.. choices.Select(choice => choice.Kind)];
-                return kinds.SequenceEqual(
-                        [ImageRemediationKind.Crop, ImageRemediationKind.Pad, ImageRemediationKind.Replace])
-                    && choices.All(choice => !choice.IsSelected);
+                bool padSucceeds = ImageRemediationPolicy.PlanPad(
+                    facts,
+                    new BackgroundColor(0, 0, 0),
+                    s_limits,
+                    ImageDecodeLimits.Default).IsPlanned;
+                return kinds.Last() == ImageRemediationKind.Replace
+                    && kinds.Count(kind => kind == ImageRemediationKind.Replace) == 1
+                    && choices.All(choice => !choice.IsSelected)
+                    && kinds.Contains(ImageRemediationKind.Pad) == padSucceeds
+                    && kinds.Contains(ImageRemediationKind.Crop) == (WidestInRangeCropWidth(facts) >= 320)
+                    && kinds.SequenceEqual(kinds.Order());
             },
+            iter: Iterations);
+    }
+
+    [Fact]
+    public void OfferChoices_AnyFactsBelowMinimumWidthWithRatioInRange_OffersOnlyReplace()
+    {
+        s_genFacts.Where(facts => facts.Width is > 0 and < 320 && facts.Height > 0 && !IsAspectRatioOutOfRange(facts)).Sample(
+            facts => ImageRemediationPolicy.OfferChoices(facts, s_limits).Select(choice => choice.Kind)
+                .SequenceEqual([ImageRemediationKind.Replace]),
             iter: Iterations);
     }
 
@@ -84,18 +118,70 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
     }
 
     [Fact]
+    public void PlanPad_AnyDecodableImageAtLeastMinimumWidthWhoseOnlyFaultIsAspectRatio_SucceedsWithCompliantOutput()
+    {
+        s_genAspectOnlyFacts.SelectMany(facts => s_genColor.Select(color => (facts, color))).Sample(
+            sample =>
+            {
+                (ImageFacts facts, BackgroundColor color) = sample;
+                ImageRemediationResult result = ImageRemediationPolicy.PlanPad(
+                    facts,
+                    color,
+                    s_limits,
+                    ImageDecodeLimits.Default);
+                if (result.Plan is not { } plan)
+                {
+                    return false;
+                }
+
+                var output = new ImageFacts(plan.OutputWidth, plan.OutputHeight, facts.ByteSize, ImageFileFormat.Jpeg);
+                return plan.Background == color
+                    && plan.RequiresOwnerConfirmation
+                    && InstagramImagePolicy.Check(output, s_limits).IsCompliant;
+            },
+            iter: Iterations);
+    }
+
+    [Fact]
+    public void PlanCrop_AnyInRangeBoxInsideAnOutOfRangeImage_SucceedsWithCompliantOutput()
+    {
+        s_genCropSuccess.Sample(
+            sample =>
+            {
+                (ImageFacts facts, CropBox box) = sample;
+                ImageRemediationResult result = ImageRemediationPolicy.PlanCrop(
+                    facts,
+                    box,
+                    s_limits,
+                    ImageDecodeLimits.Default);
+                return result.Plan is { } plan
+                    && plan.SourceRegion == box
+                    && (plan.OutputWidth, plan.OutputHeight) == (box.Width, box.Height)
+                    && InstagramImagePolicy.Check(
+                        new ImageFacts(plan.OutputWidth, plan.OutputHeight, 0, ImageFileFormat.Jpeg),
+                        s_limits).IsCompliant;
+            },
+            iter: Iterations);
+    }
+
+    [Fact]
     public void PlanCrop_AnyFactsAndCropBox_PlansCompliantOutputOrNamesViolatedLimit()
     {
         s_genPlanFacts.SelectMany(facts => GenCropBox(facts).Select(box => (facts, box))).Sample(
             sample =>
             {
                 (ImageFacts facts, CropBox box) = sample;
-
                 ImageRemediationResult result = ImageRemediationPolicy.PlanCrop(
                     facts,
                     box,
                     s_limits,
                     ImageDecodeLimits.Default);
+
+                // An always-rejecting implementation must fail: a plan is required whenever one is possible.
+                if (MustPlanCrop(facts, box))
+                {
+                    return result.IsPlanned && IsCompliantPlanOrNamedRejection(result);
+                }
 
                 return IsCompliantPlanOrNamedRejection(result);
             },
@@ -109,15 +195,15 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
             sample =>
             {
                 (ImageFacts facts, BackgroundColor color) = sample;
-
                 ImageRemediationResult result = ImageRemediationPolicy.PlanPad(
                     facts,
                     color,
                     s_limits,
                     ImageDecodeLimits.Default);
-
+                bool mustPlan = IsAspectRatioOutOfRange(facts) && facts.Width >= 320 && IsWithinDecodeLimits(facts);
                 return IsCompliantPlanOrNamedRejection(result)
-                    && (!result.IsPlanned || result.Plan!.Background == color);
+                    && (!result.IsPlanned || result.Plan!.Background == color)
+                    && (!mustPlan || result.IsPlanned);
             },
             iter: Iterations);
     }
@@ -149,6 +235,24 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
             (2, Gen.Int[1, heightMaximum]));
     }
 
+    // A box inside the image whose own ratio is within 4:5 to 1.91:1 and whose width is 320 to 1440 (no downscale).
+    private static Gen<CropBox> GenInRangeBox(ImageFacts facts)
+    {
+        int widest = (int)Math.Min(WidestInRangeCropWidth(facts), 1440);
+        return Gen.Int[320, widest].SelectMany(cropWidth =>
+        {
+            int shortestHeight = (int)(((100L * cropWidth) + 190) / 191);
+            int tallestHeight = (int)Math.Min(facts.Height, 5L * cropWidth / 4);
+            return Gen.Frequency(
+                    (1, Gen.OneOfConst(shortestHeight, tallestHeight)),
+                    (3, Gen.Int[shortestHeight, tallestHeight]))
+                .SelectMany(cropHeight => Gen.Select(
+                    Gen.Int[0, facts.Width - cropWidth],
+                    Gen.Int[0, facts.Height - cropHeight],
+                    (x, y) => new CropBox(x, y, cropWidth, cropHeight)));
+        });
+    }
+
     private static Gen<CropBox> GenCropBox(ImageFacts facts)
     {
         int width = facts.Width;
@@ -168,14 +272,12 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
                 (int)(100L * cropWidth / 191),
                 (int)(((100L * cropWidth) + 190) / 191))
             .Select(cropHeight => new CropBox(0, 0, cropWidth, Math.Clamp(cropHeight, 1, height))));
-
         Gen<CropBox> anywhere = Gen.Select(
             Gen.Int[-2, width + 2],
             Gen.Int[-2, height + 2],
             Gen.Int[-2, width + 2],
             Gen.Int[-2, height + 2],
             (x, y, w, h) => new CropBox(x, y, w, h));
-
         return Gen.Frequency((4, inside), (3, onBoundary), (2, anywhere));
     }
 
@@ -193,6 +295,29 @@ public sealed class ImageLimitsAndRemediationChoicesPropertyTests
         facts.Width > 0
         && facts.Height > 0
         && (5L * facts.Width < 4L * facts.Height || 100L * facts.Width > 191L * facts.Height);
+
+    private static bool IsWithinDecodeLimits(ImageFacts facts) =>
+        facts.Width is > 0 and <= MaximumDecodeDimension
+        && facts.Height is > 0 and <= MaximumDecodeDimension
+        && (long)facts.Width * facts.Height <= MaximumDecodePixels;
+
+    // A crop never enlarges, so its width is at most the image width, and for a too-wide image at most 1.91 times the height.
+    private static long WidestInRangeCropWidth(ImageFacts facts) =>
+        100L * facts.Width > 191L * facts.Height ? 191L * facts.Height / 100 : facts.Width;
+
+    private static bool MustPlanCrop(ImageFacts facts, CropBox box) =>
+        (IsAspectRatioOutOfRange(facts) || facts.Width < 320)
+        && facts.Width > 0
+        && facts.Height > 0
+        && IsWithinDecodeLimits(facts)
+        && box.X >= 0
+        && box.Y >= 0
+        && box.Width is >= 320 and <= 1440
+        && box.Height > 0
+        && (long)box.X + box.Width <= facts.Width
+        && (long)box.Y + box.Height <= facts.Height
+        && 5L * box.Width >= 4L * box.Height
+        && 100L * box.Width <= 191L * box.Height;
 
     private static bool IsCompliantPlanOrNamedRejection(ImageRemediationResult result)
     {

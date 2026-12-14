@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using PenguinPlank.Domain.Common;
 
 namespace PenguinPlank.Application.Marketing.Publishing;
@@ -33,7 +34,7 @@ public sealed class SocialPublishingDataProtectionOptions
     /// <summary>The certificate store name. Defaults to <c>My</c>.</summary>
     public string CertificateStoreName { get; set; } = DefaultCertificateStoreName;
 
-    /// <summary>Thumbprints of earlier certificates that can still unprotect older keys.</summary>
+    /// <summary>Thumbprints of earlier certificates that can still unprotect older keys. None may equal the current or the HTTPS thumbprint.</summary>
     public IList<string> PreviousCertificateThumbprints { get; set; } = [];
 
     /// <summary>Days before certificate expiry at which a warning appears, one per threshold. Each value 1 to 365 and distinct.</summary>
@@ -53,7 +54,8 @@ public sealed class SocialPublishingDataProtectionOptions
     {
         const string prefix = nameof(SocialPublishingOptions.DataProtection) + ":";
 
-        if (publishingEnabled && string.IsNullOrWhiteSpace(CertificateThumbprint))
+        string activeThumbprint = Normalize(CertificateThumbprint);
+        if (publishingEnabled && activeThumbprint.Length == 0)
         {
             return SocialPublishingOptions.Fail(
                 prefix + nameof(CertificateThumbprint),
@@ -67,11 +69,10 @@ public sealed class SocialPublishingDataProtectionOptions
                 "is required when PublishingEnabled is true.");
         }
 
-        if (!string.IsNullOrWhiteSpace(tlsCertificateThumbprint)
-            && string.Equals(
-                Normalize(CertificateThumbprint),
-                Normalize(tlsCertificateThumbprint),
-                StringComparison.Ordinal))
+        string tlsThumbprint = Normalize(tlsCertificateThumbprint);
+        if (tlsThumbprint.Length > 0
+            && activeThumbprint.Length > 0
+            && string.Equals(activeThumbprint, tlsThumbprint, StringComparison.Ordinal))
         {
             return SocialPublishingOptions.Fail(
                 prefix + nameof(CertificateThumbprint),
@@ -95,18 +96,58 @@ public sealed class SocialPublishingDataProtectionOptions
             return SocialPublishingOptions.Fail(prefix + nameof(ApplicationName), "is required.");
         }
 
-        if (PreviousCertificateThumbprints is null || PreviousCertificateThumbprints.Any(string.IsNullOrWhiteSpace))
+        if (PreviousCertificateThumbprints is null || PreviousCertificateThumbprints.Any(value => Normalize(value).Length == 0))
         {
             return SocialPublishingOptions.Fail(
                 prefix + nameof(PreviousCertificateThumbprints),
                 "must not contain an empty thumbprint.");
         }
 
+        foreach (string previous in PreviousCertificateThumbprints.Select(Normalize))
+        {
+            if (previous == activeThumbprint)
+            {
+                return SocialPublishingOptions.Fail(
+                    prefix + nameof(PreviousCertificateThumbprints),
+                    "must not contain the current certificate thumbprint.");
+            }
+
+            if (tlsThumbprint.Length > 0 && previous == tlsThumbprint)
+            {
+                return SocialPublishingOptions.Fail(
+                    prefix + nameof(PreviousCertificateThumbprints),
+                    "must not contain the HTTPS certificate thumbprint.");
+            }
+        }
+
         return ValidateWarningDays(prefix + nameof(CertificateExpiryWarningDays));
     }
 
-    private static string Normalize(string thumbprint) =>
-        thumbprint.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+    /// <summary>
+    /// Normalizes a thumbprint for comparison: removes white space and invisible format characters (such as the left-to-right
+    /// mark U+200E that the Windows certificate dialog can add when a thumbprint is copied), then upper-cases it.
+    /// </summary>
+    /// <param name="thumbprint">The thumbprint as configured, or null.</param>
+    /// <returns>The normalized thumbprint, empty when nothing visible remains.</returns>
+    internal static string Normalize(string? thumbprint)
+    {
+        if (string.IsNullOrEmpty(thumbprint))
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(thumbprint.Length);
+        foreach (char character in thumbprint)
+        {
+            if (!char.IsWhiteSpace(character)
+                && CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.Format)
+            {
+                builder.Append(char.ToUpperInvariant(character));
+            }
+        }
+
+        return builder.ToString();
+    }
 
     private Result ValidateWarningDays(string option)
     {

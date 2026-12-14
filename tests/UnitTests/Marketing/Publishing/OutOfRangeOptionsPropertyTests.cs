@@ -10,7 +10,9 @@ namespace UnitTests.Marketing.Publishing;
 /// For any <see cref="SocialPublishingOptions"/> with at least one value outside its documented range (including
 /// LateStartToleranceMinutes, PreparedImageRetentionDays, UnresolvedFailureAttentionDays, LeaseMinutes, a
 /// CertificateExpiryWarningDays list with an out-of-range or duplicate value, an invalid SchedulingZone, or a Data
-/// Protection thumbprint equal to the TLS thumbprint when publishing is enabled), Validate returns a failure whose
+/// Protection thumbprint equal to the TLS thumbprint when publishing is enabled, ignoring case, spaces and invisible format
+/// characters; a previous thumbprint equal to the current or TLS one; a malformed GraphApiVersion; a missing FacebookPageId
+/// while publishing is enabled; or a Backoff.MaxAttempts that differs from MaxAttempts), Validate returns a failure whose
 /// message names that option, and for any options with all values in range Validate succeeds.
 /// </para>
 /// Validates: Requirements 1.7, 4.16, 4.18, 14.5, 25.1, 28.2, 28.10
@@ -83,6 +85,8 @@ public sealed class OutOfRangeOptionsPropertyTests
                 options.DataProtection.CertificateExpiryWarningDays = warningDays.ToList();
                 options.DataProtection.CertificateThumbprint = thumbprint;
                 options.DataProtection.KeyRingPath = KeyRingPath;
+                options.FacebookPageId = "1234567890";
+                options.Backoff = options.Backoff with { MaxAttempts = options.MaxAttempts };
                 return options;
             });
 
@@ -162,11 +166,83 @@ public sealed class OutOfRangeOptionsPropertyTests
                     tls);
             });
 
+    private static readonly Gen<Violation> s_genInvisibleThumbprintViolation =
+        Gen.Select(s_genThumbprint, Gen.OneOfConst("\u200E", "\u200F", "\u202A", "\u202C", "\uFEFF", " "), Gen.Bool).Select(
+            tuple =>
+            {
+                (string thumbprint, string invisible, bool previous) = tuple;
+                string noisy = invisible + thumbprint.ToLowerInvariant() + invisible;
+                return previous
+                    ? new Violation(
+                        "DataProtection:PreviousCertificateThumbprints",
+                        options =>
+                        {
+                            options.DataProtection.CertificateThumbprint = thumbprint;
+                            options.DataProtection.PreviousCertificateThumbprints = [noisy];
+                        },
+                        null)
+                    : new Violation(
+                        "DataProtection:CertificateThumbprint",
+                        options =>
+                        {
+                            options.PublishingEnabled = true;
+                            options.DataProtection.CertificateThumbprint = thumbprint;
+                        },
+                        noisy);
+            });
+
+    private static readonly Gen<Violation> s_genPreviousEqualsTlsViolation =
+        Gen.Select(s_genThumbprint, s_genThumbprint).Where(pair => pair.Item1 != pair.Item2).Select(
+            pair => new Violation(
+                "DataProtection:PreviousCertificateThumbprints",
+                options =>
+                {
+                    options.DataProtection.CertificateThumbprint = pair.Item1;
+                    options.DataProtection.PreviousCertificateThumbprints = [pair.Item2];
+                },
+                pair.Item2));
+
+    private static readonly Gen<Violation> s_genGraphVersionViolation = Gen.OneOfConst(
+            "27.0",
+            "v27",
+            "v27.",
+            "V27.0",
+            "v27.0.1",
+            "v27.0\n",
+            "v27.0/../me",
+            " v27.0",
+            "v-1.0",
+            "vx.y")
+        .Select(version => new Violation(
+            nameof(SocialPublishingOptions.GraphApiVersion),
+            options => options.GraphApiVersion = version,
+            null));
+
+    private static readonly Gen<Violation> s_genMissingPageIdViolation = Gen.OneOfConst(string.Empty, " ", "\t")
+        .Select(pageId => new Violation(
+            nameof(SocialPublishingOptions.FacebookPageId),
+            options =>
+            {
+                options.PublishingEnabled = true;
+                options.FacebookPageId = pageId;
+            },
+            null));
+
+    private static readonly Gen<Violation> s_genBackoffAttemptsViolation = Gen.Int[1, 5].Select(delta => new Violation(
+        "Backoff:MaxAttempts",
+        options => options.Backoff = options.Backoff with { MaxAttempts = options.MaxAttempts + delta },
+        null));
+
     private static readonly Gen<Violation> s_genViolation = Gen.OneOf(
         s_genNumericViolation,
         s_genWarningDayViolation,
         s_genZoneViolation,
-        s_genThumbprintViolation);
+        s_genThumbprintViolation,
+        s_genInvisibleThumbprintViolation,
+        s_genPreviousEqualsTlsViolation,
+        s_genGraphVersionViolation,
+        s_genMissingPageIdViolation,
+        s_genBackoffAttemptsViolation);
 
     [Fact]
     public void Validate_AnyOptionsWithAllValuesInRange_Succeeds()

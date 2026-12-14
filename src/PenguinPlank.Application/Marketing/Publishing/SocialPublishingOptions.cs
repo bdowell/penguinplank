@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using PenguinPlank.Application.Integrations;
 using PenguinPlank.Domain.Common;
+using PenguinPlank.Domain.Marketing.Publishing;
 
 namespace PenguinPlank.Application.Marketing.Publishing;
 
@@ -10,7 +12,7 @@ namespace PenguinPlank.Application.Marketing.Publishing;
 /// <see cref="Validate"/> fails. Publishing is disabled by default. The Meta app ID and app secret are
 /// not options; they come from a protected secret source.
 /// </summary>
-public sealed class SocialPublishingOptions
+public sealed partial class SocialPublishingOptions
 {
     /// <summary>The configuration section name.</summary>
     public const string SectionName = "SocialPublishing";
@@ -138,10 +140,10 @@ public sealed class SocialPublishingOptions
     /// <summary>When true, a diagnostic run is allowed even while publishing is disabled. False by default.</summary>
     public bool DiagnosticEnabled { get; set; }
 
-    /// <summary>The Facebook Page identifier. Empty until configured.</summary>
+    /// <summary>The Facebook Page identifier. Empty until configured; required when <see cref="PublishingEnabled"/> is true.</summary>
     public string FacebookPageId { get; set; } = string.Empty;
 
-    /// <summary>The Graph API version, such as <c>v27.0</c>.</summary>
+    /// <summary>The Graph API version in the form <c>v&lt;major&gt;.&lt;minor&gt;</c>, such as <c>v27.0</c>. It is used in a URL path.</summary>
     public string GraphApiVersion { get; set; } = DefaultGraphApiVersion;
 
     /// <summary>The Meta route policy: <see cref="FacebookLoginRoutePolicy"/> or <see cref="InstagramLoginRoutePolicy"/>.</summary>
@@ -171,7 +173,10 @@ public sealed class SocialPublishingOptions
     /// <summary>The maximum number of publish attempts. Allowed range 1 to 10.</summary>
     public int MaxAttempts { get; set; } = DefaultMaxAttempts;
 
-    /// <summary>The retry backoff limits for a transient Meta failure.</summary>
+    /// <summary>
+    /// The retry backoff limits for a transient Meta failure. <see cref="RetryBackoffOptions.MaxAttempts"/> must equal
+    /// <see cref="MaxAttempts"/>, which is the one authoritative attempt count; validation rejects any difference.
+    /// </summary>
     public RetryBackoffOptions Backoff { get; set; } = new(
         MaxAttempts: DefaultMaxAttempts,
         InitialDelay: TimeSpan.FromMinutes(1),
@@ -193,6 +198,18 @@ public sealed class SocialPublishingOptions
 
     /// <summary>Age in days after which an uncancelled, unresolved failed job needs Owner attention. Allowed range 1 to 90.</summary>
     public int UnresolvedFailureAttentionDays { get; set; } = DefaultUnresolvedFailureAttentionDays;
+
+    /// <summary>The Instagram image limits. Defaults to <see cref="InstagramImageLimits.G1Defaults"/>.</summary>
+    public InstagramImageLimits InstagramImageLimits { get; set; } = InstagramImageLimits.G1Defaults;
+
+    /// <summary>
+    /// The Facebook image limits. Defaults to <see cref="FacebookImageLimits.Unverified"/>, where every limit is unset and
+    /// reported as unverified rather than assumed.
+    /// </summary>
+    public FacebookImageLimits FacebookImageLimits { get; set; } = FacebookImageLimits.Unverified;
+
+    /// <summary>The limits applied before decoding a source image. Defaults to <see cref="PenguinPlank.Domain.Marketing.Publishing.ImageDecodeLimits.Default"/>.</summary>
+    public ImageDecodeLimits ImageDecodeLimits { get; set; } = ImageDecodeLimits.Default;
 
     /// <summary>The Data Protection and token vault certificate settings.</summary>
     public SocialPublishingDataProtectionOptions DataProtection { get; set; } = new();
@@ -222,6 +239,12 @@ public sealed class SocialPublishingOptions
             return result;
         }
 
+        result = ValidateImageLimits();
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
         if (DataProtection is null)
         {
             return Fail("DataProtection", "must be present.");
@@ -245,6 +268,16 @@ public sealed class SocialPublishingOptions
         if (string.IsNullOrWhiteSpace(GraphApiVersion))
         {
             return Fail(nameof(GraphApiVersion), "is required.");
+        }
+
+        if (!GraphApiVersionPattern().IsMatch(GraphApiVersion))
+        {
+            return Fail(nameof(GraphApiVersion), "must have the form v<major>.<minor>, such as v27.0.");
+        }
+
+        if (PublishingEnabled && string.IsNullOrWhiteSpace(FacebookPageId))
+        {
+            return Fail(nameof(FacebookPageId), "is required when PublishingEnabled is true.");
         }
 
         if (RoutePolicy is not (FacebookLoginRoutePolicy or InstagramLoginRoutePolicy))
@@ -310,11 +343,11 @@ public sealed class SocialPublishingOptions
             return Fail(nameof(Backoff), "must be present.");
         }
 
-        if (backoff.MaxAttempts is < 0 or > RetryBackoffPolicy.AttemptCeiling)
+        if (backoff.MaxAttempts != MaxAttempts)
         {
             return Fail(
                 $"{nameof(Backoff)}:{nameof(RetryBackoffOptions.MaxAttempts)}",
-                string.Create(CultureInfo.InvariantCulture, $"must be between 0 and {RetryBackoffPolicy.AttemptCeiling}."));
+                string.Create(CultureInfo.InvariantCulture, $"must equal {nameof(MaxAttempts)} ({MaxAttempts}), the one authoritative attempt count."));
         }
 
         if (backoff.InitialDelay <= TimeSpan.Zero)
@@ -335,6 +368,22 @@ public sealed class SocialPublishingOptions
         return backoff.MinimumInterval < TimeSpan.Zero
             ? Fail($"{nameof(Backoff)}:{nameof(RetryBackoffOptions.MinimumInterval)}", "must not be negative.")
             : Result.Success();
+    }
+
+    // ASCII digits only; \z (not $) so a trailing newline does not slip into the URL path.
+    [GeneratedRegex(@"^v[0-9]{1,4}\.[0-9]{1,4}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex GraphApiVersionPattern();
+
+    private Result ValidateImageLimits()
+    {
+        Result result = ImageLimitOptionsValidator.ValidateInstagram(InstagramImageLimits);
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        result = ImageLimitOptionsValidator.ValidateFacebook(FacebookImageLimits);
+        return result.IsFailure ? result : ImageLimitOptionsValidator.ValidateDecode(ImageDecodeLimits);
     }
 
     private static bool IsIanaZoneId(string? zoneId)

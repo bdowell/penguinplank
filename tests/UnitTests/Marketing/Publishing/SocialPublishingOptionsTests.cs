@@ -203,7 +203,7 @@ public sealed class SocialPublishingOptionsTests
 
     private static SocialPublishingOptions EnabledOptions()
     {
-        var options = new SocialPublishingOptions { PublishingEnabled = true };
+        var options = new SocialPublishingOptions { PublishingEnabled = true, FacebookPageId = "1234567890" };
         options.DataProtection.CertificateThumbprint = Thumbprint;
         options.DataProtection.KeyRingPath = @"D:\PenguinPlank\keys\social-publishing";
         return options;
@@ -219,7 +219,10 @@ public sealed class SocialPublishingOptionsTests
             case nameof(SocialPublishingOptions.ContainerLeadMinutes): options.ContainerLeadMinutes = value; break;
             case nameof(SocialPublishingOptions.LateStartToleranceMinutes): options.LateStartToleranceMinutes = value; break;
             case nameof(SocialPublishingOptions.DeliveryWindowMinutes): options.DeliveryWindowMinutes = value; break;
-            case nameof(SocialPublishingOptions.MaxAttempts): options.MaxAttempts = value; break;
+            case nameof(SocialPublishingOptions.MaxAttempts):
+                options.MaxAttempts = value;
+                options.Backoff = options.Backoff with { MaxAttempts = value };
+                break;
             case nameof(SocialPublishingOptions.LeaseMinutes): options.LeaseMinutes = value; break;
             case nameof(SocialPublishingOptions.SchedulerPollSeconds): options.SchedulerPollSeconds = value; break;
             case nameof(SocialPublishingOptions.PreparedImageRetentionDays): options.PreparedImageRetentionDays = value; break;

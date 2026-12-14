@@ -5,7 +5,13 @@ namespace PenguinPlank.Domain.Marketing.Publishing;
 /// message (requirements 4.7 and 7.7). The exception message, inner messages, stack trace, data
 /// dictionary, request URL, headers and response body are never read, because any of them can
 /// carry credentials. Only the exception category and, for HTTP failures, the numeric status code
-/// are used.
+/// are used, plus one type check: a <see cref="TaskCanceledException"/> counts as a timeout only when
+/// its inner exception is a <see cref="TimeoutException"/> (the shape <c>HttpClient</c> uses for its own
+/// timeout); any other cancellation, such as a caller or shutdown token, is reported as canceled.
+/// <para>
+/// Callers must treat a timeout (or a cancellation) raised during a publish call as
+/// <c>PublishingOutcomeUnknown</c>: the platform may have completed the post before the client gave up.
+/// </para>
 /// </summary>
 public static class GatewayFailureScrubber
 {
@@ -29,7 +35,8 @@ public static class GatewayFailureScrubber
 
         return cause switch
         {
-            TimeoutException or TaskCanceledException => TimedOutMessage,
+            TimeoutException => TimedOutMessage,
+            TaskCanceledException { InnerException: TimeoutException } => TimedOutMessage,
             OperationCanceledException => CanceledMessage,
             HttpRequestException { StatusCode: { } statusCode } =>
                 $"The platform returned HTTP status {(int)statusCode}.",

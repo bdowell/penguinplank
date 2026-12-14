@@ -16,6 +16,10 @@ public static class ApprovalContentHasher
 {
     private const string FormatTag = "PenguinPlank.ApprovalContent.v1";
 
+    // Strict: text with a lone surrogate throws instead of silently becoming U+FFFD and colliding with real U+FFFD text.
+    // ApprovalContent rejects such text up front, so this is a second line of defence.
+    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     /// <summary>Hashes the content.</summary>
     /// <param name="content">The content.</param>
     /// <returns>The SHA-256 as 64 lower-case hexadecimal characters.</returns>
@@ -24,7 +28,7 @@ public static class ApprovalContentHasher
         ArgumentNullException.ThrowIfNull(content);
 
         using var stream = new MemoryStream();
-        using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+        using (var writer = new BinaryWriter(stream, s_strictUtf8, leaveOpen: true))
         {
             WriteString(writer, FormatTag);
             writer.Write((int)content.Platform);
@@ -44,14 +48,14 @@ public static class ApprovalContentHasher
             }
 
             WriteOptionalInt(writer, content.Remediation.Kind is ImageRemediationKind kind ? (int)kind : null);
-            WriteString(writer, content.Remediation.Parameters ?? string.Empty);
+            WriteString(writer, content.Remediation.Parameters);
             writer.Write(content.Remediation.ConfirmedAtUtc.UtcTicks);
         }
 
         return Convert.ToHexStringLower(SHA256.HashData(stream.ToArray()));
     }
 
-    private static void WriteString(BinaryWriter writer, string value) => WriteBytes(writer, Encoding.UTF8.GetBytes(value));
+    private static void WriteString(BinaryWriter writer, string value) => WriteBytes(writer, s_strictUtf8.GetBytes(value));
 
     private static void WriteBytes(BinaryWriter writer, byte[] value)
     {

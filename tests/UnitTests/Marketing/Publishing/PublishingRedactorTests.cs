@@ -45,7 +45,7 @@ public sealed class PublishingRedactorTests
     [Fact]
     public void Redact_CredentialPairWithColon_RemovesValue()
     {
-        string result = PublishingRedactor.Redact($"client_secret: {FakeSecret} was rejected");
+        string result = PublishingRedactor.Redact($"client_secret: {FakeSecret}\nwas rejected");
 
         Assert.DoesNotContain(FakeSecret, result, StringComparison.Ordinal);
         Assert.Contains("was rejected", result, StringComparison.Ordinal);
@@ -89,7 +89,7 @@ public sealed class PublishingRedactorTests
     [InlineData("\"Authorization\": ")]
     public void Redact_AuthorizationHeader_IsRemoved(string prefix)
     {
-        string result = PublishingRedactor.Redact(prefix + FakeSecret + " end");
+        string result = PublishingRedactor.Redact(prefix + FakeSecret + "\nend");
 
         Assert.DoesNotContain(FakeSecret, result, StringComparison.Ordinal);
         Assert.Contains("end", result, StringComparison.Ordinal);
@@ -222,6 +222,193 @@ public sealed class PublishingRedactorTests
     public void Redact_AlreadyRedactedText_IsStable()
     {
         string once = PublishingRedactor.Redact($"https://h.example.com/p?access_token={FakeSecret} Bearer {FakeSecret}");
+
+        Assert.Equal(once, PublishingRedactor.Redact(once));
+    }
+
+    [Theory]
+    [InlineData("{\"authorization\":\"Basic dXNlcjpwYXNz\"}")]
+    [InlineData("{\"Authorization\": \"Token abc123fake\"}")]
+    [InlineData("{\"AUTHORIZATION\" : \"Negotiate abc123fake\"}")]
+    [InlineData("{\\\"authorization\\\":\\\"Digest abc123fake\\\"}")]
+    [InlineData("Authorization: Hmac abc123fake")]
+    [InlineData("Proxy-Authorization: Basic abc123fake")]
+    public void Redact_AuthorizationWithAnyScheme_RemovesCredentialParts(string raw)
+    {
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain("abc123fake", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("dXNlcjpwYXNz", result, StringComparison.Ordinal);
+        Assert.Contains(PublishingRedactor.RedactionMarker, result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{\\\"access_token\\\":\\\"abcd1234\\\"}", "abcd1234")]
+    [InlineData("{\\\"access_token\\\":\\\"abcd1234\\\",\\\"ok\\\":true}", "abcd1234")]
+    [InlineData("access_token%3Dabcd1234", "abcd1234")]
+    [InlineData("access_token%3Aabcd1234", "abcd1234")]
+    [InlineData("x?access_token%3dabcd1234%26ok%3D1", "abcd1234")]
+    [InlineData("access_token = abcd1234", "abcd1234")]
+    [InlineData("access_token\t:\tabcd1234", "abcd1234")]
+    [InlineData("{\"access_token\" : \"has \\\" quote tail\"}", "quote tail")]
+    [InlineData("{\"access_token\":\"a\\\\\\\"b tail\"}", "tail")]
+    [InlineData("{'access_token': 'has space tail'}", "tail")]
+    public void Redact_EncodedOrSpacedCredentialPairs_LeavesNoTail(string raw, string secretPart)
+    {
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain(secretPart, result, StringComparison.Ordinal);
+        Assert.Contains(PublishingRedactor.RedactionMarker, result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("key=abc123")]
+    [InlineData("API_KEY=abc123")]
+    [InlineData("apikey: abc123")]
+    [InlineData("x-api-key: abc123")]
+    [InlineData("pwd=abc123")]
+    [InlineData("passphrase=abc123")]
+    [InlineData("passwd=abc123")]
+    [InlineData("session=abc123")]
+    [InlineData("sessionid=abc123")]
+    [InlineData("session_id=abc123")]
+    [InlineData("sid=abc123")]
+    [InlineData("auth=abc123")]
+    [InlineData("private_key=abc123")]
+    public void Redact_ExtendedCredentialNames_RemoveValue(string raw)
+    {
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain("abc123", result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("password is abc123 today")]
+    [InlineData("The Password was abc123 today")]
+    [InlineData("passphrase is \"abc123\" today")]
+    [InlineData("api key is abc123 today")]
+    public void Redact_ProsePasswordForm_RemovesValueOnly(string raw)
+    {
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain("abc123", result, StringComparison.Ordinal);
+        Assert.Contains("today", result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("error_code=190 returned")]
+    [InlineData("monkey=banana in the keyboard")]
+    [InlineData("keyboard=qwerty")]
+    [InlineData("author=fake.name")]
+    [InlineData("hockey: great sessions today")]
+    [InlineData("the key to success")]
+    [InlineData("Authentication failed for the account")]
+    public void Redact_HarmlessWordsContainingCredentialFragments_AreKept(string raw)
+    {
+        Assert.Equal(raw, PublishingRedactor.Redact(raw));
+    }
+
+    [Fact]
+    public void Redact_PasswordWordWithoutValueFollowingIs_RemovesOnlyTheNextWord()
+    {
+        // Accepted loss: the prose rule cannot tell a password from an ordinary word after "is".
+        Assert.Equal("the password=[redacted]", PublishingRedactor.Redact("the password is required"));
+    }
+
+    [Fact]
+    public void Redact_UnquotedMultiWordValueAfterColon_RemovesWholeValueToEndOfLine()
+    {
+        string result = PublishingRedactor.Redact("refresh_token: a b\nnext line");
+
+        Assert.Equal("refresh_token=[redacted]\nnext line", result);
+    }
+
+    [Fact]
+    public void Redact_UnquotedMultiWordValueAfterEquals_StopsAtDelimiter()
+    {
+        string result = PublishingRedactor.Redact("client_secret=a b c&fields=id");
+
+        Assert.Equal("client_secret=[redacted]&fields=id", result);
+    }
+
+    [Fact]
+    public void Redact_Alphanumeric200000Characters_DoesNotThrowAndIsBounded()
+    {
+        string raw = "access_token=PLANTEDONE " + new string('a', 200_000);
+
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain("PLANTEDONE", result, StringComparison.Ordinal);
+        Assert.NotEmpty(result);
+        Assert.True(result.Length <= PublishingRedactor.MaximumLength);
+    }
+
+    [Fact]
+    public void Redact_HundredThousandRepeatsOfDashedUnit_DoesNotThrowAndIsBounded()
+    {
+        string raw = "client_secret: PLANTEDTWO\n" + string.Concat(Enumerable.Repeat("a-", 100_000));
+
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain("PLANTEDTWO", result, StringComparison.Ordinal);
+        Assert.NotEmpty(result);
+        Assert.True(result.Length <= PublishingRedactor.MaximumLength);
+    }
+
+    [Theory]
+    [InlineData("word ")]
+    [InlineData("a@b ")]
+    [InlineData("token=x ")]
+    [InlineData("https://h.example.com/p?q=1 ")]
+    [InlineData("a-")]
+    [InlineData("\"")]
+    [InlineData("\\\"")]
+    public void Redact_LargeRepeatedPattern_DoesNotThrow(string unit)
+    {
+        string raw = string.Concat(Enumerable.Repeat(unit, 40_000));
+
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.NotEmpty(result);
+        Assert.True(result.Length <= PublishingRedactor.MaximumLength);
+    }
+
+    [Fact]
+    public void Redact_SecretStraddlingInputBound_LeavesNoFragmentOfIt()
+    {
+        string raw = new string('x', PublishingRedactor.MaximumInputLength - 10) + " EAA" + new string('b', 40);
+
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.DoesNotContain("EAA", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("bbbb", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_TruncationInsideMarker_DoesNotLeaveBrokenMarker()
+    {
+        // Short words keep the text below the opaque-string threshold; a marker ends up across the length limit.
+        string filler = string.Concat(Enumerable.Repeat("ab ", (PublishingRedactor.MaximumLength - 8) / 3));
+        string raw = filler + "token=" + new string('z', 10) + " tail";
+
+        string result = PublishingRedactor.Redact(raw);
+
+        Assert.True(result.Length <= PublishingRedactor.MaximumLength);
+        Assert.DoesNotContain("zz", result, StringComparison.Ordinal);
+        int open = result.LastIndexOf('[');
+        if (open >= 0)
+        {
+            Assert.True(
+                result[open..].StartsWith(PublishingRedactor.RedactionMarker, StringComparison.Ordinal),
+                "a partial marker was left at the end");
+        }
+    }
+
+    [Fact]
+    public void Redact_ChainedRedaction_IsStableForNewShapes()
+    {
+        string once = PublishingRedactor.Redact(
+            "{\"authorization\":\"Basic abc123fake\"} access_token%3Dabcd1234 password is abc123 refresh_token: a b");
 
         Assert.Equal(once, PublishingRedactor.Redact(once));
     }

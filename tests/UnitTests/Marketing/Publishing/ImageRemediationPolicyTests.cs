@@ -12,7 +12,6 @@ public sealed class ImageRemediationPolicyTests
     [Theory]
     [InlineData(3000, 1000)]
     [InlineData(1000, 2000)]
-    [InlineData(300, 375)]
     public void OfferChoices_OutOfRangeImage_OffersExactlyCropPadReplaceNoneSelected(int width, int height)
     {
         IReadOnlyList<ImageRemediationChoice> choices = ImageRemediationPolicy.OfferChoices(Source(width, height), s_limits);

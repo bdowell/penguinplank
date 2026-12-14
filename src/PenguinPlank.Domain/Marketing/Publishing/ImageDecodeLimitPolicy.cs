@@ -35,7 +35,7 @@ public static class ImageDecodeLimitPolicy
         }
 
         // pixels * BytesPerPixel > MaximumDecodedBytes, rearranged so it cannot overflow.
-        if (limits.BytesPerPixel > 0 && pixels > limits.MaximumDecodedBytes / limits.BytesPerPixel)
+        if (pixels > limits.MaximumDecodedBytes / limits.BytesPerPixel)
         {
             violations.Add(new ImageViolation(
                 ImageLimit.DecodedBytes,

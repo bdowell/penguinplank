@@ -30,7 +30,7 @@ public class GatewayFailureScrubbingPropertyTests
             s_genSecret,
             s_genSecret,
             s_genSecret,
-            Gen.Int[0, 7],
+            Gen.Int[0, 8],
             Gen.Int[0, 2],
             Gen.OneOfConst(
                 HttpStatusCode.BadRequest,
@@ -57,6 +57,7 @@ public class GatewayFailureScrubbingPropertyTests
                     4 => new TimeoutException(message, inner),
                     5 => new TaskCanceledException(message, inner),
                     6 => new OperationCanceledException(message, inner),
+                    7 => new TaskCanceledException(message, new TimeoutException(message, inner)),
                     _ => new ArgumentException(message, inner),
                 };
                 primary.Data["RequestUrl"] = urlSecret;

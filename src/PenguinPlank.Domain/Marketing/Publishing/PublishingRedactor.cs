@@ -5,16 +5,43 @@ namespace PenguinPlank.Domain.Marketing.Publishing;
 /// <summary>
 /// Pure function producing text that is safe for audit, log, exception and diagnostic output
 /// (requirements 3.9, 3.10, 4.6 and 4.7). It extends the behavior of the sync error redactor:
-/// it reduces URLs to scheme and host, removes authorization headers and bearer values, removes
-/// credential key/value pairs (including <c>access_token</c>, <c>input_token</c>,
-/// <c>fb_exchange_token</c>, <c>client_secret</c> and <c>code</c>), removes strings that start
-/// <c>EAA</c> or <c>IG</c> followed by 20 or more characters, removes email addresses and long
-/// opaque strings, and bounds the length.
+/// it reduces URLs to scheme and host, removes credential key/value pairs, removes bearer values,
+/// removes strings that start <c>EAA</c> or <c>IG</c> followed by 20 or more characters, removes
+/// email addresses and long opaque strings, and bounds the length.
+/// <para>
+/// Credential names (matched case-insensitively, also as the tail or head of a compound name such
+/// as <c>x-api-key</c> or <c>session_id</c>): anything containing <c>token</c>, <c>secret</c>,
+/// <c>password</c>, <c>passwd</c>, <c>api key</c>, <c>credential</c>, <c>signature</c>, <c>proof</c>
+/// or <c>authorization</c>; and the whole names <c>code</c>, <c>sig</c>, <c>sid</c>, <c>key</c>,
+/// <c>apikey</c>, <c>pwd</c>, <c>passphrase</c>, <c>session</c>, <c>sessionid</c> and <c>auth</c>.
+/// The short words match only as a whole name (or a compound joined by <c>_</c> or <c>-</c>), so
+/// <c>error_code=190</c>, <c>monkey=1</c>, <c>keyboard=1</c> and <c>author=x</c> are kept.
+/// </para>
+/// <para>
+/// Value rule: after a credential name, an optional closing quote (plain or backslash-escaped), spaces
+/// or tabs, a separator (<c>:</c>, <c>=</c>, <c>%3A</c> or <c>%3D</c>) and spaces or tabs, the value is
+/// removed. A quoted value (<c>"..."</c>, <c>\"...\"</c> or <c>'...'</c>) is removed up to its closing
+/// quote, honoring backslash escapes. An unquoted value is removed up to the end of the line or the next
+/// delimiter (<c>&amp;</c>, <c>%26</c>, <c>,</c>, <c>;</c>, a quote or <c>}</c>), so a multi-word value such as
+/// <c>refresh_token: a b</c> is removed whole. This also removes harmless words that follow a
+/// <c>code</c> or <c>key</c> name on the same line; that loss is accepted in favor of not leaking.
+/// The prose form <c>password is x</c> (also <c>passphrase</c>, <c>passwd</c>, <c>pwd</c>, <c>secret</c>,
+/// <c>api key</c>; <c>is</c> or <c>was</c>) removes the one value word after it.
+/// </para>
+/// <para>
+/// Safety: the input is bounded before any pattern runs (see <see cref="MaximumInputLength"/>), the
+/// patterns use bounded quantifiers, atomic groups and boundary look-behinds so matching is linear, and
+/// a <see cref="RegexMatchTimeoutException"/> yields <see cref="RedactionFailedMessage"/> rather than the
+/// raw text. The method never throws for any string input.
+/// </para>
 /// </summary>
 public static partial class PublishingRedactor
 {
     /// <summary>The maximum length of a redacted message.</summary>
     public const int MaximumLength = 2000;
+
+    /// <summary>The longest input prefix examined; longer input is cut (at a word boundary when one is near) before matching.</summary>
+    public const int MaximumInputLength = 4 * MaximumLength;
 
     /// <summary>The text substituted for removed content.</summary>
     public const string RedactionMarker = "[redacted]";
@@ -22,11 +49,38 @@ public static partial class PublishingRedactor
     /// <summary>The text returned when no detail is supplied.</summary>
     public const string UnknownError = "Unknown error.";
 
+    /// <summary>The fixed text returned when redaction itself cannot complete; it never contains the raw text.</summary>
+    public const string RedactionFailedMessage = "Error details withheld because they could not be safely redacted.";
+
     private const int RegexTimeoutMilliseconds = 250;
+
+    // When the input is cut, the trailing partial token is dropped if whitespace occurs within this many characters.
+    private const int PartialTokenWindow = 256;
+
+    private const string NameBoundary = @"(?<![A-Za-z0-9_\-])";
+
+    private const string CredentialName =
+        @"(?<name>[A-Za-z0-9_\-]{0,60}?(?:token|secret|password|passwd|api[_\-]?key|credential|signature|proof|authorization)[A-Za-z0-9_\-]{0,60}"
+        + @"|(?:[A-Za-z0-9]{1,30}[_\-]){0,5}(?:apikey|key|pwd|passphrase|sessionid|session|auth|sid)(?:[_\-][A-Za-z0-9]{1,30}){0,5}"
+        + @"|code|sig)";
+
+    // Optional closing quote of the name (plain, backslash-escaped or percent-encoded), then the separator.
+    private const string Separator =
+        @"(?:\\?[""']|%22)?[ \t]{0,20}(?:[:=]|%3[AaDd])[ \t]{0,20}";
+
+    private const string CredentialValue =
+        @"(?:\[redacted\]"
+        + @"|""(?>[^""\\]+|\\[\s\S])*"""
+        + @"|\\""(?>[^\\]+|\\(?!""))*\\"""
+        + @"|'(?>[^'\\]+|\\[\s\S])*'"
+        + @"|(?:\\?[""'])?(?:(?!%26)[^\r\n&,;""'}])+)";
 
     /// <summary>Redacts raw text that may carry credentials, URLs or personal data.</summary>
     /// <param name="rawText">The raw text, such as an exception message or a platform body.</param>
-    /// <returns>A non-empty redacted string of at most <see cref="MaximumLength"/> characters.</returns>
+    /// <returns>
+    /// A non-empty redacted string of at most <see cref="MaximumLength"/> characters. Never throws; if a
+    /// pattern times out the fixed <see cref="RedactionFailedMessage"/> is returned.
+    /// </returns>
     public static string Redact(string? rawText)
     {
         if (string.IsNullOrWhiteSpace(rawText))
@@ -34,17 +88,79 @@ public static partial class PublishingRedactor
             return UnknownError;
         }
 
-        string redacted = UrlPattern().Replace(rawText, ReduceUrl);
-        redacted = AuthorizationHeaderPattern().Replace(redacted, "Authorization: " + RedactionMarker);
-        redacted = CookieHeaderPattern().Replace(redacted, "${name}: " + RedactionMarker);
-        redacted = BearerPattern().Replace(redacted, "Bearer " + RedactionMarker);
-        redacted = CredentialPairPattern().Replace(redacted, "${name}=" + RedactionMarker);
-        redacted = PlatformTokenPattern().Replace(redacted, RedactionMarker);
-        redacted = EmailPattern().Replace(redacted, RedactionMarker);
-        redacted = OpaqueStringPattern().Replace(redacted, RedactionMarker);
-        redacted = redacted.Trim();
+        try
+        {
+            string redacted = BoundInput(rawText);
+            redacted = UrlPattern().Replace(redacted, ReduceUrl);
+            redacted = CookieHeaderPattern().Replace(redacted, "${name}: " + RedactionMarker);
+            redacted = BearerPattern().Replace(redacted, "Bearer " + RedactionMarker);
+            redacted = CredentialPairPattern().Replace(redacted, "${name}=" + RedactionMarker);
+            redacted = ProsePasswordPattern().Replace(redacted, "${name}=" + RedactionMarker);
+            redacted = PlatformTokenPattern().Replace(redacted, RedactionMarker);
+            redacted = EmailPattern().Replace(redacted, RedactionMarker);
+            redacted = OpaqueStringPattern().Replace(redacted, RedactionMarker);
+            redacted = Truncate(redacted.Trim());
 
-        return redacted.Length <= MaximumLength ? redacted : redacted[..MaximumLength];
+            return redacted.Length == 0 ? UnknownError : redacted;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return RedactionFailedMessage;
+        }
+    }
+
+    /// <summary>Cuts the input to <see cref="MaximumInputLength"/> before matching, dropping a trailing partial token.</summary>
+    private static string BoundInput(string rawText)
+    {
+        if (rawText.Length <= MaximumInputLength)
+        {
+            return rawText;
+        }
+
+        int end = MaximumInputLength;
+        if (char.IsHighSurrogate(rawText[end - 1]))
+        {
+            end--;
+        }
+
+        if (!char.IsWhiteSpace(rawText[end]))
+        {
+            for (int index = end - 1; index >= end - PartialTokenWindow; index--)
+            {
+                if (char.IsWhiteSpace(rawText[index]))
+                {
+                    end = index;
+                    break;
+                }
+            }
+        }
+
+        return rawText[..end];
+    }
+
+    /// <summary>Truncates already-redacted text without splitting a surrogate pair or leaving part of the marker.</summary>
+    private static string Truncate(string redacted)
+    {
+        if (redacted.Length <= MaximumLength)
+        {
+            return redacted;
+        }
+
+        int end = MaximumLength;
+        if (char.IsHighSurrogate(redacted[end - 1]))
+        {
+            end--;
+        }
+
+        int open = redacted.LastIndexOf('[', end - 1);
+        if (open >= 0
+            && end - open < RedactionMarker.Length
+            && redacted.AsSpan(open, end - open).SequenceEqual(RedactionMarker.AsSpan(0, end - open)))
+        {
+            end = open;
+        }
+
+        return redacted[..end];
     }
 
     /// <summary>Reduces a matched URL to its scheme and host, dropping user info, port, path, query and fragment.</summary>
@@ -61,16 +177,10 @@ public static partial class PublishingRedactor
     }
 
     [GeneratedRegex(
-        @"(?<scheme>[A-Za-z][A-Za-z0-9+.\-]*)://(?<authority>[^\s/?#""'<>\\]*)[^\s""'<>]*",
+        @"(?<![A-Za-z0-9+.\-])(?<scheme>[A-Za-z][A-Za-z0-9+.\-]{0,30})://(?<authority>[^\s/?#""'<>\\]*)[^\s""'<>]*",
         RegexOptions.CultureInvariant,
         RegexTimeoutMilliseconds)]
     private static partial Regex UrlPattern();
-
-    [GeneratedRegex(
-        @"\bauthorization[""']?\s*[:=]\s*(?:(?:bearer|basic|token|digest)\s+)?[^\s&,;""']+",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        RegexTimeoutMilliseconds)]
-    private static partial Regex AuthorizationHeaderPattern();
 
     [GeneratedRegex(
         @"\b(?<name>(?:set-)?cookie)[""']?\s*:\s*[^\r\n]*",
@@ -82,15 +192,26 @@ public static partial class PublishingRedactor
     private static partial Regex BearerPattern();
 
     [GeneratedRegex(
-        @"\b(?<name>[A-Za-z0-9_\-]*(?:token|secret|password|passwd|api[_\-]?key|credential|signature|proof)[A-Za-z0-9_\-]*|code|sig)[""']?\s*[:=]\s*(?:""[^""]*""|'[^']*'|[^\s&,;""']+)",
+        NameBoundary + CredentialName + Separator + CredentialValue,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RegexTimeoutMilliseconds)]
     private static partial Regex CredentialPairPattern();
 
+    [GeneratedRegex(
+        NameBoundary
+        + @"(?<name>password|passphrase|passwd|pwd|secret|api[ _\-]?key)[ \t]{1,5}(?:is|was)[ \t]{1,5}"
+        + @"(?:""[^""\r\n]{0,500}""|'[^'\r\n]{0,500}'|[^\s,;&""']{1,500})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RegexTimeoutMilliseconds)]
+    private static partial Regex ProsePasswordPattern();
+
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:EAA|IG)[A-Za-z0-9_\-]{20,}", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex PlatformTokenPattern();
 
-    [GeneratedRegex(@"[\w.+-]+@[\w-]+(\.[\w-]+)+", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    [GeneratedRegex(
+        @"(?<![\w.+-])[\w.+-]{1,200}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,10}",
+        RegexOptions.CultureInvariant,
+        RegexTimeoutMilliseconds)]
     private static partial Regex EmailPattern();
 
     [GeneratedRegex(@"[A-Za-z0-9_\-+/=]{32,}", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]

@@ -37,11 +37,70 @@ public sealed class GatewayFailureScrubberTests
     }
 
     [Fact]
-    public void ToFailure_TaskCanceledException_ReturnsTimedOut()
+    public void ToFailure_TaskCanceledExceptionWithTimeoutInner_ReturnsTimedOut()
     {
-        var exception = new TaskCanceledException(s_leakyMessage);
+        var exception = new TaskCanceledException(s_leakyMessage, new TimeoutException(s_leakyMessage));
 
         Assert.Equal(GatewayFailureScrubber.TimedOutMessage, GatewayFailureScrubber.ToFailure(exception));
+    }
+
+    [Fact]
+    public void ToFailure_TaskCanceledExceptionWithoutTimeoutInner_ReturnsCanceled()
+    {
+        var plain = new TaskCanceledException(s_leakyMessage);
+        var otherInner = new TaskCanceledException(s_leakyMessage, new InvalidOperationException(s_leakyMessage));
+
+        Assert.Equal(GatewayFailureScrubber.CanceledMessage, GatewayFailureScrubber.ToFailure(plain));
+        Assert.Equal(GatewayFailureScrubber.CanceledMessage, GatewayFailureScrubber.ToFailure(otherInner));
+    }
+
+    [Fact]
+    public async Task ToFailure_CallerCancelledHttpCall_ReturnsCanceledAsync()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        using var client = new HttpClient(new NeverRespondingHandler());
+        Exception? caught = null;
+
+        try
+        {
+            await client.GetAsync(new Uri("https://example.invalid/"), cancellation.Token);
+        }
+        catch (OperationCanceledException exception)
+        {
+            caught = exception;
+        }
+
+        Assert.NotNull(caught);
+        Assert.Equal(GatewayFailureScrubber.CanceledMessage, GatewayFailureScrubber.ToFailure(caught));
+    }
+
+    [Fact]
+    public async Task ToFailure_HttpClientTimeout_ReturnsTimedOutAsync()
+    {
+        using var client = new HttpClient(new NeverRespondingHandler()) { Timeout = TimeSpan.FromMilliseconds(50) };
+        Exception? caught = null;
+
+        try
+        {
+            await client.GetAsync(new Uri("https://example.invalid/"));
+        }
+        catch (OperationCanceledException exception)
+        {
+            caught = exception;
+        }
+
+        Assert.NotNull(caught);
+        Assert.Equal(GatewayFailureScrubber.TimedOutMessage, GatewayFailureScrubber.ToFailure(caught));
+    }
+
+    private sealed class NeverRespondingHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage();
+        }
     }
 
     [Fact]
