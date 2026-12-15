@@ -39,8 +39,8 @@ public sealed class RuntimePrincipalGrantsTests
     [Fact]
     public async Task RuntimePrincipalScript_AppendOnlyTables_AllowsInsertAndSelectButRefusesUpdateAndDeleteAsync()
     {
-        string loginName = $"pp_test_{Guid.NewGuid():N}"[..28];
-        string password = $"Pp!{Guid.NewGuid():N}aA1";
+        string loginName = TestLogins.NewName();
+        string password = TestLogins.NewPassword();
         string databaseName = new SqlConnectionStringBuilder(_fixture.ConnectionString).InitialCatalog;
         Guid seededProfileId = Guid.NewGuid();
         Guid seededVersionId = Guid.NewGuid();
@@ -81,7 +81,7 @@ public sealed class RuntimePrincipalGrantsTests
         }
         finally
         {
-            await ExecuteAsync(admin, $"IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];");
+            await TestLogins.DropAsync(loginName);
         }
     }
 

@@ -137,6 +137,22 @@ public sealed class PublishingMigrationTests : IAsyncLifetime
         Assert.Equal(1, await TotalNewRowsAsync());
         Assert.Equal(1, await _db.ScalarAsync<int>("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId = @id", new SqlParameter("@id", PublishingMigration)));
     }
+    [Fact]
+    public async Task DownScript_RunManuallyWithARowPresent_RollsBackAndLeavesNoOpenTransactionAsync()
+    {
+        await using PenguinPlankDbContext context = _db.CreateContext();
+        await context.GetService<IMigrator>().MigrateAsync(PublishingMigration);
+        await _db.InsertAsync("PreparedImages", PublishingDb.ImageRow());
+        List<string> applied = await ObjectsAsync();
+        string script = await File.ReadAllTextAsync(Path.Combine(SqlScriptRunner.FindRepositoryRoot(), "docs", "social-publishing-migration-down.sql"));
+        await using SqlConnection session = await _db.OpenAsync();
+        SqlException exception = await Assert.ThrowsAsync<SqlException>(() => SqlScriptRunner.ExecuteScriptAsync(session, script));
+        Assert.Contains(exception.Errors.Cast<SqlError>(), error => error.Number == 50020);
+        Assert.Equal(0, await PublishingDb.ExecuteScalarAsync<int>(session, "SELECT @@TRANCOUNT"));
+        Assert.Equal(applied, await ObjectsAsync());
+        Assert.Equal(1, await _db.ScalarAsync<int>("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId = @id", new SqlParameter("@id", PublishingMigration)));
+        Assert.Equal(1, await TotalNewRowsAsync());
+    }
     public static TheoryData<string> NewTableNames() => [.. PublishingSchemaTests.NewTables];
     internal const string NewTableList = "'PreparedImages','MetaConnections','PublishApprovals','PublishJobs','PublishAttempts','PublishEvidence','DeliveryLinks','PublishAuditEntries'";
     private const string ExistingSchemaSql =

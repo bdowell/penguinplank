@@ -26,8 +26,8 @@ public sealed class PublishingHardeningScriptTests
     [Fact]
     public async Task HardeningScript_RunTwice_RuntimeKeepsInsertSelectAndUpdateButCannotDeleteOrRewriteAuditAsync()
     {
-        string loginName = $"pp_test_{Guid.NewGuid():N}"[..28];
-        string password = $"Pp!{Guid.NewGuid():N}aA1";
+        string loginName = TestLogins.NewName();
+        string password = TestLogins.NewPassword();
         string databaseName = new SqlConnectionStringBuilder(_fixture.ConnectionString).InitialCatalog;
         ApprovedGraph graph = await _db.InsertApprovedGraphAsync();
         Dictionary<string, object?> audit = PublishingDb.AuditRow(graph.ApprovalId, graph.JobId);
@@ -61,8 +61,14 @@ public sealed class PublishingHardeningScriptTests
         }
         finally
         {
-            await PublishingDb.ExecuteAsync(admin, null, $"IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];");
-            await _db.ExecuteAsync("DELETE FROM MetaConnections WHERE Id = @id", new SqlParameter("@id", (Guid)connection["Id"]!));
+            try
+            {
+                await TestLogins.DropAsync(loginName);
+            }
+            finally
+            {
+                await _db.ExecuteAsync("DELETE FROM MetaConnections WHERE Id = @id", new SqlParameter("@id", (Guid)connection["Id"]!));
+            }
         }
     }
     [Fact]

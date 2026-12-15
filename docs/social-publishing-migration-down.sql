@@ -1,5 +1,5 @@
 BEGIN TRANSACTION;
-IF EXISTS (SELECT 1 FROM [dbo].[PublishApprovals]) OR EXISTS (SELECT 1 FROM [dbo].[PublishJobs]) OR EXISTS (SELECT 1 FROM [dbo].[PublishAttempts]) OR EXISTS (SELECT 1 FROM [dbo].[PublishEvidence]) OR EXISTS (SELECT 1 FROM [dbo].[PublishAuditEntries]) OR EXISTS (SELECT 1 FROM [dbo].[DeliveryLinks]) OR EXISTS (SELECT 1 FROM [dbo].[PreparedImages]) OR EXISTS (SELECT 1 FROM [dbo].[MetaConnections]) THROW 50020, N'AddSocialPublishing cannot be reversed while publishing data exists. Restore from backup instead.', 1;
+SET XACT_ABORT ON; IF EXISTS (SELECT 1 FROM [dbo].[PublishApprovals]) OR EXISTS (SELECT 1 FROM [dbo].[PublishJobs]) OR EXISTS (SELECT 1 FROM [dbo].[PublishAttempts]) OR EXISTS (SELECT 1 FROM [dbo].[PublishEvidence]) OR EXISTS (SELECT 1 FROM [dbo].[PublishAuditEntries]) OR EXISTS (SELECT 1 FROM [dbo].[DeliveryLinks]) OR EXISTS (SELECT 1 FROM [dbo].[PreparedImages]) OR EXISTS (SELECT 1 FROM [dbo].[MetaConnections]) THROW 50020, N'AddSocialPublishing cannot be reversed while publishing data exists. Restore from backup instead.', 1;
 
 DROP TRIGGER IF EXISTS [dbo].[TR_PublishAuditEntries_AppendOnly];
 
@@ -48,3 +48,4 @@ WHERE [MigrationId] = N'20261215170323_AddSocialPublishing';
 
 COMMIT;
 GO
+

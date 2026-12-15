@@ -280,15 +280,23 @@ BEGIN
         THROW 50010, N''PublishApprovals: the key cannot change.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
                WHERE NOT EXISTS (
-                   SELECT i.DraftId, i.Platform, i.Caption, i.PreparedImageId, i.PreparedImageSha256, i.PlannedAtUtc, i.PlannedLocalDateTime,
-                          i.SchedulingZoneId, i.FallbackOccurrence, i.PostIntent, i.ImageRemediationKind, i.ImageRemediationParameters,
-                          i.ImageConfirmedAtUtc, i.SourceType, i.SourceId, i.AcknowledgedWarningCodes, i.ContentHash,
-                          i.InvalidationFingerprint, i.CreatedBy, i.CreatedAtUtc
+                   SELECT i.DraftId, CAST(i.Platform AS varbinary(max)), CAST(i.Caption AS varbinary(max)), i.PreparedImageId,
+                          CAST(i.PreparedImageSha256 AS varbinary(max)), i.PlannedAtUtc, i.PlannedLocalDateTime,
+                          CAST(i.SchedulingZoneId AS varbinary(max)), CAST(i.FallbackOccurrence AS varbinary(max)),
+                          CAST(i.PostIntent AS varbinary(max)), CAST(i.ImageRemediationKind AS varbinary(max)),
+                          CAST(i.ImageRemediationParameters AS varbinary(max)), i.ImageConfirmedAtUtc,
+                          CAST(i.SourceType AS varbinary(max)), i.SourceId, CAST(i.AcknowledgedWarningCodes AS varbinary(max)),
+                          CAST(i.ContentHash AS varbinary(max)), CAST(i.InvalidationFingerprint AS varbinary(max)),
+                          i.CreatedBy, i.CreatedAtUtc
                    INTERSECT
-                   SELECT d.DraftId, d.Platform, d.Caption, d.PreparedImageId, d.PreparedImageSha256, d.PlannedAtUtc, d.PlannedLocalDateTime,
-                          d.SchedulingZoneId, d.FallbackOccurrence, d.PostIntent, d.ImageRemediationKind, d.ImageRemediationParameters,
-                          d.ImageConfirmedAtUtc, d.SourceType, d.SourceId, d.AcknowledgedWarningCodes, d.ContentHash,
-                          d.InvalidationFingerprint, d.CreatedBy, d.CreatedAtUtc))
+                   SELECT d.DraftId, CAST(d.Platform AS varbinary(max)), CAST(d.Caption AS varbinary(max)), d.PreparedImageId,
+                          CAST(d.PreparedImageSha256 AS varbinary(max)), d.PlannedAtUtc, d.PlannedLocalDateTime,
+                          CAST(d.SchedulingZoneId AS varbinary(max)), CAST(d.FallbackOccurrence AS varbinary(max)),
+                          CAST(d.PostIntent AS varbinary(max)), CAST(d.ImageRemediationKind AS varbinary(max)),
+                          CAST(d.ImageRemediationParameters AS varbinary(max)), d.ImageConfirmedAtUtc,
+                          CAST(d.SourceType AS varbinary(max)), d.SourceId, CAST(d.AcknowledgedWarningCodes AS varbinary(max)),
+                          CAST(d.ContentHash AS varbinary(max)), CAST(d.InvalidationFingerprint AS varbinary(max)),
+                          d.CreatedBy, d.CreatedAtUtc))
         THROW 50010, N''PublishApprovals: immutable columns cannot change.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
                WHERE i.State <> d.State
@@ -297,7 +305,8 @@ BEGIN
         THROW 50011, N''PublishApprovals: this state change is not allowed.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
                WHERE (d.ApprovedAtUtc IS NOT NULL AND (i.ApprovedAtUtc IS NULL OR i.ApprovedAtUtc <> d.ApprovedAtUtc))
-                  OR (d.InvalidatedTrigger IS NOT NULL AND (i.InvalidatedTrigger IS NULL OR i.InvalidatedTrigger <> d.InvalidatedTrigger))
+                  OR (d.InvalidatedTrigger IS NOT NULL AND (i.InvalidatedTrigger IS NULL
+                      OR CAST(i.InvalidatedTrigger AS varbinary(max)) <> CAST(d.InvalidatedTrigger AS varbinary(max))))
                   OR (d.ApprovedAtUtc IS NULL AND i.ApprovedAtUtc IS NOT NULL AND NOT (d.State = N''Pending'' AND i.State = N''Approved'')))
         THROW 50012, N''PublishApprovals: a write-once column changed.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
@@ -345,13 +354,16 @@ BEGIN
     IF (SELECT COUNT(*) FROM inserted) <> (SELECT COUNT(*) FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id)
         THROW 50010, N''PublishAttempts: the key cannot change.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
-               WHERE i.JobId <> d.JobId OR i.Destination <> d.Destination OR i.AttemptNumber <> d.AttemptNumber
+               WHERE i.JobId <> d.JobId OR CAST(i.Destination AS varbinary(max)) <> CAST(d.Destination AS varbinary(max))
+                  OR i.AttemptNumber <> d.AttemptNumber
                   OR i.FencingToken <> d.FencingToken OR i.StartedAtUtc <> d.StartedAtUtc OR i.CreatedAtUtc <> d.CreatedAtUtc)
         THROW 50010, N''PublishAttempts: immutable columns cannot change.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
                WHERE (d.PublishCallStartedAtUtc IS NOT NULL AND (i.PublishCallStartedAtUtc IS NULL OR i.PublishCallStartedAtUtc <> d.PublishCallStartedAtUtc))
-                  OR (d.RemoteContainerId IS NOT NULL AND (i.RemoteContainerId IS NULL OR i.RemoteContainerId <> d.RemoteContainerId))
-                  OR (d.RemotePostId IS NOT NULL AND (i.RemotePostId IS NULL OR i.RemotePostId <> d.RemotePostId)))
+                  OR (d.RemoteContainerId IS NOT NULL AND (i.RemoteContainerId IS NULL
+                      OR CAST(i.RemoteContainerId AS varbinary(max)) <> CAST(d.RemoteContainerId AS varbinary(max))))
+                  OR (d.RemotePostId IS NOT NULL AND (i.RemotePostId IS NULL
+                      OR CAST(i.RemotePostId AS varbinary(max)) <> CAST(d.RemotePostId AS varbinary(max)))))
         THROW 50012, N''PublishAttempts: a write-once column changed.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
                WHERE i.Outcome <> d.Outcome
@@ -362,9 +374,11 @@ BEGIN
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
                WHERE d.Outcome <> N''Pending'' AND i.Outcome = d.Outcome
                  AND NOT EXISTS (
-                     SELECT i.OutcomeRecordedAtUtc, i.CompletedAtUtc, i.DetailRedacted, i.PublishCallStartedAtUtc, i.RemoteContainerId, i.RemotePostId
+                     SELECT i.OutcomeRecordedAtUtc, i.CompletedAtUtc, CAST(i.DetailRedacted AS varbinary(max)), i.PublishCallStartedAtUtc,
+                            CAST(i.RemoteContainerId AS varbinary(max)), CAST(i.RemotePostId AS varbinary(max))
                      INTERSECT
-                     SELECT d.OutcomeRecordedAtUtc, d.CompletedAtUtc, d.DetailRedacted, d.PublishCallStartedAtUtc, d.RemoteContainerId, d.RemotePostId))
+                     SELECT d.OutcomeRecordedAtUtc, d.CompletedAtUtc, CAST(d.DetailRedacted AS varbinary(max)), d.PublishCallStartedAtUtc,
+                            CAST(d.RemoteContainerId AS varbinary(max)), CAST(d.RemotePostId AS varbinary(max))))
         THROW 50011, N''PublishAttempts: a recorded outcome cannot be rewritten.'', 1;
 END');
 
@@ -380,8 +394,11 @@ BEGIN
     IF (SELECT COUNT(*) FROM inserted) <> (SELECT COUNT(*) FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id)
         THROW 50010, N''PreparedImages: the key cannot change.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
-               WHERE i.StorageKey <> d.StorageKey OR i.MimeType <> d.MimeType OR i.SizeBytes <> d.SizeBytes OR i.Width <> d.Width
-                  OR i.Height <> d.Height OR i.Sha256 <> d.Sha256 OR i.SourcePhotoId <> d.SourcePhotoId OR i.CreatedAtUtc <> d.CreatedAtUtc)
+               WHERE CAST(i.StorageKey AS varbinary(max)) <> CAST(d.StorageKey AS varbinary(max))
+                  OR CAST(i.MimeType AS varbinary(max)) <> CAST(d.MimeType AS varbinary(max))
+                  OR i.SizeBytes <> d.SizeBytes OR i.Width <> d.Width OR i.Height <> d.Height
+                  OR CAST(i.Sha256 AS varbinary(max)) <> CAST(d.Sha256 AS varbinary(max))
+                  OR i.SourcePhotoId <> d.SourcePhotoId OR i.CreatedAtUtc <> d.CreatedAtUtc)
         THROW 50010, N''PreparedImages: immutable columns cannot change.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
                WHERE d.PurgedAtUtc IS NOT NULL AND (i.PurgedAtUtc IS NULL OR i.PurgedAtUtc <> d.PurgedAtUtc))
@@ -400,12 +417,15 @@ BEGIN
     IF (SELECT COUNT(*) FROM inserted) <> (SELECT COUNT(*) FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id)
         THROW 50010, N''PublishEvidence: the key cannot change.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
-               WHERE i.ApprovalId <> d.ApprovalId OR i.ImageSha256 <> d.ImageSha256 OR i.ImageWidth <> d.ImageWidth
-                  OR i.ImageHeight <> d.ImageHeight OR i.ImageSizeBytes <> d.ImageSizeBytes OR i.ImageMimeType <> d.ImageMimeType
-                  OR i.ApprovedContentHash <> d.ApprovedContentHash OR i.CreatedAtUtc <> d.CreatedAtUtc)
+               WHERE i.ApprovalId <> d.ApprovalId OR CAST(i.ImageSha256 AS varbinary(max)) <> CAST(d.ImageSha256 AS varbinary(max))
+                  OR i.ImageWidth <> d.ImageWidth OR i.ImageHeight <> d.ImageHeight OR i.ImageSizeBytes <> d.ImageSizeBytes
+                  OR CAST(i.ImageMimeType AS varbinary(max)) <> CAST(d.ImageMimeType AS varbinary(max))
+                  OR CAST(i.ApprovedContentHash AS varbinary(max)) <> CAST(d.ApprovedContentHash AS varbinary(max))
+                  OR i.CreatedAtUtc <> d.CreatedAtUtc)
         THROW 50010, N''PublishEvidence: immutable columns cannot change.'', 1;
     IF EXISTS (SELECT 1 FROM inserted AS i INNER JOIN deleted AS d ON d.Id = i.Id
-               WHERE (d.RemotePublicationId IS NOT NULL AND (i.RemotePublicationId IS NULL OR i.RemotePublicationId <> d.RemotePublicationId))
+               WHERE (d.RemotePublicationId IS NOT NULL AND (i.RemotePublicationId IS NULL
+                      OR CAST(i.RemotePublicationId AS varbinary(max)) <> CAST(d.RemotePublicationId AS varbinary(max))))
                   OR (d.PublishedAtUtc IS NOT NULL AND (i.PublishedAtUtc IS NULL OR i.PublishedAtUtc <> d.PublishedAtUtc)))
         THROW 50012, N''PublishEvidence: the publication fields are write-once.'', 1;
 END');
@@ -427,3 +447,4 @@ VALUES (N'20261215170323_AddSocialPublishing', N'10.0.16');
 
 COMMIT;
 GO
+

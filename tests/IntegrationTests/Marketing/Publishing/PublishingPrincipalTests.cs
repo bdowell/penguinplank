@@ -55,7 +55,7 @@ public sealed class PublishingPrincipalTests
         }
         finally
         {
-            await DropLoginAsync(admin, loginName);
+            await TestLogins.DropAsync(loginName);
         }
     }
     [Fact]
@@ -99,16 +99,14 @@ public sealed class PublishingPrincipalTests
         }
         finally
         {
-            await DropLoginAsync(admin, loginName);
+            await TestLogins.DropAsync(loginName);
         }
         Assert.Equal(objectsBefore, await PublishingMigrationTests.ListObjectsAsync(database.Db));
         Assert.Equal(13, await database.Db.ScalarAsync<int>($"SELECT COUNT(*) FROM sys.triggers WHERE parent_id IN (SELECT object_id FROM sys.tables WHERE name IN ({PublishingMigrationTests.NewTableList})) AND is_disabled = 0"));
         Assert.Equal(0, await database.Db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE name = N'RogueColumn'"));
     }
-    private static string NewLoginName() => $"pp_test_{Guid.NewGuid():N}"[..28];
-    private static string NewPassword() => $"Pp!{Guid.NewGuid():N}aA1";
-    private static async Task DropLoginAsync(SqlConnection admin, string loginName) =>
-        await PublishingDb.ExecuteAsync(admin, null, $"USE [master]; IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];");
+    private static string NewLoginName() => TestLogins.NewName();
+    private static string NewPassword() => TestLogins.NewPassword();
     private static async Task<List<string>> RolesAsync(PublishingDb db, string userName) =>
         [.. (await db.StringsAsync(
             "SELECT r.name FROM sys.database_role_members m JOIN sys.database_principals r ON r.principal_id = m.role_principal_id JOIN sys.database_principals u ON u.principal_id = m.member_principal_id WHERE u.name = @name ORDER BY r.name",
