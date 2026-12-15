@@ -4489,6 +4489,793 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredDeliveryLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApprovalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("IssuedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("PreparedImageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("ServeCount")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovalId")
+                        .HasDatabaseName("IX_DeliveryLinks_ApprovalId");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_DeliveryLinks_ExpiresAtUtc");
+
+                    b.HasIndex("PreparedImageId")
+                        .HasDatabaseName("IX_DeliveryLinks_PreparedImageId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DeliveryLinks_TokenHash");
+
+                    b.ToTable("DeliveryLinks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryLinks_ExpiresAfterIssued", "[ExpiresAtUtc] > [IssuedAtUtc]");
+
+                            t.HasCheckConstraint("CK_DeliveryLinks_RevokedNotBeforeIssued", "[RevokedAtUtc] IS NULL OR [RevokedAtUtc] >= [IssuedAtUtc]");
+
+                            t.HasCheckConstraint("CK_DeliveryLinks_ServeCount", "[ServeCount] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredMetaConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ConnectStateExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("ConnectStateHash")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("DataAccessExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FacebookState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("GrantedScopes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(2000)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("InstagramAccountId")
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("InstagramAccountType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Unknown")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("InstagramAccountTypeConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("InstagramState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("IssuedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("PageId")
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("PagePublishingAuthorizationConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("PageTokenCiphertext")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTimeOffset?>("PageTwoFactorConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("TokenInvalidatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("TokenLastFour")
+                        .HasColumnType("nchar(4)");
+
+                    b.Property<string>("TokenType")
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("UserTokenCiphertext")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("VisibilityStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Unknown")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsCurrent")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MetaConnections_Current")
+                        .HasFilter("[IsCurrent] = 1");
+
+                    b.ToTable("MetaConnections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MetaConnections_CiphertextNotEmpty", "([UserTokenCiphertext] IS NULL OR DATALENGTH([UserTokenCiphertext]) > 0) AND ([PageTokenCiphertext] IS NULL OR DATALENGTH([PageTokenCiphertext]) > 0)");
+
+                            t.HasCheckConstraint("CK_MetaConnections_CiphertextOnlyWhenCurrent", "[IsCurrent] = 1 OR ([UserTokenCiphertext] IS NULL AND [PageTokenCiphertext] IS NULL)");
+
+                            t.HasCheckConstraint("CK_MetaConnections_FacebookState", "[FacebookState] IN ('NotConnected', 'Active', 'NeedsRenewal', 'NeedsAttention')");
+
+                            t.HasCheckConstraint("CK_MetaConnections_GrantedScopes", "[GrantedScopes] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-Za-z0-9_,]%'");
+
+                            t.HasCheckConstraint("CK_MetaConnections_InstagramAccountType", "[InstagramAccountType] IN ('Unknown', 'Business', 'Creator')");
+
+                            t.HasCheckConstraint("CK_MetaConnections_InstagramState", "[InstagramState] IN ('NotConnected', 'Active', 'NeedsRenewal', 'NeedsAttention')");
+
+                            t.HasCheckConstraint("CK_MetaConnections_NotConnectedHasNoCiphertext", "[FacebookState] <> 'NotConnected' OR [InstagramState] <> 'NotConnected' OR ([UserTokenCiphertext] IS NULL AND [PageTokenCiphertext] IS NULL)");
+
+                            t.HasCheckConstraint("CK_MetaConnections_Route", "[Route] IN ('FacebookLogin', 'InstagramLogin')");
+
+                            t.HasCheckConstraint("CK_MetaConnections_TokenLastFour", "[TokenLastFour] IS NULL OR LEN([TokenLastFour]) = 4");
+
+                            t.HasCheckConstraint("CK_MetaConnections_VisibilityStatus", "[VisibilityStatus] IN ('Unknown', 'RoleUsersOnly', 'Public')");
+                        });
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPreparedImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("PurgedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("SourcePhotoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("IX_PreparedImages_Unpurged")
+                        .HasFilter("[PurgedAtUtc] IS NULL");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PreparedImages_StorageKey");
+
+                    b.ToTable("PreparedImages", null, t =>
+                        {
+                            t.HasTrigger("TR_PreparedImages_Guard");
+
+                            t.HasTrigger("TR_PreparedImages_NoDelete");
+
+                            t.HasCheckConstraint("CK_PreparedImages_Height", "[Height] > 0");
+
+                            t.HasCheckConstraint("CK_PreparedImages_MimeType", "[MimeType] = 'image/jpeg'");
+
+                            t.HasCheckConstraint("CK_PreparedImages_Sha256", "LEN([Sha256]) = 64 AND [Sha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%'");
+
+                            t.HasCheckConstraint("CK_PreparedImages_SizeBytes", "[SizeBytes] > 0");
+
+                            t.HasCheckConstraint("CK_PreparedImages_Width", "[Width] > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishApproval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AcknowledgedWarningCodes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(1000)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Caption")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DraftId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FallbackOccurrence")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("ImageConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ImageRemediationKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ImageRemediationParameters")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("InvalidatedTrigger")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("InvalidationFingerprint")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("PlannedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTime>("PlannedLocalDateTime")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("PostIntent")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("PreparedImageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PreparedImageSha256")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SchedulingZoneId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("StateChangedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PreparedImageId")
+                        .HasDatabaseName("IX_PublishApprovals_PreparedImageId");
+
+                    b.HasIndex("DraftId", "Platform")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PublishApprovals_Live")
+                        .HasFilter("[State] IN ('Pending', 'Approved')");
+
+                    b.HasIndex("DraftId", "Platform", "CreatedAtUtc")
+                        .HasDatabaseName("IX_PublishApprovals_DraftId_Platform");
+
+                    b.ToTable("PublishApprovals", null, t =>
+                        {
+                            t.HasTrigger("TR_PublishApprovals_Guard");
+
+                            t.HasTrigger("TR_PublishApprovals_NoDelete");
+
+                            t.HasTrigger("TR_PublishApprovals_NoInsertApproved");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_AcknowledgedWarningCodes", "[AcknowledgedWarningCodes] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-Za-z,]%'");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_ApprovedAtMatchesState", "([State] = 'Pending' AND [ApprovedAtUtc] IS NULL) OR ([State] = 'Approved' AND [ApprovedAtUtc] IS NOT NULL) OR [State] IN ('Invalidated', 'Withdrawn')");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_ContentHash", "LEN([ContentHash]) = 64 AND [ContentHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%'");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_FallbackOccurrence", "[FallbackOccurrence] IN ('First', 'Second')");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_ImageRemediationKind", "[ImageRemediationKind] IN ('Crop', 'Pad', 'Replace')");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_InvalidatedTrigger", "[InvalidatedTrigger] IN ('CaptionEdited', 'PhotosChanged', 'PlannedDateChanged', 'ChannelChanged', 'AvailabilityChanged', 'EventDetailsChanged', 'ProductDetailsChanged', 'StageChanged', 'SourceMissing')");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_InvalidatedTriggerMatchesState", "([State] = 'Invalidated' AND [InvalidatedTrigger] IS NOT NULL) OR ([State] <> 'Invalidated' AND [InvalidatedTrigger] IS NULL)");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_Platform", "[Platform] IN ('Facebook', 'Instagram')");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_PostIntent", "[PostIntent] IN ('Announcement', 'HappeningNow', 'Recap')");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_PreparedImageSha256", "LEN([PreparedImageSha256]) = 64 AND [PreparedImageSha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%'");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_SourceType", "[SourceType] IN ('Event', 'Product', 'Variant', 'Batch')");
+
+                            t.HasCheckConstraint("CK_PublishApprovals_State", "[State] IN ('Pending', 'Approved', 'Invalidated', 'Withdrawn')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("DetailRedacted")
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<long>("FencingToken")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasDefaultValue("Pending")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("OutcomeRecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("PublishCallStartedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RemoteContainerId")
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RemotePostId")
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("StartedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobId")
+                        .HasDatabaseName("IX_PublishAttempts_Outstanding")
+                        .HasFilter("[PublishCallStartedAtUtc] IS NOT NULL AND [OutcomeRecordedAtUtc] IS NULL");
+
+                    b.HasIndex("JobId", "AttemptNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PublishAttempts_JobId_AttemptNumber");
+
+                    b.HasIndex("JobId", "FencingToken")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PublishAttempts_JobId_FencingToken");
+
+                    b.ToTable("PublishAttempts", null, t =>
+                        {
+                            t.HasTrigger("TR_PublishAttempts_Guard");
+
+                            t.HasTrigger("TR_PublishAttempts_NoDelete");
+
+                            t.HasCheckConstraint("CK_PublishAttempts_AttemptNumber", "[AttemptNumber] >= 1");
+
+                            t.HasCheckConstraint("CK_PublishAttempts_CompletedMatchesRecorded", "([CompletedAtUtc] IS NULL AND [OutcomeRecordedAtUtc] IS NULL) OR ([CompletedAtUtc] IS NOT NULL AND [OutcomeRecordedAtUtc] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PublishAttempts_DestinationNotBlank", "LEN(LTRIM(RTRIM([Destination]))) > 0");
+
+                            t.HasCheckConstraint("CK_PublishAttempts_FencingToken", "[FencingToken] > 0");
+
+                            t.HasCheckConstraint("CK_PublishAttempts_Outcome", "[Outcome] IN ('Pending', 'Succeeded', 'TransientFailure', 'RateLimited', 'PlatformRejected', 'TimeoutAfterSend', 'ConnectionLostAfterSend', 'OutcomeUnknown', 'InvalidToken', 'ReconciledNoMatch')");
+
+                            t.HasCheckConstraint("CK_PublishAttempts_OutcomeRecordedMatchesOutcome", "([Outcome] = 'Pending' AND [OutcomeRecordedAtUtc] IS NULL) OR ([Outcome] <> 'Pending' AND [OutcomeRecordedAtUtc] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PublishAttempts_UncertainAfterSendHasCallStart", "[Outcome] NOT IN ('TimeoutAfterSend', 'ConnectionLostAfterSend') OR [PublishCallStartedAtUtc] IS NOT NULL");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishAuditEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("ApprovalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DetailRedacted")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("OwnerAuthorizationRef")
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovalId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_PublishAuditEntries_ApprovalId_OccurredAtUtc");
+
+                    b.HasIndex("JobId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_PublishAuditEntries_JobId_OccurredAtUtc");
+
+                    b.ToTable("PublishAuditEntries", null, t =>
+                        {
+                            t.HasTrigger("TR_PublishAuditEntries_AppendOnly");
+
+                            t.HasCheckConstraint("CK_PublishAuditEntries_ActorType", "[ActorType] IN ('Owner', 'System')");
+
+                            t.HasCheckConstraint("CK_PublishAuditEntries_EventTypeNotBlank", "LEN(LTRIM(RTRIM([EventType]))) > 0");
+
+                            t.HasCheckConstraint("CK_PublishAuditEntries_OwnerHasActor", "[ActorType] <> 'Owner' OR [ActorId] IS NOT NULL");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishEvidence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApprovalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApprovedContentHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("ImageHeight")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ImageMimeType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ImageSha256")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<long>("ImageSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ImageWidth")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("PublishedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RemotePublicationId")
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovalId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PublishEvidence_ApprovalId");
+
+                    b.ToTable("PublishEvidence", null, t =>
+                        {
+                            t.HasTrigger("TR_PublishEvidence_Guard");
+
+                            t.HasTrigger("TR_PublishEvidence_NoDelete");
+
+                            t.HasCheckConstraint("CK_PublishEvidence_ApprovedContentHash", "LEN([ApprovedContentHash]) = 64 AND [ApprovedContentHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%'");
+
+                            t.HasCheckConstraint("CK_PublishEvidence_ImageHeight", "[ImageHeight] > 0");
+
+                            t.HasCheckConstraint("CK_PublishEvidence_ImageMimeType", "[ImageMimeType] = 'image/jpeg'");
+
+                            t.HasCheckConstraint("CK_PublishEvidence_ImageSha256", "LEN([ImageSha256]) = 64 AND [ImageSha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%'");
+
+                            t.HasCheckConstraint("CK_PublishEvidence_ImageSizeBytes", "[ImageSizeBytes] > 0");
+
+                            t.HasCheckConstraint("CK_PublishEvidence_ImageWidth", "[ImageWidth] > 0");
+
+                            t.HasCheckConstraint("CK_PublishEvidence_PublicationPair", "([RemotePublicationId] IS NULL AND [PublishedAtUtc] IS NULL) OR ([RemotePublicationId] IS NOT NULL AND [PublishedAtUtc] IS NOT NULL)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApprovalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ClaimedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ContainerReadyAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CurrentAttemptId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("FailedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("FencingToken")
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<string>("HoldReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("LastErrorRedacted")
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RemoteContainerId")
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RemotePostId")
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RemotePostUrl")
+                        .HasColumnType("nvarchar(2048)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("TerminalAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovalId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PublishJobs_ApprovalId");
+
+                    b.HasIndex("LeaseExpiresAtUtc")
+                        .HasDatabaseName("IX_PublishJobs_LeaseExpiresAtUtc")
+                        .HasFilter("[LeaseExpiresAtUtc] IS NOT NULL");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc")
+                        .HasDatabaseName("IX_PublishJobs_Status_NextAttemptAtUtc");
+
+                    b.ToTable("PublishJobs", null, t =>
+                        {
+                            t.HasTrigger("TR_PublishJobs_Guard");
+
+                            t.HasTrigger("TR_PublishJobs_LeaseAttempt");
+
+                            t.HasTrigger("TR_PublishJobs_NoDelete");
+
+                            t.HasCheckConstraint("CK_PublishJobs_AttemptRequiresToken", "[CurrentAttemptId] IS NULL OR ([FencingToken] > 0 AND [CurrentAttemptId] <> '00000000-0000-0000-0000-000000000000')");
+
+                            t.HasCheckConstraint("CK_PublishJobs_FailedAtMatchesStatus", "([Status] = 'Failed' AND [FailedAtUtc] IS NOT NULL) OR ([Status] <> 'Failed' AND [FailedAtUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_PublishJobs_FencingToken", "[FencingToken] >= 0");
+
+                            t.HasCheckConstraint("CK_PublishJobs_HoldReason", "[HoldReason] IN ('PublishingDisabled', 'ConnectionNeedsRenewal', 'QuotaExhausted', 'QuotaReadFailed', 'MissedPost', 'StaleContent', 'ImageChecksumMismatch', 'ApprovalInvalidated', 'OwnerDisconnected', 'RetriesExhausted')");
+
+                            t.HasCheckConstraint("CK_PublishJobs_HoldReasonMatchesStatus", "([Status] = 'Held' AND [HoldReason] IS NOT NULL) OR ([Status] <> 'Held' AND [HoldReason] IS NULL)");
+
+                            t.HasCheckConstraint("CK_PublishJobs_LeasePair", "([ClaimedAtUtc] IS NULL AND [LeaseExpiresAtUtc] IS NULL) OR ([ClaimedAtUtc] IS NOT NULL AND [LeaseExpiresAtUtc] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PublishJobs_PublishedHasRemoteReference", "[Status] <> 'Published' OR [RemotePostId] IS NOT NULL OR [RemotePostUrl] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_PublishJobs_Status", "[Status] IN ('Scheduled', 'Preparing', 'Publishing', 'Published', 'Failed', 'PublishingOutcomeUnknown', 'Held', 'Cancelled')");
+
+                            t.HasCheckConstraint("CK_PublishJobs_TerminalAtMatchesStatus", "([Status] IN ('Published', 'Cancelled') AND [TerminalAtUtc] IS NOT NULL) OR ([Status] NOT IN ('Published', 'Cancelled') AND [TerminalAtUtc] IS NULL)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
@@ -5177,6 +5964,76 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("VariantId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredDeliveryLink", b =>
+                {
+                    b.HasOne("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishApproval", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPreparedImage", null)
+                        .WithMany()
+                        .HasForeignKey("PreparedImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishApproval", b =>
+                {
+                    b.HasOne("PenguinPlank.Domain.Marketing.SocialDraft", null)
+                        .WithMany()
+                        .HasForeignKey("DraftId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPreparedImage", null)
+                        .WithMany()
+                        .HasForeignKey("PreparedImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishAttempt", b =>
+                {
+                    b.HasOne("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishJob", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishAuditEntry", b =>
+                {
+                    b.HasOne("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishApproval", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishJob", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishEvidence", b =>
+                {
+                    b.HasOne("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishApproval", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishJob", b =>
+                {
+                    b.HasOne("PenguinPlank.Infrastructure.Marketing.Publishing.StoredPublishApproval", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

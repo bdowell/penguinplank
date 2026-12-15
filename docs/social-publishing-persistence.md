@@ -122,7 +122,7 @@ Check: ciphertext columns null when the matching platform state is `NotConnected
 
 Mutable set: `State`, `InvalidatedTrigger`, `StateChangedAtUtc`, `ApprovedAtUtc` (once), `UpdatedAtUtc`, `RowVersion`.
 Indexes: `UX_PublishApprovals_Live` unique on (`DraftId`, `Platform`) where `[State] IN ('Pending','Approved')`; index on `PreparedImageId`.
-Note: `ApprovalContent` (and so `ContentHash`) does not include `PlannedLocalDateTime`, `SchedulingZoneId`, `FallbackOccurrence` or `ImageConfirmedAtUtc`. They are immutable columns not covered by the hash. If the Owner wants them hashed, that is an A2 change, not a B change.
+Note (corrected, erratum E10): `ApprovalContentHasher.Hash` DOES hash `ImageConfirmedAtUtc`. The exact field is `content.Remediation.ConfirmedAtUtc.UtcTicks`, written as the last field of the hash (after the remediation kind and parameters). `ApprovalContent` (and so `ContentHash`) does not include `PlannedLocalDateTime`, `SchedulingZoneId`, `FallbackOccurrence`, `CreatedBy` or the invalidation fingerprint. Those columns are immutable and not covered by the hash. If the Owner wants them hashed, that is an A2 change, not a B change.
 
 **`PublishJobs`** (RV). `PublishStatus`, `HoldReason`, `FencingPolicy`.
 
@@ -221,7 +221,7 @@ Indexes: (`ApprovalId`, `OccurredAtUtc`) per design; add (`JobId`, `OccurredAtUt
 | E7 | `ClaimId` | Present | Duplicates `CurrentAttemptId` | Drop `ClaimId` |
 | E8 | Remediation parameters | JSON | `ImageRemediation.Parameters` is text | `nvarchar(200)` text |
 | E9 | `ApprovedAtUtc` | Not listed | `ApprovalSnapshot.ApprovedAtUtc` | Add write-once column (needed for D3) |
-| E10 | Hash coverage | Local time, zone, fallback, confirmed-at columns | `ApprovalContent` does not hash them | Keep as immutable, unhashed; document |
+| E10 | Hash coverage | Local time, zone, fallback, confirmed-at columns | **Corrected (Owner decision 2026-12-15).** `ApprovalContentHasher` hashes `Remediation.ConfirmedAtUtc.UtcTicks` (stored as `ImageConfirmedAtUtc`), so that column is hashed. `PlannedLocalDateTime`, `SchedulingZoneId`, `FallbackOccurrence`, `CreatedBy` and the fingerprint are not hashed | Keep all of them as immutable columns; `ImageConfirmedAtUtc` is covered by the hash and by the immutability trigger. The numeric values of the integer-hashed enums are pinned by test |
 
 **Post URL (Decided, D1).** Tasks 2.2 and Requirement 12.15 intend a URL derived from `RemotePostId` and the platform. A Facebook post URL can be derived from the post id. An Instagram permalink cannot be derived from the media id through any documented Graph API rule; it comes from the `permalink` field of a read. The planner already stores `FacebookPostUrl` and `InstagramPostUrl` (2048) on `SocialDrafts`, and the design's `PublishJobs` check allows a job to be `Published` with a URL only (manual resolution). **Decided (D1):** keep the nullable `PublishJobs.RemotePostUrl` (design already has it, set by the gateway read or by manual resolution), derive nothing in SQL, and keep URL out of `PublishEvidence` and `PublishAttempts`. The alternative (derive only) saves one column but cannot serve Instagram or manual resolution.
 
@@ -481,3 +481,33 @@ Differences from the earlier design text: the design named `RecordOutcomeAsync`,
 The abstract contract test classes (including the outcome and event pairing theory and `PublishOutcomePairingPropertyTests`) are reusable by the EF harness. The in-memory fault-injection tests (`InMemoryPublishingFaultTests`) and the raw trigger-guard tests (`Database_Raw*`) use hooks only the in-memory harness has, so B3 writes SQL Server versions of both (a failing step inside each composite transaction; raw statements the triggers must refuse). Connect-state storage (`ConnectStateHash` and its expiry) has no B1 port and is owned by task 5.2 [G2-E2].
 
 Nothing in B1 creates a table, a migration, an EF configuration, a package reference, a DI registration or a call to Meta. The B1 tests use fabricated tokens only.
+
+## 13. B2 as implemented (migration `AddSocialPublishing`)
+
+The schema package for review is `docs/social-publishing-schema-review.md` (decisions, per-trigger documentation and evidence). The reviewable SQL is `docs/social-publishing-migration.sql` (Up) and `docs/social-publishing-migration-down.sql` (Down). Nothing in this section is applied to any installation by the pull request.
+
+**Collation.** Every column the Domain compares ordinally uses `Latin1_General_100_BIN2` (case-sensitive, binary): `PublishAttempts.Destination`, every remote id, `PublishJobs.RemotePostUrl`, `PreparedImages.StorageKey`, the hash columns, `SchedulingZoneId`, `PageId`, `InstagramAccountId` and every enum-name column. The database default collation is case-insensitive and is never relied on, so `dest-A` and `DEST-A` are different destinations and a history query keyed on a destination never merges them. A case-variant enum name such as `pending` is rejected by its check constraint. The repository had no earlier collation convention; this is the first.
+
+**Trigger error numbers.** `50001` append-only or never deleted (same number as the ledger triggers), `50010` immutable column changed, `50011` illegal state or outcome change, `50012` write-once column changed, `50013` approval lifecycle (D3), `50014` job lease without a valid attempt of the same job, `50020` the `Down` guard, `50030` (script 04 only) the runtime user does not exist.
+
+**Claim order.** Trigger `TR_PublishJobs_LeaseAttempt` requires the attempt named by `CurrentAttemptId` to exist, for the same job, whenever the job row holds a lease. A claim in the B3 store must therefore insert its attempt row before it updates the job row (the review document, section 5, listed the opposite order). A reconciliation claim keeps the existing `CurrentAttemptId` and creates no attempt, and an Owner event raises the token with `CurrentAttemptId` and the lease NULL; both are accepted.
+
+**Down.** The first statement of `Down` throws `50020` if any row exists in any of the eight tables, before anything is dropped. Otherwise it drops the 13 triggers (`DROP TRIGGER IF EXISTS`) and the eight tables in reverse dependency order, and nothing else. After real use the only rollback is a restore from the pre-migration backup. The guard starts with `SET XACT_ABORT ON`, so running the generated `docs/social-publishing-migration-down.sql` by hand rolls the transaction back when the guard fires and leaves no open transaction. The guard takes no lock: `Down` runs only with the API stopped, as the approved deployment procedure requires.
+
+**Exact text comparison in the guards.** The immutable and write-once guards compare text columns as `CAST(column AS varbinary(max))`, because SQL Server's `<>` and `INTERSECT` ignore trailing spaces and, on columns without a binary collation (`Caption`, `ImageRemediationParameters`, `InvalidationFingerprint`, `DetailRedacted`), ignore case.
+
+**Trigger errors and transactions.** A trigger error rolls back a client (ADO.NET or EF) transaction: afterwards `@@TRANCOUNT` is 0 on that connection. Inside T-SQL `TRY/CATCH` the transaction is only doomed, as observed on a scratch database: `XACT_STATE() = -1` and `@@TRANCOUNT = 1`, so the CATCH block has to roll it back.
+
+**Hand-off items for B3 (task 2.3 stores).**
+- *Claim ordering.* `CurrentAttemptId` has no foreign key, so EF Core sees no dependency edge between the attempt `INSERT` and the job `UPDATE` and does not order them inside one `SaveChanges`. A claim must insert the attempt in its own `SaveChanges` (same transaction) before it updates the job, or use explicit SQL. B3 needs an EF-level claim ordering test; `PublishingJobAttemptTriggerTests` proves the order only with raw SQL.
+- *`MetaConnections` states.* `CK_MetaConnections_NotConnectedHasNoCiphertext` refuses a row whose two platform states are both `NotConnected` while a ciphertext column is set. The B3 `SetStateAsync` must clear the ciphertext columns in the same `UPDATE` that sets both states to `NotConnected`. The B1 `InMemoryMetaConnectionStore.SetStateAsync` changes the state without clearing tokens, so it accepts a write the database refuses; B3 aligns the fake and adds a contract test (not changed in B2).
+
+**Principals and permissions.**
+
+| Principal | Created by | Permissions that matter here |
+|---|---|---|
+| Migration principal | `deploy/sql/01-create-migration-principal.sql` | `db_ddladmin`, `db_datareader`, `db_datawriter`. Applying `AddSocialPublishing` needs `CREATE TABLE`, `ALTER` on the new tables and on `SocialDrafts` for the foreign key reference, `CREATE TRIGGER`, `CREATE INDEX` and `DROP TRIGGER` and `DROP TABLE` for `Down`. Used only while a migration is applied, never by the running API. Verification item V2 is done on isolated databases: the shipped script 01 principal applied `docs/social-publishing-migration.sql` (tables, triggers and the foreign key reference to `SocialDrafts`), so `db_ddladmin` is sufficient and script 01 needs no change (`PublishingPrincipalTests`; evidence in the schema review, section 13) |
+| Runtime principal | `deploy/sql/02-create-runtime-principal.sql` | `db_datareader`, `db_datawriter`, `DENY CREATE TABLE`, `DENY ALTER ANY USER`, `DENY ALTER ANY ROLE`, `DENY BACKUP DATABASE`. It can read, insert, update and delete rows, but cannot create or alter tables or triggers. The triggers apply to it like to any login |
+| Runtime principal, hardened (optional) | `deploy/sql/04-harden-social-publishing.sql` | Adds `DENY UPDATE, DELETE` on `PublishAuditEntries` and `DENY DELETE` on the other seven tables. Never applied automatically, not called by `Apply-Migrations.ps1`, not part of script 02, and not to be run against an existing installation without the Owner's approval |
+
+Script 04 supersedes the earlier suggestion in section 5 to add the `DENY` lines to `02-create-runtime-principal.sql`: that script is re-run after every restore, so lines added there would be applied implicitly.

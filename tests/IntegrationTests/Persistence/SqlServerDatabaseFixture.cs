@@ -50,6 +50,9 @@ public sealed class SqlServerDatabaseFixture : IAsyncLifetime
 
         await CreateDatabaseAsync();
 
+        // Temporary pp_test_ logins that a crashed earlier run left behind (only that prefix, only older than this run).
+        await TestLogins.RemoveStaleAsync();
+
         await using PenguinPlankDbContext context = CreateContext();
         await context.Database.MigrateAsync();
     }
