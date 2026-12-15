@@ -18,6 +18,14 @@
     used by the migration tooling in task 3.5; it brings no runtime dependency and is
     referenced privately so it does not flow to the Api composition root.
   -->
+  <!--
+    The persistence rows of the social publishing tables (Stored*) are internal Infrastructure types. The integration
+    tests exercise their EF mapping and triggers against a real SQL Server, so they are made visible to that test
+    assembly only.
+  -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntegrationTests" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
