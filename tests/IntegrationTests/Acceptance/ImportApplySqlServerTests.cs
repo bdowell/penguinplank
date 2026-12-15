@@ -28,12 +28,57 @@ public sealed class ImportApplySqlServerTests
 {
     private const string ShopifyPlatform = "Shopify";
 
+    // The exact ImportAlreadyApplied text of ApplyImportPreviewUseCase when the claim is lost and no run is visible yet.
+    private const string ApplyInFlightMessage = "The preview is already being applied.";
+
+    private static readonly TimeSpan s_coordinationTimeout = TimeSpan.FromSeconds(30);
+
     private readonly ImportSqlHarness _harness;
 
     public ImportApplySqlServerTests(AcceptanceApiFactory factory)
     {
         _harness = new ImportSqlHarness(factory);
     }
+
+    /// <summary>The exact ImportAlreadyApplied text when the winning run is committed and visible; ids use the "D" format.</summary>
+    private static string AlreadyAppliedMessage(Guid runId) => $"The preview was already applied by import run {runId:D}.";
+
+    /// <summary>
+    /// Awaits both concurrent applies to completion. When either throws, the failure lists both outcomes so a blocked or
+    /// failed sibling is visible, not only the first exception.
+    /// </summary>
+    private static async Task<Result<ImportRunRecord>[]> AwaitBothAsync(Task<Result<ImportRunRecord>> first, Task<Result<ImportRunRecord>> second)
+    {
+        Task<Result<ImportRunRecord>>[] tasks = [first, second];
+        try
+        {
+            return await Task.WhenAll(tasks);
+        }
+        catch (Exception exception)
+        {
+            // Task.WhenAll completes only after both tasks finished, so each outcome below is final.
+            string[] outcomes = [await DescribeAsync(first), await DescribeAsync(second)];
+            throw new Xunit.Sdk.XunitException($"A concurrent apply threw. Apply 1: {outcomes[0]} | Apply 2: {outcomes[1]}", exception);
+        }
+    }
+
+    private static async Task<string> DescribeAsync(Task<Result<ImportRunRecord>> apply)
+    {
+        try
+        {
+            return DescribeOutcome(await apply);
+        }
+        catch (Exception exception)
+        {
+            return $"threw {exception}";
+        }
+    }
+
+    private static string DescribeOutcomes(IEnumerable<Result<ImportRunRecord>> results) =>
+        string.Join(" | ", results.Select((result, index) => $"Apply {index + 1}: {DescribeOutcome(result)}"));
+
+    private static string DescribeOutcome(Result<ImportRunRecord> result) =>
+        result.IsSuccess ? $"succeeded with run {result.Value.RunId:D}" : $"failed with {result.Error.Code}: {result.Error.Message}";
 
     [Fact]
     public async Task Apply_NewProducts_CreatesDraftProductsVariantsMappingsReferencesAndRunAsync()
@@ -293,20 +338,99 @@ public sealed class ImportApplySqlServerTests
         Guid connectionId = await _harness.SeedConnectionAsync();
         ImportPreviewSummary preview = await _harness.CreatePreviewAsync(connectionId, BuildCsv(TwoVariantProduct(token), DefaultProduct(token)));
         TableCounts before = await _harness.CountAsync();
-        var rendezvous = new AsyncRendezvous(2);
+        var rendezvous = new AsyncRendezvous(2, "both applies about to claim the same preview");
         Func<IServiceProvider, object[]> meetBeforeClaim = provider => [new InterceptingImportPreviewStore(provider.GetRequiredService<IImportPreviewStore>())
         {
             BeforeClaimAsync = rendezvous.ArriveAsync,
         }];
 
-        Result<ImportRunRecord>[] results = await Task.WhenAll(
+        Result<ImportRunRecord>[] results = await AwaitBothAsync(
             Task.Run(() => _harness.ApplyAsync(preview, overrides: meetBeforeClaim)),
             Task.Run(() => _harness.ApplyAsync(preview, overrides: meetBeforeClaim)));
 
-        Result<ImportRunRecord> winner = Assert.Single(results, result => result.IsSuccess);
-        Result<ImportRunRecord> loser = Assert.Single(results, result => result.IsFailure);
+        string outcomes = DescribeOutcomes(results);
+        Assert.True(results.Count(result => result.IsSuccess) == 1, "Expected exactly one winner. " + outcomes);
+        Result<ImportRunRecord> winner = results.Single(result => result.IsSuccess);
+        Result<ImportRunRecord> loser = results.Single(result => result.IsFailure);
         Assert.Equal(ErrorCode.ImportAlreadyApplied, loser.Error.Code);
-        Assert.Contains(winner.Value.RunId.ToString(), loser.Error.Message, StringComparison.Ordinal);
+
+        // Which message the loser sees depends on whether the winner had committed its run when the loser's claim lost.
+        // Both are exact and complete; nothing else is accepted.
+        string winnerCommitted = AlreadyAppliedMessage(winner.Value.RunId);
+        Assert.True(
+            string.Equals(loser.Error.Message, winnerCommitted, StringComparison.Ordinal)
+                || string.Equals(loser.Error.Message, ApplyInFlightMessage, StringComparison.Ordinal),
+            $"The loser message '{loser.Error.Message}' is neither '{winnerCommitted}' nor '{ApplyInFlightMessage}'.");
+        TableCounts after = await _harness.CountAsync();
+        Assert.Equal(before.Products + 2, after.Products);
+        Assert.Equal(before.Variants + 3, after.Variants);
+        Assert.Equal(before.Mappings + 5, after.Mappings);
+        Assert.Equal(before.Runs + 1, after.Runs);
+        await using PenguinPlankDbContext context = _harness.Factory.CreateContext();
+        Assert.Single(context.AuditEntries, entry => entry.Action == "ImportRunFailed" && entry.EntityId == preview.Preview.PreviewId);
+    }
+
+    [Fact]
+    public async Task Apply_SecondApplyAfterFirstCompleted_RejectsNamingTheWinnerRunAsync()
+    {
+        string token = NewToken();
+        Guid connectionId = await _harness.SeedConnectionAsync();
+        ImportPreviewSummary preview = await _harness.CreatePreviewAsync(connectionId, BuildCsv(TwoVariantProduct(token), DefaultProduct(token)));
+        Result<ImportRunRecord> winner = await _harness.ApplyAsync(preview);
+        Assert.True(winner.IsSuccess, winner.IsSuccess ? null : $"{winner.Error.Code}: {winner.Error.Message}");
+        TableCounts afterWinner = await _harness.CountAsync();
+
+        Result<ImportRunRecord> loser = await _harness.ApplyAsync(preview);
+
+        Assert.True(loser.IsFailure);
+        Assert.Equal(ErrorCode.ImportAlreadyApplied, loser.Error.Code);
+        Assert.Equal(AlreadyAppliedMessage(winner.Value.RunId), loser.Error.Message);
+        Assert.Equal(afterWinner with { AuditEntries = 0 }, (await _harness.CountAsync()) with { AuditEntries = 0 });
+    }
+
+    [Fact]
+    public async Task Apply_LoserClaimsAfterWinnerCommitted_RejectsNamingTheWinnerRunAsync()
+    {
+        // The loser reads the preview while it is still Active, then is held at the claim until the winner has fully
+        // committed. Its claim must lose, and the winner's run is visible, so the message names that run.
+        string token = NewToken();
+        Guid connectionId = await _harness.SeedConnectionAsync();
+        ImportPreviewSummary preview = await _harness.CreatePreviewAsync(connectionId, BuildCsv(TwoVariantProduct(token), DefaultProduct(token)));
+        TableCounts before = await _harness.CountAsync();
+        var loserAtClaim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var winnerCommitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<IServiceProvider, object[]> holdLoserAtClaim = provider => [new InterceptingImportPreviewStore(provider.GetRequiredService<IImportPreviewStore>())
+        {
+            BeforeClaimAsync = async () =>
+            {
+                loserAtClaim.TrySetResult();
+                await winnerCommitted.Task.WaitAsync(s_coordinationTimeout);
+            },
+        }];
+        Task<Result<ImportRunRecord>> loserTask = Task.Run(() => _harness.ApplyAsync(preview, overrides: holdLoserAtClaim));
+
+        Task reached = await Task.WhenAny(loserAtClaim.Task, loserTask).WaitAsync(s_coordinationTimeout);
+        if (reached != loserAtClaim.Task)
+        {
+            Assert.Fail("The loser finished before reaching its claim: " + await DescribeAsync(loserTask));
+        }
+
+        Result<ImportRunRecord> winner;
+        try
+        {
+            winner = await _harness.ApplyAsync(preview);
+        }
+        finally
+        {
+            // Release the loser even if the winner throws, so a failure surfaces at once instead of after the timeout.
+            winnerCommitted.TrySetResult();
+        }
+        Result<ImportRunRecord> loser = await loserTask.WaitAsync(s_coordinationTimeout);
+
+        Assert.True(winner.IsSuccess, winner.IsSuccess ? null : $"{winner.Error.Code}: {winner.Error.Message}");
+        Assert.True(loser.IsFailure, "The loser unexpectedly succeeded.");
+        Assert.Equal(ErrorCode.ImportAlreadyApplied, loser.Error.Code);
+        Assert.Equal(AlreadyAppliedMessage(winner.Value.RunId), loser.Error.Message);
         TableCounts after = await _harness.CountAsync();
         Assert.Equal(before.Products + 2, after.Products);
         Assert.Equal(before.Variants + 3, after.Variants);
@@ -324,24 +448,24 @@ public sealed class ImportApplySqlServerTests
         Guid connectionId = await _harness.SeedConnectionAsync();
         ImportPreviewSummary first = await _harness.CreatePreviewAsync(connectionId, BuildCsv(SingleSkuProduct($"first-{token}", sku)));
         ImportPreviewSummary second = await _harness.CreatePreviewAsync(connectionId, BuildCsv(SingleSkuProduct($"second-{token}", sku)));
-        var rendezvous = new AsyncRendezvous(2);
+        var rendezvous = new AsyncRendezvous(2, "both applies finished reading the catalog, before the first write");
         Func<IServiceProvider, object[]> bothCreateTogether = provider => [new InterceptingCatalogWriter(provider.GetRequiredService<ICatalogWriter>())
         {
-            // Both plans were recomputed against a catalog without the SKU; neither has written its variant yet.
-            BeforeCreateVariantAsync = async (_, _) =>
-            {
-                await rendezvous.ArriveAsync();
-                return null;
-            },
+            // Both plans were recomputed against a catalog without the SKU and neither apply has written anything yet,
+            // so neither holds an uncommitted row the other's catalog read could block on. Meeting later (at the variant
+            // create) would let one apply hold its new product row while the other is still reading, and deadlock the test.
+            BeforeCreateProductAsync = rendezvous.ArriveAsync,
         }];
 
-        Result<ImportRunRecord>[] results = await Task.WhenAll(
+        Result<ImportRunRecord>[] results = await AwaitBothAsync(
             Task.Run(() => _harness.ApplyAsync(first, overrides: bothCreateTogether)),
             Task.Run(() => _harness.ApplyAsync(second, overrides: bothCreateTogether)));
 
-        Result<ImportRunRecord> winner = Assert.Single(results, result => result.IsSuccess);
-        Result<ImportRunRecord> loser = Assert.Single(results, result => result.IsFailure);
-        Assert.Equal(ErrorCode.ImportApplyRejected, loser.Error.Code);
+        string outcomes = DescribeOutcomes(results);
+        Assert.True(results.Count(result => result.IsSuccess) == 1, "Expected exactly one winner. " + outcomes);
+        Result<ImportRunRecord> winner = results.Single(result => result.IsSuccess);
+        Result<ImportRunRecord> loser = results.Single(result => result.IsFailure);
+        Assert.True(loser.Error.Code == ErrorCode.ImportApplyRejected, "Unexpected loser code. " + outcomes);
         await using PenguinPlankDbContext context = _harness.Factory.CreateContext();
         ProductVariant stored = await context.ProductVariants.SingleAsync(variant => variant.Sku == sku);
         ProductExternalRef winnerRef = await context.ProductExternalRefs.SingleAsync(reference => reference.ProductId == stored.ProductId);
