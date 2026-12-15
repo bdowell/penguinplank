@@ -53,6 +53,8 @@
     <ProjectReference Include="..\..\src\PenguinPlank.Api\PenguinPlank.Api.csproj" />
     <ProjectReference Include="..\..\src\PenguinPlank.Infrastructure\PenguinPlank.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\PenguinPlank.Application\PenguinPlank.Application.csproj" />
+    <!-- The abstract publishing store contract tests and the in-memory fakes live in UnitTests; the SQL Server stores run the same contract classes (task 2.3). -->
+    <ProjectReference Include="..\UnitTests\UnitTests.csproj" />
   </ItemGroup>
 
 </Project>

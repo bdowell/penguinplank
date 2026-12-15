@@ -87,6 +87,33 @@ public abstract class MetaConnectionStoreContractTests
         Assert.Null(await harness.Connections.GetTokenCiphertextAsync(connection.ConnectionId, MetaTokenKind.User, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task SetStateAsync_BothPlatformsNotConnected_ClearsBothCiphertextsInTheSameWriteAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        var vault = new FakeTokenVault(s_now.AddYears(3));
+        Assert.True((await vault.InitialiseAsync(CancellationToken.None)).Succeeded);
+        ProtectedToken user = (await vault.ProtectAsync(new SecretToken(FakeToken), CancellationToken.None)).Value;
+        ProtectedToken page = (await vault.ProtectAsync(new SecretToken(FakeToken + "-page"), CancellationToken.None)).Value;
+        NewMetaConnection connection = Connection(user) with { PageToken = page };
+        await harness.Connections.SaveCurrentAsync(connection, s_now, CancellationToken.None);
+
+        StoreWriteResult facebookOnly = await harness.Connections.SetStateAsync(connection.ConnectionId, PublishingPlatform.Facebook, ConnectionState.NotConnected, s_now, CancellationToken.None);
+        MetaConnectionView afterOne = Assert.IsType<MetaConnectionView>(await harness.Connections.GetCurrentAsync(CancellationToken.None));
+        StoreWriteResult both = await harness.Connections.SetStateAsync(connection.ConnectionId, PublishingPlatform.Instagram, ConnectionState.NotConnected, s_now, CancellationToken.None);
+        MetaConnectionView afterBoth = Assert.IsType<MetaConnectionView>(await harness.Connections.GetCurrentAsync(CancellationToken.None));
+
+        Assert.True(facebookOnly.IsOk);
+        Assert.True(afterOne.HasUserToken);
+        Assert.True(afterOne.HasPageToken);
+        Assert.True(both.IsOk);
+        Assert.False(afterBoth.HasUserToken);
+        Assert.False(afterBoth.HasPageToken);
+        Assert.Equal(ConnectionState.NotConnected, afterBoth.FacebookState);
+        Assert.Equal(ConnectionState.NotConnected, afterBoth.InstagramState);
+        Assert.Null(await harness.Connections.GetTokenCiphertextAsync(connection.ConnectionId, MetaTokenKind.User, CancellationToken.None));
+        Assert.Null(await harness.Connections.GetTokenCiphertextAsync(connection.ConnectionId, MetaTokenKind.Page, CancellationToken.None));
+    }
     private static NewMetaConnection Connection(ProtectedToken? userToken) =>
         new(
             Guid.NewGuid(),

@@ -18,6 +18,9 @@ public interface IPublishingStoreHarness
     /// <summary>Gets the prepared image store.</summary>
     IPreparedImageStore Images { get; }
 
+    /// <summary>Gets the writer of the prepared-image database record (the bytes belong to <see cref="Images"/>).</summary>
+    IPreparedImageRecordStore ImageRecords { get; }
+
     /// <summary>Gets the prepared image purge store.</summary>
     IPreparedImagePurgeStore Purge { get; }
 

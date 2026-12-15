@@ -14,6 +14,7 @@ public sealed class InMemoryPublishingStoreHarness : IPublishingStoreHarness
         Approvals = new InMemoryPublishingApprovalStore(_database);
         Jobs = new InMemoryPublishJobStore(_database);
         Images = new InMemoryPreparedImageStore(_database);
+        ImageRecords = new InMemoryPreparedImageRecordStore(_database);
         Purge = new InMemoryPreparedImagePurgeStore(_database);
         Evidence = new InMemoryPublishEvidenceStore(_database);
         Links = new InMemoryDeliveryLinkStore(_database);
@@ -29,6 +30,8 @@ public sealed class InMemoryPublishingStoreHarness : IPublishingStoreHarness
 
     /// <inheritdoc />
     public IPreparedImageStore Images { get; }
+
+    public IPreparedImageRecordStore ImageRecords { get; }
 
     /// <inheritdoc />
     public IPreparedImagePurgeStore Purge { get; }

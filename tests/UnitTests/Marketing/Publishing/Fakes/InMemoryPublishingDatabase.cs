@@ -45,6 +45,9 @@ internal sealed class InMemoryPublishingDatabase
     /// <summary>Gets the stored prepared-image bytes. They live outside the transaction, like files outside a database.</summary>
     public ConcurrentDictionary<Guid, byte[]> Bytes { get; } = new();
 
+    /// <summary>Gets the storage keys of the image records added through <see cref="IPreparedImageRecordStore"/> (written after the failure step, so never rolled back).</summary>
+    public HashSet<string> StorageKeys { get; } = [];
+
     public Dictionary<Guid, ApprovalRecord> Approvals { get; private set; } = [];
 
     public Dictionary<Guid, PublishJobRecord> Jobs { get; private set; } = [];

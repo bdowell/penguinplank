@@ -202,8 +202,8 @@ public abstract class PreparedImageStoreContractTests
         PublishClaim claim = await PublishingTestData.StartPublishingAsync(harness, request.JobId);
         Assert.True((await harness.Jobs.RecordRemoteIdsAsync(claim, new RemoteIdWrite(null, "post-1", "https://example.test/p/1"), CancellationToken.None)).IsOk);
         DateTimeOffset publishedAt = s_now.AddHours(3);
-        Assert.True((await harness.Jobs.RecordOutcomeAsync(claim, new OutcomeWrite(AttemptOutcome.Succeeded, PublishEvent.RemoteIdConfirmed, publishedAt), CancellationToken.None)).IsOk);
-        Assert.True((await harness.Evidence.RecordPublicationAsync(request.ApprovalId, "post-1", publishedAt, CancellationToken.None)).IsOk);
+        PublicationCompletion completion = PublicationCompletion.ForWorkerSuccess(claim, publishedAt, null, "post-1", publishedAt, Guid.NewGuid());
+        Assert.True((await harness.Jobs.CompletePublicationAsync(completion, CancellationToken.None)).IsOk);
 
         PurgeResult early = await harness.Purge.TryPurgeAsync(new PurgeRequest(image.Id, publishedAt.AddDays(10), s_retention), token => harness.Images.DeleteContentAsync(image.Id, token), CancellationToken.None);
         PurgeResult late = await harness.Purge.TryPurgeAsync(new PurgeRequest(image.Id, publishedAt.AddDays(31), s_retention), token => harness.Images.DeleteContentAsync(image.Id, token), CancellationToken.None);

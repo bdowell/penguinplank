@@ -17,8 +17,8 @@ Implemented in migration `AddSocialPublishing` on branch `feature/g2-b2-publishi
 | E One active approval per draft and platform, one job per approval | **DECIDED** | Filtered unique index `UX_PublishApprovals_Live` (`State IN ('Pending', 'Approved')`) and unique `UX_PublishJobs_ApprovalId` |
 | F Destination identity is ordinal | **DECIDED** | `Latin1_General_100_BIN2` on `Destination`, on every id the Domain compares ordinally and on every enum-name column; the server default collation is not relied on |
 | 4 Job triggers limited to D3 (plus remote ids by conditional update only) | **PENDING** | Implemented as recommended: `TR_PublishJobs_Guard`, `TR_PublishJobs_NoDelete`, and the lease trigger the Owner added in decision 2. No trigger makes job remote ids write-once. Owner confirmation pending |
-| 6 Atomicity of `RecordOutcomeAsync` with `RecordPublicationAsync` | **PENDING** | G2-D concern; nothing implemented in B2 |
-| 7 Owner of the `PreparedImages` row writer | **PENDING** | B3 task; no writer exists in B2 |
+| 6 Atomicity of `RecordOutcomeAsync` with `RecordPublicationAsync` | **DECIDED (Owner, 2026-12-15) and implemented in B3** | One transaction, `IPublishJobStore.CompletePublicationAsync`; `RecordPublicationAsync` was removed from the port. See `docs/social-publishing-persistence.md` section 14 |
+| 7 Owner of the `PreparedImages` row writer | **DECIDED: B3, implemented** | `IPreparedImageRecordStore` and `EfPreparedImageRecordStore` (B3). The file store (B4) writes the bytes first and then calls it |
 | 9 Keep `ConnectStateHash` and `ConnectStateExpiresAtUtc` | **PENDING** | Implemented as recommended (nullable columns); Owner confirmation pending |
 | 10 `PlannedLocalDateTime` as `datetime2(7)` | **PENDING** | Implemented as recommended; Owner confirmation pending |
 | 13 Audit foreign keys are nullable | **PENDING** | Implemented as recommended; B3 audit writer and G2-D callers follow the NULL-id rule. Owner confirmation pending |
