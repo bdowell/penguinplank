@@ -24,8 +24,21 @@ internal sealed class InterceptingCatalogWriter : ICatalogWriter
     /// <summary>Gets or sets the hook called before each variant create with its request and 1-based ordinal; a non-null result replaces the real create.</summary>
     public Func<CreateVariantRequest, int, Task<Result<Guid>?>>? BeforeCreateVariantAsync { get; set; }
 
-    public Task<Result<Guid>> CreateProductAsync(CreateProductRequest request, ActorContext actor, CancellationToken cancellationToken) =>
-        _inner.CreateProductAsync(request, actor, cancellationToken);
+    /// <summary>
+    /// Gets or sets the hook awaited before each product create. An apply has finished reading the catalog and has not
+    /// yet written anything at this point, so two applies can meet here without either holding locks the other needs.
+    /// </summary>
+    public Func<Task>? BeforeCreateProductAsync { get; set; }
+
+    public async Task<Result<Guid>> CreateProductAsync(CreateProductRequest request, ActorContext actor, CancellationToken cancellationToken)
+    {
+        if (BeforeCreateProductAsync is not null)
+        {
+            await BeforeCreateProductAsync();
+        }
+
+        return await _inner.CreateProductAsync(request, actor, cancellationToken);
+    }
 
     public Task<Result> UpdateProductAsync(UpdateProductRequest request, ActorContext actor, CancellationToken cancellationToken) =>
         _inner.UpdateProductAsync(request, actor, cancellationToken);
@@ -137,14 +150,21 @@ internal sealed class InterceptingImportPreviewStore : IImportPreviewStore
 /// </summary>
 internal sealed class AsyncRendezvous
 {
-    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(60);
+    // Shorter than the 30 second SQL command timeout, so a participant blocked in SQL fails here first and clearly.
+    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(20);
+
+    private readonly string _name;
 
     private readonly TaskCompletionSource _everyoneArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly int _participants;
     private int _remaining;
 
-    public AsyncRendezvous(int participants)
+    public AsyncRendezvous(int participants, string name)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         _remaining = participants;
+        _name = name;
+        _participants = participants;
     }
 
     public async Task ArriveAsync()
@@ -154,6 +174,15 @@ internal sealed class AsyncRendezvous
             _everyoneArrived.TrySetResult();
         }
 
-        await _everyoneArrived.Task.WaitAsync(s_timeout);
+        try
+        {
+            await _everyoneArrived.Task.WaitAsync(s_timeout);
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException(
+                $"Rendezvous '{_name}' timed out after {s_timeout.TotalSeconds:0} s: {Math.Max(_remaining, 0)} of {_participants} participants never arrived. "
+                + "The missing participant is probably blocked or has failed before reaching this point; see the other apply's outcome.");
+        }
     }
 }

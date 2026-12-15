@@ -119,6 +119,77 @@ public class ApplyImportPreviewUseCaseTests
         Assert.Empty(harness.Previews.AppliedRunIds);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_ClaimLostAndRunCommitted_RejectsNamingTheWinnerRunAndWritesNothingAsync()
+    {
+        // Arrange: the winner committed between this apply's header read and its claim.
+        Harness harness = new();
+        harness.Previews.ClaimResult = false;
+        harness.Runs.ExistingRun = CommittedRun();
+
+        // Act
+        Result<ImportRunRecord> result = await harness.UseCase.ExecuteAsync(
+            Request(), new ActorContext(Guid.NewGuid(), Role.Owner), CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorCode.ImportAlreadyApplied, result.Error.Code);
+        Assert.Equal("The preview was already applied by import run " + s_runId.ToString("D") + ".", result.Error.Message);
+        AssertNothingWrittenAndFailureAudited(harness);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ClaimLostAndNoRunVisible_RejectsAsBeingAppliedAndWritesNothingAsync()
+    {
+        // Arrange: another apply holds the claim but has not committed its run yet.
+        Harness harness = new();
+        harness.Previews.ClaimResult = false;
+        harness.Runs.ExistingRun = null;
+
+        // Act
+        Result<ImportRunRecord> result = await harness.UseCase.ExecuteAsync(
+            Request(), new ActorContext(Guid.NewGuid(), Role.Owner), CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorCode.ImportAlreadyApplied, result.Error.Code);
+        Assert.Equal("The preview is already being applied.", result.Error.Message);
+        AssertNothingWrittenAndFailureAudited(harness);
+    }
+
+    private static void AssertNothingWrittenAndFailureAudited(Harness harness)
+    {
+        Assert.Empty(harness.Writer.Products);
+        Assert.Empty(harness.Writer.Variants);
+        Assert.Empty(harness.Runs.Added);
+        Assert.Empty(harness.Previews.AppliedRunIds);
+        Assert.Empty(harness.Mappings.Requests);
+        Assert.Equal(["rollback", "failureAudit"], harness.Events);
+        Assert.Equal(ErrorCode.ImportAlreadyApplied, Assert.Single(harness.FailureAuditor.Failures).Code);
+    }
+
+    private static ImportRunRecord CommittedRun()
+    {
+        return new ImportRunRecord(
+            s_runId,
+            s_previewId,
+            s_connectionId,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "products.csv",
+            new string('a', 64),
+            "winner-key",
+            ProductsCreated: 2,
+            VariantsCreated: 2,
+            ProductsUpdated: 0,
+            VariantsUpdated: 0,
+            RowsUnchanged: 0,
+            RowsNotSelected: 0,
+            MappingsCreated: 4,
+            ExternalRefsCreated: 4,
+            AppliedAtUtc: s_now);
+    }
+
     private static ApplyImportPreviewRequest Request()
     {
         return new ApplyImportPreviewRequest(s_previewId, ApplyKey, ExpectedCreateRows: 2, ExpectedUpdateRows: 0);
@@ -266,6 +337,8 @@ public class ApplyImportPreviewUseCaseTests
 
         public IReadOnlyList<Guid> AppliedRunIds => _appliedRunIds;
 
+        public bool ClaimResult { get; set; } = true;
+
         public Task<StoredImportPreview?> GetAsync(Guid previewId, CancellationToken cancellationToken)
             => Task.FromResult<StoredImportPreview?>(previewId == _header.PreviewId ? _header : null);
 
@@ -276,7 +349,7 @@ public class ApplyImportPreviewUseCaseTests
             => Task.FromResult<ImportPlan?>(_plan);
 
         public Task<bool> TryClaimForApplyAsync(Guid previewId, DateTimeOffset nowUtc, CancellationToken cancellationToken)
-            => Task.FromResult(true);
+            => Task.FromResult(ClaimResult);
 
         public Task MarkAppliedAsync(Guid previewId, Guid runId, CancellationToken cancellationToken)
         {
@@ -399,6 +472,8 @@ public class ApplyImportPreviewUseCaseTests
 
         public IReadOnlyList<NewImportRun> Added => _added;
 
+        public ImportRunRecord? ExistingRun { get; set; }
+
         public Task AddAsync(NewImportRun run, CancellationToken cancellationToken)
         {
             _added.Add(run);
@@ -407,7 +482,7 @@ public class ApplyImportPreviewUseCaseTests
 
         public Task<ImportRunRecord?> GetAsync(Guid runId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<ImportRunRecord?> FindByPreviewAsync(Guid previewId, CancellationToken cancellationToken) => Task.FromResult<ImportRunRecord?>(null);
+        public Task<ImportRunRecord?> FindByPreviewAsync(Guid previewId, CancellationToken cancellationToken) => Task.FromResult(ExistingRun);
 
         public Task<ImportRunRecord?> FindByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();
 
