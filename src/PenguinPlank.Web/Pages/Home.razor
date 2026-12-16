@@ -95,9 +95,9 @@
                 </div>
             </div>
 
-            <div class="row g-3">
-                <div class="col-12 col-md-6 col-xl-4">
-                    <section id="dash-deadlines" class="card card-body h-100" aria-labelledby="dash-deadlines-heading">
+            <div class="row g-3 align-items-start">
+                <div class="col-12 col-lg-6 col-xl-5">
+                    <section id="dash-deadlines" class="card card-body" aria-labelledby="dash-deadlines-heading">
                         <h2 id="dash-deadlines-heading" class="h5 mb-2">Upcoming deadlines</h2>
                         @if (_orders is null && rows is not null)
                         {
@@ -172,8 +172,8 @@
                     </section>
                 </div>
 
-                <div class="col-12 col-md-6 col-xl-4">
-                    <section id="dash-actions" class="card card-body h-100" aria-labelledby="dash-actions-heading">
+                <div class="col-12 col-lg-6 col-xl-5">
+                    <section id="dash-actions" class="card card-body" aria-labelledby="dash-actions-heading">
                         <div class="d-flex align-items-baseline justify-content-between mb-2">
                             <h2 id="dash-actions-heading" class="h5 mb-0">Workshop next actions</h2>
                             <a id="dash-view-workshop" class="small" href="@QueueLinks.Href()">View Workshop</a>
@@ -234,8 +234,8 @@
                     </section>
                 </div>
 
-                <div class="col-12 col-xl-4">
-                    <section id="dash-market" class="card card-body h-100" aria-labelledby="dash-market-heading">
+                <div class="col-12 col-xl-2">
+                    <section id="dash-market" class="card card-body" aria-labelledby="dash-market-heading">
                         <h2 id="dash-market-heading" class="h5 mb-2">Next market</h2>
                         @if (_dashboard is null)
                         {
