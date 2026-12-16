@@ -110,7 +110,9 @@ public static class ShopifyOrderEndpoints
             [.. order.Lines.Select(line => new ShopifyOrderLineResponse(
                 line.Id, line.Title, line.VariantTitle, line.Sku, line.VariantId, line.IsManualMatch, line.VariantLabel, line.MatchedSku,
                 line.CurrentQuantity, line.RemainingAtWorkshop, line.RemainingElsewhere, line.ETag))],
-            order.ProductionNotes))],
+            order.ProductionNotes,
+            order.CustomerName))],
         [.. view.Reservations.Select(item => new ShopifyReservationResponse(item.Channel, item.OrderId, item.VariantId, item.Units))],
-        [.. view.Variants.Select(item => new ShopifyVariantReservationResponse(item.VariantId, item.OnHand, item.Committed, item.Available, item.Supported, item.Demand, item.Notes))]);
+        [.. view.Variants.Select(item => new ShopifyVariantReservationResponse(item.VariantId, item.OnHand, item.Committed, item.Available, item.Supported, item.Demand, item.Notes))],
+        view.AdminOrdersUrl);
 }

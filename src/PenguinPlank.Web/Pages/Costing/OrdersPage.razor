@@ -1,115 +1,174 @@
 @page "/orders"
 @using System.Globalization
 @using PenguinPlank.Contracts.Fulfillment
+@using PenguinPlank.Contracts.Wholesale
 @using PenguinPlank.Web.Api
 @using PenguinPlank.Web.Catalog
 @using PenguinPlank.Web.Fulfillment
 @implements IDisposable
 @inject IShopifyOrderApiClient ShopifyOrdersApi
+@inject IFaireOrderApiClient FaireApi
 @inject TimeProvider Clock
 <PageTitle>Orders - Penguin Plank</PageTitle>
 <OwnerOnly>
-    @* Every outstanding Shopify order from the local snapshot, with the products each line matched to. The server reads Shopify
-       every 15 minutes; Refresh reads it now. Nothing on this page changes Shopify. *@
-    <h1 class="h3">Orders</h1>
-    <p class="text-body-secondary small">
-        Outstanding Shopify orders, read automatically every 15 minutes. Orders with unfulfilled units that belong to the workshop are planned in
-        <a href="order-planning">Order Planning</a>. This page only reads Shopify.
-    </p>
-
-    <ShopifyOrderStatusRow Snapshot="_snapshot" LoadError="@_loadError" Now="Clock.GetUtcNow()" />
-
-    <div class="d-flex flex-wrap align-items-center gap-3 mb-3 no-print">
-        <button id="orders-refresh" type="button" class="btn btn-primary btn-sm" disabled="@_refreshing" @onclick="RefreshAsync">
-            @(_refreshing ? "Refreshing..." : "Refresh from Shopify")
-        </button>
-        <div class="form-check mb-0">
-            <input id="orders-unmatched-only" class="form-check-input" type="checkbox" @bind="_unmatchedOnly" />
-            <label class="form-check-label" for="orders-unmatched-only">Only orders with unmatched products</label>
+    @* Every outstanding order from every marketplace in one list. Shopify is read automatically every 15 minutes; Faire and Etsy
+       orders are the ones already imported. Nothing on this page changes a marketplace. *@
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h1 class="h3 mb-0">Orders</h1>
+        <div class="d-flex flex-wrap align-items-center gap-2 no-print">
+            <button id="orders-refresh" type="button" class="btn btn-primary btn-sm" disabled="@_refreshing" @onclick="RefreshAsync">
+                @(_refreshing ? "Refreshing..." : "Refresh Shopify")
+            </button>
         </div>
     </div>
+
+    <ShopifyOrderStatusRow Snapshot="_snapshot" LoadError="@_loadError" Now="Clock.GetUtcNow()" />
 
     @if (_refreshError is not null)
     {
         <div id="orders-refresh-error" role="alert" class="alert alert-warning py-2 small">@_refreshError</div>
     }
+    @if (_importedError is not null)
+    {
+        <div id="orders-imported-error" role="alert" class="alert alert-warning py-2 small">@_importedError</div>
+    }
 
-    @if (_snapshot is null && _loadError is null)
+    @if (!_loaded)
     {
         <p id="orders-loading" role="status">Loading orders...</p>
     }
-    else if (_snapshot is { IsConnected: true })
+    else
     {
-        <p id="orders-summary" class="small">
-            @Open.Count open orders &middot; @Open.Sum(order => order.Lines.Count(IsUnmatched)) unmatched lines in @Open.Count(order => order.Lines.Any(IsUnmatched)) orders
-        </p>
+        <div id="orders-summary" class="row row-cols-2 row-cols-md-5 g-2 mb-3" role="group" aria-label="Order counts">
+            @SummaryButton("orders-count-open", "Open orders", Summary.Open, UnifiedOrderFilter.All, "text-bg-light")
+            @SummaryButton("orders-count-attention", "Need attention", Summary.NeedingAttention, UnifiedOrderFilter.NeedsAttention, Summary.NeedingAttention > 0 ? "text-bg-warning" : "text-bg-light")
+            @SummaryButton("orders-count-overdue", "Overdue", Summary.Overdue, UnifiedOrderFilter.Overdue, Summary.Overdue > 0 ? "text-bg-danger" : "text-bg-light")
+            @SummaryButton("orders-count-today", "Due today", Summary.DueToday, UnifiedOrderFilter.DueToday, Summary.DueToday > 0 ? "text-bg-info" : "text-bg-light")
+            @SummaryButton("orders-count-unknown", "No ship-by date", _orders.Count(order => order.ShipBy is null), UnifiedOrderFilter.UnknownShipBy, "text-bg-light")
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 align-items-end mb-2 no-print">
+            <div class="flex-grow-1">
+                <label for="orders-search" class="form-label small mb-0">Search</label>
+                <input id="orders-search" type="search" class="form-control form-control-sm" placeholder="Customer, order number, product or SKU"
+                       @bind="_search" @bind:event="oninput" />
+            </div>
+            <div>
+                <label for="orders-marketplace" class="form-label small mb-0">Marketplace</label>
+                <select id="orders-marketplace" class="form-select form-select-sm" @bind="_marketplace">
+                    <option value="">All</option>
+                    @foreach (string marketplace in _orders.Select(order => order.Marketplace).Distinct().Order())
+                    {
+                        <option value="@marketplace">@marketplace</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="orders-sort" class="form-label small mb-0">Sort by</label>
+                <select id="orders-sort" class="form-select form-select-sm" @bind="_sort">
+                    <option value="@UnifiedOrderSort.ShipByAscending">Ship-by date (soonest)</option>
+                    <option value="@UnifiedOrderSort.OrderedNewest">Order date (newest)</option>
+                    <option value="@UnifiedOrderSort.OrderedOldest">Order date (oldest)</option>
+                </select>
+            </div>
+        </div>
+
         @if (Shown.Count == 0)
         {
-            <p id="orders-empty" class="text-body-secondary">@(_unmatchedOnly ? "Every outstanding order's products are matched." : "There are no outstanding Shopify orders.")</p>
+            <p id="orders-empty" class="text-body-secondary">@(_orders.Count == 0 ? "There are no outstanding orders." : "No orders match these filters.")</p>
         }
         else
         {
             <div class="table-responsive">
-                <table id="orders-table" class="table table-sm align-top">
-                    <caption class="visually-hidden">Outstanding Shopify orders and their products</caption>
+                <table id="orders-table" class="table table-sm table-hover align-middle mb-0">
+                    <caption class="visually-hidden">Outstanding orders from every marketplace</caption>
                     <thead>
                         <tr>
+                            <th scope="col"><span class="visually-hidden">Details</span></th>
+                            <th scope="col">Marketplace</th>
                             <th scope="col">Order</th>
+                            <th scope="col">Customer</th>
                             <th scope="col">Ordered</th>
-                            <th scope="col">Shopify status</th>
-                            <th scope="col">Products</th>
                             <th scope="col">Ship by</th>
+                            <th scope="col" class="text-end">Items</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Products</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (ShopifyOrderResponse order in Shown)
+                        @foreach (UnifiedOrder order in Shown)
                         {
-                            string key = order.Id.ToString("N");
-                            <tr @key="order.Id" id="@($"order-{key}")">
-                                <th scope="row">
-                                    <a href="@($"order-planning/shopify/{order.Id}")">@order.Name</a>
-                                    @if (!order.IsPlanned)
-                                    {
-                                        <span class="badge text-bg-secondary ms-1">Not planned</span>
-                                    }
-                                </th>
-                                <td>@order.OrderedAtUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)</td>
+                            string key = RowKey(order);
+                            string detailsKey = key + "-details";
+                            bool open = _expanded.Contains(key);
+                            <tr @key="key" id="@($"order-{key}")" class="@(order.NeedsAttention ? "table-warning" : null)">
                                 <td>
-                                    @ShopifyText.Status(order.FulfillmentStatus)
-                                    @if (order.IsPaymentPending)
+                                    <button type="button" class="btn btn-sm btn-link p-0" aria-expanded="@(open ? "true" : "false")" aria-controls="@($"order-details-{key}")"
+                                            aria-label="@((open ? "Hide" : "Show") + " details of order " + order.OrderNumber)" @onclick="() => Toggle(key)">@(open ? "▾" : "▸")</button>
+                                </td>
+                                <td><span class="badge text-bg-secondary">@order.Marketplace</span></td>
+                                <td>
+                                    @if (order.MarketplaceUrl is not null)
                                     {
-                                        <span class="badge text-bg-warning ms-1">Payment pending</span>
+                                        <a href="@order.MarketplaceUrl" target="_blank" rel="noopener noreferrer" title="Open in @order.Marketplace">@order.OrderNumber<span class="visually-hidden"> (opens @order.Marketplace in a new tab)</span></a>
                                     }
-                                    @if (order.HoldReason is not null)
+                                    else
                                     {
-                                        <span class="badge text-bg-warning ms-1">On hold: @order.HoldReason</span>
-                                    }
-                                    @if (order.Location is "Elsewhere" or "Mixed")
-                                    {
-                                        <div class="small text-body-secondary">@(order.Location == "Elsewhere" ? "Fulfilled at another location" : "Partly at another location")</div>
+                                        @order.OrderNumber
                                     }
                                 </td>
+                                <td>@(order.Customer ?? "-")</td>
+                                <td>@order.OrderedOn.ToString("d", CultureInfo.CurrentCulture)</td>
+                                <td>@ShipByCell(order)</td>
+                                <td class="text-end">@order.ItemCount</td>
+                                <td>@order.Status</td>
                                 <td>
-                                    <ul class="list-unstyled mb-0">
-                                        @foreach (ShopifyOrderLineResponse line in order.Lines)
-                                        {
-                                            <li @key="line.Id">
-                                                @line.CurrentQuantity &times; @line.Title@(string.IsNullOrWhiteSpace(line.VariantTitle) ? string.Empty : " - " + line.VariantTitle)
-                                                @if (IsUnmatched(line))
-                                                {
-                                                    <span class="badge text-bg-danger ms-1">Unmatched</span>
-                                                    <a class="small ms-1" href="@($"order-planning/shopify/{order.Id}")">Match in Order Planning</a>
-                                                }
-                                                else
-                                                {
-                                                    <span class="small text-body-secondary">&rarr; @line.VariantLabel@(line.MatchedSku is null ? string.Empty : " (" + line.MatchedSku + ")")@(line.IsManualMatch ? ", matched by you" : string.Empty)</span>
-                                                }
-                                            </li>
-                                        }
-                                    </ul>
+                                    @if (order.UnmatchedLines == 0)
+                                    {
+                                        <span class="badge text-bg-success">All matched</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-danger">@order.UnmatchedLines unmatched</span>
+                                    }
                                 </td>
-                                <td>@((order.ShopifyShipBy ?? order.PlanningShipBy) is DateOnly shipBy ? shipBy.ToString("d", CultureInfo.CurrentCulture) : "No deadline")</td>
                             </tr>
+                            @if (open)
+                            {
+                                <tr @key="detailsKey" id="@($"order-details-{key}")">
+                                    <td></td>
+                                    <td colspan="8" class="small">
+                                        <ul class="list-unstyled mb-2">
+                                            @foreach (UnifiedOrderLine line in order.Lines)
+                                            {
+                                                <li>
+                                                    @line.Quantity &times; @line.Title@(line.Sku is null ? string.Empty : " (" + line.Sku + ")")
+                                                    @if (line.IsMatched)
+                                                    {
+                                                        <span class="text-body-secondary">&rarr; @line.MatchedLabel@(line.MatchedSku is null ? string.Empty : " (" + line.MatchedSku + ")")</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge text-bg-danger">Unmatched</span>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                        @foreach (string concern in order.Concerns)
+                                        {
+                                            <div class="text-warning-emphasis">@concern</div>
+                                        }
+                                        <div class="mt-1">
+                                            <a href="@order.PlanningHref">Match and plan in Order Planning</a>
+                                            @if (order.MarketplaceUrl is not null)
+                                            {
+                                                <span aria-hidden="true"> &middot; </span>
+                                                <a href="@order.MarketplaceUrl" target="_blank" rel="noopener noreferrer">Open in @order.Marketplace<span class="visually-hidden"> (opens in a new tab)</span></a>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
                         }
                     </tbody>
                 </table>
@@ -121,45 +180,112 @@
     private static readonly TimeSpan s_reloadInterval = TimeSpan.FromMinutes(1);
 
     private readonly CancellationTokenSource _disposed = new();
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private ShopifyOrdersResponse? _snapshot;
+    private IReadOnlyList<UnifiedOrder> _orders = [];
     private string? _loadError;
     private string? _refreshError;
+    private string? _importedError;
+    private bool _loaded;
     private bool _refreshing;
-    private bool _unmatchedOnly;
+    private string _search = string.Empty;
+    private string _marketplace = string.Empty;
+    private UnifiedOrderSort _sort = UnifiedOrderSort.ShipByAscending;
+    private UnifiedOrderFilter _filter = UnifiedOrderFilter.All;
 
-    private IReadOnlyList<ShopifyOrderResponse> Open =>
-        _snapshot is null ? [] : [.. _snapshot.Orders.Where(order => order.Closure == "Open").OrderBy(order => order.OrderedAtUtc)];
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
 
-    private IReadOnlyList<ShopifyOrderResponse> Shown =>
-        _unmatchedOnly ? [.. Open.Where(order => order.Lines.Any(IsUnmatched))] : Open;
+    private UnifiedOrderSummary Summary => UnifiedOrders.Summarize(_orders, Today);
 
-    private static bool IsUnmatched(ShopifyOrderLineResponse line) => line.VariantId is null;
+    private IReadOnlyList<UnifiedOrder> Shown =>
+        UnifiedOrders.Query(_orders, _marketplace.Length == 0 ? null : _marketplace, _filter, _search, _sort, Today);
+
+    private static string RowKey(UnifiedOrder order) => order.Marketplace.ToLowerInvariant() + "-" + order.Id.ToString("N");
+
+    private RenderFragment SummaryButton(string id, string label, int count, UnifiedOrderFilter filter, string tone) => __builder =>
+    {
+        bool selected = _filter == filter;
+        <div class="col">
+            <button id="@id" type="button" class="btn w-100 text-start border @tone @(selected ? "border-3 border-primary" : null)" aria-pressed="@(selected ? "true" : "false")"
+                    @onclick="() => _filter = filter">
+                <span class="d-block fs-4 fw-semibold lh-1">@count</span>
+                <span class="small">@label</span>
+            </button>
+        </div>;
+    };
+
+    private RenderFragment ShipByCell(UnifiedOrder order) => __builder =>
+    {
+        if (order.ShipBy is not DateOnly shipBy)
+        {
+            <span class="badge text-bg-warning" title="Neither the marketplace nor you gave a ship-by date">Unknown</span>
+        }
+        else if (shipBy < Today)
+        {
+            <span class="text-danger fw-semibold">@shipBy.ToString("d", CultureInfo.CurrentCulture) <span class="badge text-bg-danger">Overdue</span></span>
+        }
+        else if (shipBy == Today)
+        {
+            <span class="fw-semibold">@shipBy.ToString("d", CultureInfo.CurrentCulture) <span class="badge text-bg-info">Today</span></span>
+        }
+        else
+        {
+            @shipBy.ToString("d", CultureInfo.CurrentCulture)
+        }
+    };
+
+    private void Toggle(string key)
+    {
+        if (!_expanded.Remove(key))
+        {
+            _expanded.Add(key);
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync();
+        _loaded = true;
         _ = ReloadPeriodicallyAsync();
     }
 
     private async Task LoadAsync()
     {
-        ApiResult<ShopifyOrdersResponse> result = await ShopifyOrdersApi.GetAsync(_disposed.Token);
+        ApiResult<ShopifyOrdersResponse> shopify = await ShopifyOrdersApi.GetAsync(_disposed.Token);
+        ApiResult<IReadOnlyList<FaireOrderResponse>> imported = await FaireApi.ListAsync();
         if (_disposed.IsCancellationRequested)
         {
             return;
         }
 
         // A failed load keeps what is already shown, so the page does not blank out between automatic reloads.
-        if (result.Error is null)
+        if (shopify.Error is null)
         {
-            _snapshot = result.Value;
+            _snapshot = shopify.Value;
             _loadError = null;
         }
         else
         {
-            _loadError = "Shopify orders could not be loaded. " + CatalogMessages.DescribeLoad(result.Error);
+            _loadError = "Shopify orders could not be loaded. " + CatalogMessages.DescribeLoad(shopify.Error);
         }
+
+        _importedError = null;
+        IReadOnlyList<FaireOrderResponse>? importedOrders = null;
+        if (imported.Error is null)
+        {
+            importedOrders = imported.Value;
+        }
+        else
+        {
+            _importedError = "Faire and Etsy orders could not be loaded. " + CatalogMessages.DescribeLoad(imported.Error);
+        }
+
+        // Keep the previous imported orders when only they failed to load.
+        IReadOnlyList<UnifiedOrder> fromImported = importedOrders is null
+            ? [.. _orders.Where(order => order.Marketplace != "Shopify")]
+            : UnifiedOrders.FromImported(importedOrders);
+        _orders = [.. UnifiedOrders.FromShopify(_snapshot), .. fromImported];
     }
 
     // The server refreshes the snapshot on its own timer; reloading the local snapshot shows that without a page reload.

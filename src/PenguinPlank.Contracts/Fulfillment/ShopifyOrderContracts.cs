@@ -39,6 +39,7 @@ public sealed record ShopifyOrderLineResponse(
 /// <param name="ETag">The order's version, sent as If-Match to change it.</param>
 /// <param name="Lines">The lines.</param>
 /// <param name="ProductionNotes">How Shopify changes affect batches made for it.</param>
+/// <param name="CustomerName">The customer's name when Shopify allowed it to be read, otherwise <see langword="null"/>.</param>
 public sealed record ShopifyOrderResponse(
     Guid Id,
     string ShopifyOrderId,
@@ -60,7 +61,8 @@ public sealed record ShopifyOrderResponse(
     bool IsPlanned,
     string ETag,
     IReadOnlyList<ShopifyOrderLineResponse> Lines,
-    IReadOnlyList<string> ProductionNotes);
+    IReadOnlyList<string> ProductionNotes,
+    string? CustomerName = null);
 
 /// <summary>Reserved units credited to one order.</summary>
 /// <param name="Channel">Shopify, or Faire for a Faire order linked to a Shopify order.</param>
@@ -89,6 +91,7 @@ public sealed record ShopifyVariantReservationResponse(Guid VariantId, int? OnHa
 /// <param name="Orders">Open orders, and closed orders that still have batches in progress.</param>
 /// <param name="Reservations">Reserved units per order.</param>
 /// <param name="Variants">How each variant's reserved units were decided.</param>
+/// <param name="AdminOrdersUrl">The store's Shopify admin orders address; an order's link is this plus "/" and its numeric id.</param>
 public sealed record ShopifyOrdersResponse(
     bool IsConnected,
     string? ConnectionProblem,
@@ -98,7 +101,8 @@ public sealed record ShopifyOrdersResponse(
     string? LastNote,
     IReadOnlyList<ShopifyOrderResponse> Orders,
     IReadOnlyList<ShopifyReservationResponse> Reservations,
-    IReadOnlyList<ShopifyVariantReservationResponse> Variants);
+    IReadOnlyList<ShopifyVariantReservationResponse> Variants,
+    string? AdminOrdersUrl = null);
 
 /// <summary>The result of refreshing Shopify orders.</summary>
 /// <param name="OpenOrders">Open orders in the snapshot.</param>

@@ -59,6 +59,9 @@ public class ShopifyOrder : VersionedEntity
     /// <summary>Gets or sets the order name, for example "#1042".</summary>
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the customer's display name, read only when Shopify allows it; <see langword="null"/> when unavailable.</summary>
+    public string? CustomerName { get; set; }
+
     /// <summary>Gets or sets when the order was placed in Shopify.</summary>
     public DateTimeOffset OrderedAtUtc { get; set; }
 

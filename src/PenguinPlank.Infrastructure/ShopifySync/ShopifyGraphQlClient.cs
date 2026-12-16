@@ -636,10 +636,10 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             }
         }
 
-        private async Task<JsonDocument> SendAsync(string query, string? id, string? cursor, string? search = null)
+        private async Task<JsonDocument> SendAsync(string query, string? id, string? cursor, string? search = null, IReadOnlyList<string>? ids = null)
         {
             // Only declared variables are sent: a nullable cursor that is absent reads as null.
-            var variables = new Dictionary<string, string?>();
+            var variables = new Dictionary<string, object?>();
             if (cursor is not null)
             {
                 variables["cursor"] = cursor;
@@ -653,6 +653,11 @@ public sealed partial class ShopifyGraphQlClient : IShopifyAdminClient, IShopify
             if (search is not null)
             {
                 variables["query"] = search;
+            }
+
+            if (ids is not null)
+            {
+                variables["ids"] = ids;
             }
 
             string body = JsonSerializer.Serialize(new { query, variables });

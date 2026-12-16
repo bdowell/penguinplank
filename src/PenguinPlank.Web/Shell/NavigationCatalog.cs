@@ -17,6 +17,9 @@ public static class NavigationCatalog
     /// <summary>The route of the catalog import workflow.</summary>
     public const string ImportRoute = "catalog/import";
 
+    /// <summary>The route of the unified Orders screen.</summary>
+    public const string OrdersRoute = "orders";
+
     /// <summary>The route of Order Planning.</summary>
     public const string OrderPlanningRoute = "order-planning";
 
@@ -38,7 +41,8 @@ public static class NavigationCatalog
     private static readonly NavigationSection[] s_sections =
     [
         new("Dashboard", string.Empty, [string.Empty], ExactOnly: true),
-        new("Order Planning", OrderPlanningRoute, [OrderPlanningRoute, "orders"], OwnerOnly: true),
+        new("Orders", OrdersRoute, [OrdersRoute], OwnerOnly: true),
+        new("Order Planning", OrderPlanningRoute, [OrderPlanningRoute], OwnerOnly: true),
         new("Products", CatalogRoute, ["catalog", "stock"], Tabs:
         [
             new("Products", CatalogRoute, [CatalogRoute, ImportRoute, "catalog/pieces"]),

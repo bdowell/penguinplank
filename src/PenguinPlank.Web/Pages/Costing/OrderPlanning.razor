@@ -86,7 +86,6 @@
     <InventoryStatusRow LocationName="@LocationName" LastSync="_lastSync" Now="Clock.GetUtcNow()" Warning="@InventoryWarning"
                         Busy="_busy" Refreshing="_refreshing" OnRefresh="RefreshInventoryAsync" />
     <ShopifyOrderStatusRow Snapshot="_shopifyOrders" LoadError="@_shopifyOrdersError" Now="Clock.GetUtcNow()" />
-    <p class="small no-print"><a id="shopify-orders-view" href="orders">View all Shopify orders</a></p>
 
     @if (_ordersLoading)
     {
