@@ -18,6 +18,9 @@ public interface IPublishingStoreHarness
     /// <summary>Gets the prepared image store.</summary>
     IPreparedImageStore Images { get; }
 
+    /// <summary>Gets the writer of the prepared-image database record (the bytes belong to <see cref="Images"/>).</summary>
+    IPreparedImageRecordStore ImageRecords { get; }
+
     /// <summary>Gets the prepared image purge store.</summary>
     IPreparedImagePurgeStore Purge { get; }
 
@@ -32,4 +35,8 @@ public interface IPublishingStoreHarness
 
     /// <summary>Gets the Meta connection store.</summary>
     IMetaConnectionStore Connections { get; }
+
+    /// <summary>Reads every audit entry, including entries that name no approval or job (which the log cannot list by parent).</summary>
+    /// <returns>All entries.</returns>
+    Task<IReadOnlyList<PublishAuditEntry>> ListAllAuditEntriesAsync();
 }

@@ -61,7 +61,17 @@ internal sealed class InMemoryMetaConnectionStore : IMetaConnectionStore
     public Task<StoreWriteResult> SetStateAsync(Guid connectionId, PublishingPlatform platform, ConnectionState state, DateTimeOffset nowUtc, CancellationToken cancellationToken) =>
         Update(
             connectionId,
-            stored => platform == PublishingPlatform.Facebook ? stored with { FacebookState = state } : stored with { InstagramState = state },
+            stored =>
+            {
+                StoredMetaConnection changed = platform == PublishingPlatform.Facebook ? stored with { FacebookState = state } : stored with { InstagramState = state };
+
+                // The relational check refuses a ciphertext on a connection whose two platforms are both NotConnected,
+                // so the same write clears it (CK_MetaConnections_NotConnectedHasNoCiphertext).
+                bool bothDisconnected = changed.FacebookState == ConnectionState.NotConnected && changed.InstagramState == ConnectionState.NotConnected;
+                return bothDisconnected
+                    ? changed with { HasUserToken = false, HasPageToken = false, Source = changed.Source with { UserToken = null, PageToken = null } }
+                    : changed;
+            },
             cancellationToken);
 
     /// <inheritdoc />

@@ -91,7 +91,7 @@ public abstract class PublishingApprovalStoreContractTests
         IPublishingStoreHarness harness = CreateHarness();
         PreparedImageRecord image = await PublishingTestData.SaveImageAsync(harness);
         NewApproval unknownImage = PublishingTestData.NewApproval(image with { Id = Guid.NewGuid() });
-        Assert.True((await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, TimeSpan.FromDays(30)), CancellationToken.None)).IsPurged);
+        Assert.True((await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, TimeSpan.FromDays(30)), PurgeMarkMode.PolicyChecked, CancellationToken.None)).IsPurged);
         NewApproval purgedImage = PublishingTestData.NewApproval(image);
 
         ApproveResult unknown = await harness.Approvals.ApproveAsync(unknownImage, CancellationToken.None);
@@ -231,27 +231,5 @@ public abstract class PublishingApprovalStoreContractTests
         ApprovalChangeResult result = await harness.Approvals.InvalidateAsync(request.ApprovalId, InvalidationTrigger.PhotosChanged, s_now, CancellationToken.None);
 
         Assert.Equal(ApprovalChangeOutcome.NotLive, result.Outcome);
-    }
-
-    [Fact]
-    public async Task RecordPublicationAsync_Twice_IsWriteOnceAndKeepsImageFactsAsync()
-    {
-        IPublishingStoreHarness harness = CreateHarness();
-        (NewApproval request, _) = await PublishingTestData.CreateJobAsync(harness);
-        DateTimeOffset publishedAt = s_now.AddHours(3);
-
-        StoreWriteResult first = await harness.Evidence.RecordPublicationAsync(request.ApprovalId, "post-1", publishedAt, CancellationToken.None);
-        StoreWriteResult same = await harness.Evidence.RecordPublicationAsync(request.ApprovalId, "post-1", publishedAt, CancellationToken.None);
-        StoreWriteResult different = await harness.Evidence.RecordPublicationAsync(request.ApprovalId, "post-2", publishedAt, CancellationToken.None);
-        StoreWriteResult unknown = await harness.Evidence.RecordPublicationAsync(Guid.NewGuid(), "post-1", publishedAt, CancellationToken.None);
-
-        Assert.True(first.IsOk);
-        Assert.True(same.IsOk);
-        Assert.Equal(StoreWriteStatus.Conflict, different.Status);
-        Assert.Equal(StoreWriteStatus.NotFound, unknown.Status);
-        PublishEvidence domain = Assert.IsType<PublishEvidence>((await harness.Evidence.GetAsync(request.ApprovalId, CancellationToken.None))!.ToDomainEvidence());
-        Assert.Equal("post-1", domain.RemotePublicationId);
-        Assert.Equal(request.Evidence.ImageSha256, domain.ImageSha256);
-        Assert.Equal(request.Snapshot.ContentHash, domain.ApprovedContentHash);
     }
 }

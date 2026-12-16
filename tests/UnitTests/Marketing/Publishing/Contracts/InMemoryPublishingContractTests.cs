@@ -45,6 +45,16 @@ public sealed class InMemoryMetaConnectionStoreContractTests : MetaConnectionSto
 }
 
 /// <summary>Runs <see cref="TokenVaultContractTests"/> against the fake token vault.</summary>
+public sealed class InMemoryPublicationCompletionContractTests : PublicationCompletionContractTests
+{
+    protected override IPublishingStoreHarness CreateHarness() => new InMemoryPublishingStoreHarness();
+}
+
+public sealed class InMemoryPreparedImageRecordStoreContractTests : PreparedImageRecordStoreContractTests
+{
+    protected override IPublishingStoreHarness CreateHarness() => new InMemoryPublishingStoreHarness();
+}
+
 public sealed class FakeTokenVaultContractTests : TokenVaultContractTests
 {
     protected override ITokenVaultHarness CreateHarness() => new FakeTokenVault(PublishingTestData.Now.AddYears(3));

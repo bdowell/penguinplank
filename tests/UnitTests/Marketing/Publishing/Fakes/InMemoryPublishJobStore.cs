@@ -24,9 +24,7 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
         PublishEvent.PermanentFailure,
         PublishEvent.Hold,
         PublishEvent.Invalidated,
-        PublishEvent.RemoteIdConfirmed,
         PublishEvent.Uncertain,
-        PublishEvent.ReconcileMatched,
         PublishEvent.PreparationRetry,
         PublishEvent.PublicationRefusedRetry,
         PublishEvent.PreparationRetriesExhausted,
@@ -39,7 +37,6 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
         PublishEvent.Hold,
         PublishEvent.Cancel,
         PublishEvent.OwnerRetry,
-        PublishEvent.OwnerResolvedPublished,
         PublishEvent.OwnerResolvedNotPublished,
     ];
 
@@ -92,6 +89,13 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
         ArgumentNullException.ThrowIfNull(claim);
         ArgumentNullException.ThrowIfNull(outcome);
         return _database.TransactAsync(() => RecordOutcome(claim, outcome), result => result.IsOk, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<StoreWriteResult> CompletePublicationAsync(PublicationCompletion completion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+        return _database.TransactAsync(() => Complete(completion), result => result.IsOk, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -342,6 +346,11 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
             return refusal;
         }
 
+        if (write.StatusEvent is PublishEvent.RemoteIdConfirmed or PublishEvent.ReconcileMatched)
+        {
+            return StoreWriteResult.Invalid("A publication is completed with CompletePublicationAsync, which writes the evidence and the audit entry with it.");
+        }
+
         if (!s_claimedEvents.Contains(write.StatusEvent))
         {
             return StoreWriteResult.Invalid("This event is not applied through an outcome write.");
@@ -408,12 +417,153 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
         return StoreWriteResult.Ok(newStatus);
     }
 
+    private StoreWriteResult Complete(PublicationCompletion completion)
+    {
+        bool ownerPath = completion.Path == PublicationCompletionPath.OwnerConfirmed;
+        PublishJobRecord job;
+        PublishAttemptRecord? attempt;
+        if (ownerPath)
+        {
+            if (!_database.Jobs.TryGetValue(completion.JobId, out PublishJobRecord? found))
+            {
+                return StoreWriteResult.NotFound("The job does not exist.");
+            }
+
+            job = found;
+            if (job.Version != completion.ExpectedVersion)
+            {
+                return StoreWriteResult.Conflict("The job changed since it was read.");
+            }
+
+            if (job.LeaseExpiresAtUtc is { } leaseEnd && completion.CompletedAtUtc < leaseEnd)
+            {
+                return StoreWriteResult.Conflict("A worker holds the lease.");
+            }
+
+            attempt = job.CurrentAttemptId is { } currentId ? _database.Attempts.GetValueOrDefault(currentId) : null;
+        }
+        else
+        {
+            StoreWriteResult? refusal = Authorise(completion.Claim!, out job, out PublishAttemptRecord claimed);
+            if (refusal is not null)
+            {
+                return refusal;
+            }
+
+            attempt = claimed;
+        }
+
+        if (!ownerPath)
+        {
+            bool hasRemotePostId = completion.RemoteIds?.PostId is not null || attempt!.RemotePostId is not null || job.RemotePostId is not null;
+            if (!OutcomeEventPairing.IsAllowed(AttemptOutcome.Succeeded, completion.StatusEvent, attempt!.PublishCallStartedAtUtc.HasValue, hasRemotePostId))
+            {
+                return StoreWriteResult.Invalid("The completion event is not allowed for the stored attempt.");
+            }
+
+            bool resolvesUncertainty = completion.Path == PublicationCompletionPath.ReconciliationMatch
+                && attempt.OutcomeRecordedAtUtc.HasValue
+                && s_uncertainOutcomes.Contains(attempt.Outcome);
+            if (attempt.OutcomeRecordedAtUtc.HasValue && !resolvesUncertainty)
+            {
+                return StoreWriteResult.Conflict("The attempt already recorded an outcome.");
+            }
+        }
+
+        PublishTransitionResult transition = PublishStatusMachine.Apply(job.Status, completion.StatusEvent);
+        if (transition.NewStatus is not { } newStatus)
+        {
+            return StoreWriteResult.IllegalTransition(transition);
+        }
+
+        // A worker path stores the publication id as the post id too, so a Published job always carries a reference.
+        RemoteIdWrite? ids = completion.RemoteIds;
+        if (!ownerPath && ids?.PostId is null)
+        {
+            ids = new RemoteIdWrite(ids?.ContainerId, completion.RemotePublicationId, ids?.PostUrl, ids?.ContainerReadyAtUtc);
+        }
+
+        if (ids is not null && (Differs(job.RemoteContainerId, ids.ContainerId) || Differs(job.RemotePostId, ids.PostId) || Differs(job.RemotePostUrl, ids.PostUrl)
+            || (!ownerPath && (Differs(attempt!.RemoteContainerId, ids.ContainerId) || Differs(attempt.RemotePostId, ids.PostId)))
+            || (ownerPath && attempt is not null && Differs(attempt.RemotePostId, ids.PostId))))
+        {
+            return StoreWriteResult.Conflict("A different remote value is already stored.");
+        }
+
+        string? postId = ids?.PostId ?? job.RemotePostId;
+        string? postUrl = ids?.PostUrl ?? job.RemotePostUrl;
+        if (postId is null && postUrl is null)
+        {
+            return StoreWriteResult.Invalid("A Published job needs a remote post id or post URL.");
+        }
+
+        if (completion.RemotePublicationId is not null && postId is not null && !string.Equals(postId, completion.RemotePublicationId, StringComparison.Ordinal))
+        {
+            return StoreWriteResult.Conflict("The remote publication id differs from the stored post id.");
+        }
+
+        if (!_database.Evidence.TryGetValue(job.ApprovalId, out PublishEvidenceRecord? evidence))
+        {
+            return StoreWriteResult.Invalid("The evidence row does not exist.");
+        }
+
+        if (completion.RemotePublicationId is not null && evidence.HasPublicationFacts
+            && (!string.Equals(evidence.RemotePublicationId, completion.RemotePublicationId, StringComparison.Ordinal) || evidence.PublishedAtUtc != completion.PublishedAtUtc))
+        {
+            return StoreWriteResult.Conflict("The publication facts are already recorded.");
+        }
+
+        PublishAuditEntry audit = completion.ToAuditEntry(job.ApprovalId);
+        if (_database.Audit.Any(existing => existing.EntryId == audit.EntryId))
+        {
+            return StoreWriteResult.Conflict("The audit entry id already exists.");
+        }
+
+        _database.Faults.Step("complete.attempt");
+        if (attempt is not null && (!ownerPath || !attempt.OutcomeRecordedAtUtc.HasValue || s_uncertainOutcomes.Contains(attempt.Outcome)))
+        {
+            _database.Attempts[attempt.AttemptId] = attempt with
+            {
+                Outcome = AttemptOutcome.Succeeded,
+                OutcomeRecordedAtUtc = completion.CompletedAtUtc,
+                CompletedAtUtc = completion.CompletedAtUtc,
+                RemoteContainerId = ownerPath ? attempt.RemoteContainerId : ids?.ContainerId ?? attempt.RemoteContainerId,
+                RemotePostId = ownerPath ? attempt.RemotePostId : postId,
+            };
+        }
+
+        _database.Faults.Step("complete.job");
+        PublishJobRecord target = job with
+        {
+            RemoteContainerId = ids?.ContainerId ?? job.RemoteContainerId,
+            RemotePostId = postId,
+            RemotePostUrl = postUrl,
+            ContainerReadyAtUtc = ids?.ContainerReadyAtUtc ?? job.ContainerReadyAtUtc,
+            FencingToken = ownerPath ? job.FencingToken + 1 : job.FencingToken,
+        };
+        _database.Jobs[job.JobId] = ApplyStatus(target, newStatus, null, completion.CompletedAtUtc, null, null);
+        _database.Faults.Step("complete.evidence");
+        if (completion.RemotePublicationId is not null)
+        {
+            _database.Evidence[job.ApprovalId] = evidence with { RemotePublicationId = completion.RemotePublicationId, PublishedAtUtc = completion.PublishedAtUtc };
+        }
+
+        _database.Faults.Step("complete.audit");
+        _database.Audit.Add(audit);
+        return StoreWriteResult.Ok(newStatus);
+    }
+
     private StoreWriteResult RecordNoMatch(PublishClaim claim, ReconciledNoMatchWrite write)
     {
         StoreWriteResult? refusal = Authorise(claim, out PublishJobRecord job, out PublishAttemptRecord attempt);
         if (refusal is not null)
         {
             return refusal;
+        }
+
+        if (attempt.RemotePostId is not null || job.RemotePostId is not null)
+        {
+            return StoreWriteResult.Conflict("A stored remote post id means the post may exist, so no-match cannot be recorded.");
         }
 
         PublishAttemptRecord[] history =
@@ -464,6 +614,11 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
             return StoreWriteResult.Conflict("The job changed since it was read.");
         }
 
+        if (change.StatusEvent == PublishEvent.OwnerResolvedPublished)
+        {
+            return StoreWriteResult.Invalid("The Owner's confirmation of a publication goes through CompletePublicationAsync.");
+        }
+
         if (!s_ownerEvents.Contains(change.StatusEvent))
         {
             return StoreWriteResult.Invalid("This event needs a claim.");
@@ -487,16 +642,6 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
 
         // An Owner event fences every outstanding claim, so a worker that read the job earlier cannot write afterwards.
         PublishJobRecord target = job with { FencingToken = job.FencingToken + 1 };
-        if (change.StatusEvent == PublishEvent.OwnerResolvedPublished)
-        {
-            if (change.RemotePostUrl is null && job.RemotePostId is null && job.RemotePostUrl is null)
-            {
-                return StoreWriteResult.Invalid("A manual resolution needs an https post URL.");
-            }
-
-            target = target with { RemotePostUrl = change.RemotePostUrl ?? job.RemotePostUrl };
-        }
-
         _database.Faults.Step("owner.job");
         _database.Jobs[job.JobId] = ApplyStatus(
             target,
@@ -588,7 +733,8 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
             return StoreWriteResult.NotFound("The job does not exist.");
         }
 
-        if (!FencingPolicy.Accept(current.FencingToken, current.CurrentAttemptId ?? Guid.Empty, claim.FencingToken, claim.AttemptId)
+        if (current.LeaseExpiresAtUtc is null
+            || !FencingPolicy.Accept(current.FencingToken, current.CurrentAttemptId ?? Guid.Empty, claim.FencingToken, claim.AttemptId)
             || !_database.Attempts.TryGetValue(claim.AttemptId, out PublishAttemptRecord? currentAttempt)
             || currentAttempt.JobId != current.JobId)
         {

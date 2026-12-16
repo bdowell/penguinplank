@@ -82,7 +82,7 @@ public abstract class DeliveryLinkStoreContractTests
         IPublishingStoreHarness harness = CreateHarness();
         NewDeliveryLink link = await NewLinkAsync(harness, 7);
         Assert.True((await harness.Approvals.WithdrawAsync(link.ApprovalId, s_now, CancellationToken.None)).IsChanged);
-        PurgeResult purge = await harness.Purge.MarkPurgedAsync(new PurgeRequest(link.PreparedImageId, s_now.AddDays(60), TimeSpan.FromDays(30)), CancellationToken.None);
+        PurgeResult purge = await harness.Purge.MarkPurgedAsync(new PurgeRequest(link.PreparedImageId, s_now.AddDays(60), TimeSpan.FromDays(30)), PurgeMarkMode.PolicyChecked, CancellationToken.None);
         Assert.True(purge.IsPurged);
 
         Result<DeliveryLinkRecord> result = await harness.Links.CreateAsync(link, CancellationToken.None);

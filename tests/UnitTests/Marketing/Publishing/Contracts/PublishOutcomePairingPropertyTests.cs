@@ -16,7 +16,8 @@ namespace UnitTests.Marketing.Publishing.Contracts;
 /// <remarks>Runs 1000 samples.</remarks>
 public abstract class PublishOutcomePairingPropertyTests
 {
-    private const int Iterations = 1000;
+    /// <summary>Gets the number of samples per property; a slow store (SQL Server) may lower it.</summary>
+    protected virtual int Iterations => 1000;
     private static readonly DateTimeOffset s_now = PublishingTestData.Now;
 
     private static readonly (AttemptOutcome Outcome, PublishEvent StatusEvent)[] s_constructablePairs =

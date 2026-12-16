@@ -128,7 +128,7 @@ public sealed class InMemoryPublishingFaultTests
             CancellationToken.None));
 
         Assert.Null((await harness.Images.GetAsync(image.Id, CancellationToken.None))!.PurgedAtUtc);
-        PurgeResult recovery = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, TimeSpan.FromDays(30)), CancellationToken.None);
+        PurgeResult recovery = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, TimeSpan.FromDays(30)), PurgeMarkMode.PolicyChecked, CancellationToken.None);
         Assert.True(recovery.IsPurged);
     }
 

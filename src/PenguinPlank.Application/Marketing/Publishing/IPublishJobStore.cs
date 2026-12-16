@@ -78,13 +78,34 @@ public interface IPublishJobStore
     /// an uncertain outcome. The store re-checks <see cref="OutcomeEventPairing"/> against the STORED attempt (whether
     /// its publish call started, and whether any remote post id exists) and returns
     /// <see cref="StoreWriteStatus.Invalid"/> without changing state when the outcome and event do not belong together,
-    /// so an uncertain outcome can never be written with a retry, give-up or hold event.
+    /// so an uncertain outcome can never be written with a retry, give-up or hold event. The events that lead to
+    /// Published (<see cref="PublishEvent.RemoteIdConfirmed"/>, <see cref="PublishEvent.ReconcileMatched"/>) are refused
+    /// with <see cref="StoreWriteStatus.Invalid"/>: use <see cref="CompletePublicationAsync"/>.
     /// </summary>
     /// <param name="claim">The caller's claim.</param>
     /// <param name="outcome">The outcome and status event.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The write result with the new job status.</returns>
     Task<StoreWriteResult> RecordOutcomeAsync(PublishClaim claim, OutcomeWrite outcome, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Completes a publication in ONE transaction: the job moves to Published through <see cref="PublishStatusMachine"/>
+    /// with <c>TerminalAtUtc</c>, the attempt outcome is recorded (Succeeded; an uncertain outcome resolves once),
+    /// the write-once remote identifiers are merged, the evidence publication fields are set when known, the audit entry
+    /// is appended and the lease is released. All of it or none of it. The operation persists data the caller already
+    /// obtained and makes no external call. Worker paths are conditional on the fencing token and attempt id
+    /// (<see cref="StoreWriteStatus.LeaseLost"/> otherwise); the Owner path checks the expected row version, is refused
+    /// while a lease is held and increments the fencing token.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="RecordOutcomeAsync"/> and <see cref="ApplyOwnerEventAsync"/> refuse the events that lead to Published
+    /// (<c>RemoteIdConfirmed</c>, <c>ReconcileMatched</c>, <c>OwnerResolvedPublished</c>) with
+    /// <see cref="StoreWriteStatus.Invalid"/>, so this is the only way a job becomes Published.
+    /// </remarks>
+    /// <param name="completion">The completion.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>Ok with <see cref="PublishStatus.Published"/>, or LeaseLost, Conflict, NotFound, IllegalTransition or Invalid with nothing changed.</returns>
+    Task<StoreWriteResult> CompletePublicationAsync(PublicationCompletion completion, CancellationToken cancellationToken);
 
     /// <summary>
     /// Atomically records <see cref="AttemptOutcome.ReconciledNoMatch"/> on the reconciled attempt AND applies
@@ -100,7 +121,9 @@ public interface IPublishJobStore
     /// <summary>
     /// Applies an Owner or system event that needs no claim. Refused while a lease is held or when the job changed
     /// since the caller read it. A successful event increments the fencing token, so a worker that holds an older claim
-    /// gets <see cref="StoreWriteStatus.LeaseLost"/> on its next write.
+    /// gets <see cref="StoreWriteStatus.LeaseLost"/> on its next write. <see cref="PublishEvent.OwnerResolvedPublished"/>
+    /// is refused with <see cref="StoreWriteStatus.Invalid"/>: the Owner's confirmation of a publication goes through
+    /// <see cref="CompletePublicationAsync"/> so the evidence and audit entry are written with it.
     /// </summary>
     /// <param name="change">The status change.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>

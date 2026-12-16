@@ -14,6 +14,7 @@ public sealed class InMemoryPublishingStoreHarness : IPublishingStoreHarness
         Approvals = new InMemoryPublishingApprovalStore(_database);
         Jobs = new InMemoryPublishJobStore(_database);
         Images = new InMemoryPreparedImageStore(_database);
+        ImageRecords = new InMemoryPreparedImageRecordStore(_database);
         Purge = new InMemoryPreparedImagePurgeStore(_database);
         Evidence = new InMemoryPublishEvidenceStore(_database);
         Links = new InMemoryDeliveryLinkStore(_database);
@@ -30,6 +31,8 @@ public sealed class InMemoryPublishingStoreHarness : IPublishingStoreHarness
     /// <inheritdoc />
     public IPreparedImageStore Images { get; }
 
+    public IPreparedImageRecordStore ImageRecords { get; }
+
     /// <inheritdoc />
     public IPreparedImagePurgeStore Purge { get; }
 
@@ -44,6 +47,10 @@ public sealed class InMemoryPublishingStoreHarness : IPublishingStoreHarness
 
     /// <inheritdoc />
     public IMetaConnectionStore Connections { get; }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<PublishAuditEntry>> ListAllAuditEntriesAsync() =>
+        Task.FromResult<IReadOnlyList<PublishAuditEntry>>([.. _database.Audit]);
 
     /// <summary>Gets the failure injector the stores consult before each write step.</summary>
     public WriteFaultInjector Faults => _database.Faults;

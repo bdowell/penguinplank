@@ -56,6 +56,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The SQL Server publishing store tests reuse the contract test data builders (PublishingTestData) and the in-memory fakes. -->
+    <InternalsVisibleTo Include="IntegrationTests" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="..\..\src\PenguinPlank.Mobile\MobileSession.cs" Link="Mobile\MobileSession.cs" />
     <!-- The synthetic Shopify export shared by the catalog import tests (design: Filesystem and fixtures). -->
     <None Include="..\Fixtures\CatalogImport\shopify-products-synthetic.csv" Link="Fixtures\CatalogImport\shopify-products-synthetic.csv" CopyToOutputDirectory="PreserveNewest" />
