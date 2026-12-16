@@ -4251,6 +4251,29 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Wholesale.FaireOrderSyncState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("LastAttemptUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastErrorAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastErrorMessage")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("LastSuccessfulSyncUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FaireOrderSyncStates", (string)null);
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.Wholesale.FollowUp", b =>
                 {
                     b.Property<Guid>("Id")
