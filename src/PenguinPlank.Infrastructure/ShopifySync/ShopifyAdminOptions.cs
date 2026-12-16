@@ -24,10 +24,17 @@ public sealed class ShopifyAdminOptions
     /// <summary>Gets or sets the request timeout in seconds.</summary>
     public int RequestTimeoutSeconds { get; set; } = 60;
 
+    /// <summary>Gets or sets how often open Shopify orders are read automatically, in minutes. Zero turns the automatic sync off.</summary>
+    public int OrderSyncIntervalMinutes { get; set; } = 15;
+
+    /// <summary>Gets or sets how long after startup the first automatic order read waits, in seconds.</summary>
+    public int OrderSyncStartDelaySeconds { get; set; } = 30;
+
     /// <summary>Gets whether the values are usable.</summary>
     /// <returns><see langword="true"/> when every value is valid.</returns>
     public bool IsValid()
     {
-        return !string.IsNullOrWhiteSpace(DefaultApiVersion) && MaxThrottleRetries >= 0 && RequestTimeoutSeconds > 0;
+        return !string.IsNullOrWhiteSpace(DefaultApiVersion) && MaxThrottleRetries >= 0 && RequestTimeoutSeconds > 0
+            && OrderSyncIntervalMinutes >= 0 && OrderSyncStartDelaySeconds >= 0;
     }
 }

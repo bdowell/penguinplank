@@ -38,7 +38,7 @@ public static class NavigationCatalog
     private static readonly NavigationSection[] s_sections =
     [
         new("Dashboard", string.Empty, [string.Empty], ExactOnly: true),
-        new("Order Planning", OrderPlanningRoute, [OrderPlanningRoute], OwnerOnly: true),
+        new("Order Planning", OrderPlanningRoute, [OrderPlanningRoute, "orders"], OwnerOnly: true),
         new("Products", CatalogRoute, ["catalog", "stock"], Tabs:
         [
             new("Products", CatalogRoute, [CatalogRoute, ImportRoute, "catalog/pieces"]),

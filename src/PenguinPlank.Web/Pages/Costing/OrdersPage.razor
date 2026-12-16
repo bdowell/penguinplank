@@ -1,0 +1,211 @@
+@page "/orders"
+@using System.Globalization
+@using PenguinPlank.Contracts.Fulfillment
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Catalog
+@using PenguinPlank.Web.Fulfillment
+@implements IDisposable
+@inject IShopifyOrderApiClient ShopifyOrdersApi
+@inject TimeProvider Clock
+<PageTitle>Orders - Penguin Plank</PageTitle>
+<OwnerOnly>
+    @* Every outstanding Shopify order from the local snapshot, with the products each line matched to. The server reads Shopify
+       every 15 minutes; Refresh reads it now. Nothing on this page changes Shopify. *@
+    <h1 class="h3">Orders</h1>
+    <p class="text-body-secondary small">
+        Outstanding Shopify orders, read automatically every 15 minutes. Orders with unfulfilled units that belong to the workshop are planned in
+        <a href="order-planning">Order Planning</a>. This page only reads Shopify.
+    </p>
+
+    <ShopifyOrderStatusRow Snapshot="_snapshot" LoadError="@_loadError" Now="Clock.GetUtcNow()" />
+
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3 no-print">
+        <button id="orders-refresh" type="button" class="btn btn-primary btn-sm" disabled="@_refreshing" @onclick="RefreshAsync">
+            @(_refreshing ? "Refreshing..." : "Refresh from Shopify")
+        </button>
+        <div class="form-check mb-0">
+            <input id="orders-unmatched-only" class="form-check-input" type="checkbox" @bind="_unmatchedOnly" />
+            <label class="form-check-label" for="orders-unmatched-only">Only orders with unmatched products</label>
+        </div>
+    </div>
+
+    @if (_refreshError is not null)
+    {
+        <div id="orders-refresh-error" role="alert" class="alert alert-warning py-2 small">@_refreshError</div>
+    }
+
+    @if (_snapshot is null && _loadError is null)
+    {
+        <p id="orders-loading" role="status">Loading orders...</p>
+    }
+    else if (_snapshot is { IsConnected: true })
+    {
+        <p id="orders-summary" class="small">
+            @Open.Count open orders &middot; @Open.Sum(order => order.Lines.Count(IsUnmatched)) unmatched lines in @Open.Count(order => order.Lines.Any(IsUnmatched)) orders
+        </p>
+        @if (Shown.Count == 0)
+        {
+            <p id="orders-empty" class="text-body-secondary">@(_unmatchedOnly ? "Every outstanding order's products are matched." : "There are no outstanding Shopify orders.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table id="orders-table" class="table table-sm align-top">
+                    <caption class="visually-hidden">Outstanding Shopify orders and their products</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Order</th>
+                            <th scope="col">Ordered</th>
+                            <th scope="col">Shopify status</th>
+                            <th scope="col">Products</th>
+                            <th scope="col">Ship by</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (ShopifyOrderResponse order in Shown)
+                        {
+                            string key = order.Id.ToString("N");
+                            <tr @key="order.Id" id="@($"order-{key}")">
+                                <th scope="row">
+                                    <a href="@($"order-planning/shopify/{order.Id}")">@order.Name</a>
+                                    @if (!order.IsPlanned)
+                                    {
+                                        <span class="badge text-bg-secondary ms-1">Not planned</span>
+                                    }
+                                </th>
+                                <td>@order.OrderedAtUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)</td>
+                                <td>
+                                    @ShopifyText.Status(order.FulfillmentStatus)
+                                    @if (order.IsPaymentPending)
+                                    {
+                                        <span class="badge text-bg-warning ms-1">Payment pending</span>
+                                    }
+                                    @if (order.HoldReason is not null)
+                                    {
+                                        <span class="badge text-bg-warning ms-1">On hold: @order.HoldReason</span>
+                                    }
+                                    @if (order.Location is "Elsewhere" or "Mixed")
+                                    {
+                                        <div class="small text-body-secondary">@(order.Location == "Elsewhere" ? "Fulfilled at another location" : "Partly at another location")</div>
+                                    }
+                                </td>
+                                <td>
+                                    <ul class="list-unstyled mb-0">
+                                        @foreach (ShopifyOrderLineResponse line in order.Lines)
+                                        {
+                                            <li @key="line.Id">
+                                                @line.CurrentQuantity &times; @line.Title@(string.IsNullOrWhiteSpace(line.VariantTitle) ? string.Empty : " - " + line.VariantTitle)
+                                                @if (IsUnmatched(line))
+                                                {
+                                                    <span class="badge text-bg-danger ms-1">Unmatched</span>
+                                                    <a class="small ms-1" href="@($"order-planning/shopify/{order.Id}")">Match in Order Planning</a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="small text-body-secondary">&rarr; @line.VariantLabel@(line.MatchedSku is null ? string.Empty : " (" + line.MatchedSku + ")")@(line.IsManualMatch ? ", matched by you" : string.Empty)</span>
+                                                }
+                                            </li>
+                                        }
+                                    </ul>
+                                </td>
+                                <td>@((order.ShopifyShipBy ?? order.PlanningShipBy) is DateOnly shipBy ? shipBy.ToString("d", CultureInfo.CurrentCulture) : "No deadline")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</OwnerOnly>
+@code {
+    private static readonly TimeSpan s_reloadInterval = TimeSpan.FromMinutes(1);
+
+    private readonly CancellationTokenSource _disposed = new();
+    private ShopifyOrdersResponse? _snapshot;
+    private string? _loadError;
+    private string? _refreshError;
+    private bool _refreshing;
+    private bool _unmatchedOnly;
+
+    private IReadOnlyList<ShopifyOrderResponse> Open =>
+        _snapshot is null ? [] : [.. _snapshot.Orders.Where(order => order.Closure == "Open").OrderBy(order => order.OrderedAtUtc)];
+
+    private IReadOnlyList<ShopifyOrderResponse> Shown =>
+        _unmatchedOnly ? [.. Open.Where(order => order.Lines.Any(IsUnmatched))] : Open;
+
+    private static bool IsUnmatched(ShopifyOrderLineResponse line) => line.VariantId is null;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _ = ReloadPeriodicallyAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        ApiResult<ShopifyOrdersResponse> result = await ShopifyOrdersApi.GetAsync(_disposed.Token);
+        if (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        // A failed load keeps what is already shown, so the page does not blank out between automatic reloads.
+        if (result.Error is null)
+        {
+            _snapshot = result.Value;
+            _loadError = null;
+        }
+        else
+        {
+            _loadError = "Shopify orders could not be loaded. " + CatalogMessages.DescribeLoad(result.Error);
+        }
+    }
+
+    // The server refreshes the snapshot on its own timer; reloading the local snapshot shows that without a page reload.
+    private async Task ReloadPeriodicallyAsync()
+    {
+        using var timer = new PeriodicTimer(s_reloadInterval, Clock);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_disposed.Token))
+            {
+                await LoadAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was closed.
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _refreshing = true;
+        _refreshError = null;
+        ApiResult<ShopifyOrderRefreshResponse> result = await ShopifyOrdersApi.RefreshAsync(_disposed.Token);
+        if (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (result.Error is not null)
+        {
+            // A failed Shopify read carries a reason the server marks as safe to show, for example a missing permission.
+            _refreshError = string.Equals(result.Error.ErrorCode, "ShopifySyncFailed", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(result.Error.Detail)
+                ? "Shopify orders could not be refreshed. " + result.Error.Detail
+                : "Shopify orders could not be refreshed. " + CatalogMessages.DescribeLoad(result.Error);
+        }
+
+        await LoadAsync();
+        _refreshing = false;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

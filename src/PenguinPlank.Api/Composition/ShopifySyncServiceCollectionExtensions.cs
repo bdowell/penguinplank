@@ -57,6 +57,14 @@ public static class ShopifySyncServiceCollectionExtensions
         services.AddScoped<IImportPreviewCreator, ImportPreviewCreator>();
         services.AddScoped<SyncShopifyCatalogUseCase>();
         services.AddScoped<UpdateShopifyInventoryUseCase>();
+
+        // Without a database there is nothing to sync into; skip the loop so a build-only host starts.
+        if (!string.IsNullOrWhiteSpace(
+                configuration.GetConnectionString(ServiceCollectionExtensions.DatabaseConnectionName)))
+        {
+            services.AddHostedService<PenguinPlank.Api.Workers.ShopifyOrderSyncHostedService>();
+        }
+
         return services;
     }
 }

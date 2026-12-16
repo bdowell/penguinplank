@@ -245,6 +245,20 @@ public sealed class ShopifyOrderService(IShopifyOrderStore store, IShopifyOpenOr
             return Result.Failure<ShopifyOrderRefreshResult>(ErrorCode.Forbidden, "Only an owner can refresh Shopify orders.");
         }
 
+        return await RefreshGuardedAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Refreshes the snapshot for the scheduled background sync. It has no signed-in user; the caller is the server's own
+    /// timer, and it does exactly what the owner's refresh does: read Shopify and replace the local snapshot.
+    /// </summary>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>What changed, or why nothing did, including when Shopify is not connected.</returns>
+    public Task<Result<ShopifyOrderRefreshResult>> RefreshScheduledAsync(CancellationToken cancellationToken) =>
+        RefreshGuardedAsync(cancellationToken);
+
+    private async Task<Result<ShopifyOrderRefreshResult>> RefreshGuardedAsync(CancellationToken cancellationToken)
+    {
         Result<ShopifyOrderTarget> target = await store.GetTargetAsync(cancellationToken).ConfigureAwait(false);
         if (target.IsFailure)
         {
