@@ -62,7 +62,7 @@
         {
             <button id="create-batches" type="button" class="btn btn-primary" @onclick="() => OpenBatches(shown)">Create batches</button>
         }
-        <button id="import-faire-toggle" type="button" class="btn btn-outline-primary no-print" aria-expanded="@(_showImport ? "true" : "false")"
+        <button id="import-faire-toggle" type="button" class="btn btn-primary no-print" aria-expanded="@(_showImport ? "true" : "false")"
                 aria-controls="faire-import-panel" @onclick="() => _showImport = !_showImport">Import packing slip</button>
         </div>
     </div>
@@ -83,9 +83,33 @@
         <div id="plan-message" role="alert" class="alert alert-warning no-print">@_message</div>
     }
 
-    <InventoryStatusRow LocationName="@LocationName" LastSync="_lastSync" Now="Clock.GetUtcNow()" Warning="@InventoryWarning"
-                        Busy="_busy" Refreshing="_refreshing" OnRefresh="RefreshInventoryAsync" />
-    <ShopifyOrderStatusRow Snapshot="_shopifyOrders" LoadError="@_shopifyOrdersError" Now="Clock.GetUtcNow()" />
+    @{
+        DateTimeOffset syncNow = Clock.GetUtcNow();
+        bool inventoryStale = _lastSync is not DateTimeOffset lastSync || syncNow - lastSync > InventoryStatusRow.StaleAfter;
+        bool orderReadFailed = _shopifyOrders is { IsConnected: true, LastError: not null } failedRead
+            && failedRead.LastAttemptAtUtc > (failedRead.LastSuccessAtUtc ?? DateTimeOffset.MinValue);
+        bool orderReadStale = _shopifyOrders is { IsConnected: true } orderSnapshot
+            && (orderSnapshot.LastSuccessAtUtc is not DateTimeOffset lastRead || syncNow - lastRead > InventoryStatusRow.StaleAfter);
+        string? syncWarning = orderReadFailed ? "Shopify order refresh failed. The plan uses the last successful read when available."
+            : _shopifyOrdersError is not null ? "Shopify order status is unavailable."
+            : InventoryWarning is not null ? "Shopify inventory needs attention."
+            : inventoryStale || orderReadStale ? "Shopify data may be out of date."
+            : null;
+    }
+    <details class="plan-disclosure mb-3 no-print">
+        <summary>
+            <span>Shopify sync details</span>
+            @if (syncWarning is not null)
+            {
+                <span class="small text-warning-emphasis">@syncWarning</span>
+            }
+        </summary>
+        <div class="px-3 pb-2">
+            <InventoryStatusRow LocationName="@LocationName" LastSync="_lastSync" Now="Clock.GetUtcNow()" Warning="@InventoryWarning"
+                                Busy="_busy" Refreshing="_refreshing" OnRefresh="RefreshInventoryAsync" />
+            <ShopifyOrderStatusRow Snapshot="_shopifyOrders" LoadError="@_shopifyOrdersError" Now="Clock.GetUtcNow()" />
+        </div>
+    </details>
 
     @if (_ordersLoading)
     {
@@ -144,6 +168,7 @@
         }
 
         <PlanSummaryCards Summary="view.Summary" List="_list" LumberStatus="@_lumberError" />
+        <p class="small mb-3 no-print"><a href="#lumber-planning" @onclick="() => _lumberOpen = true">View lumber shopping list</a></p>
 
         @if (IsSingleOrder && _batchesOpen && ShownPlanOrder is { } batchOrder)
         {
@@ -154,10 +179,6 @@
         {
             <OrderBatchesSection OrderId="linkedOrderId" Titles="ProductTitles(view)" Version="_batchVersion" />
         }
-
-        <LumberShoppingListSection List="_list" ScopeLabel="@ScopeLabel" IsSingleOrder="IsSingleOrder" HasMake="@(view.Summary.Make > 0)"
-                                   IsLoading="_loadingLumber" Error="@_lumberError" MissingRecipeLinks="MissingRecipeLinks"
-                                   Inputs="Basket.LumberFor(ScopeKey)" OnInputsChanged="RebuildListAsync" />
 
         @if (_shopifyOrders is { IsConnected: true } snapshot)
         {
@@ -192,6 +213,18 @@
                        OrderHref="OrderHref" OnOpenMatch="OpenMatch" OnMap="MapAsync" OnUseSkuVariant="UseSkuVariantAsync" OnKeepMatch="KeepMatchAsync"
                        OnSaveShopifyLink="SaveShopifyLinkAsync" OnSetShipped="SetShippedAsync" OnReopen="ReopenAsync" OnCreateBatches="OpenBatches"
                        InProgressBatches="_inProgressByOrder" />
+
+        <div id="lumber-planning">
+            <button id="lumber-toggle" type="button" class="btn btn-outline-secondary mb-2 no-print" aria-expanded="@(_lumberOpen ? "true" : "false")"
+                    aria-controls="lumber-worksheet" @onclick="() => _lumberOpen = !_lumberOpen">
+                @(_lumberOpen ? "Hide lumber shopping list" : "Show lumber shopping list")
+            </button>
+            <div id="lumber-worksheet" hidden="@(!_lumberOpen)">
+                <LumberShoppingListSection List="_list" ScopeLabel="@ScopeLabel" IsSingleOrder="IsSingleOrder" HasMake="@(view.Summary.Make > 0)"
+                                           IsLoading="_loadingLumber" Error="@_lumberError" MissingRecipeLinks="MissingRecipeLinks"
+                                           Inputs="Basket.LumberFor(ScopeKey)" OnInputsChanged="RebuildListAsync" />
+            </div>
+        </div>
     }
 
     @if (!IsSingleOrder && Basket.Items.Count > 0)
@@ -227,6 +260,7 @@
     </div>
 </section>
 @code {
+    private bool _lumberOpen;
     private const string AllScopeKey = "all";
     private readonly CancellationTokenSource _disposed = new();
     private readonly HashSet<OrderChannel> _channels = [];

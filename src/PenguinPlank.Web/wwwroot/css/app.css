@@ -323,3 +323,48 @@ code {
     background-color: var(--pp-badge-danger-bg) !important;
     color: #fff !important;
 }
+
+/* Shared controls for the daily work screens. */
+.order-planning, .dashboard {
+    --bs-link-color-rgb: 0, 101, 88;
+    --bs-link-hover-color-rgb: 0, 73, 64;
+}
+
+:is(.order-planning, .dashboard) .btn:not(.btn-link):not(.btn-close) {
+    min-height: 2.25rem;
+    padding: .3rem .65rem;
+    border-radius: .45rem;
+    font-size: .875rem;
+}
+
+.order-planning .btn-primary {
+    --bs-btn-bg: #006558;
+    --bs-btn-border-color: #006558;
+    --bs-btn-hover-bg: #004940;
+    --bs-btn-hover-border-color: #004940;
+}
+
+:is(.order-planning, .dashboard) .badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.375rem;
+    padding: .15rem .5rem;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+:is(.order-planning, .dashboard) .card, .plan-disclosure, #fulfillment-plan {
+    background: #fff;
+    border: 1px solid #d8ddda;
+    border-radius: .65rem;
+}
+
+.plan-disclosure > summary { padding: .55rem .85rem; cursor: pointer; font-weight: 600; }
+.plan-disclosure > summary .small { margin-inline-start: .5rem; font-weight: 400; }
+#fulfillment-plan { padding: .85rem; }
+#fulfillment-table { margin-bottom: 0; }
+
+@media (pointer: coarse) {
+    :is(.order-planning, .dashboard) .btn:not(.btn-link):not(.btn-close),
+    .plan-disclosure > summary { min-height: 2.75rem; }
+}

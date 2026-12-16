@@ -42,17 +42,13 @@
                     {
                         <span class="badge text-bg-warning">@checks match @(checks == 1 ? "check" : "checks")</span>
                     }
-                    @if (unmatched == 0 && checks == 0 && order.Channel != OrderChannel.Manual)
-                    {
-                        <span class="badge text-bg-success">All lines matched</span>
-                    }
                     @if (order.OrderId is Guid linkedId && InProgressBatches.TryGetValue(linkedId, out int inProduction))
                     {
                         <span id="@($"order-{key}-in-production")" class="badge text-bg-info">@inProduction @(inProduction == 1 ? "batch" : "batches") in production</span>
                     }
                     @if (IsCombined)
                     {
-                        <button id="@($"order-{key}-lines-toggle")" type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@(showLines ? "true" : "false")"
+                        <button id="@($"order-{key}-lines-toggle")" type="button" class="btn btn-sm btn-link" aria-expanded="@(showLines ? "true" : "false")"
                                 @onclick="() => Toggle(order.Key)">@(showLines ? "Hide lines" : "Show lines")</button>
                     }
                     @if (order.OrderId is not null && order.ETag is not null)

@@ -4,7 +4,7 @@
 @using PenguinPlank.Web.Fulfillment
 @* The products in the view, one row per variant. A row expands to the order lines behind it. *@
 <section id="fulfillment-plan" aria-labelledby="products-heading" class="mb-3">
-    <h3 id="products-heading" class="h5">Products</h3>
+    <h3 id="products-heading" class="h5">Product worklist</h3>
     @if (Groups.Count == 0)
     {
         <p id="no-products" class="text-body-secondary">No matched products in this view.</p>
@@ -25,11 +25,11 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (PlanVariantGroup group in Groups)
+                    @foreach (PlanVariantGroup group in Groups.OrderBy(item => item.ShipBy is null).ThenBy(item => item.ShipBy))
                     {
                         string rowId = $"plan-row-{group.VariantId:N}";
                         bool expanded = _expanded.Contains(group.VariantId);
-                        bool expandable = IsCombined || group.Lines.Count > 1;
+                        bool expandable = group.Lines.Count > 0;
                         <tr @key="group.VariantId" id="@rowId" data-variant="@group.VariantId.ToString("N")">
                             <th scope="row" class="fw-normal">
                                 <div class="fw-semibold">@group.Title</div>
@@ -37,24 +37,11 @@
                                 {
                                     <div class="small">@group.VariantName</div>
                                 }
-                                <div class="small text-body-secondary">SKU @(group.Sku ?? "not set")</div>
-                                @foreach (LineAllocation line in group.Lines.Where(line => line.Line.SkuDiffers).DistinctBy(line => line.Line.SourceSku))
+                                @foreach (LineAllocation line in group.Lines.Where(line => line.Line.SkuDiffers && line.Line.MatchNeedsCheck).DistinctBy(line => line.Line.SourceSku))
                                 {
                                     <div class="small @(line.Line.MatchNeedsCheck ? "text-warning-emphasis" : "text-body-secondary") sku-difference">
                                         Source SKU @line.Line.SourceSku matched to @(group.Sku ?? "this variant")@(line.Line.MatchNeedsCheck ? ": check the match" : " (confirmed)")
                                     </div>
-                                }
-                                <div class="small text-body-secondary stock-available">Shopify available: @(group.Available?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unknown")</div>
-                                @if (Reservations.TryGetValue(group.VariantId, out ShopifyVariantReservationResponse? reservation))
-                                {
-                                    <div class="small text-body-secondary stock-reserved" id="@($"{rowId}-reserved")">
-                                        At the workshop: on hand @Count(reservation.OnHand), reserved by Shopify orders @Count(reservation.Committed), available @Count(reservation.Available).
-                                        Reserved and on hand: @Count(reservation.Supported); open Shopify orders here need @reservation.Demand.
-                                    </div>
-                                    @foreach (string note in reservation.Notes)
-                                    {
-                                        <div class="small text-warning-emphasis stock-reserved-note">@note</div>
-                                    }
                                 }
                                 @if (expandable)
                                 {
@@ -66,7 +53,7 @@
                             </th>
                             <td data-label="Ordered" class="text-end">@group.Ordered</td>
                             <td data-label="Pull from available stock" class="text-end">@group.Pull</td>
-                            <td data-label="Reserved in Shopify" class="text-end">@group.Reserved</td>
+                            <td data-label="Reserved in Shopify" class="text-end">@(group.Reserved > 0 ? group.Reserved.ToString(CultureInfo.CurrentCulture) : "—")</td>
                             <td data-label="Need to make" class="text-end">
                                 <span class="@(group.Make > 0 ? "fw-semibold" : string.Empty)">@group.Make</span>
                                 @if (group.Unresolved > 0)
@@ -93,7 +80,20 @@
                         {
                             <tr id="@($"{rowId}-lines")" class="plan-lines">
                                 <td colspan="7" data-label="">
-                                    <ul class="list-unstyled small mb-0 ms-3">
+                                    <div class="small text-body-secondary">SKU @(group.Sku ?? "not set")</div>
+                                    <div class="small text-body-secondary stock-available">Shopify available: @(group.Available?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unknown")</div>
+                                    @if (Reservations.TryGetValue(group.VariantId, out ShopifyVariantReservationResponse? reservation))
+                                    {
+                                        <div class="small text-body-secondary stock-reserved" id="@($"{rowId}-reserved")">
+                                            At the workshop: on hand @Count(reservation.OnHand), reserved by Shopify orders @Count(reservation.Committed), available @Count(reservation.Available).
+                                            Reserved and on hand: @Count(reservation.Supported); open Shopify orders here need @reservation.Demand.
+                                        </div>
+                                        @foreach (string note in reservation.Notes)
+                                        {
+                                            <div class="small text-warning-emphasis stock-reserved-note">@note</div>
+                                        }
+                                    }
+                                    <ul class="list-unstyled small mb-0 mt-2">
                                         @foreach (LineAllocation line in group.Lines)
                                         {
                                             <li @key="(line.Order.Key, line.Line.Position)" class="plan-line py-1" id="@($"plan-line-{group.VariantId:N}-{Slug(line.Order.Key)}-{line.Line.Position}")">

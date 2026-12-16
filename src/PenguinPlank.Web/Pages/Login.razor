@@ -3,9 +3,10 @@
 @inject AuthSession Session
 @inject NavigationManager Navigation
 
-<PageTitle>Sign in - Penguin Plank</PageTitle>
+<PageTitle>Sign in - Plank HQ</PageTitle>
 
-<h1>Sign in</h1>
+<img src="images/penguin-plank-light-surface.png" alt="Penguin Plank" width="104" height="104" class="mb-2" />
+<h1>Sign in to Plank HQ</h1>
 
 <form @onsubmit="SubmitAsync" aria-busy="@(isSubmitting ? "true" : "false")">
     @if (errorMessage is not null)

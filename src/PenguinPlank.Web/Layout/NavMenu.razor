@@ -2,7 +2,7 @@
 @inject NavigationManager Navigation
 <div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">Penguin Plank</a>
+        <a class="navbar-brand" href="" aria-label="Plank HQ by Penguin Plank"><span class="brand-name">Plank HQ</span><img class="brand-company" src="images/penguin-plank-dark-surface.png" alt="" width="120" height="30" /></a>
         <button type="button"
                 class="navbar-toggler"
                 aria-label="Toggle navigation menu"
@@ -24,7 +24,29 @@
             bool current = currentHref is not null && string.Equals(section.Href, currentHref, StringComparison.Ordinal);
             bool onItsOwnPage = current && NavigationCatalog.NormalizePath(section.Href) == currentRoute;
             <div class="nav-item px-3">
-                <a class="nav-link @(current ? "active" : null)" href="@section.Href" aria-current="@(onItsOwnPage ? "page" : current ? "true" : null)">@section.Label</a>
+                <a class="nav-link @(current ? "active" : null)" href="@section.Href" aria-current="@(onItsOwnPage ? "page" : current ? "true" : null)">
+                    @if (section.Label is "Dashboard" or "Order Planning" or "Workshop" or "Events")
+                    {
+                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            @switch (section.Label)
+                            {
+                                case "Dashboard":
+                                    <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />
+                                    break;
+                                case "Order Planning":
+                                    <path d="M8 3h8v4H8zM8 5H5v16h14V5h-3M8 12h8M8 16h8" />
+                                    break;
+                                case "Workshop":
+                                    <path d="m13 5 3 3 4-4a6 6 0 0 1-7 8l-7 8a2 2 0 0 1-3-3l8-7a6 6 0 0 1 2-7z" />
+                                    break;
+                                case "Events":
+                                    <path d="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16" />
+                                    break;
+                            }
+                        </svg>
+                    }
+                    @section.Label
+                </a>
             </div>
         }
     </nav>
