@@ -275,7 +275,8 @@ public sealed class EfShopifyOrderStore : IShopifyOrderStore
                 isPlanned,
                 ETag.Encode(order.RowVersion),
                 [.. orderLines.Select(line => ToView(line, labels))],
-                productionNotes));
+                productionNotes,
+                order.CustomerName));
         }
 
         Dictionary<Guid, WorkshopStockCounts> stock = await StockAsync(connectionId, workshop.Value.LocationId, cancellationToken).ConfigureAwait(false);
@@ -295,7 +296,22 @@ public sealed class EfShopifyOrderStore : IShopifyOrderStore
             state?.LastNote,
             views,
             reservations,
-            [.. plan.Variants.Values.OrderBy(item => item.VariantId)]);
+            [.. plan.Variants.Values.OrderBy(item => item.VariantId)],
+            await AdminOrdersUrlAsync(connectionId, cancellationToken).ConfigureAwait(false));
+    }
+
+    // The store's admin orders address, from its validated *.myshopify.com account; null when the account is not of that form.
+    private async Task<string?> AdminOrdersUrlAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        string? account = await _dbContext.IntegrationConnections.AsNoTracking()
+            .Where(row => row.Id == connectionId)
+            .Select(row => row.Account)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        string host = (account ?? string.Empty).Trim().ToLowerInvariant();
+        return host.EndsWith(".myshopify.com", StringComparison.Ordinal) && host.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '.')
+            ? "https://" + host + "/admin/orders"
+            : null;
     }
 
     /// <inheritdoc />
@@ -370,6 +386,9 @@ public sealed class EfShopifyOrderStore : IShopifyOrderStore
     {
         ShopifyFeedOrder feed = snapshot.Order;
         order.Name = feed.Name;
+
+        // A name Shopify did not return this time (not permitted, or not read) never erases the one already stored.
+        order.CustomerName = feed.CustomerName ?? order.CustomerName;
         order.OrderedAtUtc = feed.CreatedAtUtc;
         order.FinancialStatus = feed.FinancialStatus;
         order.FulfillmentStatus = feed.FulfillmentStatus;

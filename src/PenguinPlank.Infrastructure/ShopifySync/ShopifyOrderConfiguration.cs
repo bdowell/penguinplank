@@ -13,6 +13,7 @@ internal sealed class ShopifyOrderConfiguration : IEntityTypeConfiguration<Shopi
         builder.ToTable("ShopifyOrders");
         builder.Property(order => order.ShopifyOrderId).IsRequired().HasMaxLength(200);
         builder.Property(order => order.Name).IsRequired().HasMaxLength(100);
+        builder.Property(order => order.CustomerName).HasMaxLength(200);
         builder.Property(order => order.FinancialStatus).HasMaxLength(50);
         builder.Property(order => order.FulfillmentStatus).HasMaxLength(50);
         builder.Property(order => order.Tags).HasMaxLength(2000);

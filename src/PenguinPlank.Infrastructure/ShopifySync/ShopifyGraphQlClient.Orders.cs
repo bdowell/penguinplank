@@ -69,6 +69,20 @@ public sealed partial class ShopifyGraphQlClient
         }
         """;
 
+    // Only the name on the order's own addresses is requested (read_orders scope). Shopify treats it as protected customer data
+    // and returns null with an error when the app is not approved, so it is read apart from the orders and never required.
+    private const string CustomerNamesQuery = """"
+        query OrderCustomerNames($ids: [ID!]!) {
+          nodes(ids: $ids) {
+            ... on Order { id shippingAddress { name } billingAddress { name } }
+          }
+        }
+        """";
+
+    private const int CustomerNameBatchSize = 50;
+
+    private const int MaxCustomerNameLength = 200;
+
     private const string OpenOrdersSearch = "status:open";
 
     private const string OpenOrdersDeniedMessage =
@@ -139,6 +153,15 @@ public sealed partial class ShopifyGraphQlClient
                 }
             }
 
+            IReadOnlyDictionary<string, string> names = await ReadCustomerNamesAsync([.. orders.Select(order => order.Id)]).ConfigureAwait(false);
+            for (int index = 0; index < orders.Count; index++)
+            {
+                if (names.TryGetValue(orders[index].Id, out string? customerName))
+                {
+                    orders[index] = orders[index] with { CustomerName = customerName };
+                }
+            }
+
             Dictionary<string, List<ShopifyFeedAssignment>>? assignments = await ReadAssignmentsAsync().ConfigureAwait(false);
             if (assignments is null)
             {
@@ -168,6 +191,40 @@ public sealed partial class ShopifyGraphQlClient
             }
 
             return statuses;
+        }
+
+        // Customer names are optional. Any failure (not approved for protected customer data, a throttled or malformed
+        // response) leaves names unread and never fails the order read. No name is logged or put in an error message.
+        private async Task<IReadOnlyDictionary<string, string>> ReadCustomerNamesAsync(IReadOnlyList<string> orderIds)
+        {
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            try
+            {
+                foreach (string[] batch in orderIds.Chunk(CustomerNameBatchSize))
+                {
+                    using JsonDocument document = await SendAsync(CustomerNamesQuery, null, null, null, batch).ConfigureAwait(false);
+                    foreach (JsonElement node in Items(Property(document.RootElement, "data"), "nodes"))
+                    {
+                        string? id = Text(node, "id");
+                        string? name = Text(Property(node, "shippingAddress"), "name") ?? Text(Property(node, "billingAddress"), "name");
+                        if (id is not null && !string.IsNullOrWhiteSpace(name))
+                        {
+                            string trimmed = name.Trim();
+                            names[id] = trimmed.Length <= MaxCustomerNameLength ? trimmed : trimmed[..MaxCustomerNameLength];
+                        }
+                    }
+                }
+            }
+            catch (ShopifyReadException)
+            {
+                // Names stay as last stored; the orders themselves are unaffected.
+            }
+            catch (JsonException)
+            {
+                // A response that cannot be read leaves names unread.
+            }
+
+            return names;
         }
 
         // Null when the app may not read fulfillment orders; locations, deadlines and holds are then unknown.

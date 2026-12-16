@@ -66,8 +66,9 @@ public partial class ShopifyGraphQlClientTests
         Assert.Equal(("ON_HOLD", "AWAITING_PAYMENT", "gid://shopify/Location/2"), (held.Status, held.HoldReason, held.LocationId));
         Assert.Null(result.Value.Orders[1].Lines[0].ShopifyVariantId);
 
-        // Two order pages, one extra line page, two fulfillment order pages and one extra fulfillment line page; nothing written.
-        Assert.Equal(6, handler.Requests.Count);
+        // Two order pages, one extra line page, two fulfillment order pages, one extra fulfillment line page and the optional
+        // customer-name read (which this fake does not answer, so names stay unread without failing the orders); nothing written.
+        Assert.Equal(7, handler.Requests.Count);
         Assert.DoesNotContain(handler.Requests, request => request.Body.Contains("mutation", StringComparison.Ordinal));
         using JsonDocument firstRequest = JsonDocument.Parse(handler.Requests[0].Body);
         Assert.Equal("status:open", firstRequest.RootElement.GetProperty("variables").GetProperty("query").GetString());

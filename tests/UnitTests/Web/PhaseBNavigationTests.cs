@@ -206,7 +206,7 @@ public sealed class PhaseBNavigationTests : IDisposable
             parameters => parameters.Add(p => p.Sections, NavigationCatalog.GetSections("Owner")));
 
         string[] links = [.. menu.FindAll("nav a.nav-link").Select(a => a.TextContent.Trim())];
-        Assert.Equal(["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Marketing", "Expenses", "Settings"], links);
+        Assert.Equal(["Dashboard", "Orders", "Order Planning", "Products", "Workshop", "Events", "Sales", "Marketing", "Expenses", "Settings"], links);
         AngleSharp.Dom.IElement active = Assert.Single(menu.FindAll("nav a.nav-link.active"));
         Assert.Equal("Workshop", active.TextContent.Trim());
         Assert.Equal("true", active.GetAttribute("aria-current"));

@@ -44,7 +44,7 @@ public sealed class ShellTests
     {
         string[] labels = [.. NavigationCatalog.GetSections("Owner").Select(section => section.Label)];
 
-        Assert.Equal(["Dashboard", "Order Planning", "Products", "Workshop", "Events", "Sales", "Marketing", "Expenses", "Settings"], labels);
+        Assert.Equal(["Dashboard", "Orders", "Order Planning", "Products", "Workshop", "Events", "Sales", "Marketing", "Expenses", "Settings"], labels);
     }
 
     [Fact]

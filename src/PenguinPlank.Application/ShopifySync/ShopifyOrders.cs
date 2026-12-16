@@ -27,7 +27,8 @@ public sealed record ShopifyFeedOrder(
     string? Tags,
     string? SourceName,
     IReadOnlyList<ShopifyFeedLine> Lines,
-    IReadOnlyList<ShopifyFeedAssignment>? Assignments);
+    IReadOnlyList<ShopifyFeedAssignment>? Assignments,
+    string? CustomerName = null);
 
 /// <summary>Every open order Shopify returned, read completely.</summary>
 /// <param name="Orders">The orders.</param>
@@ -144,7 +145,8 @@ public sealed record ShopifyPlanningOrderView(
     bool IsPlanned,
     string ETag,
     IReadOnlyList<ShopifyPlanningLineView> Lines,
-    IReadOnlyList<string> ProductionNotes)
+    IReadOnlyList<string> ProductionNotes,
+    string? CustomerName = null)
 {
     /// <summary>Gets the ship-by date the plan uses: Shopify's, else the owner's.</summary>
     public DateOnly? ShipBy => ShopifyShipBy ?? PlanningShipBy;
@@ -167,7 +169,8 @@ public sealed record ShopifyPlanningView(
     string? LastNote,
     IReadOnlyList<ShopifyPlanningOrderView> Orders,
     IReadOnlyList<ShopifyReservationView> Reservations,
-    IReadOnlyList<VariantReservation> Variants);
+    IReadOnlyList<VariantReservation> Variants,
+    string? AdminOrdersUrl = null);
 
 /// <summary>The result of a refresh.</summary>
 /// <param name="OpenOrders">Open orders in the snapshot.</param>
@@ -245,6 +248,20 @@ public sealed class ShopifyOrderService(IShopifyOrderStore store, IShopifyOpenOr
             return Result.Failure<ShopifyOrderRefreshResult>(ErrorCode.Forbidden, "Only an owner can refresh Shopify orders.");
         }
 
+        return await RefreshGuardedAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Refreshes the snapshot for the scheduled background sync. It has no signed-in user; the caller is the server's own
+    /// timer, and it does exactly what the owner's refresh does: read Shopify and replace the local snapshot.
+    /// </summary>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>What changed, or why nothing did, including when Shopify is not connected.</returns>
+    public Task<Result<ShopifyOrderRefreshResult>> RefreshScheduledAsync(CancellationToken cancellationToken) =>
+        RefreshGuardedAsync(cancellationToken);
+
+    private async Task<Result<ShopifyOrderRefreshResult>> RefreshGuardedAsync(CancellationToken cancellationToken)
+    {
         Result<ShopifyOrderTarget> target = await store.GetTargetAsync(cancellationToken).ConfigureAwait(false);
         if (target.IsFailure)
         {
