@@ -18,8 +18,11 @@ namespace PenguinPlank.Infrastructure.Marketing.Publishing;
 /// Failure semantics. A callback exception rolls back and propagates. A failed callback result rolls back
 /// (<see cref="PurgeOutcome.DeleteFailed"/>). If the byte delete succeeded and the commit then fails, the record stays unpurged
 /// while its bytes are gone: readers treat "unpurged record, missing bytes" as unavailable (fail closed) and
-/// <see cref="MarkPurgedAsync"/> is the idempotent recovery (a missing file counts as already deleted). The transaction is held
-/// across the callback on purpose; the callback is a local file delete (B4), never a network call.
+/// <see cref="MarkPurgedAsync"/> with <see cref="PurgeMarkMode.BytesConfirmedMissing"/> is the authoritative recovery. That mode
+/// marks the record purged even when a reference was created after the failed commit (the bytes cannot come back, so the
+/// reference protects nothing) and appends a system audit entry in the same transaction; the policy-checked mode would return
+/// <see cref="PurgeOutcome.Retained"/> there. The transaction is held across the callback on purpose, so the callback must be a
+/// bounded, cancellable local file delete (B4), never a network call: every reader of that image row queues behind it.
 /// </remarks>
 public sealed class EfPreparedImagePurgeStore : IPreparedImagePurgeStore
 {
@@ -65,23 +68,75 @@ public sealed class EfPreparedImagePurgeStore : IPreparedImagePurgeStore
     }
 
     /// <inheritdoc />
-    public Task<PurgeResult> MarkPurgedAsync(PurgeRequest request, CancellationToken cancellationToken)
+    public Task<PurgeResult> MarkPurgedAsync(PurgeRequest request, PurgeMarkMode mode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return PublishingStoreSupport.RunAsync(_factory, (db, token) => PurgeAsync(db, request, null, token), cancellationToken);
+        switch (mode)
+        {
+            case PurgeMarkMode.PolicyChecked:
+                return PublishingStoreSupport.RunAsync(_factory, (db, token) => PurgeAsync(db, request, null, token), cancellationToken);
+            case PurgeMarkMode.BytesConfirmedMissing:
+                if (request.AuditEntryId == Guid.Empty)
+                {
+                    throw new ArgumentException("The bytes-missing mark needs an audit entry id.", nameof(request));
+                }
+
+                return PublishingStoreSupport.RunAsync(_factory, (db, token) => MarkBytesMissingAsync(db, request, token), cancellationToken);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown purge mark mode.");
+        }
     }
 
+    private static async Task<TransactionOutcome<PurgeResult>> MarkBytesMissingAsync(PenguinPlankDbContext db, PurgeRequest request, CancellationToken cancellationToken)
+    {
+        StoredPreparedImage? image = await LockImageAsync(db, request.ImageId, cancellationToken).ConfigureAwait(false);
+        if (image is null)
+        {
+            return TransactionOutcome<PurgeResult>.RolledBack(new PurgeResult(PurgeOutcome.NotFound, []));
+        }
+
+        // The references are read only to record what the mark overrides; they do not decide it (the bytes are gone).
+        PurgeInput input = await LoadAsync(db, image, cancellationToken).ConfigureAwait(false);
+        PreparedImagePurgeResult decision = PreparedImagePurgePolicy.Evaluate(input.Image, input.References, request.NowUtc, request.Retention);
+        if (image.PurgedAtUtc is not null)
+        {
+            return TransactionOutcome<PurgeResult>.RolledBack(new PurgeResult(PurgeOutcome.Retained, decision.Reasons));
+        }
+
+        await SetPurgedAsync(db, request, cancellationToken).ConfigureAwait(false);
+        db.Add(PublishingRowMapper.ToRow(request.ToBytesMissingAuditEntry(decision.Reasons)));
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return TransactionOutcome<PurgeResult>.Committed(new PurgeResult(PurgeOutcome.Purged, []));
+    }
+
+    private static Task<StoredPreparedImage?> LockImageAsync(PenguinPlankDbContext db, Guid imageId, CancellationToken cancellationToken) =>
+        db.Set<StoredPreparedImage>()
+            .FromSql($"SELECT * FROM [PreparedImages] WITH (XLOCK, ROWLOCK) WHERE [Id] = {imageId}")
+            .AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken);
+
+    private static async Task SetPurgedAsync(PenguinPlankDbContext db, PurgeRequest request, CancellationToken cancellationToken)
+    {
+        Guid imageId = request.ImageId;
+        DateTimeOffset now = request.NowUtc;
+        int rows = await db.Set<StoredPreparedImage>()
+            .Where(row => row.Id == imageId && row.PurgedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(row => row.PurgedAtUtc, (DateTimeOffset?)now).SetProperty(row => row.UpdatedAtUtc, now),
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (rows != 1)
+        {
+            throw new InvalidOperationException("The prepared image row could not be marked purged while it was locked.");
+        }
+    }
     private static async Task<TransactionOutcome<PurgeResult>> PurgeAsync(
         PenguinPlankDbContext db,
         PurgeRequest request,
         Func<CancellationToken, Task<Result>>? deleteBytesAsync,
         CancellationToken cancellationToken)
     {
-        StoredPreparedImage? image = await db.Set<StoredPreparedImage>()
-            .FromSql($"SELECT * FROM [PreparedImages] WITH (XLOCK, ROWLOCK) WHERE [Id] = {request.ImageId}")
-            .AsNoTracking()
-            .SingleOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        StoredPreparedImage? image = await LockImageAsync(db, request.ImageId, cancellationToken).ConfigureAwait(false);
         if (image is null)
         {
             return TransactionOutcome<PurgeResult>.RolledBack(new PurgeResult(PurgeOutcome.NotFound, []));
@@ -103,19 +158,7 @@ public sealed class EfPreparedImagePurgeStore : IPreparedImagePurgeStore
             }
         }
 
-        Guid imageId = request.ImageId;
-        DateTimeOffset now = request.NowUtc;
-        int rows = await db.Set<StoredPreparedImage>()
-            .Where(row => row.Id == imageId && row.PurgedAtUtc == null)
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(row => row.PurgedAtUtc, (DateTimeOffset?)now).SetProperty(row => row.UpdatedAtUtc, now),
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (rows != 1)
-        {
-            throw new InvalidOperationException("The prepared image row could not be marked purged while it was locked.");
-        }
-
+        await SetPurgedAsync(db, request, cancellationToken).ConfigureAwait(false);
         return TransactionOutcome<PurgeResult>.Committed(new PurgeResult(PurgeOutcome.Purged, []));
     }
 

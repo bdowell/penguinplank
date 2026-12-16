@@ -48,6 +48,10 @@ public sealed class InMemoryPublishingStoreHarness : IPublishingStoreHarness
     /// <inheritdoc />
     public IMetaConnectionStore Connections { get; }
 
+    /// <inheritdoc />
+    public Task<IReadOnlyList<PublishAuditEntry>> ListAllAuditEntriesAsync() =>
+        Task.FromResult<IReadOnlyList<PublishAuditEntry>>([.. _database.Audit]);
+
     /// <summary>Gets the failure injector the stores consult before each write step.</summary>
     public WriteFaultInjector Faults => _database.Faults;
 

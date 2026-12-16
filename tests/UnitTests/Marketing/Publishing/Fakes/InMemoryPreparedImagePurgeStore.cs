@@ -66,10 +66,19 @@ internal sealed class InMemoryPreparedImagePurgeStore : IPreparedImagePurgeStore
     }
 
     /// <inheritdoc />
-    public Task<PurgeResult> MarkPurgedAsync(PurgeRequest request, CancellationToken cancellationToken)
+    public Task<PurgeResult> MarkPurgedAsync(PurgeRequest request, PurgeMarkMode mode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _database.TransactAsync(
+        return mode switch
+        {
+            PurgeMarkMode.PolicyChecked => MarkPolicyCheckedAsync(request, cancellationToken),
+            PurgeMarkMode.BytesConfirmedMissing => MarkBytesMissingAsync(request, cancellationToken),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown purge mark mode."),
+        };
+    }
+
+    private Task<PurgeResult> MarkPolicyCheckedAsync(PurgeRequest request, CancellationToken cancellationToken) =>
+        _database.TransactAsync(
             () =>
             {
                 PurgeResult? refusal = Evaluate(request, out PurgeInput? input);
@@ -83,8 +92,37 @@ internal sealed class InMemoryPreparedImagePurgeStore : IPreparedImagePurgeStore
             },
             result => result.IsPurged,
             cancellationToken);
-    }
 
+    private Task<PurgeResult> MarkBytesMissingAsync(PurgeRequest request, CancellationToken cancellationToken)
+    {
+        if (request.AuditEntryId == Guid.Empty)
+        {
+            throw new ArgumentException("The bytes-missing mark needs an audit entry id.", nameof(request));
+        }
+
+        return _database.TransactAsync(
+            () =>
+            {
+                PurgeInput? input = Load(request.ImageId);
+                if (input is null)
+                {
+                    return new PurgeResult(PurgeOutcome.NotFound, []);
+                }
+
+                PreparedImagePurgeResult decision = PreparedImagePurgePolicy.Evaluate(input.Image, input.References, request.NowUtc, request.Retention);
+                if (input.Image.IsPurged)
+                {
+                    return new PurgeResult(PurgeOutcome.Retained, decision.Reasons);
+                }
+
+                MarkPurged(request);
+                _database.Faults.Step("image.audit");
+                _database.Audit.Add(request.ToBytesMissingAuditEntry(decision.Reasons));
+                return new PurgeResult(PurgeOutcome.Purged, []);
+            },
+            result => result.IsPurged,
+            cancellationToken);
+    }
     private PurgeResult? Evaluate(PurgeRequest request, out PurgeInput? input)
     {
         input = Load(request.ImageId);

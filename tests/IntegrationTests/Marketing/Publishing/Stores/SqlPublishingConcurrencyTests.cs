@@ -15,13 +15,16 @@ public sealed class SqlPublishingConcurrencyTests(PublishingStoreDatabase databa
     private static readonly DateTimeOffset s_now = PublishingTestData.Now;
 
     [Fact]
-    public async Task TryClaimAsync_SixteenIndependentConnections_ExactlyOneWinsAndLeavesExactlyOneAttemptAsync()
+    public async Task TryClaimAsync_SixteenIndependentConnectionsQueuedOnTheJobRowLock_ExactlyOneWinsAndLeavesExactlyOneAttemptAsync()
     {
         SqlPublishingStoreHarness harness = database.CreateHarness();
         (_, PublishJobRecord job) = await PublishingTestData.CreateJobAsync(harness);
+        await using HeldRowLock held = await HeldRowLock.AcquireAsync(database.ConnectionString, "PublishJobs", job.JobId);
 
-        ClaimResult[] results = await Task.WhenAll(
-            Enumerable.Range(0, 16).Select(_ => Task.Run(() => harness.Jobs.TryClaimAsync(PublishingTestData.Claim(job.JobId), CancellationToken.None))));
+        Task<ClaimResult>[] claims = [.. Enumerable.Range(0, 16).Select(_ => Task.Run(() => harness.Jobs.TryClaimAsync(PublishingTestData.Claim(job.JobId), CancellationToken.None)))];
+        await SqlBlocking.WaitUntilBlockedAsync(database.ConnectionString, Task.WhenAny(claims), "PublishJobs", expected: 16);
+        await held.ReleaseAsync();
+        ClaimResult[] results = await Task.WhenAll(claims);
 
         ClaimResult winner = Assert.Single(results, result => result.IsClaimed);
         Assert.All(results.Where(result => !result.IsClaimed), result => Assert.Equal(ClaimOutcome.LeaseHeld, result.Outcome));
@@ -75,13 +78,16 @@ public sealed class SqlPublishingConcurrencyTests(PublishingStoreDatabase databa
     }
 
     [Fact]
-    public async Task TryClaimAsync_ConcurrentWithAnOwnerEvent_ExactlyOneOfThemChangesTheJobAsync()
+    public async Task TryClaimAsync_ClaimAndOwnerEventBothQueuedOnTheJobRowLock_ExactlyOneOfThemChangesTheJobAsync()
     {
         SqlPublishingStoreHarness harness = database.CreateHarness();
         (_, PublishJobRecord job) = await PublishingTestData.CreateJobAsync(harness);
+        await using HeldRowLock held = await HeldRowLock.AcquireAsync(database.ConnectionString, "PublishJobs", job.JobId);
 
         Task<ClaimResult> claim = Task.Run(() => harness.Jobs.TryClaimAsync(PublishingTestData.Claim(job.JobId), CancellationToken.None));
         Task<StoreWriteResult> cancel = Task.Run(() => harness.Jobs.ApplyOwnerEventAsync(new OwnerStatusChange(job.JobId, PublishEvent.Cancel, job.Version, s_now), CancellationToken.None));
+        await SqlBlocking.WaitUntilBlockedAsync(database.ConnectionString, Task.WhenAny(claim, cancel), "PublishJobs", expected: 2);
+        await held.ReleaseAsync();
         ClaimResult claimResult = await claim;
         StoreWriteResult cancelResult = await cancel;
 
@@ -146,6 +152,8 @@ public sealed class SqlPublishingConcurrencyTests(PublishingStoreDatabase databa
         await callbackEntered.Task;
         var link = new NewDeliveryLink(Guid.NewGuid(), image.Id, request.ApprovalId, DeliveryTokenHash.FromBytes(new byte[32] { 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 }), s_now, s_now.AddHours(2));
         Task<Result<DeliveryLinkRecord>> create = Task.Run(() => harness.Links.CreateAsync(link, CancellationToken.None));
+        await SqlBlocking.WaitUntilBlockedAsync(database.ConnectionString, create, "PreparedImages");
+        Assert.False(purge.IsCompleted);
         releaseCallback.SetResult();
 
         PurgeResult purged = await purge;

@@ -13,6 +13,13 @@ namespace PenguinPlank.Infrastructure.Marketing.Publishing;
 /// </summary>
 public sealed class EfPublishAuditLog : IPublishAuditLog
 {
+    /// <summary>
+    /// The name prefix of the two foreign keys of the audit table (<c>FK_PublishAuditEntries_PublishApprovals_ApprovalId</c> and
+    /// <c>FK_PublishAuditEntries_PublishJobs_JobId</c>). Error 547 is also raised by CHECK constraints, which are not "not found"
+    /// and must propagate, so only these names are mapped.
+    /// </summary>
+    private const string AuditForeignKeyPrefix = "FK_PublishAuditEntries_";
+
     private readonly IDbContextFactory<PenguinPlankDbContext> _factory;
 
     /// <summary>Initializes the log.</summary>
@@ -37,7 +44,7 @@ public sealed class EfPublishAuditLog : IPublishAuditLog
         {
             return Result.Failure(ErrorCode.Validation, "The audit entry id already exists.");
         }
-        catch (DbUpdateException exception) when (PublishingStoreSupport.IsForeignKeyViolation(exception))
+        catch (DbUpdateException exception) when (PublishingStoreSupport.IsForeignKeyViolation(exception, AuditForeignKeyPrefix))
         {
             return Result.Failure(ErrorCode.NotFound, "The approval or job of the audit entry does not exist.");
         }

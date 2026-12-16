@@ -251,7 +251,7 @@ public sealed class SqlPublishingFaultTests(PublishingStoreDatabase database)
         PreparedImageRecord stored = Assert.IsType<PreparedImageRecord>(await setup.Images.GetAsync(image.Id, CancellationToken.None));
         Assert.False(stored.IsPurged);
         Assert.True((await setup.Images.OpenReadAsync(image.Id, CancellationToken.None)).IsFailure);
-        PurgeResult recovered = await setup.Purge.MarkPurgedAsync(purge, CancellationToken.None);
+        PurgeResult recovered = await setup.Purge.MarkPurgedAsync(purge, PurgeMarkMode.PolicyChecked, CancellationToken.None);
         Assert.Equal(PurgeOutcome.Purged, recovered.Outcome);
         Assert.True((await setup.Images.GetAsync(image.Id, CancellationToken.None))!.IsPurged);
     }

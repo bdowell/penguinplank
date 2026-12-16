@@ -39,6 +39,7 @@ public sealed class SqlPublishingRollbackSweepTests(PublishingStoreDatabase data
         "OwnerEvent",
         "Purge",
         "MarkPurged",
+        "MarkPurgedBytesMissing",
         "SaveConnection",
         "DisconnectBothPlatforms",
         "ClearTokens",
@@ -274,7 +275,16 @@ public sealed class SqlPublishingRollbackSweepTests(PublishingStoreDatabase data
                         new SnapshotKeys(Guid.Empty, Guid.Empty, image.Id),
                         async stores => (operation == "Purge"
                             ? await stores.Purge.TryPurgeAsync(purge, token => setup.Images.DeleteContentAsync(image.Id, token), CancellationToken.None)
-                            : await stores.Purge.MarkPurgedAsync(purge, CancellationToken.None)).Outcome == PurgeOutcome.Purged);
+                            : await stores.Purge.MarkPurgedAsync(purge, PurgeMarkMode.PolicyChecked, CancellationToken.None)).Outcome == PurgeOutcome.Purged);
+                }
+
+            case "MarkPurgedBytesMissing":
+                {
+                    (NewApproval request, PublishJobRecord job) = await PublishingTestData.CreateJobAsync(setup);
+                    var recovery = new PurgeRequest(request.Snapshot.Content.PreparedImage.Id, s_now, TimeSpan.FromDays(30), Guid.NewGuid());
+                    return new Scenario(
+                        KeysOf(request, job),
+                        async stores => (await stores.Purge.MarkPurgedAsync(recovery, PurgeMarkMode.BytesConfirmedMissing, CancellationToken.None)).Outcome == PurgeOutcome.Purged);
                 }
 
             case "SaveConnection":

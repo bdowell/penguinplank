@@ -37,6 +37,102 @@ internal sealed class AsyncBarrier
     }
 }
 
+/// <summary>
+/// Proves that an operation is waiting on a lock, by reading <c>sys.dm_exec_requests</c> from an independent connection to the isolated
+/// database: a request whose text contains a fragment, whose wait is a lock wait and whose <c>blocking_session_id</c> is another session.
+/// The store test classes of one collection run one at a time, so every blocked request in the isolated database belongs to the running test.
+/// </summary>
+internal static class SqlBlocking
+{
+    private const string CountSql = """
+        SELECT COUNT(*) FROM sys.dm_exec_requests AS request
+        CROSS APPLY sys.dm_exec_sql_text(request.sql_handle) AS statement
+        WHERE request.database_id = DB_ID() AND request.session_id <> @@SPID AND request.blocking_session_id > 0
+          AND request.wait_type LIKE N'LCK%' AND statement.text LIKE @fragment
+        """;
+
+    private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Waits until at least <paramref name="expected"/> requests that mention <paramref name="sqlFragment"/> are blocked on a lock. Fails
+    /// the test when <paramref name="operation"/> completes first (it did not wait) and gives up after a generous bound so a defect cannot hang the run.
+    /// </summary>
+    /// <param name="connectionString">The isolated database.</param>
+    /// <param name="operation">The operation expected to wait.</param>
+    /// <param name="sqlFragment">A fragment of the blocked statement, for example a table name.</param>
+    /// <param name="expected">How many blocked requests to wait for.</param>
+    /// <returns>A task that completes once the blocking is observed.</returns>
+    public static async Task WaitUntilBlockedAsync(string connectionString, Task operation, string sqlFragment, int expected = 1)
+    {
+        using var limit = new CancellationTokenSource(s_limit);
+        await using var observer = new SqlConnection(connectionString);
+        await observer.OpenAsync(limit.Token);
+        while (true)
+        {
+            Assert.False(operation.IsCompleted, "The operation finished before it was seen waiting on a lock, so it did not wait.");
+            await using var command = new SqlCommand(CountSql, observer);
+            command.Parameters.AddWithValue("@fragment", $"%{sqlFragment}%");
+            if (Convert.ToInt32(await command.ExecuteScalarAsync(limit.Token), System.Globalization.CultureInfo.InvariantCulture) >= expected)
+            {
+                return;
+            }
+
+            await Task.Yield();
+        }
+    }
+}
+
+/// <summary>
+/// A row lock (<c>UPDLOCK, ROWLOCK</c>) held by a raw transaction on its own connection, so a test can queue store operations behind a
+/// known lock before releasing it. Disposing releases the lock (rolls the transaction back, changing nothing).
+/// </summary>
+internal sealed class HeldRowLock : IAsyncDisposable
+{
+    private readonly SqlConnection _connection;
+    private SqlTransaction? _transaction;
+
+    private HeldRowLock(SqlConnection connection, SqlTransaction transaction)
+    {
+        _connection = connection;
+        _transaction = transaction;
+    }
+
+    /// <summary>Takes the lock on the row with the given id and keeps it until <see cref="ReleaseAsync"/> or disposal.</summary>
+    /// <param name="connectionString">The isolated database.</param>
+    /// <param name="table">The table name (a trusted constant of the test).</param>
+    /// <param name="id">The row id.</param>
+    /// <returns>The held lock.</returns>
+    public static async Task<HeldRowLock> AcquireAsync(string connectionString, string table, Guid id)
+    {
+        var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        SqlTransaction transaction = connection.BeginTransaction();
+        await using var command = new SqlCommand($"SELECT COUNT(*) FROM [{table}] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = @id", connection, transaction);
+        command.Parameters.AddWithValue("@id", id);
+        Assert.Equal(1, Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
+        return new HeldRowLock(connection, transaction);
+    }
+
+    /// <summary>Releases the lock.</summary>
+    /// <returns>A task that completes when the lock is released.</returns>
+    public async Task ReleaseAsync()
+    {
+        SqlTransaction? transaction = Interlocked.Exchange(ref _transaction, null);
+        if (transaction is not null)
+        {
+            await transaction.RollbackAsync();
+            await transaction.DisposeAsync();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await ReleaseAsync();
+        await _connection.DisposeAsync();
+    }
+}
+
 /// <summary>The stores a rollback or race test drives through one fault-injecting or hook-carrying probe, each on its own contexts.</summary>
 internal sealed class StoreSet
 {

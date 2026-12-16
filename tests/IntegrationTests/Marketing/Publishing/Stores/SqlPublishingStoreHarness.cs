@@ -54,6 +54,13 @@ internal sealed class SqlPublishingStoreHarness : IPublishingStoreHarness
     public IPublishAuditLog Audit { get; }
 
     public IMetaConnectionStore Connections { get; }
+
+    public async Task<IReadOnlyList<PublishAuditEntry>> ListAllAuditEntriesAsync()
+    {
+        await using PenguinPlankDbContext db = Factory.CreateDbContext();
+        List<StoredPublishAuditEntry> rows = await db.Set<StoredPublishAuditEntry>().AsNoTracking().OrderBy(entry => entry.OccurredAtUtc).ToListAsync();
+        return [.. rows.Select(PublishingRowMapper.ToRecord)];
+    }
 }
 
 /// <summary>

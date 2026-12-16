@@ -91,7 +91,7 @@ public abstract class PublishingApprovalStoreContractTests
         IPublishingStoreHarness harness = CreateHarness();
         PreparedImageRecord image = await PublishingTestData.SaveImageAsync(harness);
         NewApproval unknownImage = PublishingTestData.NewApproval(image with { Id = Guid.NewGuid() });
-        Assert.True((await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, TimeSpan.FromDays(30)), CancellationToken.None)).IsPurged);
+        Assert.True((await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, TimeSpan.FromDays(30)), PurgeMarkMode.PolicyChecked, CancellationToken.None)).IsPurged);
         NewApproval purgedImage = PublishingTestData.NewApproval(image);
 
         ApproveResult unknown = await harness.Approvals.ApproveAsync(unknownImage, CancellationToken.None);

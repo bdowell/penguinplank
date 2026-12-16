@@ -507,7 +507,7 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
             return StoreWriteResult.Invalid("The evidence row does not exist.");
         }
 
-        if (completion.RemotePublicationId is not null && evidence.IsComplete
+        if (completion.RemotePublicationId is not null && evidence.HasPublicationFacts
             && (!string.Equals(evidence.RemotePublicationId, completion.RemotePublicationId, StringComparison.Ordinal) || evidence.PublishedAtUtc != completion.PublishedAtUtc))
         {
             return StoreWriteResult.Conflict("The publication facts are already recorded.");

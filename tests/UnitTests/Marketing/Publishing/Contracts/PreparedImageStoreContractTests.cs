@@ -113,9 +113,82 @@ public abstract class PreparedImageStoreContractTests
         Assert.True(PreparedImagePurgePolicy.Evaluate(loaded.Image, loaded.References, s_now, s_retention).IsPurgeable);
         Assert.True((await harness.Approvals.ApproveAsync(PublishingTestData.NewApproval(image), CancellationToken.None)).IsApproved);
 
-        PurgeResult result = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, s_retention), CancellationToken.None);
+        PurgeResult result = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, s_retention), PurgeMarkMode.PolicyChecked, CancellationToken.None);
 
         Assert.Equal(PurgeOutcome.Retained, result.Outcome);
+        Assert.Null((await harness.Images.GetAsync(image.Id, CancellationToken.None))!.PurgedAtUtc);
+    }
+
+    [Fact]
+    public async Task MarkPurgedAsync_BytesConfirmedMissingWithReferencesCreatedAfterTheFailedCommit_MarksPurgedAndAuditsAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        PreparedImageRecord image = await PublishingTestData.SaveImageAsync(harness);
+        NewApproval inWindow = PublishingTestData.NewApproval(image);
+        Assert.True((await harness.Approvals.ApproveAsync(inWindow, CancellationToken.None)).IsApproved);
+        var link = new NewDeliveryLink(Guid.NewGuid(), image.Id, inWindow.ApprovalId, DeliveryTokenHash.FromBytes(System.Security.Cryptography.RandomNumberGenerator.GetBytes(DeliveryTokenHash.ByteLength)), s_now, s_now.AddHours(2));
+        Assert.True((await harness.Links.CreateAsync(link, CancellationToken.None)).IsSuccess);
+        Assert.True((await harness.Images.DeleteContentAsync(image.Id, CancellationToken.None)).IsSuccess);
+        Guid auditId = Guid.NewGuid();
+
+        PurgeResult policyChecked = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, s_retention, auditId), PurgeMarkMode.PolicyChecked, CancellationToken.None);
+        PurgeResult recovered = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now.AddMinutes(1), s_retention, auditId), PurgeMarkMode.BytesConfirmedMissing, CancellationToken.None);
+
+        Assert.Equal(PurgeOutcome.Retained, policyChecked.Outcome);
+        Assert.Equal(PurgeOutcome.Purged, recovered.Outcome);
+        Assert.Equal(s_now.AddMinutes(1), (await harness.Images.GetAsync(image.Id, CancellationToken.None))!.PurgedAtUtc);
+        PublishAuditEntry entry = Assert.Single(await harness.ListAllAuditEntriesAsync(), candidate => candidate.EventType == PurgeRequest.BytesMissingAuditEventTypeFor(image.Id));
+        Assert.Equal(auditId, entry.EntryId);
+        Assert.Equal(PublishAuditActorType.System, entry.ActorType);
+        Assert.Contains(PurgeRetentionReason.ActiveJob.ToString(), entry.DetailRedacted, StringComparison.Ordinal);
+        Assert.Contains(PurgeRetentionReason.DeliveryLinkUnexpired.ToString(), entry.DetailRedacted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ApproveAndCreateLink_AfterABytesMissingMark_AreRefusedAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        PreparedImageRecord image = await PublishingTestData.SaveImageAsync(harness);
+        NewApproval inWindow = PublishingTestData.NewApproval(image);
+        Assert.True((await harness.Approvals.ApproveAsync(inWindow, CancellationToken.None)).IsApproved);
+        Assert.True((await harness.Images.DeleteContentAsync(image.Id, CancellationToken.None)).IsSuccess);
+        Assert.True((await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, s_retention, Guid.NewGuid()), PurgeMarkMode.BytesConfirmedMissing, CancellationToken.None)).IsPurged);
+
+        ApproveResult approve = await harness.Approvals.ApproveAsync(PublishingTestData.NewApproval(image), CancellationToken.None);
+        Result<DeliveryLinkRecord> link = await harness.Links.CreateAsync(
+            new NewDeliveryLink(Guid.NewGuid(), image.Id, inWindow.ApprovalId, DeliveryTokenHash.FromBytes(System.Security.Cryptography.RandomNumberGenerator.GetBytes(DeliveryTokenHash.ByteLength)), s_now, s_now.AddHours(2)),
+            CancellationToken.None);
+
+        Assert.Equal(ApproveOutcome.PreparedImageUnavailable, approve.Outcome);
+        Assert.True(link.IsFailure);
+        Assert.True((await harness.Images.OpenReadAsync(image.Id, CancellationToken.None)).IsFailure);
+    }
+
+    [Fact]
+    public async Task MarkPurgedAsync_BytesConfirmedMissingOnAnAlreadyPurgedImage_IsRetainedWithoutASecondAuditEntryAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        PreparedImageRecord image = await PublishingTestData.SaveImageAsync(harness);
+        Assert.True((await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, s_retention, Guid.NewGuid()), PurgeMarkMode.BytesConfirmedMissing, CancellationToken.None)).IsPurged);
+
+        PurgeResult again = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now.AddMinutes(5), s_retention, Guid.NewGuid()), PurgeMarkMode.BytesConfirmedMissing, CancellationToken.None);
+
+        Assert.Equal(PurgeOutcome.Retained, again.Outcome);
+        Assert.Contains(PurgeRetentionReason.AlreadyPurged, again.RetentionReasons);
+        Assert.Equal(s_now, (await harness.Images.GetAsync(image.Id, CancellationToken.None))!.PurgedAtUtc);
+        Assert.Single(await harness.ListAllAuditEntriesAsync(), candidate => candidate.EventType == PurgeRequest.BytesMissingAuditEventTypeFor(image.Id));
+    }
+
+    [Fact]
+    public async Task MarkPurgedAsync_BytesConfirmedMissingUnknownImageOrMissingAuditId_IsNotFoundOrRefusedAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        PreparedImageRecord image = await PublishingTestData.SaveImageAsync(harness);
+
+        PurgeResult unknown = await harness.Purge.MarkPurgedAsync(new PurgeRequest(Guid.NewGuid(), s_now, s_retention, Guid.NewGuid()), PurgeMarkMode.BytesConfirmedMissing, CancellationToken.None);
+        await Assert.ThrowsAsync<ArgumentException>(() => harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now, s_retention), PurgeMarkMode.BytesConfirmedMissing, CancellationToken.None));
+
+        Assert.Equal(PurgeOutcome.NotFound, unknown.Outcome);
         Assert.Null((await harness.Images.GetAsync(image.Id, CancellationToken.None))!.PurgedAtUtc);
     }
 
@@ -230,9 +303,9 @@ public abstract class PreparedImageStoreContractTests
         Assert.True((await harness.Links.CreateAsync(link, CancellationToken.None)).IsSuccess);
         DateTimeOffset afterRetention = s_now.AddDays(40);
 
-        PurgeResult withLink = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now.AddMinutes(30), s_retention), CancellationToken.None);
+        PurgeResult withLink = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, s_now.AddMinutes(30), s_retention), PurgeMarkMode.PolicyChecked, CancellationToken.None);
         Assert.True(await harness.Links.RevokeAsync(link.LinkId, s_now.AddMinutes(31), CancellationToken.None));
-        PurgeResult afterRevoke = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, afterRetention, s_retention), CancellationToken.None);
+        PurgeResult afterRevoke = await harness.Purge.MarkPurgedAsync(new PurgeRequest(image.Id, afterRetention, s_retention), PurgeMarkMode.PolicyChecked, CancellationToken.None);
 
         Assert.Contains(PurgeRetentionReason.DeliveryLinkUnexpired, withLink.RetentionReasons);
         Assert.True(afterRevoke.IsPurged);

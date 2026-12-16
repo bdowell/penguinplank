@@ -35,4 +35,8 @@ public interface IPublishingStoreHarness
 
     /// <summary>Gets the Meta connection store.</summary>
     IMetaConnectionStore Connections { get; }
+
+    /// <summary>Reads every audit entry, including entries that name no approval or job (which the log cannot list by parent).</summary>
+    /// <returns>All entries.</returns>
+    Task<IReadOnlyList<PublishAuditEntry>> ListAllAuditEntriesAsync();
 }
