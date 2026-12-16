@@ -93,7 +93,7 @@
 
 .brand-name, .brand-company { display: block; }
 .brand-name { font-weight: 700; letter-spacing: -.02em; }
-.brand-company { font-size: .75rem; color: #d1d5d2; }
+.brand-company { width: 120px; height: auto; filter: invert(1); }
 .nav-icon { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; margin-right: .65rem; }
 .nav-item { padding-bottom: .2rem; }
 .nav-item ::deep a { min-height: 2.65rem; height: auto; line-height: 1.25; }
