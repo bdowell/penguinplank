@@ -18,8 +18,10 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     LastSuccessfulSyncUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                     LastAttemptUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
-                    LastErrorMessage = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    LastErrorAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true)
+                    LastErrorMessage = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true),
+                    LastErrorAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
+                    CreatedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
                 },
                 constraints: table =>
                 {
