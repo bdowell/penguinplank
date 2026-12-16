@@ -10,6 +10,23 @@ Group 7 (G2-G) holds the real-Meta work. Every task in group 7 is Owner-gated: t
 
 The merged Social Content Planner is reused, not rebuilt: `SocialDraft`, `SocialPublicFacts`, `SocialFactsComparer`, `SocialStatusPolicy`, `SocialTemplate`, `SocialSourceType`, `SocialAvailabilityService` with `SocialPlanner:StockFreshnessHours`, `ISocialPhotoStore` and `LocalSocialPhotoStore`, `ISocialLibraryPhotoReader`, the event-zone lookup in `SocialEventZone`, the idempotency pipeline and the `OwnerOnly` endpoint pattern. The design section "Implementation increments" lists what each increment reuses and what is new.
 
+### Delivery strategy (2026-12-16, supersedes the increment sequence below)
+
+The remaining work is delivered as working vertical slices; see `.kiro/steering/delivery-and-testing.md`. The increment map below stays as a task index only. Order and the PR each slice becomes:
+
+| PR | What the Owner can use afterwards | Tasks combined |
+|---|---|---|
+| 1 Prepared images | Pick a planner photo, see the exact JPEG that would be posted for Facebook or Instagram (orientation fixed, metadata stripped, size and ratio checked), crop, pad or replace it, confirm it, download it | 3.1, 3.2 (SkiaSharp gate), 2.5 image half (prepared-image storage), image-only part of 6.3 and 6.1/6.2 |
+| 2 Composer | In the existing planner editor: choose Facebook and/or Instagram, edit each caption, and see a platform-style preview with the prepared image | UI only on `SocialDraftEditor`/`ChannelCard`; no new planner |
+| 3 Local scheduling and approval | Approve a post for a date and time (Pacific time, DST handled), see it as "Scheduled in Penguin Plank (not sent to Meta)", edit it (which invalidates the approval) | 4.2, 4.3, 4.4, 6.6 (approval panel) |
+| 4 Calendar and status | A calendar/list of scheduled content with clear status (local only, due, needs attention, published manually), plus unresolved failures | 6.13 and the planner list/calendar view |
+| 5 Meta connection and credential vault | Connect a Meta account and see connection, token expiry and permission health; tokens stored encrypted with the dedicated certificate | 2.4, 5.1, 5.2, 5.3, 5.4, 6.5 (Owner gates 7.2 and 7.3 apply before any real token) |
+| 6 Publishing engine | The scheduler publishes due posts through the fake platform, handles failure, unknown outcomes and recovery, with publishing still disabled | 4.1, 4.5 to 4.9, 5.5, remaining 6.x |
+| 7 Real adapters | Real Meta adapters verified against canned responses | 7.1 (Owner-gated) |
+| 8 Controlled live verification | First real test posts and rollout under the G3 spec | 7.4 to 7.7 and the G3 spec (Owner-gated) |
+
+Simplified testing for these slices: property-test tasks (2.6 to 2.8, 3.3, 3.4, 4.10 to 4.26, 5.6 to 5.9) are replaced by the focused deterministic tests named in each slice (round trip and fail-closed vault, one preparation test per rule, no duplicate post and disabled-publishing scenarios against the fake platform, Owner-only authorization, one browser smoke test). Existing tests stay. Tasks 2.9, 4.27, 5.10, 6.7 to 6.9 become "focused tests for the behaviour added in the PR". Keep tests for database integrity, credential protection, authorization and duplicate-publication safety.
+
 ### Increment map
 
 | Increment | Name | PR sequence | Tasks |
@@ -25,7 +42,7 @@ The merged Social Content Planner is reused, not rebuilt: `SocialDraft`, `Social
 Conventions for every task:
 
 - Follow `.kiro/steering/coding-standards.md`: constructor injection, `TimeProvider`, `Result`, validated options, `CancellationToken` on I/O methods, `_camelCase` private fields, xUnit tests named `Method_Scenario_ExpectedBehavior`.
-- Property tests use CsCheck (already in `tests/UnitTests`) with at least 100 iterations and a comment `Feature: social-publishing-g2, Property N: <title>`. Time-dependent tests use `FakeTimeProvider`.
+- Tests are focused and deterministic (see `.kiro/steering/delivery-and-testing.md`). A property test is optional and only worth writing where it adds confidence a deterministic test cannot; the "mandatory" and property-test designations above are superseded by that guidance. Time-dependent tests use `FakeTimeProvider`.
 - Do not read, print or store a real token. Do not apply migrations to the dev database. Back up first if the Owner later asks to apply one. Add no package except where task 3.2 says so after its gate.
 - Do not duplicate planner code. Reuse the planner types named above; edit planner files only where a task says so.
 - Run `dotnet build`, the relevant tests and `dotnet format --verify-no-changes`, and report what ran.
@@ -193,14 +210,14 @@ Conventions for every task:
     - Add unit tests that the fakes honor fencing, lease, takeover, repeat-budget, atomicity and vault fail-closed rules, including CsCheck properties of at least 1000 samples.
     - _Requirements: 4.2, 4.3, 17.13, 17.17, 23.1, 23.6_
 
-  - [ ] 2.2 [G2-B2] Create entities, EF configuration, migration and SQL triggers
+  - [x] 2.2 [G2-B2] Create entities, EF configuration, migration and SQL triggers
     - Add entities and configurations for `MetaConnections`, `PublishApprovals` (including intent, local planned time, zone id, remediation and confirmation columns), `PublishJobs` (fencing token, lease, hold reason, `FailedAtUtc`), `PublishAttempts` (fencing token, publish-call-started and outcome-recorded times), `PreparedImages` (nullable `PurgedAtUtc`), `PublishEvidence`, `DeliveryLinks`, `PublishAuditEntries` as in the design.
     - Every foreign key is restrict-delete with no cascade. `PublishEvidence` has no foreign key to `PreparedImages`. Add the filtered unique index for one live approval per draft and platform, triggers that reject UPDATE of immutable approval columns and DELETE on approvals, UPDATE or DELETE on audit entries, DELETE on `PreparedImages` and any `PreparedImages` UPDATE other than setting `PurgedAtUtc` once, and DELETE on `PublishEvidence` and UPDATE of its image columns.
     - Generate the migration `AddSocialPublishing`. Do not apply it to the dev database.
     - `PublishEvidence` stores the image MIME type (a check constraint allows only `image/jpeg` in the MVP) and does not duplicate the container id or post id, which stay on `PublishAttempts` (`RemoteContainerId`, `RemotePostId`). The post URL is stored, not derived (Owner decision D1, 2026-12-14): add the nullable `PublishJobs.RemotePostUrl`, kept independently of prepared-image retention. The design data model is aligned with the merged Domain types (D2): attempt `Destination`, job `TerminalAtUtc`, evidence `ApprovedContentHash`, `RemotePublicationId` and `ImageMimeType`, `ApprovedAtUtc` and the others listed in `docs/social-publishing-persistence.md`. Enums are strings with named check constraints and bounded lengths, the entities are Infrastructure `Stored*` classes, and renaming an enum member is a data migration (D4). A trigger rejects an approval inserted as Approved and a change to Approved without an existing job and evidence row, and the job of an Approved approval is never deleted or reassigned (D3). The migration is a proposal until the Owner approves the schema; any permission script is optional, reviewed separately and never applied automatically (D5).
     - _Requirements: 12.3, 12.15, 14.3, 17.13, 17.17, 18.3, 23.7, 28.6_
 
-  - [-] 2.3 [G2-B3] Implement the EF stores
+  - [x] 2.3 [G2-B3] Implement the EF stores
     - Implement the approval, job, connection, prepared-image purge, evidence, delivery link and audit stores. `TryClaimAsync` and `TryTakeOverExpiredLeaseAsync` are single conditional updates that increment the fencing token (the takeover also requires the observed attempt id and row version); every outcome, remote-id and status write is conditional on the fencing token and attempt id, and the composite operations of the B1 ports (`ApproveAsync`, `RecordPublishCallStartedAsync`, `RecordOutcomeAsync`, `RecordReconciledNoMatchAsync`) are each one transaction. The purge store re-reads references inside its transaction and holds the lock that serialises new references while the delete callback runs; an exception from the callback rolls back and propagates. `RecordOutcomeAsync` re-checks `OutcomeEventPairing` against the stored attempt (publish call started, remote post id present) and returns `Invalid` without changing state. `ApplyOwnerEventAsync` increments the fencing token. No `IQueryable` leaves a store. Preserve restrict-delete conventions. Run the B1 contract test classes (including `PublishOutcomePairingPropertyTests`) against the EF stores. The B1 fault-injection tests (`InMemoryPublishingFaultTests`) and the raw trigger-guard tests (`Database_Raw*`) use in-memory-only hooks and do not run against EF: B3 adds SQL Server versions that fail a step inside each composite transaction and issue the raw statements the triggers must refuse. The B1 ports have no connect-state operation; the single-use connect state hash and expiry are stored by task 5.2 [G2-E2] (`ConnectionService`), which adds its own port or extends `IMetaConnectionStore` and its own contract tests. The in-memory-only fault-injection property (`InMemoryPublishingFaultPropertyTests`) and the raw trigger-model tests do not run against EF and need SQL equivalents.
     - _Requirements: 12.3, 14.3, 14.4, 17.8, 17.13, 17.17, 18.1, 18.2, 18.3, 28.7_
 
