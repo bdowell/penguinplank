@@ -904,6 +904,16 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         public Task<ApiResult> LinkShopifyOrderAsync(Guid orderId, string? shopifyOrderReference, string eTag) => throw new NotSupportedException();
 
         public Task<ApiResult> SetShippedAsync(Guid orderId, bool shipped, string eTag) => throw new NotSupportedException();
+
+        public Task<ApiResult<FaireOrderRefreshResponse>> RefreshAsync()
+        {
+            throw new NotImplementedException();
+        }
+
+        public Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync()
+        {
+            throw new NotImplementedException();
+        }
     }
 
     // ---- fakes ----

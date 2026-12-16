@@ -42,3 +42,12 @@ internal sealed class FaireOrderLineConfiguration : IEntityTypeConfiguration<Fai
         builder.HasOne<ProductVariant>().WithMany().HasForeignKey(line => line.VariantId);
     }
 }
+
+internal sealed class FaireOrderSyncStateConfiguration : IEntityTypeConfiguration<FaireOrderSyncState>
+{
+    public void Configure(EntityTypeBuilder<FaireOrderSyncState> builder)
+    {
+        builder.ToTable("FaireOrderSyncStates");
+        builder.Property(state => state.LastErrorMessage).HasMaxLength(2000);
+    }
+}

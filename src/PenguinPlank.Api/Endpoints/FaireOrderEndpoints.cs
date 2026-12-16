@@ -45,6 +45,29 @@ public static class FaireOrderEndpoints
             WithIfMatchAsync(context, antiforgery, eTag => catalog.SetShippedAsync(orderId, body?.Shipped ?? false, eTag, context.RequestAborted)))
             .WithSummary("Mark a Faire order shipped, or reopen it");
         group.MapPost("/", ImportAsync).RequireRateLimiting(RateLimitingOptions.CostlyPolicyName);
+        group.MapPost("/refresh", async (HttpContext context, IAntiforgery antiforgery, IFaireOrderSync sync) =>
+        {
+            IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+            if (csrf is not null)
+            {
+                return csrf;
+            }
+
+            Result<FaireOrderRefreshResult> result = await sync.RefreshAsync(ActorContextResolver.Resolve(context.User), context.RequestAborted).ConfigureAwait(false);
+            return result.IsFailure
+                ? CatalogResults.Problem(result.Error, context)
+                : Results.Ok(new { result.Value.NewOrders, result.Value.UpdatedOrders });
+        }).WithSummary("Manually refresh Faire orders from the API");
+        group.MapGet("/sync-status", async (IFaireOrderSync sync, HttpContext context) =>
+        {
+            FaireOrderSyncStatus status = await sync.GetSyncStatusAsync(context.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(new
+            {
+                status.LastSuccessfulSyncUtc,
+                status.LastAttemptUtc,
+                status.LastErrorMessage
+            });
+        }).WithSummary("Get the current Faire order synchronization status");
         group.MapPut("/lines/{lineId:guid}", async (
             Guid lineId, FaireLineMappingContract body, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
         {

@@ -204,6 +204,9 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Remembered matches from Etsy listings to catalog variants, applied to later Etsy imports.</summary>
     public DbSet<EtsyListingMatch> EtsyListingMatches => Set<EtsyListingMatch>();
 
+    /// <summary>The outcome of the last Faire API order synchronization.</summary>
+    public DbSet<FaireOrderSyncState> FaireOrderSyncStates => Set<FaireOrderSyncState>();
+
     // ---------------------------------------------------------------------
     // Identity / Administration (A2). This context derives from
     // IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>, so the ASP.NET Core

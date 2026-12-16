@@ -113,6 +113,9 @@ public static class ServiceCollectionExtensions
         // Read-only Shopify GraphQL sync: client, server-side token provider, store, and use case.
         services.AddShopifySync(configuration);
 
+        // Faire Brand API order sync: client, sync service, and automatic sync hosted service.
+        services.AddFaireSync(configuration);
+
         // Phase B inventory: the atomic stock command service (task 4.2), scoped (DbContext).
         services.AddPenguinPlankInventory();
 
