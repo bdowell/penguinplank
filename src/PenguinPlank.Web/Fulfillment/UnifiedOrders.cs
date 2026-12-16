@@ -20,7 +20,7 @@ public sealed record UnifiedOrderLine(string Title, string? Sku, int Quantity, s
 /// <param name="Marketplace">Shopify, Faire or Etsy.</param>
 /// <param name="Id">The order's stored id.</param>
 /// <param name="OrderNumber">The marketplace's order number or name.</param>
-/// <param name="Customer">The customer or retailer, or <see langword="null"/> when unknown.</param>
+/// <param name="Recipient">The shipping recipient or retailer, or <see langword="null"/> when unknown. For Shopify orders, the name from the shipping address when available, or billing address as fallback. For Faire orders, the retailer business name.</param>
 /// <param name="OrderedOn">The order date.</param>
 /// <param name="ShipBy">The ship-by date, or <see langword="null"/> when the marketplace and owner gave none.</param>
 /// <param name="Status">The fulfillment status text.</param>
@@ -32,7 +32,7 @@ public sealed record UnifiedOrder(
     string Marketplace,
     Guid Id,
     string OrderNumber,
-    string? Customer,
+    string? Recipient,
     DateOnly OrderedOn,
     DateOnly? ShipBy,
     string Status,
@@ -195,7 +195,7 @@ public static class UnifiedOrders
     /// <param name="orders">The outstanding orders.</param>
     /// <param name="marketplace">The marketplace to show only, or <see langword="null"/> for all.</param>
     /// <param name="filter">The count filter.</param>
-    /// <param name="search">Text matched against customer, order number, product title and SKU; blank matches every order.</param>
+    /// <param name="search">Text matched against recipient, order number, product title and SKU; blank matches every order.</param>
     /// <param name="sort">The order.</param>
     /// <param name="today">Today's date in the owner's time zone.</param>
     /// <returns>The orders to show.</returns>
@@ -229,7 +229,7 @@ public static class UnifiedOrders
 
     private static bool Matches(UnifiedOrder order, string term) =>
         Contains(order.OrderNumber, term)
-        || Contains(order.Customer, term)
+        || Contains(order.Recipient, term)
         || order.Lines.Any(line => Contains(line.Title, term) || Contains(line.Sku, term) || Contains(line.MatchedLabel, term) || Contains(line.MatchedSku, term));
 
     private static bool Contains(string? text, string term) => text?.Contains(term, StringComparison.CurrentCultureIgnoreCase) == true;
