@@ -58,6 +58,8 @@ public sealed class OrderPlanningSmokeTests
         await Assertions.Expect(page.Locator($"#plan-row-{boardA:N}")).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("#summary-pull")).ToHaveTextAsync("4 units");
         await Assertions.Expect(page.Locator("#summary-make")).ToHaveTextAsync("4 units");
+        await Assertions.Expect(page.Locator("#lumber-heading")).ToBeHiddenAsync();
+        await page.Locator("#lumber-toggle").ClickAsync();
         await Assertions.Expect(page.Locator("#lumber-table tbody tr")).ToHaveCountAsync(2);
 
         // On hand is unknown until entered; Assume zero on hand buys the whole requirement: 2 bd ft of each wood.
