@@ -10,11 +10,18 @@ namespace PenguinPlank.Application.Marketing.Publishing;
 /// </summary>
 public interface IPreparedImagePurgeStore
 {
-    /// <summary>Lists unpurged image ids, oldest first, as candidates. The policy decides; a listed image may be retained.</summary>
+    /// <summary>
+    /// Lists one page of unpurged image ids, ordered by creation time and then id, as candidates. The policy decides; a listed
+    /// image may be retained. A retained image stays unpurged and is listed again, so a caller that always asks for the first
+    /// page sees the same oldest images forever. The caller therefore pages: it passes the last id of the previous page as
+    /// <paramref name="afterImageId"/>, and a page shorter than <paramref name="limit"/> ends the scan (start again from
+    /// <see langword="null"/> on the next cycle).
+    /// </summary>
     /// <param name="limit">The most ids to return; positive.</param>
+    /// <param name="afterImageId">The last id of the previous page, or <see langword="null"/> for the first page. An unknown id yields an empty page.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
-    /// <returns>The candidate ids.</returns>
-    Task<IReadOnlyList<Guid>> ListCandidatesAsync(int limit, CancellationToken cancellationToken);
+    /// <returns>The candidate ids after the cursor.</returns>
+    Task<IReadOnlyList<Guid>> ListCandidatesAsync(int limit, Guid? afterImageId, CancellationToken cancellationToken);
 
     /// <summary>Loads the image facts and every reference to it, as the policy needs them.</summary>
     /// <param name="imageId">The image.</param>

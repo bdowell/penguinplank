@@ -561,6 +561,11 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
             return refusal;
         }
 
+        if (attempt.RemotePostId is not null || job.RemotePostId is not null)
+        {
+            return StoreWriteResult.Conflict("A stored remote post id means the post may exist, so no-match cannot be recorded.");
+        }
+
         PublishAttemptRecord[] history =
         [
             .. _database.Attempts.Values.Where(other =>
@@ -728,7 +733,8 @@ internal sealed class InMemoryPublishJobStore : IPublishJobStore
             return StoreWriteResult.NotFound("The job does not exist.");
         }
 
-        if (!FencingPolicy.Accept(current.FencingToken, current.CurrentAttemptId ?? Guid.Empty, claim.FencingToken, claim.AttemptId)
+        if (current.LeaseExpiresAtUtc is null
+            || !FencingPolicy.Accept(current.FencingToken, current.CurrentAttemptId ?? Guid.Empty, claim.FencingToken, claim.AttemptId)
             || !_database.Attempts.TryGetValue(claim.AttemptId, out PublishAttemptRecord? currentAttempt)
             || currentAttempt.JobId != current.JobId)
         {

@@ -161,7 +161,7 @@ public sealed class SqlPublishingPurgeRaceTests(PublishingStoreDatabase database
         Assert.Equal(ApproveOutcome.PreparedImageUnavailable, (await setup.Approvals.ApproveAsync(PublishingTestData.NewApproval(image), CancellationToken.None)).Outcome);
         var link = new NewDeliveryLink(Guid.NewGuid(), image.Id, inWindow.ApprovalId, DeliveryTokenHash.FromBytes(System.Security.Cryptography.RandomNumberGenerator.GetBytes(DeliveryTokenHash.ByteLength)), s_now, s_now.AddHours(2));
         Assert.True((await setup.Links.CreateAsync(link, CancellationToken.None)).IsFailure);
-        Assert.DoesNotContain(image.Id, await setup.Purge.ListCandidatesAsync(1000, CancellationToken.None));
+        Assert.DoesNotContain(image.Id, await setup.Purge.ListCandidatesAsync(1000, null, CancellationToken.None));
         Assert.Contains(PurgeRetentionReason.AlreadyPurged, (await setup.Purge.MarkPurgedAsync(recovery with { AuditEntryId = Guid.NewGuid() }, PurgeMarkMode.BytesConfirmedMissing, CancellationToken.None)).RetentionReasons);
         Assert.Equal(1, await raw.ScalarAsync<int>("SELECT COUNT(*) FROM [PublishAuditEntries] WHERE [EventType] = @type", new SqlParameter("@type", PurgeRequest.BytesMissingAuditEventTypeFor(image.Id))));
     }

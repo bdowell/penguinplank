@@ -37,14 +37,33 @@ public sealed class EfPreparedImagePurgeStore : IPreparedImagePurgeStore
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Guid>> ListCandidatesAsync(int limit, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Guid>> ListCandidatesAsync(int limit, Guid? afterImageId, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         await using PenguinPlankDbContext db = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        return await db.Set<StoredPreparedImage>()
-            .AsNoTracking()
-            .Where(image => image.PurgedAtUtc == null)
+        IQueryable<StoredPreparedImage> unpurged = db.Set<StoredPreparedImage>().AsNoTracking().Where(image => image.PurgedAtUtc == null);
+        if (afterImageId is { } cursorId)
+        {
+            // Keyset cursor on (CreatedAtUtc, Id). Rows are never deleted, so the cursor image still exists even once purged.
+            DateTimeOffset? cursorCreatedAt = await db.Set<StoredPreparedImage>()
+                .AsNoTracking()
+                .Where(image => image.Id == cursorId)
+                .Select(image => (DateTimeOffset?)image.CreatedAtUtc)
+                .SingleOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (cursorCreatedAt is not { } createdAt)
+            {
+                return [];
+            }
+
+            unpurged = db.Set<StoredPreparedImage>()
+                .FromSql($"SELECT * FROM [PreparedImages] WHERE [PurgedAtUtc] IS NULL AND ([CreatedAtUtc] > {createdAt} OR ([CreatedAtUtc] = {createdAt} AND [Id] > {cursorId}))")
+                .AsNoTracking();
+        }
+
+        return await unpurged
             .OrderBy(image => image.CreatedAtUtc)
+            .ThenBy(image => image.Id)
             .Take(limit)
             .Select(image => image.Id)
             .ToListAsync(cancellationToken)

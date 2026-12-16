@@ -774,6 +774,11 @@ public sealed class EfPublishJobStore : IPublishJobStore
 
         StoredPublishJob job = auth.Job!;
         StoredPublishAttempt attempt = auth.Attempt!;
+        if (attempt.RemotePostId is not null || job.RemotePostId is not null)
+        {
+            return TransactionOutcome<StoreWriteResult>.RolledBack(StoreWriteResult.Conflict("A stored remote post id means the post may exist, so no-match cannot be recorded."));
+        }
+
         PublishingPlatform platform = await PlatformOfApprovalAsync(db, job.ApprovalId, cancellationToken).ConfigureAwait(false);
         string destination = attempt.Destination;
         List<StoredPublishAttempt> sameScope = await db.Set<StoredPublishAttempt>()
@@ -1087,7 +1092,10 @@ public sealed class EfPublishJobStore : IPublishJobStore
             return new Authorisation(StoreWriteResult.NotFound("The job does not exist."), null, null);
         }
 
-        if (!FencingPolicy.Accept(job.FencingToken, job.CurrentAttemptId ?? Guid.Empty, claim.FencingToken, claim.AttemptId))
+        // A claim whose lease was released (an outcome, completion or takeover cleared it) is over, even though the token and
+        // attempt id are unchanged: the worker that recorded an uncertain outcome must not reconcile with its old claim.
+        if (job.LeaseExpiresAtUtc is null
+            || !FencingPolicy.Accept(job.FencingToken, job.CurrentAttemptId ?? Guid.Empty, claim.FencingToken, claim.AttemptId))
         {
             return new Authorisation(StoreWriteResult.LeaseLost(), null, null);
         }

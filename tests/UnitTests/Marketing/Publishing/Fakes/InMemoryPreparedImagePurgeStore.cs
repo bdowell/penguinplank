@@ -19,18 +19,26 @@ internal sealed class InMemoryPreparedImagePurgeStore : IPreparedImagePurgeStore
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<Guid>> ListCandidatesAsync(int limit, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<Guid>> ListCandidatesAsync(int limit, Guid? afterImageId, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         return _database.ReadAsync<IReadOnlyList<Guid>>(
             () =>
-            [
-                .. _database.Images.Values
-                    .Where(image => !image.IsPurged)
-                    .OrderBy(image => image.CreatedAtUtc)
-                    .Take(limit)
-                    .Select(image => image.Id),
-            ],
+            {
+                IEnumerable<PreparedImageRecord> candidates = _database.Images.Values.Where(image => !image.IsPurged);
+                if (afterImageId is { } cursorId)
+                {
+                    if (!_database.Images.TryGetValue(cursorId, out PreparedImageRecord? cursor))
+                    {
+                        return [];
+                    }
+
+                    candidates = candidates.Where(image => image.CreatedAtUtc > cursor.CreatedAtUtc
+                        || (image.CreatedAtUtc == cursor.CreatedAtUtc && image.Id.CompareTo(cursorId) > 0));
+                }
+
+                return [.. candidates.OrderBy(image => image.CreatedAtUtc).ThenBy(image => image.Id).Take(limit).Select(image => image.Id)];
+            },
             cancellationToken);
     }
 

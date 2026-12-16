@@ -362,4 +362,63 @@ public abstract class PublicationCompletionContractTests
         Assert.Equal(StoreWriteStatus.LeaseLost, staleCompletion.Status);
         Assert.Single(await harness.Audit.ListForJobAsync(job.JobId, CancellationToken.None));
     }
+
+    [Theory]
+    [InlineData("owner", "postId")]
+    [InlineData("owner", "postUrl")]
+    [InlineData("reconciliation", "postId")]
+    [InlineData("reconciliation", "postUrl")]
+    public async Task CompletePublicationAsync_RemoteValueContradictsAStoredIdentifier_IsConflictAndChangesNothingAsync(string path, string field)
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        (NewApproval request, PublishJobRecord job) = await PublishingTestData.CreateJobAsync(harness);
+        PublishClaim original = await PublishingTestData.StartPublishingAsync(harness, job.JobId);
+        Assert.True((await harness.Jobs.RecordRemoteIdsAsync(original, new RemoteIdWrite(null, "post-1", PostUrl), CancellationToken.None)).IsOk);
+        await PublishingTestData.RecordUncertainAsync(harness, original);
+        PublishJobRecord unknown = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        DateTimeOffset at = s_now.AddHours(1);
+        string otherId = field == "postId" ? "post-2" : "post-1";
+        string? otherUrl = field == "postUrl" ? "https://www.example.test/p/other" : null;
+        PublicationCompletion completion = path == "owner"
+            ? PublicationCompletion.ForOwnerConfirmed(job.JobId, unknown.Version, at, Guid.NewGuid(), Guid.NewGuid(), otherUrl, field == "postId" ? otherId : null)
+            : PublicationCompletion.ForReconciliationMatch(
+                await PublishingTestData.ReconciliationClaimAsync(harness, job.JobId, at),
+                at,
+                new RemoteIdWrite(null, otherId, otherUrl),
+                otherId,
+                s_now.AddSeconds(3),
+                Guid.NewGuid());
+        PublishJobRecord before = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        PublishAttemptRecord attemptBefore = Assert.IsType<PublishAttemptRecord>(await harness.Jobs.GetAttemptAsync(job.JobId, original.AttemptId, CancellationToken.None));
+
+        StoreWriteResult result = await harness.Jobs.CompletePublicationAsync(completion, CancellationToken.None);
+
+        Assert.Equal(StoreWriteStatus.Conflict, result.Status);
+        Assert.Equal(before, await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        Assert.Equal(attemptBefore, await harness.Jobs.GetAttemptAsync(job.JobId, original.AttemptId, CancellationToken.None));
+        Assert.Null((await harness.Evidence.GetAsync(request.ApprovalId, CancellationToken.None))!.RemotePublicationId);
+        Assert.Empty(await harness.Audit.ListForJobAsync(job.JobId, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task CompletePublicationAsync_OwnerConfirmedWithTheStoredIdentifiers_CompletesAsAnIdempotentAgreementAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        (NewApproval request, PublishJobRecord job) = await PublishingTestData.CreateJobAsync(harness);
+        PublishClaim original = await PublishingTestData.StartPublishingAsync(harness, job.JobId);
+        Assert.True((await harness.Jobs.RecordRemoteIdsAsync(original, new RemoteIdWrite(null, "post-1", PostUrl), CancellationToken.None)).IsOk);
+        await PublishingTestData.RecordUncertainAsync(harness, original);
+        PublishJobRecord unknown = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        DateTimeOffset remoteTime = s_now.AddSeconds(3);
+
+        StoreWriteResult result = await harness.Jobs.CompletePublicationAsync(
+            PublicationCompletion.ForOwnerConfirmed(job.JobId, unknown.Version, s_now.AddHours(1), Guid.NewGuid(), Guid.NewGuid(), PostUrl, "post-1", remoteTime),
+            CancellationToken.None);
+
+        Assert.True(result.IsOk, result.Message);
+        PublishJobRecord stored = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        Assert.Equal("post-1", stored.RemotePostId);
+        Assert.Equal(PostUrl, stored.RemotePostUrl);
+        Assert.Equal("post-1", (await harness.Evidence.GetAsync(request.ApprovalId, CancellationToken.None))!.RemotePublicationId);
+    }
 }

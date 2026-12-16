@@ -844,6 +844,90 @@ public abstract class PublishJobStoreContractTests
         Assert.Equal(StoreWriteStatus.Conflict, whileLeased.Status);
     }
 
+    [Fact]
+    public async Task Writes_FromAWorkerClaimReleasedByAnUncertainOutcome_AreLeaseLostAndCannotReconcileAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        (_, PublishJobRecord job) = await PublishingTestData.CreateJobAsync(harness);
+        PublishClaim released = await PublishingTestData.RunToUnknownAsync(harness, job.JobId);
+        PublishJobRecord before = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        PublishAttemptRecord attemptBefore = Assert.IsType<PublishAttemptRecord>(await harness.Jobs.GetAttemptAsync(job.JobId, released.AttemptId, CancellationToken.None));
+        DateTimeOffset at = s_now.AddMinutes(1);
+
+        StoreWriteResult[] results =
+        [
+            await harness.Jobs.RecordReconciledNoMatchAsync(released, new ReconciledNoMatchWrite(at), CancellationToken.None),
+            await harness.Jobs.CompletePublicationAsync(PublicationCompletion.ForReconciliationMatch(released, at, new RemoteIdWrite(null, "post-1", null), "post-1", at, Guid.NewGuid()), CancellationToken.None),
+            await harness.Jobs.RecordRemoteIdsAsync(released, new RemoteIdWrite(null, "post-1", null), CancellationToken.None),
+            await harness.Jobs.RecordOutcomeAsync(released, new OutcomeWrite(AttemptOutcome.PlatformRejected, PublishEvent.PermanentFailure, at), CancellationToken.None),
+        ];
+
+        Assert.All(results, result => Assert.Equal(StoreWriteStatus.LeaseLost, result.Status));
+        Assert.Equal(before, await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        Assert.Equal(attemptBefore, await harness.Jobs.GetAttemptAsync(job.JobId, released.AttemptId, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RecordReconciledNoMatchAsync_ARemotePostIdIsStored_IsConflictAndTheJobStaysUnknownAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        (_, PublishJobRecord job) = await PublishingTestData.CreateJobAsync(harness);
+        PublishClaim original = await PublishingTestData.StartPublishingAsync(harness, job.JobId);
+        Assert.True((await harness.Jobs.RecordRemoteIdsAsync(original, new RemoteIdWrite(null, "post-1", null), CancellationToken.None)).IsOk);
+        await PublishingTestData.RecordUncertainAsync(harness, original);
+        PublishClaim reconcile = await PublishingTestData.ReconciliationClaimAsync(harness, job.JobId, s_now.AddHours(1));
+        PublishJobRecord before = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+
+        StoreWriteResult noMatch = await harness.Jobs.RecordReconciledNoMatchAsync(reconcile, new ReconciledNoMatchWrite(s_now.AddHours(1)), CancellationToken.None);
+        PublishJobRecord after = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        StoreWriteResult match = await harness.Jobs.CompletePublicationAsync(
+            PublicationCompletion.ForReconciliationMatch(reconcile, s_now.AddHours(1), new RemoteIdWrite(null, "post-1", null), "post-1", s_now.AddSeconds(3), Guid.NewGuid()),
+            CancellationToken.None);
+
+        Assert.Equal(StoreWriteStatus.Conflict, noMatch.Status);
+        Assert.Equal(before, after);
+        Assert.True(match.IsOk, match.Message);
+    }
+
+    [Fact]
+    public async Task TryClaimForReconciliationAsync_ClaimExpiresWithoutAnOutcome_JobStaysUnknownAndIsReclaimableAndTheOldClaimIsLeaseLostAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        (_, PublishJobRecord job) = await PublishingTestData.CreateJobAsync(harness);
+        PublishClaim original = await PublishingTestData.RunToUnknownAsync(harness, job.JobId);
+        DateTimeOffset claimedAt = s_now.AddHours(1);
+        DateTimeOffset afterExpiry = claimedAt + PublishingTestData.Lease + TimeSpan.FromMinutes(5);
+        PublishClaim abandoned = await PublishingTestData.ReconciliationClaimAsync(harness, job.JobId, claimedAt);
+        ClaimResult early = await harness.Jobs.TryClaimForReconciliationAsync(new ReconciliationClaimRequest(job.JobId, claimedAt.AddMinutes(1), PublishingTestData.Lease), CancellationToken.None);
+
+        ClaimResult forPublishing = await harness.Jobs.TryClaimAsync(PublishingTestData.Claim(job.JobId, nowUtc: afterExpiry), CancellationToken.None);
+        TakeoverResult takeover = await harness.Jobs.TryTakeOverExpiredLeaseAsync(await BuildTakeoverAsync(harness, job.JobId, afterExpiry), CancellationToken.None);
+        PublishJobRecord expired = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None));
+        PublishClaim retaken = await PublishingTestData.ReconciliationClaimAsync(harness, job.JobId, afterExpiry);
+        StoreWriteResult late = await harness.Jobs.RecordReconciledNoMatchAsync(abandoned, new ReconciledNoMatchWrite(afterExpiry), CancellationToken.None);
+
+        Assert.Equal(ClaimOutcome.LeaseHeld, early.Outcome);
+        Assert.Equal(ClaimOutcome.IllegalTransition, forPublishing.Outcome);
+        Assert.False(takeover.IsTakenOver);
+        Assert.Equal(PublishStatus.PublishingOutcomeUnknown, expired.Status);
+        Assert.Equal(original.AttemptId, expired.CurrentAttemptId);
+        Assert.Equal(original.AttemptId, retaken.AttemptId);
+        Assert.Equal(abandoned.FencingToken + 1, retaken.FencingToken);
+        Assert.Equal(StoreWriteStatus.LeaseLost, late.Status);
+        PublishAttemptRecord attempt = Assert.IsType<PublishAttemptRecord>(await harness.Jobs.GetAttemptAsync(job.JobId, original.AttemptId, CancellationToken.None));
+        Assert.Equal(AttemptOutcome.TimeoutAfterSend, attempt.Outcome);
+        Assert.Single(await harness.Jobs.GetAttemptHistoryAsync(job.JobId, PublishingTestData.InstagramDestination, CancellationToken.None));
+
+        // The repeat budget was not consumed: the reconciler that holds the live claim may still record a no-match, and a late write afterwards is lease lost.
+        StoreWriteResult noMatch = await harness.Jobs.RecordReconciledNoMatchAsync(retaken, new ReconciledNoMatchWrite(afterExpiry.AddMinutes(1)), CancellationToken.None);
+        StoreWriteResult afterRelease = await harness.Jobs.CompletePublicationAsync(
+            PublicationCompletion.ForReconciliationMatch(retaken, afterExpiry.AddMinutes(2), new RemoteIdWrite(null, "post-1", null), "post-1", s_now.AddSeconds(3), Guid.NewGuid()),
+            CancellationToken.None);
+        Assert.True(noMatch.IsOk, noMatch.Message);
+        Assert.Equal(StoreWriteStatus.LeaseLost, afterRelease.Status);
+        Assert.Equal(PublishStatus.Scheduled, (await harness.Jobs.GetJobAsync(job.JobId, CancellationToken.None))!.Status);
+    }
+
     private static async Task<TakeoverRequest> BuildTakeoverAsync(IPublishingStoreHarness harness, Guid jobId, DateTimeOffset now)
     {
         PublishJobRecord job = Assert.IsType<PublishJobRecord>(await harness.Jobs.GetJobAsync(jobId, CancellationToken.None));

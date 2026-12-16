@@ -256,6 +256,41 @@ public abstract class PreparedImageStoreContractTests
     }
 
     [Fact]
+    public async Task ListCandidatesAsync_RetainedImageAheadOfAPurgeableOne_DoesNotStarveItWhenThePagesAreFollowedAsync()
+    {
+        IPublishingStoreHarness harness = CreateHarness();
+        DateTimeOffset oldest = s_now.AddYears(-10);
+        PreparedImageRecord retained = await SaveImageCreatedAtAsync(harness, 11, oldest);
+        PreparedImageRecord purgeable = await SaveImageCreatedAtAsync(harness, 12, oldest.AddSeconds(1));
+        PreparedImageRecord last = await SaveImageCreatedAtAsync(harness, 13, oldest.AddSeconds(2));
+        Assert.True((await harness.Approvals.ApproveAsync(PublishingTestData.NewApproval(retained), CancellationToken.None)).IsApproved);
+
+        IReadOnlyList<Guid> first = await harness.Purge.ListCandidatesAsync(1, null, CancellationToken.None);
+        PurgeResult retainedResult = await harness.Purge.TryPurgeAsync(new PurgeRequest(retained.Id, s_now, s_retention), token => harness.Images.DeleteContentAsync(retained.Id, token), CancellationToken.None);
+        IReadOnlyList<Guid> again = await harness.Purge.ListCandidatesAsync(1, null, CancellationToken.None);
+        IReadOnlyList<Guid> second = await harness.Purge.ListCandidatesAsync(1, first[0], CancellationToken.None);
+        PurgeResult purgeableResult = await harness.Purge.TryPurgeAsync(new PurgeRequest(purgeable.Id, s_now, s_retention), token => harness.Images.DeleteContentAsync(purgeable.Id, token), CancellationToken.None);
+        IReadOnlyList<Guid> third = await harness.Purge.ListCandidatesAsync(1, second[0], CancellationToken.None);
+
+        Assert.Equal([retained.Id], first);
+        Assert.Equal(PurgeOutcome.Retained, retainedResult.Outcome);
+        Assert.Equal(first, again);
+        Assert.Equal([purgeable.Id], second);
+        Assert.Equal(PurgeOutcome.Purged, purgeableResult.Outcome);
+        Assert.Equal([last.Id], third);
+        Assert.Empty(await harness.Purge.ListCandidatesAsync(1, Guid.NewGuid(), CancellationToken.None));
+    }
+
+    private static async Task<PreparedImageRecord> SaveImageCreatedAtAsync(IPublishingStoreHarness harness, int seed, DateTimeOffset createdAtUtc)
+    {
+        byte[] bytes = PublishingTestData.ImageBytes(seed);
+        using var stream = new MemoryStream(bytes);
+        var request = new PreparedImageSaveRequest(Guid.NewGuid(), stream, "image/jpeg", 1080, 1350, Guid.NewGuid(), PublishingTestData.Sha256(bytes), createdAtUtc);
+        Result<PreparedImageRecord> saved = await harness.Images.SaveAsync(request, CancellationToken.None);
+        return saved.Value;
+    }
+
+    [Fact]
     public async Task TryPurgeAsync_UnknownImage_ReturnsNotFoundAsync()
     {
         IPublishingStoreHarness harness = CreateHarness();

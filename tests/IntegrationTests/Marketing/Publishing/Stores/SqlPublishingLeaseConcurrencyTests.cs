@@ -219,7 +219,8 @@ public sealed class SqlPublishingLeaseConcurrencyTests(PublishingStoreDatabase d
             }));
 
         Assert.Single(results, result => result.IsOk);
-        Assert.Single(results, result => result.Status == StoreWriteStatus.RepeatBudgetSpent);
+        // The loser finds the winner's release: its claim is over, so it is LeaseLost (not a second budget decision).
+        Assert.Single(results, result => result.Status == StoreWriteStatus.LeaseLost);
         IReadOnlyList<PublishAttemptRecord> history = await setup.Jobs.GetAttemptHistoryAsync(job.JobId, PublishingTestData.InstagramDestination, CancellationToken.None);
         Assert.Equal(1, history.Count(attempt => attempt.Outcome == AttemptOutcome.ReconciledNoMatch));
         Assert.Equal(PublishStatus.Scheduled, (await setup.Jobs.GetJobAsync(job.JobId, CancellationToken.None))!.Status);
