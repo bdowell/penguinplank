@@ -18,6 +18,12 @@ public interface IFaireOrderApiClient
 
     /// <summary>Marks an order shipped, or reopens it.</summary>
     Task<ApiResult> SetShippedAsync(Guid orderId, bool shipped, string eTag);
+
+    /// <summary>Manually refreshes Faire orders from the API.</summary>
+    Task<ApiResult<FaireOrderRefreshResponse>> RefreshAsync();
+
+    /// <summary>Gets the current Faire order synchronization status.</summary>
+    Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync();
 }
 /// <summary>Same-origin Faire order catalog client.</summary>
 public sealed class FaireOrderApiClient(ApiRequestSender sender) : IFaireOrderApiClient
@@ -49,4 +55,12 @@ public sealed class FaireOrderApiClient(ApiRequestSender sender) : IFaireOrderAp
     public Task<ApiResult> SetShippedAsync(Guid orderId, bool shipped, string eTag) =>
         sender.SendAsync(HttpMethod.Put, $"api/v1/faire-orders/{orderId:D}/status",
             new FaireOrderStatusContract(shipped), eTag, null, CancellationToken.None);
+
+    /// <inheritdoc />
+    public Task<ApiResult<FaireOrderRefreshResponse>> RefreshAsync() =>
+        sender.SendCommandAsync<FaireOrderRefreshResponse>(HttpMethod.Post, "api/v1/faire-orders/refresh", null, null, CancellationToken.None);
+
+    /// <inheritdoc />
+    public Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync() =>
+        sender.GetAsync<FaireOrderSyncStatusResponse>("api/v1/faire-orders/sync-status", CancellationToken.None);
 }

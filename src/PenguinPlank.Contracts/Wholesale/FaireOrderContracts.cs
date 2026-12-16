@@ -64,3 +64,17 @@ public sealed record FaireShopifyLinkContract(string? ShopifyOrderReference);
 
 /// <summary>Whether the order has shipped; false reopens it.</summary>
 public sealed record FaireOrderStatusContract(bool Shipped);
+
+/// <summary>The result of refreshing Faire orders from the API.</summary>
+/// <param name="NewOrders">The count of new orders imported.</param>
+/// <param name="UpdatedOrders">The count of existing orders updated.</param>
+public sealed record FaireOrderRefreshResponse(int NewOrders, int UpdatedOrders);
+
+/// <summary>Synchronization status for Faire order sync.</summary>
+/// <param name="LastSuccessfulSyncUtc">When the last successful sync completed.</param>
+/// <param name="LastAttemptUtc">When a sync was last attempted.</param>
+/// <param name="LastErrorMessage">The last error message, if any.</param>
+public sealed record FaireOrderSyncStatusResponse(
+    DateTimeOffset? LastSuccessfulSyncUtc,
+    DateTimeOffset? LastAttemptUtc,
+    string? LastErrorMessage);

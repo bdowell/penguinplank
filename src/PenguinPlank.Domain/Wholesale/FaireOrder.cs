@@ -47,3 +47,19 @@ public sealed class FaireOrderLine : VersionedEntity
     /// </summary>
     public DateTimeOffset? MatchVerifiedAtUtc { get; set; }
 }
+
+/// <summary>The outcome of the last Faire API order synchronization.</summary>
+public sealed class FaireOrderSyncState : Entity
+{
+    /// <summary>Gets or sets when a complete synchronization last succeeded.</summary>
+    public DateTimeOffset? LastSuccessfulSyncUtc { get; set; }
+
+    /// <summary>Gets or sets when a synchronization was last attempted.</summary>
+    public DateTimeOffset? LastAttemptUtc { get; set; }
+
+    /// <summary>Gets or sets why the last attempt failed, or <see langword="null"/> when it succeeded.</summary>
+    public string? LastErrorMessage { get; set; }
+
+    /// <summary>Gets or sets when the last error occurred.</summary>
+    public DateTimeOffset? LastErrorAtUtc { get; set; }
+}

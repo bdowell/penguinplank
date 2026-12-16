@@ -19,6 +19,9 @@
             <button id="orders-refresh" type="button" class="btn btn-primary btn-sm" disabled="@_refreshing" @onclick="RefreshAsync">
                 @(_refreshing ? "Refreshing..." : "Refresh Shopify")
             </button>
+            <button id="orders-sync-faire" type="button" class="btn btn-primary btn-sm" disabled="@_faireSyncInProgress" @onclick="SyncFaireAsync">
+                @(_faireSyncInProgress ? "Syncing..." : "Sync Faire")
+            </button>
         </div>
     </div>
 
@@ -27,6 +30,10 @@
     @if (_refreshError is not null)
     {
         <div id="orders-refresh-error" role="alert" class="alert alert-warning py-2 small">@_refreshError</div>
+    }
+    @if (_faireSyncError is not null)
+    {
+        <div id="orders-faire-sync-error" role="alert" class="alert alert-warning py-2 small">@_faireSyncError</div>
     }
     @if (_importedError is not null)
     {
@@ -185,9 +192,11 @@
     private IReadOnlyList<UnifiedOrder> _orders = [];
     private string? _loadError;
     private string? _refreshError;
+    private string? _faireSyncError;
     private string? _importedError;
     private bool _loaded;
     private bool _refreshing;
+    private bool _faireSyncInProgress;
     private string _search = string.Empty;
     private string _marketplace = string.Empty;
     private UnifiedOrderSort _sort = UnifiedOrderSort.ShipByAscending;
@@ -326,6 +335,28 @@
 
         await LoadAsync();
         _refreshing = false;
+    }
+
+    private async Task SyncFaireAsync()
+    {
+        _faireSyncInProgress = true;
+        _faireSyncError = null;
+        ApiResult<FaireOrderRefreshResponse> result = await FaireApi.RefreshAsync();
+        if (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (result.Error is not null)
+        {
+            // A failed Faire sync carries a reason the server marks as safe to show, for example a missing API key or failed Brand API call.
+            _faireSyncError = string.Equals(result.Error.ErrorCode, "FaireSyncFailed", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(result.Error.Detail)
+                ? "Faire orders could not be synced. " + result.Error.Detail
+                : "Faire orders could not be synced. " + CatalogMessages.DescribeLoad(result.Error);
+        }
+
+        await LoadAsync();
+        _faireSyncInProgress = false;
     }
 
     /// <inheritdoc />

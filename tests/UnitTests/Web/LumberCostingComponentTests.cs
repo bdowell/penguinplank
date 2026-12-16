@@ -546,6 +546,16 @@ public sealed partial class LumberCostingComponentTests : IDisposable
                 line.Id == lineId ? line with { VariantId = variantId, VariantLabel = "FIRST" } : line)] })];
             return Task.FromResult(ApiResult.Success());
         }
+
+        public Task<ApiResult<FaireOrderRefreshResponse>> RefreshAsync()
+        {
+            throw new NotImplementedException();
+        }
+
+        public Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync()
+        {
+            throw new NotImplementedException();
+        }
     }
 
     private sealed class Keys : IIdempotencyKeyGenerator
