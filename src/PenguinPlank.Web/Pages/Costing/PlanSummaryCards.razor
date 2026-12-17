@@ -1,62 +1,28 @@
 @using System.Globalization
 @using PenguinPlank.Web.Fulfillment
+@using PenguinPlank.Web.Layout.Components
 @* The three answers at a glance: what can be pulled, what must be made, and what the lumber will cost. *@
-<section id="plan-summary" aria-label="Plan summary" class="row g-2 mb-3">
-    <div class="col-12 col-md-4">
-        <div class="card h-100">
-            <div class="card-body py-2">
-                <h3 class="h6 text-body-secondary mb-1">Ready to pull</h3>
-                <p id="summary-pull" class="h3 mb-1">@Units(Summary.Pull)</p>
-                <p class="small mb-0">from available finished stock in Shopify</p>
-                @if (Summary.Reserved > 0)
-                {
-                    <p id="summary-reserved" class="small mb-0">Plus @Units(Summary.Reserved) reserved in Shopify for these orders</p>
-                }
-                @if (Summary.StockUnknown > 0)
-                {
-                    <p id="summary-pull-unknown" class="small text-warning-emphasis mb-0">Plus @Units(Summary.StockUnknown) with Unknown stock</p>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-4">
-        <div class="card h-100">
-            <div class="card-body py-2">
-                <h3 class="h6 text-body-secondary mb-1">Need to make</h3>
-                <p id="summary-make" class="h3 mb-1">@Units(Summary.Make)</p>
-                <p class="small mb-0">of @Units(Summary.Ordered) ordered</p>
-                @if (Summary.Unresolved > 0)
-                {
-                    <p id="summary-unresolved" class="small text-warning-emphasis mb-0">@Units(Summary.Unresolved) not decided yet: @UnresolvedText</p>
-                }
-                @if (Summary.MatchCheck > 0)
-                {
-                    <p id="summary-match-check" class="small text-warning-emphasis mb-0">@Units(Summary.MatchCheck) need a catalog match check</p>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-4">
-        <div class="card h-100">
-            <div class="card-body py-2">
-                <h3 class="h6 text-body-secondary mb-1">Estimated lumber purchase</h3>
-                @if (List is null)
-                {
-                    <p id="summary-lumber" class="h3 mb-1">@(Summary.Make == 0 ? "$0.00" : "Unknown")</p>
-                    <p class="small mb-0">@(Summary.Make == 0 ? "Nothing to make." : LumberStatus ?? "Calculating...")</p>
-                }
-                else
-                {
-                    <p id="summary-lumber" class="h3 mb-1">@List.TotalText(CultureInfo.CurrentCulture)</p>
-                    <p class="small mb-0">@(List.Lines.All(line => line.Buy is not null) ? $"for {BoardFeet(List.Lines.Sum(line => line.Buy ?? 0m))} to buy" : "Buy quantity unknown until on-hand lumber is entered")</p>
-                    @if (List.IsPartial)
-                    {
-                        <p id="summary-lumber-partial" class="small text-warning-emphasis mb-0"><span class="badge text-bg-warning">Partial</span> @ShoppingListText.Describe(List, CultureInfo.CurrentCulture).FirstOrDefault()</p>
-                    }
-                }
-            </div>
-        </div>
-    </div>
+<section id="plan-summary" aria-label="Plan summary" class="metrics-grid mb-4">
+    <MetricCard 
+        IconPath="M20 7h-4V4c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v3H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zM10 4h4v3h-4V4zm10 16H4V9h16v11z"
+        Label="Ready to pull"
+        Value="@Summary.Pull.ToString("N0", CultureInfo.CurrentCulture)"
+        Unit="@(Summary.Pull == 1 ? " unit" : " units")"
+        Detail="@PullDetail" />
+    
+    <MetricCard 
+        IconPath="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"
+        Label="Need to make"
+        Value="@Summary.Make.ToString("N0", CultureInfo.CurrentCulture)"
+        Unit="@(Summary.Make == 1 ? " unit" : " units")"
+        Detail="@MakeDetail" />
+    
+    <MetricCard 
+        IconPath="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"
+        Label="Estimated lumber purchase"
+        Value="@LumberValue"
+        Unit=""
+        Detail="@LumberDetail" />
 </section>
 @code {
     /// <summary>Gets or sets the counts of the current view.</summary>
@@ -71,16 +37,60 @@
     [Parameter]
     public string? LumberStatus { get; set; }
 
-    private string UnresolvedText => string.Join(", ", new[]
+    private string PullDetail
     {
-        Part(Summary.StockUnknown, "Unknown stock"),
-        Part(Summary.NeedsShopifyLink, "needs Shopify link"),
-        Part(Summary.Unmatched, "not matched"),
-    }.Where(text => text is not null)) + ".";
+        get
+        {
+            List<string> parts = ["From available finished stock"];
+            if (Summary.Reserved > 0)
+            {
+                parts.Add($"Plus {Summary.Reserved:N0} reserved");
+            }
+            if (Summary.StockUnknown > 0)
+            {
+                parts.Add($"Plus {Summary.StockUnknown:N0} with unknown stock");
+            }
+            return string.Join(" · ", parts);
+        }
+    }
 
-    private static string? Part(int units, string reason) => units > 0 ? $"{units.ToString("N0", CultureInfo.CurrentCulture)} {reason}" : null;
+    private string MakeDetail
+    {
+        get
+        {
+            List<string> parts = [$"Of {Summary.Ordered:N0} ordered"];
+            if (Summary.Unresolved > 0)
+            {
+                parts.Add($"{Summary.Unresolved:N0} not decided");
+            }
+            if (Summary.MatchCheck > 0)
+            {
+                parts.Add($"{Summary.MatchCheck:N0} need match check");
+            }
+            return string.Join(" · ", parts);
+        }
+    }
 
-    private static string Units(int units) => $"{units.ToString("N0", CultureInfo.CurrentCulture)} {(units == 1 ? "unit" : "units")}";
+    private string LumberValue => List is null 
+        ? (Summary.Make == 0 ? "$0.00" : "Unknown")
+        : List.TotalText(CultureInfo.CurrentCulture);
 
-    private static string BoardFeet(decimal value) => $"{value.ToString("N1", CultureInfo.CurrentCulture)} bd ft";
+    private string LumberDetail
+    {
+        get
+        {
+            if (List is null)
+            {
+                return Summary.Make == 0 ? "Nothing to make" : LumberStatus ?? "Calculating...";
+            }
+
+            if (List.Lines.All(line => line.Buy is not null))
+            {
+                decimal totalBdFt = List.Lines.Sum(line => line.Buy ?? 0m);
+                return $"{totalBdFt:N1} bd ft to buy";
+            }
+
+            return "Buy quantity unknown until on-hand lumber is entered";
+        }
+    }
 }
