@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PenguinPlank.Application.Wholesale;
@@ -148,11 +148,35 @@ public sealed partial class WillaphantOrderSyncService : IWillaphantOrderSync, I
             return Result.Failure<Guid>(ErrorCode.Validation, "Review item has no line items.");
         }
 
+        // Validate required fields (ship date should always be present from parse)
+
+
+        if (!reviewItem.ShipDate.HasValue)
+
+
+        {
+
+
+            return Result.Failure<Guid>(ErrorCode.Validation, "Review item has no ship date.");
+
+
+        }
+
+
+
         // Build the parsed order
+
+
         var order = new ParsedWillaphantOrder(
+
+
             reviewItem.OrderNumber,
+
+
             reviewItem.OrderDate,
-            reviewItem.ShipDate,
+
+
+            reviewItem.ShipDate.Value,
             reviewItem.RetailerName,
             parsedLines);
 
@@ -321,8 +345,7 @@ public sealed partial class WillaphantOrderSyncService : IWillaphantOrderSync, I
                             line.Quantity,
                             line.UnitPrice)).ToList()),
                     FailureReason = failureReason,
-                    ReceivedAtUtc = reference.ReceivedAtUtc,
-                    Version = 1
+                    ReceivedAtUtc = reference.ReceivedAtUtc
                 };
 
                 _context.WillaphantOrderReviews.Add(reviewItem);
@@ -330,7 +353,7 @@ public sealed partial class WillaphantOrderSyncService : IWillaphantOrderSync, I
                 await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
                 LogUnparseableRetryQueuedForReview(unparseableId, order.OrderNumber);
-                return Result.Success($"Order {order.OrderNumber} parsed successfully but has unmatched SKUs. Queued for manual review.");
+                return Result.Success();
             }
 
             // Import the order
@@ -350,9 +373,7 @@ public sealed partial class WillaphantOrderSyncService : IWillaphantOrderSync, I
             await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
             LogUnparseableRetrySuccess(unparseableId, order.OrderNumber, importResult.Value.OrderId);
-            return Result.Success(importResult.Value.WasNewOrder 
-                ? $"Order {order.OrderNumber} successfully imported."
-                : $"Order {order.OrderNumber} was already imported.");
+            return Result.Success();
         }
         finally
         {

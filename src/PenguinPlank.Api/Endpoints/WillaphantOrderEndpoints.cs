@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Antiforgery;
 using PenguinPlank.Application.IdentityAdministration.Authorization;
 using PenguinPlank.Application.Wholesale;
 using PenguinPlank.Contracts.Wholesale;
@@ -337,6 +337,6 @@ public static class WillaphantOrderEndpoints
             return CatalogResults.Problem(result.Error, context);
         }
 
-        return Results.Ok(new { Success = true, Message = result.Message ?? "Retry completed successfully." });
+        return Results.Ok(new { Success = true, Message = "Retry completed successfully." });
     }
 }

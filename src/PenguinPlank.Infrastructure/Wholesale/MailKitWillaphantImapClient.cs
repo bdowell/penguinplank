@@ -11,7 +11,7 @@ namespace PenguinPlank.Infrastructure.Wholesale;
 /// Production MailKit-based IMAP client for reading Willaphant order notification emails.
 /// Implements read-only IMAP access with UIDVALIDITY change detection (Requirements 1.1-1.5, 7.1-7.5).
 /// </summary>
-public sealed class MailKitWillaphantImapClient : IWillaphantImapClient, IDisposable
+public sealed partial class MailKitWillaphantImapClient : IWillaphantImapClient, IDisposable
 {
     private readonly WillaphantImapOptions _options;
     private readonly ILogger<MailKitWillaphantImapClient> _logger;
@@ -32,39 +32,35 @@ public sealed class MailKitWillaphantImapClient : IWillaphantImapClient, IDispos
 
         if (_client != null)
         {
-            _logger.LogWarning("Client already connected. Disconnecting and reconnecting.");
+            LogClientAlreadyConnected();
             await DisconnectAsync(cancellationToken).ConfigureAwait(false);
         }
 
         try
         {
-            _logger.LogInformation(
-                "Connecting to IMAP server {Server}:{Port} with username {Username}",
-                _options.ImapServer,
-                _options.ImapPort,
-                _options.ImapUsername);
+            LogConnecting(_options.ImapServer!, _options.ImapPort, _options.ImapUsername!);
 
             _client = new ImapClient();
 
             // Connect with SSL/TLS
             await _client.ConnectAsync(
-                _options.ImapServer,
+                _options.ImapServer!,
                 _options.ImapPort,
                 useSsl: true,
                 cancellationToken).ConfigureAwait(false);
 
             // Authenticate - never log credentials (Requirement 12.6)
             await _client.AuthenticateAsync(
-                _options.ImapUsername,
-                _options.ImapPassword,
+                _options.ImapUsername!,
+                _options.ImapPassword!,
                 cancellationToken).ConfigureAwait(false);
 
-            _logger.LogInformation("Successfully authenticated to IMAP server");
+            LogAuthenticationSucceeded();
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to connect to IMAP server {Server}:{Port}", _options.ImapServer, _options.ImapPort);
+            LogConnectionFailed(ex, _options.ImapServer!, _options.ImapPort);
             _client?.Dispose();
             _client = null;
             return Result.Failure(
@@ -90,7 +86,7 @@ public sealed class MailKitWillaphantImapClient : IWillaphantImapClient, IDispos
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to get UIDVALIDITY");
+            LogGetUidValidityFailed(ex);
             return Result.Failure<long>(ErrorCode.NotFound, $"Failed to get UIDVALIDITY: {ex.Message}");
         }
     }
@@ -125,22 +121,19 @@ public sealed class MailKitWillaphantImapClient : IWillaphantImapClient, IDispos
             // Search returns UIDs for current UIDVALIDITY (Requirement 1.1)
             IList<UniqueId> uids = await folder.SearchAsync(query, cancellationToken).ConfigureAwait(false);
 
-            _logger.LogInformation(
-                "Found {Count} unread Willaphant messages (UIDVALIDITY: {UidValidity})",
-                uids.Count,
-                folder.UidValidity);
+            LogFoundUnreadMessages(uids.Count, folder.UidValidity);
 
             IReadOnlyList<uint> result = uids.Select(uid => uid.Id).ToList();
             return Result.Success(result);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to fetch unread Willaphant UIDs");
+            LogFetchUidsFailed(ex);
             return Result.Failure<IReadOnlyList<uint>>(ErrorCode.NotFound, $"Failed to fetch UIDs: {ex.Message}");
         }
     }
 
-    public async Task<Result<string>> FetchMessageBodyAsync(uint messageUid, CancellationToken cancellationToken)
+    public async Task<Result<string>> FetchMessageBodyAsync(uint uid, CancellationToken cancellationToken)
     {
         var checkResult = CheckConnection();
         if (checkResult.IsFailure)
@@ -151,26 +144,26 @@ public sealed class MailKitWillaphantImapClient : IWillaphantImapClient, IDispos
         try
         {
             IMailFolder folder = await OpenFolderAsync(cancellationToken).ConfigureAwait(false);
-            var uid = new UniqueId(messageUid);
+            var uniqueId = new UniqueId(uid);
             
             // Fetch body (HTML or text) - read-only access (Requirement 1.2)
-            var message = await folder.GetMessageAsync(uid, cancellationToken).ConfigureAwait(false);
+            var message = await folder.GetMessageAsync(uniqueId, cancellationToken).ConfigureAwait(false);
 
             // Prefer HTML body, fallback to text body
             string body = message.HtmlBody ?? message.TextBody ?? string.Empty;
 
-            _logger.LogDebug("Fetched message body for UID {MessageUid} (length: {Length})", messageUid, body.Length);
+            LogFetchedMessageBody(uid, body.Length);
 
             return Result.Success(body);
         }
-        catch (MessageNotFoundException ex)
+        catch (MessageNotFoundException)
         {
-            _logger.LogWarning("Message UID {MessageUid} not found (may have been deleted)", messageUid);
-            return Result.Failure<string>(ErrorCode.NotFound, $"Message UID {messageUid} not found in mailbox.");
+            LogMessageNotFound(uid);
+            return Result.Failure<string>(ErrorCode.NotFound, $"Message UID {uid} not found in mailbox.");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to fetch message UID {MessageUid}", messageUid);
+            LogFetchMessageFailed(ex, uid);
             return Result.Failure<string>(ErrorCode.NotFound, $"Failed to fetch message: {ex.Message}");
         }
     }
@@ -187,12 +180,12 @@ public sealed class MailKitWillaphantImapClient : IWillaphantImapClient, IDispos
             if (_client.IsConnected)
             {
                 await _client.DisconnectAsync(quit: true, cancellationToken).ConfigureAwait(false);
-                _logger.LogInformation("Disconnected from IMAP server");
+                LogDisconnected();
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Error during IMAP disconnect (non-fatal)");
+            LogDisconnectError(ex);
         }
         finally
         {
@@ -227,18 +220,55 @@ public sealed class MailKitWillaphantImapClient : IWillaphantImapClient, IDispos
     private async Task<IMailFolder> OpenFolderAsync(CancellationToken cancellationToken)
     {
         // Open folder in read-only mode (Requirement 1.2)
-        IMailFolder folder = _client!.GetFolder(_options.ImapFolder);
+        IMailFolder folder = _client!.GetFolder(_options.ImapFolder, CancellationToken.None);
         
         if (!folder.IsOpen || folder.Access != FolderAccess.ReadOnly)
         {
             await folder.OpenAsync(FolderAccess.ReadOnly, cancellationToken).ConfigureAwait(false);
             
-            _logger.LogDebug(
-                "Opened folder ''{Folder}'' in read-only mode (UIDVALIDITY: {UidValidity})",
-                _options.ImapFolder,
-                folder.UidValidity);
+            LogOpenedFolder(_options.ImapFolder, folder.UidValidity);
         }
 
         return folder;
     }
+
+    // LoggerMessage delegates
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Client already connected. Disconnecting and reconnecting.")]
+    private partial void LogClientAlreadyConnected();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Connecting to IMAP server {Server}:{Port} with username {Username}")]
+    private partial void LogConnecting(string server, int port, string username);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Successfully authenticated to IMAP server")]
+    private partial void LogAuthenticationSucceeded();
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to connect to IMAP server {Server}:{Port}")]
+    private partial void LogConnectionFailed(Exception exception, string server, int port);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to get UIDVALIDITY")]
+    private partial void LogGetUidValidityFailed(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Found {Count} unread Willaphant messages (UIDVALIDITY: {UidValidity})")]
+    private partial void LogFoundUnreadMessages(int count, uint uidValidity);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to fetch unread Willaphant UIDs")]
+    private partial void LogFetchUidsFailed(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Fetched message body for UID {MessageUid} (length: {Length})")]
+    private partial void LogFetchedMessageBody(uint messageUid, int length);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Message UID {MessageUid} not found (may have been deleted)")]
+    private partial void LogMessageNotFound(uint messageUid);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to fetch message UID {MessageUid}")]
+    private partial void LogFetchMessageFailed(Exception exception, uint messageUid);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Disconnected from IMAP server")]
+    private partial void LogDisconnected();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Error during IMAP disconnect (non-fatal)")]
+    private partial void LogDisconnectError(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Opened folder '{Folder}' in read-only mode (UIDVALIDITY: {UidValidity})")]
+    private partial void LogOpenedFolder(string folder, uint uidValidity);
 }
