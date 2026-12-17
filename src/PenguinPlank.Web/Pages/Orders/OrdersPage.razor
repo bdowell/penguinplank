@@ -1,7 +1,10 @@
 ﻿@page "/orders"
 @using PenguinPlank.Web.Pages.Orders
+@using PenguinPlank.Web.Layout.Components
 @inject NavigationManager Navigation
+<PageTitle>Orders - Penguin Plank</PageTitle>
 
+<OwnerOnly>
 <section class="orders-page">
     <div class="orders-header">
         <div class="orders-header-content">
@@ -46,13 +49,41 @@
         @if (IsAllOrdersActive)
         {
             <div id="all-orders-panel" role="tabpanel">
-                <AllOrdersView />
+                <ErrorBoundary>
+                    <ChildContent>
+                        <AllOrdersView />
+                    </ChildContent>
+                    <ErrorContent Context="error">
+                        <div class="alert alert-danger">
+                            <h4>Error loading All Orders view</h4>
+                            <p>@error.Message</p>
+                            <details>
+                                <summary>Stack trace</summary>
+                                <pre>@error.ToString()</pre>
+                            </details>
+                        </div>
+                    </ErrorContent>
+                </ErrorBoundary>
             </div>
         }
         else
         {
             <div id="order-processing-panel" role="tabpanel">
-                <OrderProcessingView OrderId="@OrderId" />
+                <ErrorBoundary>
+                    <ChildContent>
+                        <OrderProcessingView OrderId="@OrderId" />
+                    </ChildContent>
+                    <ErrorContent Context="error">
+                        <div class="alert alert-danger">
+                            <h4>Error loading Order Processing view</h4>
+                            <p>@error.Message</p>
+                            <details>
+                                <summary>Stack trace</summary>
+                                <pre>@error.ToString()</pre>
+                            </details>
+                        </div>
+                    </ErrorContent>
+                </ErrorBoundary>
             </div>
         }
     </div>
@@ -70,3 +101,4 @@
 
     private string PageTitle => IsAllOrdersActive ? "All Orders" : "Order Processing";
 }
+</OwnerOnly>
