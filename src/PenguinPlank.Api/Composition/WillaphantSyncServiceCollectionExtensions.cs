@@ -30,6 +30,13 @@ public static class WillaphantSyncServiceCollectionExtensions
 
         services.AddScoped<IWillaphantOrderSync, WillaphantOrderSyncService>();
 
+        // Without a database there is nothing to sync into; skip the hosted service so a build-only host starts.
+        if (!string.IsNullOrWhiteSpace(
+                configuration.GetConnectionString(ServiceCollectionExtensions.DatabaseConnectionName)))
+        {
+            services.AddHostedService<PenguinPlank.Api.Workers.WillaphantOrderSyncHostedService>();
+        }
+
         return services;
     }
 }
