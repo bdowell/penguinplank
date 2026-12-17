@@ -10,6 +10,7 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 1rem;
+    margin-bottom: 1.5rem;
 }
 
 /* Loading State */
@@ -26,10 +27,8 @@
     display: flex;
     gap: 1rem;
     flex-wrap: wrap;
-    background: white;
-    border: 1px solid var(--pp-gray-200);
-    border-radius: var(--pp-radius-lg);
-    padding: 1.25rem;
+    align-items: flex-end;
+    margin-bottom: 1.5rem;
 }
 
 .search-input-group {
@@ -45,13 +44,17 @@
     width: auto;
 }
 
-/* Orders Table Container */
+/* Orders Table - Match Dashboard Fulfillment Table */
 .orders-table-container {
-    margin-bottom: 1.5rem;
+    background: white;
+    border: 1px solid var(--pp-gray-200);
+    border-radius: var(--pp-radius-lg);
+    overflow: hidden;
 }
 
-/* Ensure plan-table styles apply */
 .orders-table-container .plan-table {
+    border: none;
+    border-radius: 0;
     margin-bottom: 0;
 }
 
