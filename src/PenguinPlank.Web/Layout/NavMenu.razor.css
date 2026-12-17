@@ -1,4 +1,4 @@
-﻿.top-row {
+.top-row {
     background-color: var(--pp-white);
     border-bottom: 1px solid var(--pp-gray-200);
     height: 4rem;
@@ -38,38 +38,44 @@
     display: block;
 }
 
+/* Sidebar Logo - Desktop Only */
+.sidebar-logo {
+    display: none;
+}
+
 .nav-item {
-    font-size: 0.9rem;
-    padding: 0;
+    font-size: 15px;
+    padding: 0 1rem;
 }
 
 .nav-item a {
-    color: var(--pp-gray-900);
-    border-radius: 0;
-    padding: 0.75rem 1rem;
+    color: var(--pp-gray-700);
+    border-radius: var(--pp-radius-lg);
+    padding: 0.625rem 0.875rem;
     display: flex;
     align-items: center;
     gap: 0.75rem;
     text-decoration: none;
-    border-left: 3px solid transparent;
-    transition: background-color 0.15s, border-color 0.15s;
+    transition: all 0.15s ease;
+    font-weight: 500;
 }
 
 .nav-item a:hover {
-    background-color: var(--pp-gray-50);
+    background-color: var(--pp-gray-100);
     color: var(--pp-gray-900);
 }
 
 .nav-item a.active {
     background-color: var(--pp-teal-pale);
     color: var(--pp-teal-primary);
-    border-left-color: var(--pp-teal-primary);
+    font-weight: 600;
 }
 
 .nav-icon {
     width: 20px;
     height: 20px;
     flex-shrink: 0;
+    stroke-width: 2;
     color: var(--pp-gray-600);
 }
 
@@ -79,24 +85,33 @@
 
 @media (min-width: 641px) {
     .top-row {
-        justify-content: flex-start;
-        padding: 1rem 1rem;
-        border-bottom: 1px solid var(--pp-gray-200);
-    }
-
-    .navbar-toggler {
         display: none;
     }
 
     .nav-scrollable {
-        display: block !important;
+        display: flex !important;
+        flex-direction: column;
         overflow-y: auto;
         flex: 1 1 auto;
+    }
+
+    /* Logo styling for desktop sidebar */
+    .sidebar-logo {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem 1.5rem 1.5rem;
+        border-bottom: 1px solid var(--pp-gray-200);
+    }
+
+    .sidebar-logo img {
+        width: 120px;
+        height: auto;
     }
 
     .nav {
         flex-direction: column;
         gap: 0.25rem;
-        padding: 0.5rem 0;
+        padding: 1.25rem 1rem;
     }
 }

@@ -1,0 +1,375 @@
+﻿@using PenguinPlank.Contracts.Common
+@using PenguinPlank.Contracts.Fulfillment  
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Web.Layout.Components
+@using PenguinPlank.Web.Fulfillment
+@using System.Globalization
+@implements IDisposable
+@inject IFaireOrderApiClient FaireApi
+@inject IShopifyOrderApiClient ShopifyApi
+@inject TimeProvider Clock
+
+<div class="all-orders-view">
+    @if (_loading)
+    {
+        <div class="loading-state">
+            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            Loading orders...
+        </div>
+    }
+    else
+    {
+        @* Status Metrics *@
+        <div class="metrics-grid mb-4">
+            <div class="metric-filter-wrapper" 
+                 role="button" 
+                 tabindex="0" 
+                 aria-pressed="@(_selectedMetric is null ? "true" : "false")"
+                 @onclick="() => FilterByMetric(null)">
+                <MetricCard 
+                    IconPath="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"
+                    Label="Open orders"
+                    Value="@_metrics.OpenOrders.ToString()"
+                    Unit="@(_metrics.OpenOrders == 1 ? " order" : " orders")"
+                    Detail="Across all marketplaces"
+                    Href="" />
+            </div>
+            <div class="metric-filter-wrapper" 
+                 role="button" 
+                 tabindex="0" 
+                 aria-pressed="@(_selectedMetric == OrderStatusFilter.NeedAttention ? "true" : "false")"
+                 @onclick="() => FilterByMetric(OrderStatusFilter.NeedAttention)">
+                <MetricCard 
+                    IconPath="M12 2l9 20H3L12 2zm0 5v8m0 4h.01"
+                    Label="Need attention"
+                    Value="@_metrics.NeedAttention.ToString()"
+                    Unit="@(_metrics.NeedAttention == 1 ? " order" : " orders")"
+                    Detail="Needs review or catalog match"
+                    Href="" />
+            </div>
+            <div class="metric-filter-wrapper" 
+                 role="button" 
+                 tabindex="0" 
+                 aria-pressed="@(_selectedMetric == OrderStatusFilter.Overdue ? "true" : "false")"
+                 @onclick="() => FilterByMetric(OrderStatusFilter.Overdue)">
+                <MetricCard 
+                    IconPath="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16"
+                    Label="Overdue"
+                    Value="@_metrics.Overdue.ToString()"
+                    Unit="@(_metrics.Overdue == 1 ? " order" : " orders")"
+                    Detail="Ship-by date has passed"
+                    Href="" />
+            </div>
+            <div class="metric-filter-wrapper" 
+                 role="button" 
+                 tabindex="0" 
+                 aria-pressed="@(_selectedMetric == OrderStatusFilter.DueToday ? "true" : "false")"
+                 @onclick="() => FilterByMetric(OrderStatusFilter.DueToday)">
+                <MetricCard 
+                    IconPath="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16M12 15v3l2 1"
+                    Label="Due today"
+                    Value="@_metrics.DueToday.ToString()"
+                    Unit="@(_metrics.DueToday == 1 ? " order" : " orders")"
+                    Detail="Ships by end of today"
+                    Href="" />
+            </div>
+        </div>
+
+        @* Search and Filters *@
+        <div class="search-filters-panel mb-3">
+            <div class="search-input-group">
+                <input type="text" 
+                       class="form-control" 
+                       placeholder="Recipient, order number, product or SKU"
+                       value="@_searchText"
+                       @oninput="OnSearchInput" />
+                @if (!string.IsNullOrEmpty(_searchText))
+                {
+                    <button type="button" class="btn btn-sm btn-link" @onclick="ClearSearch">Clear</button>
+                }
+            </div>
+            <select class="form-select" value="@_marketplaceFilter" @onchange="OnMarketplaceChange">
+                <option value="">All</option>
+                <option value="Shopify">Shopify</option>
+                <option value="Faire">Faire</option>
+                <option value="Etsy">Etsy</option>
+                <option value="Willaphant">Willaphant</option>
+            </select>
+            <select class="form-select" value="@_sortOrder" @onchange="OnSortChange">
+                <option value="ShipSoonest">Ship-by date (soonest)</option>
+                <option value="ShipLatest">Ship-by date (latest)</option>
+                <option value="Ordered">Ordered date</option>
+                <option value="Status">Status</option>
+            </select>
+        </div>
+
+        @* Orders Table *@
+        <div class="orders-table-container">
+            <table class="plan-table">
+                <thead>
+                    <tr>
+                        <th>Marketplace</th>
+                        <th>Order</th>
+                        <th>Recipient</th>
+                        <th>Ordered</th>
+                        <th>Ship by</th>
+                        <th>Status</th>
+                        <th class="text-end">Items</th>
+                        <th>Products</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var order in FilteredOrders)
+                    {
+                        <tr @key="order.Key">
+                            <td>
+                                <div class="channel-cell">
+                                    @{
+                                        (string? iconPath, bool isInline) = GetChannelIcon(order.Channel);
+                                    }
+                                    @if (isInline && iconPath is not null)
+                                    {
+                                        <span class="channel-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="@iconPath" />
+                                            </svg>
+                                        </span>
+                                    }
+                                    else if (iconPath is not null)
+                                    {
+                                        <img src="@iconPath" alt="@order.Channel" class="channel-icon" />
+                                    }
+                                    <span>@order.Channel</span>
+                                </div>
+                            </td>
+                            <td><a href="/orders?tab=processing&order=@order.Key">@order.OrderNumber</a></td>
+                            <td>@order.RecipientName</td>
+                            <td>@order.OrderedDate?.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</td>
+                            <td>@(order.ShipByDate?.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) ?? "—")</td>
+                            <td><StatusPill Status="@order.ComputedStatus" /></td>
+                            <td class="text-end">@order.ItemCount</td>
+                            <td><StatusPill Status="@order.ProductStatus" /></td>
+                            <td><a href="/orders?tab=processing&order=@order.Key" class="action-link">Open</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private bool _loading = true;
+    private OrderMetrics _metrics = new();
+    private List<UnifiedOrder> _allOrders = new();
+    private string _searchText = string.Empty;
+    private string _marketplaceFilter = string.Empty;
+    private string _sortOrder = "ShipSoonest";
+    private OrderStatusFilter? _selectedMetric;
+
+    private enum OrderStatusFilter { NeedAttention, Overdue, DueToday }
+
+    private record OrderMetrics
+    {
+        public int OpenOrders { get; init; }
+        public int NeedAttention { get; init; }
+        public int Overdue { get; init; }
+        public int DueToday { get; init; }
+    }
+
+    private record UnifiedOrder
+    {
+        public string Key { get; init; } = string.Empty;
+        public string Channel { get; init; } = string.Empty;
+        public string OrderNumber { get; init; } = string.Empty;
+        public string RecipientName { get; init; } = string.Empty;
+        public DateOnly? OrderedDate { get; init; }
+        public DateOnly? ShipByDate { get; init; }
+        public string ComputedStatus { get; init; } = string.Empty;
+        public int ItemCount { get; init; }
+        public string ProductStatus { get; init; } = string.Empty;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrdersAsync();
+    }
+
+    private async Task LoadOrdersAsync()
+    {
+        _loading = true;
+        try
+        {
+            var orders = new List<UnifiedOrder>();
+            var today = DateOnly.FromDateTime(Clock.GetUtcNow().Date);
+
+            // Fetch Faire/Etsy/Willaphant orders (all stored as FaireOrderResponse)
+            var faireResult = await FaireApi.ListAsync();
+            if (faireResult.Value is not null)
+            {
+                foreach (var o in faireResult.Value.Where(o => o.ShippedAtUtc is null))
+                {
+                    orders.Add(new UnifiedOrder
+                    {
+                        Key = $"{o.Source.ToLowerInvariant()}-{o.Id:D}",
+                        Channel = o.Source,
+                        OrderNumber = o.OrderNumber,
+                        RecipientName = o.RetailerName ?? "—",
+                        OrderedDate = null, // Faire doesn't expose ordered date directly
+                        ShipByDate = o.ShipDate,
+                        ComputedStatus = ComputeStatus(o.ShipDate, today),
+                        ItemCount = o.Lines.Sum(l => l.Quantity),
+                        ProductStatus = "Matched"
+                    });
+                }
+            }
+
+            // Fetch Shopify orders
+            var shopifyResult = await ShopifyApi.GetAsync(_disposed.Token);
+            if (shopifyResult.Value is not null)
+            {
+                foreach (var o in shopifyResult.Value.Orders.Where(o => o.IsPlanned))
+                {
+                    // Compute ship by date from Shopify's deadline
+                    DateOnly? shipBy = o.ShopifyShipBy ?? o.PlanningShipBy;
+                    
+                    orders.Add(new UnifiedOrder
+                    {
+                        Key = $"shopify-{o.Id:D}",
+                        Channel = "Shopify",
+                        OrderNumber = o.Name,
+                        RecipientName = o.CustomerName ?? "—",
+                        OrderedDate = DateOnly.FromDateTime(o.OrderedAtUtc.Date),
+                        ShipByDate = shipBy,
+                        ComputedStatus = ComputeStatus(shipBy, today),
+                        ItemCount = o.Lines.Count,
+                        ProductStatus = "Matched"
+                    });
+                }
+            }
+
+            _allOrders = orders;
+            CalculateMetrics();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void CalculateMetrics()
+    {
+        var today = DateOnly.FromDateTime(Clock.GetUtcNow().Date);
+        _metrics = new OrderMetrics
+        {
+            OpenOrders = _allOrders.Count,
+            NeedAttention = _allOrders.Count(o => o.ComputedStatus == "Needs review"),
+            Overdue = _allOrders.Count(o => o.ShipByDate.HasValue && o.ShipByDate < today),
+            DueToday = _allOrders.Count(o => o.ShipByDate == today)
+        };
+    }
+
+    private static string ComputeStatus(DateOnly? shipByDate, DateOnly today)
+    {
+        if (shipByDate is null) return "Draft";
+        if (shipByDate < today) return "Overdue";
+        if (shipByDate == today) return "Due today";
+        return "Ready";
+    }
+
+    private IEnumerable<UnifiedOrder> FilteredOrders
+    {
+        get
+        {
+            var filtered = _allOrders.AsEnumerable();
+
+            // Apply search filter
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                filtered = filtered.Where(o =>
+                    o.RecipientName.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
+                    o.OrderNumber.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
+            }
+
+            // Apply marketplace filter
+            if (!string.IsNullOrWhiteSpace(_marketplaceFilter))
+            {
+                filtered = filtered.Where(o => o.Channel == _marketplaceFilter);
+            }
+
+            // Apply metric filter
+            var today = DateOnly.FromDateTime(Clock.GetUtcNow().Date);
+            if (_selectedMetric is OrderStatusFilter.NeedAttention)
+            {
+                filtered = filtered.Where(o => o.ComputedStatus == "Needs review");
+            }
+            else if (_selectedMetric is OrderStatusFilter.Overdue)
+            {
+                filtered = filtered.Where(o => o.ShipByDate.HasValue && o.ShipByDate < today);
+            }
+            else if (_selectedMetric is OrderStatusFilter.DueToday)
+            {
+                filtered = filtered.Where(o => o.ShipByDate == today);
+            }
+
+            // Apply sort
+            filtered = _sortOrder switch
+            {
+                "ShipLatest" => filtered.OrderByDescending(o => o.ShipByDate),
+                "Ordered" => filtered.OrderByDescending(o => o.OrderedDate),
+                "Status" => filtered.OrderBy(o => o.ComputedStatus),
+                _ => filtered.OrderBy(o => o.ShipByDate)
+            };
+
+            return filtered;
+        }
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        _searchText = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private void ClearSearch()
+    {
+        _searchText = string.Empty;
+    }
+
+    private void OnMarketplaceChange(ChangeEventArgs e)
+    {
+        _marketplaceFilter = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private void OnSortChange(ChangeEventArgs e)
+    {
+        _sortOrder = e.Value?.ToString() ?? "ShipSoonest";
+    }
+
+    private void FilterByMetric(OrderStatusFilter? filter)
+    {
+        _selectedMetric = _selectedMetric == filter ? null : filter;
+    }
+
+    private string GetMetricClass(OrderStatusFilter? filter)
+    {
+        return _selectedMetric == filter ? "metric-card-active" : "metric-card";
+    }
+
+    private static (string? IconPath, bool IsInline) GetChannelIcon(string channel)
+    {
+        string lower = channel.ToLowerInvariant();
+        if (lower.Contains("shopify")) return ("icons/shopify.svg", false);
+        if (lower.Contains("etsy")) return ("icons/etsy.jpeg", false);
+        if (lower.Contains("faire")) return ("icons/faire.png", false);
+        if (lower.Contains("willaphant")) return ("icons/willaphant.png", false);
+        return ("M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7", true);
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

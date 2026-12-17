@@ -1,0 +1,124 @@
+﻿/* Orders Page - Unified Experience */
+.orders-page {
+    padding: 2rem 2rem;
+    max-width: 1600px;
+    min-height: 100vh;
+}
+
+/* Page Header */
+.orders-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+}
+
+.orders-header-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.page-brand {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--pp-gray-600);
+    letter-spacing: 0.01em;
+    margin: 0;
+}
+
+.page-title {
+    font-size: 2.25rem;
+    font-weight: 700;
+    color: var(--pp-gray-900);
+    line-height: 1.1;
+    margin: 0;
+}
+
+.orders-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+/* Tab Navigation */
+.tab-navigation {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+    padding: 0.25rem;
+    background: var(--pp-gray-100);
+    border-radius: var(--pp-radius-full);
+    width: fit-content;
+}
+
+.tab-link {
+    padding: 0.75rem 1.5rem;
+    border-radius: var(--pp-radius-full);
+    font-weight: 500;
+    font-size: 15px;
+    color: var(--pp-gray-700);
+    text-decoration: none;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+
+.tab-link:hover {
+    background: var(--pp-gray-200);
+    color: var(--pp-gray-900);
+}
+
+.tab-link.active {
+    background: var(--pp-teal-primary);
+    color: white;
+    font-weight: 600;
+}
+
+.tab-link:focus {
+    outline: 2px solid var(--pp-teal-primary);
+    outline-offset: 2px;
+}
+
+/* Tab Content */
+.tab-content {
+    min-height: 400px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .orders-page {
+        padding: 1.5rem 1rem;
+    }
+
+    .orders-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .page-title {
+        font-size: 1.75rem;
+    }
+
+    .orders-actions {
+        width: 100%;
+    }
+
+    .orders-actions .btn {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .tab-navigation {
+        width: 100%;
+        flex-direction: column;
+        gap: 0.25rem;
+        border-radius: var(--pp-radius-lg);
+    }
+
+    .tab-link {
+        text-align: center;
+        border-radius: var(--pp-radius-md);
+    }
+}

@@ -1,4 +1,4 @@
-﻿@implements IDisposable
+@implements IDisposable
 @inject NavigationManager Navigation
 <div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
@@ -14,6 +14,11 @@
     </div>
 </div>
 <div id="primary-navigation" class="@NavMenuCssClass nav-scrollable" @onclick="CollapseNavMenu">
+    @* Logo - shown above nav on desktop *@
+    <div class="sidebar-logo">
+        <img src="images/penguin-plank-light-surface.png" alt="Penguin Plank" />
+    </div>
+    
     <nav class="nav flex-column" aria-label="Primary">
         @{
             string? currentHref = NavigationCatalog.FindSection(Sections, Navigation.ToBaseRelativePath(Navigation.Uri))?.Href;

@@ -28,30 +28,15 @@
 @* Order planning answers three questions: what to pull from finished stock, what to make, and what lumber to buy. Finished
    stock is allocated once across every open order; the combined and single-order views read that one allocation. Opening,
    filtering and printing never change anything. *@
-<section aria-labelledby="order-heading" class="order-planning">
-    <OwnerOnly>
-        @if (!IsSingleOrder)
-        {
-            <details id="willaphant-email-paste" class="plan-disclosure mb-3 no-print" open="@_showWillaphantPaste">
-                <summary>
-                    <span>Paste Willaphant Email</span>
-                    <span class="small text-body-secondary">Import a Willaphant order by pasting the email notification</span>
-                </summary>
-                <WillaphantEmailPastePanel Busy="@_busy"
-                                           OnCancel="() => _showWillaphantPaste = false"
-                                           OnImportComplete="WillaphantImportCompleteAsync" />
-            </details>
-        }
-    </OwnerOnly>
-
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <div>
+<section aria-labelledby="order-heading" class="order-planning page-wrapper">
+    <div class="order-header">
+        <div class="order-header-content">
             @if (IsSingleOrder)
             {
                 <p class="mb-1 no-print"><a id="back-to-all" href="order-planning">&larr; All open orders</a></p>
             }
-            <h2 id="order-heading" class="mb-0">@Heading</h2>
-            <p id="plan-heading" class="text-body-secondary mb-0">@SubHeading</p>
+            <h2 id="order-heading" class="order-heading">@Heading</h2>
+            <p id="plan-heading" class="order-subheading">@SubHeading</p>
             @if (ShownOrder is { } retailerOrder)
             {
                 <div id="order-retailer" class="small mt-1 no-print">
@@ -73,7 +58,7 @@
                 </div>
             }
         </div>
-        <div class="d-flex flex-wrap gap-2 no-print">
+        <div class="order-actions no-print">
         @if (IsSingleOrder && ShownPlanOrder is { OrderId: not null } shown)
         {
             <button id="create-batches" type="button" class="btn btn-primary" @onclick="() => OpenBatches(shown)">Create batches</button>
@@ -84,7 +69,7 @@
     </div>
     @if (_showImport)
     {
-        <div id="faire-import-panel" class="border rounded p-3 mb-3 no-print">
+        <div id="faire-import-panel" class="import-panel no-print">
             <label for="faire-upload" class="form-label">Faire or Etsy packing slip PDF (text-based, maximum 5 MB)</label>
             <InputFile @key="_uploadKey" id="faire-upload" class="form-control" OnChange="ImportAsync" accept="application/pdf" disabled="@_busy" />
             <div class="form-check mt-2">
@@ -142,9 +127,11 @@
     else
     {
         PlanViewModel view = _view;
+        <PlanSummaryCards Summary="view.Summary" List="_list" LumberStatus="@_lumberError" />
+
         @if (!IsSingleOrder)
         {
-            <form id="plan-filters" class="d-flex flex-wrap align-items-end gap-3 mb-3 no-print" aria-label="Filter the combined plan" @onsubmit:preventDefault>
+            <form id="plan-filters" class="plan-filters no-print" aria-label="Filter the combined plan" @onsubmit:preventDefault>
                 <fieldset class="mb-0">
                     <legend class="form-label small mb-1">Channel</legend>
                     @foreach (OrderSourceStatus source in OrderSources.Describe())
@@ -182,9 +169,6 @@
                 }
             </form>
         }
-
-        <PlanSummaryCards Summary="view.Summary" List="_list" LumberStatus="@_lumberError" />
-        <p class="small mb-3 no-print"><a href="#lumber-planning" @onclick="() => _lumberOpen = true">View lumber shopping list</a></p>
 
         @if (IsSingleOrder && _batchesOpen && ShownPlanOrder is { } batchOrder)
         {
@@ -231,7 +215,7 @@
                        InProgressBatches="_inProgressByOrder" />
 
         <div id="lumber-planning">
-            <button id="lumber-toggle" type="button" class="btn btn-outline-secondary mb-2 no-print" aria-expanded="@(_lumberOpen ? "true" : "false")"
+            <button id="lumber-toggle" type="button" class="btn btn-pp-secondary mb-2 no-print" aria-expanded="@(_lumberOpen ? "true" : "false")"
                     aria-controls="lumber-worksheet" @onclick="() => _lumberOpen = !_lumberOpen">
                 @(_lumberOpen ? "Hide lumber shopping list" : "Show lumber shopping list")
             </button>
@@ -310,7 +294,6 @@
     private bool _inventoryUncertain;
     private int _uploadKey;
     private int _version;
-    private bool _showWillaphantPaste;
 
     /// <summary>Gets or sets the imported (Faire or Etsy) order to show alone, or <see langword="null"/> for the combined view.</summary>
     [Parameter]
@@ -789,12 +772,6 @@
     }
 
     private Task ReopenAsync((Guid Id, string ETag) order) => RunAsync(() => FaireApi.SetShippedAsync(order.Id, false, order.ETag));
-
-    private async Task WillaphantImportCompleteAsync()
-    {
-        _showWillaphantPaste = false;
-        await LoadOrdersAsync();
-    }
 
     // Runs one explicit command, then reloads the orders so the plan reflects it. Returns whether it succeeded.
     private async Task<bool> RunAsync(Func<Task<ApiResult>> command)

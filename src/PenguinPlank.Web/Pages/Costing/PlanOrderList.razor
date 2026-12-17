@@ -1,6 +1,7 @@
-@using System.Globalization
+﻿@using System.Globalization
 @using PenguinPlank.Contracts.Catalog
 @using PenguinPlank.Web.Fulfillment
+@using PenguinPlank.Web.Layout.Components
 @* The orders in the view with their Shopify link, shipped state and line matches. Changes here are explicit commands. *@
 <section id="plan-orders" aria-labelledby="orders-heading" class="mb-3 no-print">
     <h3 id="orders-heading" class="h5">@(IsCombined ? "Open orders" : "Order details")</h3>

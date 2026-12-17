@@ -1,4 +1,4 @@
-﻿.page {
+.page {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -7,7 +7,7 @@
 main {
     flex: 1;
     min-width: 0;
-    background: var(--pp-gray-100);
+    background: #F0F9F8;
 }
 
 .sidebar {

@@ -215,3 +215,68 @@
 
 .pp-text-gray-600 { color: var(--pp-gray-600); }
 .pp-text-gray-900 { color: var(--pp-gray-900); }
+
+/* Metrics Grid - Shared Layout */
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+@media (max-width: 1024px) {
+    .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .metrics-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Plan Table - Shared Table Styling for Order Processing */
+.plan-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: white;
+    border: 1px solid var(--pp-gray-200);
+    border-radius: var(--pp-radius-lg);
+    overflow: hidden;
+}
+
+.plan-table thead {
+    background-color: var(--pp-gray-50);
+}
+
+.plan-table th {
+    padding: 0.875rem 1rem;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--pp-gray-700);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--pp-gray-200);
+}
+
+.plan-table td {
+    padding: 0.875rem 1rem;
+    font-size: 14px;
+    color: var(--pp-gray-900);
+    border-bottom: 1px solid var(--pp-gray-200);
+}
+
+.plan-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.plan-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.plan-table tbody tr:hover {
+    background-color: var(--pp-gray-50);
+}

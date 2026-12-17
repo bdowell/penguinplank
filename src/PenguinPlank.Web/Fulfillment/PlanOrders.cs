@@ -27,6 +27,7 @@ public static class OrderSources
         new(OrderChannel.Faire, true, "Imported from Faire packing slips."),
         new(OrderChannel.Shopify, true, "Read from Shopify with Refresh Shopify (read-only). A Shopify order linked to a Faire order is planned once, through the Faire order."),
         new(OrderChannel.Etsy, true, "Imported from Etsy packing slips. Etsy orders are not entered in Shopify."),
+        new(OrderChannel.Willaphant, true, "Imported from Willaphant packing slips."),
     ];
 
     /// <summary>Gets the plan key of a Faire order.</summary>
