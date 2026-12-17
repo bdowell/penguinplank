@@ -308,34 +308,34 @@ Add read-only IMAP polling, review/retry flows, owner-only Sync Willaphant actio
 
 ### Review Queue Page UI
 
-- [~] 13.1 Create `/willaphant-review` page (Owner-only) listing orders from `WillaphantOrderReview` and `UnparseableEmailReference`  
+- [x] 13.1 Create `/willaphant-review` page (Owner-only) listing orders from `WillaphantOrderReview` and `UnparseableEmailReference`  
   _Requirements: 5.3_
 
-- [~] 13.2 For each review item: display order number, retailer, ship date, failure reason  
+- [x] 13.2 For each review item: display order number, retailer, ship date, failure reason  
   _Requirements: 5.4_
 
-- [~] 13.3 Display line items table with Position, SKU, Description, Qty, Price, Catalog Match status  
+- [x] 13.3 Display line items table with Position, SKU, Description, Qty, Price, Catalog Match status  
   _Requirements: 5.4_
 
-- [~] 13.4 For unmatched lines, provide ProductVariant picker (reuse existing component)  
+- [x] 13.4 For unmatched lines, provide ProductVariant picker (reuse existing component)  
   _Requirements: 5.5_
 
-- [~] 13.5 Enable "Confirm Import" button when all lines have VariantId  
+- [x] 13.5 Enable "Confirm Import" button when all lines have VariantId  
   _Requirements: 5.7_
 
-- [~] 13.6 Wire "Confirm Import" to call `ConfirmReviewItemAsync` with selected SKU mappings  
+- [x] 13.6 Wire "Confirm Import" to call `ConfirmReviewItemAsync` with selected SKU mappings  
   _Requirements: 5.6, 5.8_
 
-- [~] 13.7 Show success message and redirect to Orders page after import  
+- [x] 13.7 Show success message and redirect to Orders page after import  
   _Requirements: 5.8_
 
-- [~] 13.8 Provide "Discard" button calling `DiscardReviewItemAsync`  
+- [x] 13.8 Provide "Discard" button calling `DiscardReviewItemAsync`  
   _Requirements: 5.9_
 
-- [~] 13.9 For unparseable emails: display subject line and "Retry" button  
+- [x] 13.9 For unparseable emails: display subject line and "Retry" button  
   _Requirements: 14.6_
 
-- [~] 13.10 Wire "Retry" to call `RetryUnparseableAsync`, handle "Message no longer available" gracefully  
+- [x] 13.10 Wire "Retry" to call `RetryUnparseableAsync`, handle "Message no longer available" gracefully  
   _Requirements: 14.6_
 
 ### Milestone 2 Verification

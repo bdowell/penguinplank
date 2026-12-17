@@ -73,4 +73,51 @@ public sealed class WillaphantOrderApiClient : IWillaphantOrderApiClient
         _sender.GetAsync<WillaphantSyncStatusResponse>(
             $"{WillaphantOrders}/sync-status",
             cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult<WillaphantReviewQueueResponse>> GetReviewQueueAsync(
+        CancellationToken cancellationToken = default) =>
+        _sender.GetAsync<WillaphantReviewQueueResponse>(
+            $"{WillaphantOrders}/review-queue",
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult<WillaphantOrderImportResponse>> ConfirmReviewItemAsync(
+        Guid reviewItemId,
+        IReadOnlyDictionary<int, Guid> lineVariantMappings,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(lineVariantMappings);
+
+        var request = new WillaphantConfirmReviewRequest(reviewItemId, lineVariantMappings);
+        return _sender.SendAsync<WillaphantConfirmReviewRequest, WillaphantOrderImportResponse>(
+            HttpMethod.Post,
+            $"{WillaphantOrders}/confirm-review",
+            request,
+            ifMatch: null,
+            idempotencyKey: null,
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ApiResult> DiscardReviewItemAsync(
+        Guid reviewItemId,
+        CancellationToken cancellationToken = default)
+    {
+        return _sender.SendAsync(
+            HttpMethod.Delete,
+            $"{WillaphantOrders}/review-queue/{reviewItemId}",
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ApiResult> RetryUnparseableAsync(
+        Guid unparseableEmailId,
+        CancellationToken cancellationToken = default)
+    {
+        return _sender.SendAsync(
+            HttpMethod.Post,
+            $"{WillaphantOrders}/retry-unparseable/{unparseableEmailId}",
+            cancellationToken);
+    }
 }

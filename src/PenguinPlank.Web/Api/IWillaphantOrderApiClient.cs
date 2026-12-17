@@ -43,4 +43,43 @@ public interface IWillaphantOrderApiClient
     /// <returns>Sync status including last sync time, error message, and review queue count.</returns>
     Task<ApiResult<WillaphantSyncStatusResponse>> GetSyncStatusAsync(
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets the list of orders and unparseable emails awaiting manual review.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Review queue with orders and unparseable emails.</returns>
+    Task<ApiResult<WillaphantReviewQueueResponse>> GetReviewQueueAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Confirms and imports a review queue item with manually resolved SKU mappings.
+    /// </summary>
+    /// <param name="reviewItemId">The ID of the review item to confirm.</param>
+    /// <param name="lineVariantMappings">Map of line position to selected ProductVariant.Id.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Import result indicating the order was imported from the review queue.</returns>
+    Task<ApiResult<WillaphantOrderImportResponse>> ConfirmReviewItemAsync(
+        Guid reviewItemId,
+        IReadOnlyDictionary<int, Guid> lineVariantMappings,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Discards a review item without importing the order.
+    /// </summary>
+    /// <param name="reviewItemId">The ID of the review item to discard.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Success result if discarded, or failure if not found.</returns>
+    Task<ApiResult> DiscardReviewItemAsync(
+        Guid reviewItemId,
+        CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Retries parsing an unparseable email by refetching from the mailbox.
+    /// </summary>
+    /// <param name="unparseableEmailId">The ID of the unparseable email reference to retry.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Success result if the email was processed, or failure with specific reason.</returns>
+    Task<ApiResult> RetryUnparseableAsync(
+        Guid unparseableEmailId,
+        CancellationToken cancellationToken = default);
 }

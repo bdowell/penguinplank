@@ -154,6 +154,9 @@
     [SupplyParameterFromQuery(Name = "order")]
     public string? OrderId { get; set; }
 
+    [SupplyParameterFromQuery(Name = "importSuccess")]
+    public string? ImportSuccessMessage { get; set; }
+
     private bool IsAllOrdersActive => string.IsNullOrEmpty(Tab) || !string.Equals(Tab, "processing", StringComparison.OrdinalIgnoreCase);
     private bool IsProcessingActive => !IsAllOrdersActive;
 
@@ -183,7 +186,7 @@
             }
             else
             {
-                _willaphantSyncError = result.ErrorMessage ?? "Willaphant orders could not be synced.";
+                _willaphantSyncError = result.Error?.Detail ?? "Willaphant orders could not be synced.";
             }
         }
         catch (Exception ex)
@@ -200,6 +203,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Check for import success message from query parameter
+        if (!string.IsNullOrEmpty(ImportSuccessMessage))
+        {
+            _willaphantSyncSuccess = ImportSuccessMessage;
+            
+            // Clear the query parameter from the URL to avoid showing the message on refresh
+            Navigation.NavigateTo("/orders", replace: true);
+        }
+
         await LoadSyncStatusAsync();
     }
 

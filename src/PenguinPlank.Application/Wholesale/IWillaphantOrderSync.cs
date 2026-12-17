@@ -25,4 +25,41 @@ public interface IWillaphantOrderSync
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The sync status.</returns>
     Task<WillaphantOrderSyncStatus> GetSyncStatusAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets all orders awaiting manual review and unparseable emails.
+    /// </summary>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The list of review items and unparseable emails.</returns>
+    Task<WillaphantReviewQueueResult> GetReviewQueueAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Confirms and imports a review queue item with manually resolved SKU mappings.
+    /// </summary>
+    /// <param name="reviewItemId">The ID of the review item to confirm.</param>
+    /// <param name="lineVariantMappings">Map of line position (1-indexed) to selected ProductVariant.Id.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>Success if imported, or failure if the review item was not found or import failed.</returns>
+    Task<Result<Guid>> ConfirmReviewItemAsync(
+        Guid reviewItemId,
+        IReadOnlyDictionary<int, Guid> lineVariantMappings,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Discards a review item without importing the order.
+    /// </summary>
+    /// <param name="reviewItemId">The ID of the review item to discard.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>Success result if discarded, or failure if not found.</returns>
+    Task<Result> DiscardReviewItemAsync(Guid reviewItemId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Retries parsing an unparseable email by refetching from the mailbox.
+    /// Validates that mailbox UIDVALIDITY and UID still match before attempting retry.
+    /// If the message is no longer available, removes the unparseable reference gracefully.
+    /// </summary>
+    /// <param name="unparseableId">The ID of the UnparseableEmailReference to retry.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>Success if the message was refetched and parsed successfully, or failure with specific reason.</returns>
+    Task<Result> RetryUnparseableAsync(Guid unparseableId, CancellationToken cancellationToken);
 }
