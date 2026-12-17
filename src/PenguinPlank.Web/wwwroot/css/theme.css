@@ -1,0 +1,217 @@
+﻿/* Plank HQ Design System - Theme Variables */
+
+:root {
+    /* Primary Colors - Teal */
+    --pp-teal-primary: #0F766E;
+    --pp-teal-hover: #0D6761;
+    --pp-teal-pale: #E6F5F2;
+    --pp-teal-light: #CCFBF1;
+    
+    /* Neutral Grays */
+    --pp-gray-50: #F9FAFB;
+    --pp-gray-100: #F3F4F6;
+    --pp-gray-200: #E5E7EB;
+    --pp-gray-300: #D1D5DB;
+    --pp-gray-400: #9CA3AF;
+    --pp-gray-500: #6B7280;
+    --pp-gray-600: #4B5563;
+    --pp-gray-700: #374151;
+    --pp-gray-800: #1F2937;
+    --pp-gray-900: #111827;
+    
+    /* Status Colors - Green (Ready, Accepted, Matched) */
+    --pp-green-50: #F0FDF4;
+    --pp-green-100: #DCFCE7;
+    --pp-green-600: #16A34A;
+    --pp-green-700: #15803D;
+    
+    /* Status Colors - Amber (Needs review, Stale, Waiting) */
+    --pp-amber-50: #FFFBEB;
+    --pp-amber-100: #FEF3C7;
+    --pp-amber-600: #D97706;
+    --pp-amber-700: #B45309;
+    
+    /* Status Colors - Red (Overdue, Failed) */
+    --pp-red-50: #FEF2F2;
+    --pp-red-100: #FEE2E2;
+    --pp-red-600: #DC2626;
+    --pp-red-700: #B91C1C;
+    
+    /* Base Colors */
+    --pp-white: #FFFFFF;
+    --pp-black: #000000;
+    
+    /* Typography Scale */
+    --pp-text-xs: 0.75rem;      /* 12px */
+    --pp-text-sm: 0.875rem;     /* 14px */
+    --pp-text-base: 1rem;       /* 16px */
+    --pp-text-lg: 1.125rem;     /* 18px */
+    --pp-text-xl: 1.25rem;      /* 20px */
+    --pp-text-2xl: 1.5rem;      /* 24px */
+    --pp-text-3xl: 1.875rem;    /* 30px */
+    --pp-text-4xl: 2.25rem;     /* 36px */
+    
+    /* Font Weights */
+    --pp-font-normal: 400;
+    --pp-font-medium: 500;
+    --pp-font-semibold: 600;
+    --pp-font-bold: 700;
+    
+    /* Spacing Scale */
+    --pp-space-1: 0.25rem;      /* 4px */
+    --pp-space-2: 0.5rem;       /* 8px */
+    --pp-space-3: 0.75rem;      /* 12px */
+    --pp-space-4: 1rem;         /* 16px */
+    --pp-space-5: 1.25rem;      /* 20px */
+    --pp-space-6: 1.5rem;       /* 24px */
+    --pp-space-8: 2rem;         /* 32px */
+    --pp-space-10: 2.5rem;      /* 40px */
+    --pp-space-12: 3rem;        /* 48px */
+    --pp-space-16: 4rem;        /* 64px */
+    
+    /* Border Radius */
+    --pp-radius-sm: 0.25rem;    /* 4px */
+    --pp-radius-md: 0.375rem;   /* 6px */
+    --pp-radius-lg: 0.5rem;     /* 8px */
+    --pp-radius-xl: 0.75rem;    /* 12px */
+    --pp-radius-2xl: 1rem;      /* 16px */
+    --pp-radius-full: 9999px;
+    
+    /* Shadows */
+    --pp-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --pp-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    --pp-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    
+    /* Layout */
+    --pp-sidebar-width: 220px;
+    --pp-topbar-height: 3.5rem;
+}
+
+/* Button Styles */
+.btn-pp-primary {
+    background-color: var(--pp-teal-primary);
+    color: var(--pp-white);
+    border: none;
+    padding: 0.625rem 1.25rem;
+    border-radius: var(--pp-radius-md);
+    font-weight: var(--pp-font-semibold);
+    font-size: var(--pp-text-sm);
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.btn-pp-primary:hover {
+    background-color: var(--pp-teal-hover);
+    color: var(--pp-white);
+}
+
+.btn-pp-primary:focus {
+    outline: 2px solid var(--pp-teal-primary);
+    outline-offset: 2px;
+}
+
+.btn-pp-secondary {
+    background-color: var(--pp-white);
+    color: var(--pp-teal-primary);
+    border: 1px solid var(--pp-teal-primary);
+    padding: 0.625rem 1.25rem;
+    border-radius: var(--pp-radius-md);
+    font-weight: var(--pp-font-semibold);
+    font-size: var(--pp-text-sm);
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.btn-pp-secondary:hover {
+    background-color: var(--pp-teal-pale);
+    color: var(--pp-teal-primary);
+}
+
+.btn-pp-secondary:focus {
+    outline: 2px solid var(--pp-teal-primary);
+    outline-offset: 2px;
+}
+
+/* Panel/Card Containers */
+.pp-panel {
+    background-color: var(--pp-white);
+    border: 1px solid var(--pp-gray-200);
+    border-radius: var(--pp-radius-lg);
+    padding: var(--pp-space-6);
+}
+
+.pp-card {
+    background-color: var(--pp-white);
+    border: 1px solid var(--pp-gray-200);
+    border-radius: var(--pp-radius-xl);
+    padding: var(--pp-space-6);
+}
+
+.pp-panel-title {
+    font-size: var(--pp-text-xl);
+    font-weight: var(--pp-font-bold);
+    color: var(--pp-gray-900);
+    margin-bottom: var(--pp-space-4);
+}
+
+/* Page Title */
+.pp-page-title {
+    font-size: var(--pp-text-3xl);
+    font-weight: var(--pp-font-bold);
+    color: var(--pp-gray-900);
+    margin: 0;
+}
+
+@media (min-width: 768px) {
+    .pp-page-title {
+        font-size: var(--pp-text-3xl);
+    }
+}
+
+/* Table Styles */
+.pp-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.pp-table thead {
+    background-color: var(--pp-gray-50);
+}
+
+.pp-table th {
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-size: var(--pp-text-sm);
+    font-weight: var(--pp-font-semibold);
+    color: var(--pp-gray-600);
+    border-bottom: 1px solid var(--pp-gray-200);
+}
+
+.pp-table td {
+    padding: 0.75rem 1rem;
+    font-size: var(--pp-text-sm);
+    color: var(--pp-gray-900);
+    border-bottom: 1px solid var(--pp-gray-100);
+}
+
+.pp-table tbody tr:hover {
+    background-color: var(--pp-gray-50);
+}
+
+/* Utility Classes */
+.pp-text-xs { font-size: var(--pp-text-xs); }
+.pp-text-sm { font-size: var(--pp-text-sm); }
+.pp-text-base { font-size: var(--pp-text-base); }
+.pp-text-lg { font-size: var(--pp-text-lg); }
+.pp-text-xl { font-size: var(--pp-text-xl); }
+.pp-text-2xl { font-size: var(--pp-text-2xl); }
+.pp-text-3xl { font-size: var(--pp-text-3xl); }
+.pp-text-4xl { font-size: var(--pp-text-4xl); }
+
+.pp-font-normal { font-weight: var(--pp-font-normal); }
+.pp-font-medium { font-weight: var(--pp-font-medium); }
+.pp-font-semibold { font-weight: var(--pp-font-semibold); }
+.pp-font-bold { font-weight: var(--pp-font-bold); }
+
+.pp-text-gray-600 { color: var(--pp-gray-600); }
+.pp-text-gray-900 { color: var(--pp-gray-900); }
