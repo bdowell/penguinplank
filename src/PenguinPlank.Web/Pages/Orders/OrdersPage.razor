@@ -1,7 +1,9 @@
-@page "/orders"
+﻿@page "/orders"
 @using PenguinPlank.Web.Pages.Orders
 @using PenguinPlank.Web.Layout.Components
+@using PenguinPlank.Web.Api
 @inject NavigationManager Navigation
+@inject IWillaphantOrderApiClient WillaphantApi
 <PageTitle>Orders - Penguin Plank</PageTitle>
 
 <OwnerOnly>
@@ -16,11 +18,36 @@
             <div class="orders-actions">
                 <button type="button" class="btn btn-primary">Refresh Shopify</button>
                 <button type="button" class="btn btn-primary">Sync Faire</button>
-                <button type="button" class="btn btn-primary">Sync Willaphant</button>
+                <button id="sync-willaphant" type="button" class="btn btn-primary" disabled="@_willaphantSyncInProgress" @onclick="SyncWillaphantAsync">
+                    @if (_willaphantSyncInProgress)
+                    {
+                        <span>Syncing...</span>
+                    }
+                    else
+                    {
+                        <span>Sync Willaphant</span>
+                    }
+                </button>
             </div>
         }
 
     </div>
+
+    @if (!string.IsNullOrEmpty(_willaphantSyncError))
+    {
+        <div class="alert alert-danger" role="alert">
+            <strong>Willaphant sync failed:</strong> @_willaphantSyncError
+            <button type="button" class="btn-close" @onclick="() => _willaphantSyncError = null"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(_willaphantSyncSuccess))
+    {
+        <div class="alert alert-success" role="alert">
+            @_willaphantSyncSuccess
+            <button type="button" class="btn-close" @onclick="() => _willaphantSyncSuccess = null"></button>
+        </div>
+    }
 
     <nav class="tab-navigation" role="tablist" aria-label="Orders views">
         <a href="/orders" 
@@ -94,5 +121,42 @@
     private bool IsProcessingActive => !IsAllOrdersActive;
 
     private string PageTitle => IsAllOrdersActive ? "All Orders" : "Order Processing";
+
+    // Willaphant sync state
+    private bool _willaphantSyncInProgress;
+    private string? _willaphantSyncError;
+    private string? _willaphantSyncSuccess;
+
+    private async Task SyncWillaphantAsync()
+    {
+        _willaphantSyncInProgress = true;
+        _willaphantSyncError = null;
+        _willaphantSyncSuccess = null;
+
+        try
+        {
+            var result = await WillaphantApi.RefreshAsync();
+
+            if (result.IsSuccess && result.Value is { } response)
+            {
+                _willaphantSyncSuccess = $"Willaphant sync completed: {response.NewOrderCount} new orders imported, {response.OrderCount} messages processed.";
+                
+                // Reload the page to show new orders
+                Navigation.Refresh(forceReload: true);
+            }
+            else
+            {
+                _willaphantSyncError = result.ErrorMessage ?? "Willaphant orders could not be synced.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _willaphantSyncError = $"Willaphant sync error: {ex.Message}";
+        }
+        finally
+        {
+            _willaphantSyncInProgress = false;
+        }
+    }
 }
 </OwnerOnly>
