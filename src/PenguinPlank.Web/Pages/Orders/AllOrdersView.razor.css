@@ -1,0 +1,83 @@
+﻿/* All Orders View */
+.all-orders-view {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+/* Loading State */
+.loading-state {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 400px;
+    color: var(--pp-gray-600);
+}
+
+/* Search and Filters Panel */
+.search-filters-panel {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    background: white;
+    border: 1px solid var(--pp-gray-200);
+    border-radius: var(--pp-radius-lg);
+    padding: 1.25rem;
+}
+
+.search-input-group {
+    flex: 1;
+    min-width: 250px;
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.search-filters-panel .form-select {
+    min-width: 150px;
+    width: auto;
+}
+
+/* Orders Table Container */
+.orders-table-container {
+    background: white;
+    border: 1px solid var(--pp-gray-200);
+    border-radius: var(--pp-radius-lg);
+    overflow: hidden;
+}
+
+/* Metric Card Active State */
+.metric-card {
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.metric-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.metric-card-active {
+    cursor: pointer;
+    border-color: var(--pp-teal-primary) !important;
+    box-shadow: 0 0 0 2px var(--pp-teal-primary) !important;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .search-filters-panel {
+        flex-direction: column;
+    }
+
+    .search-input-group {
+        min-width: 100%;
+    }
+
+    .search-filters-panel .form-select {
+        width: 100%;
+    }
+
+    .orders-table-container {
+        overflow-x: auto;
+    }
+}

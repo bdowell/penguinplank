@@ -1,0 +1,72 @@
+﻿@page "/orders"
+@using PenguinPlank.Web.Pages.Orders
+@inject NavigationManager Navigation
+
+<section class="orders-page">
+    <div class="orders-header">
+        <div class="orders-header-content">
+            <h1 class="page-brand">Plank HQ</h1>
+            <h2 class="page-title">@PageTitle</h2>
+        </div>
+        @if (IsAllOrdersActive)
+        {
+            <div class="orders-actions">
+                <button type="button" class="btn btn-primary">Refresh Shopify</button>
+                <button type="button" class="btn btn-primary">Sync Faire</button>
+                <button type="button" class="btn btn-primary">Sync Willaphant</button>
+            </div>
+        }
+        else
+        {
+            <div class="orders-actions">
+                <button type="button" class="btn btn-primary">Import packing slip</button>
+                <button type="button" class="btn btn-primary">Paste Willaphant email</button>
+            </div>
+        }
+    </div>
+
+    <nav class="tab-navigation" role="tablist" aria-label="Orders views">
+        <a href="/orders" 
+           class="tab-link @(IsAllOrdersActive ? "active" : "")" 
+           role="tab" 
+           aria-selected="@(IsAllOrdersActive ? "true" : "false")"
+           aria-controls="all-orders-panel">
+            All Orders
+        </a>
+        <a href="/orders?tab=processing" 
+           class="tab-link @(IsProcessingActive ? "active" : "")" 
+           role="tab" 
+           aria-selected="@(IsProcessingActive ? "true" : "false")"
+           aria-controls="order-processing-panel">
+            Order Processing
+        </a>
+    </nav>
+
+    <div class="tab-content">
+        @if (IsAllOrdersActive)
+        {
+            <div id="all-orders-panel" role="tabpanel">
+                <AllOrdersView />
+            </div>
+        }
+        else
+        {
+            <div id="order-processing-panel" role="tabpanel">
+                <OrderProcessingView OrderId="@OrderId" />
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    [SupplyParameterFromQuery(Name = "order")]
+    public string? OrderId { get; set; }
+
+    private bool IsAllOrdersActive => string.IsNullOrEmpty(Tab) || !string.Equals(Tab, "processing", StringComparison.OrdinalIgnoreCase);
+    private bool IsProcessingActive => !IsAllOrdersActive;
+
+    private string PageTitle => IsAllOrdersActive ? "All Orders" : "Order Processing";
+}

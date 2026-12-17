@@ -1,4 +1,4 @@
-namespace PenguinPlank.Web.Shell;
+﻿namespace PenguinPlank.Web.Shell;
 
 /// <summary>Decides which navigation sections a role may see and which section and tab a route belongs to (requirement A5 7.1).</summary>
 /// <remarks>
@@ -42,7 +42,6 @@ public static class NavigationCatalog
     [
         new("Dashboard", string.Empty, [string.Empty], ExactOnly: true),
         new("Orders", OrdersRoute, [OrdersRoute], OwnerOnly: true),
-        new("Order Planning", OrderPlanningRoute, [OrderPlanningRoute], OwnerOnly: true),
         new("Products", CatalogRoute, ["catalog", "stock"], Tabs:
         [
             new("Products", CatalogRoute, [CatalogRoute, ImportRoute, "catalog/pieces"]),

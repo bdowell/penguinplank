@@ -1,0 +1,49 @@
+﻿@using PenguinPlank.Web.Fulfillment
+@using PenguinPlank.Web.Pages.Costing
+@using PenguinPlank.Contracts.Fulfillment
+
+@* Order Processing View - Wraps existing OrderPlanning component *@
+<div class="order-processing-view">
+    <OrderPlanning FaireOrderId="@FaireOrderId" 
+                   ShopifyOrderId="@ShopifyOrderId" 
+                   ShowBatches="@ShowBatches"
+                   InitialFilter="@InitialFilter" />
+</div>
+
+@code {
+    [Parameter]
+    public string? OrderId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "batches")]
+    public string? Batches { get; set; }
+
+    private Guid? FaireOrderId
+    {
+        get
+        {
+            if (OrderId?.StartsWith("faire-", StringComparison.OrdinalIgnoreCase) == true &&
+                Guid.TryParse(OrderId[6..], out var id))
+            {
+                return id;
+            }
+            return null;
+        }
+    }
+
+    private Guid? ShopifyOrderId
+    {
+        get
+        {
+            if (OrderId?.StartsWith("shopify-", StringComparison.OrdinalIgnoreCase) == true &&
+                Guid.TryParse(OrderId[8..], out var id))
+            {
+                return id;
+            }
+            return null;
+        }
+    }
+
+    private bool ShowBatches => string.Equals(Batches, "open", StringComparison.OrdinalIgnoreCase);
+
+    private PlanFilter? InitialFilter => null; // Could parse from query parameters if needed
+}
