@@ -5,12 +5,35 @@
     gap: 1.5rem;
 }
 
-/* Metrics Grid Override */
+/* Metrics Grid */
 .all-orders-view .metrics-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 1rem;
     margin-bottom: 1.5rem;
+}
+
+/* Metric Filter Buttons */
+.metric-filter-button {
+    all: unset;
+    display: block;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.metric-filter-button:hover {
+    transform: translateY(-2px);
+}
+
+.metric-filter-button:focus-visible {
+    outline: 2px solid var(--pp-teal-primary);
+    outline-offset: 2px;
+    border-radius: var(--pp-radius-lg);
+}
+
+.metric-filter-button[aria-pressed="true"] .metric-card {
+    border-color: var(--pp-teal-primary);
+    box-shadow: 0 0 0 1px var(--pp-teal-primary);
 }
 
 /* Loading State */
@@ -44,18 +67,103 @@
     width: auto;
 }
 
-/* Orders Table - Match Dashboard Fulfillment Table */
+/* Orders Table Panel - Match Dashboard */
 .orders-table-container {
     background: white;
     border: 1px solid var(--pp-gray-200);
     border-radius: var(--pp-radius-lg);
     overflow: hidden;
+    padding: 1.5rem;
 }
 
 .orders-table-container .plan-table {
+    width: 100%;
     border: none;
     border-radius: 0;
     margin-bottom: 0;
+    background: transparent;
+}
+
+.orders-table-container .plan-table thead {
+    background-color: var(--pp-gray-50);
+}
+
+.orders-table-container .plan-table th {
+    padding: 0.875rem 1rem;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--pp-gray-700);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--pp-gray-200);
+}
+
+.orders-table-container .plan-table td {
+    padding: 0.875rem 1rem;
+    font-size: 14px;
+    color: var(--pp-gray-900);
+    border-bottom: 1px solid var(--pp-gray-200);
+    vertical-align: middle;
+}
+
+.orders-table-container .plan-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.orders-table-container .plan-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.orders-table-container .plan-table tbody tr:hover {
+    background-color: var(--pp-gray-50);
+}
+
+/* Table Column Widths */
+.orders-table-container .plan-table th:nth-child(1),
+.orders-table-container .plan-table td:nth-child(1) {
+    width: 140px;
+}
+
+.orders-table-container .plan-table th:nth-child(2),
+.orders-table-container .plan-table td:nth-child(2) {
+    width: 120px;
+}
+
+.orders-table-container .plan-table th:nth-child(3),
+.orders-table-container .plan-table td:nth-child(3) {
+    min-width: 150px;
+}
+
+.orders-table-container .plan-table th:nth-child(4),
+.orders-table-container .plan-table td:nth-child(4) {
+    width: 120px;
+}
+
+.orders-table-container .plan-table th:nth-child(5),
+.orders-table-container .plan-table td:nth-child(5) {
+    width: 120px;
+}
+
+.orders-table-container .plan-table th:nth-child(6),
+.orders-table-container .plan-table td:nth-child(6) {
+    width: 130px;
+}
+
+.orders-table-container .plan-table th:nth-child(7),
+.orders-table-container .plan-table td:nth-child(7) {
+    width: 80px;
+    text-align: right;
+}
+
+.orders-table-container .plan-table th:nth-child(8),
+.orders-table-container .plan-table td:nth-child(8) {
+    width: 110px;
+}
+
+.orders-table-container .plan-table th:nth-child(9),
+.orders-table-container .plan-table td:nth-child(9) {
+    width: 200px;
 }
 
 /* Channel Icons in Table */
@@ -82,21 +190,30 @@
     object-fit: contain;
 }
 
-/* Metric Card Active State */
-.metric-card {
-    cursor: pointer;
-    transition: all 0.15s ease;
+/* Table Links and Buttons */
+.orders-table-container .plan-table a {
+    color: var(--pp-teal-primary);
+    text-decoration: none;
+    font-weight: 500;
 }
 
-.metric-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+.orders-table-container .plan-table a:hover {
+    text-decoration: underline;
 }
 
-.metric-card-active {
-    cursor: pointer;
-    border-color: var(--pp-teal-primary) !important;
-    box-shadow: 0 0 0 2px var(--pp-teal-primary) !important;
+.orders-table-container .plan-table a:focus-visible {
+    outline: 2px solid var(--pp-teal-primary);
+    outline-offset: 2px;
+    border-radius: var(--pp-radius-sm);
+}
+
+.orders-table-container .btn {
+    min-height: 36px;
+}
+
+.orders-table-container .btn:focus-visible {
+    outline: 2px solid var(--pp-teal-primary);
+    outline-offset: 2px;
 }
 
 /* Responsive */
@@ -125,5 +242,6 @@
 
     .orders-table-container {
         overflow-x: auto;
+        padding: 1rem;
     }
 }
