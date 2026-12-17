@@ -5,6 +5,13 @@
     gap: 1.5rem;
 }
 
+/* Metrics Grid Override */
+.all-orders-view .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+}
+
 /* Loading State */
 .loading-state {
     display: flex;
@@ -46,6 +53,30 @@
     overflow: hidden;
 }
 
+/* Channel Icons in Table */
+.orders-table-container .channel-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.orders-table-container .channel-icon {
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--pp-gray-600);
+}
+
+.orders-table-container .channel-icon svg,
+.orders-table-container .channel-icon img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+
 /* Metric Card Active State */
 .metric-card {
     cursor: pointer;
@@ -64,7 +95,17 @@
 }
 
 /* Responsive */
+@media (max-width: 1024px) {
+    .all-orders-view .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
 @media (max-width: 768px) {
+    .all-orders-view .metrics-grid {
+        grid-template-columns: 1fr;
+    }
+
     .search-filters-panel {
         flex-direction: column;
     }
