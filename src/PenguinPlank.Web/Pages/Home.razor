@@ -38,24 +38,36 @@
         @* Metric Cards Row *@
         <div class="metrics-grid">
             <MetricCard
-                IconPath="M3 7h18v2H3zM5 3h14v2H5zM7 11h10v10H7z"
+                IconPath="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
                 Label="Open orders"
-                Value="@(summary.OrdersDueThisWeek?.ToString() ?? "0")" />
+                Value="@((_orders?.Count ?? 0).ToString())"
+                Unit=" orders"
+                Detail="@DashboardSummaryBuilder.OrdersLabel(summary.OrderChannels)"
+                Href="/order-planning" />
 
             <MetricCard
-                IconPath="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16"
+                IconPath="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2zm7-10v5m0 2v.01"
                 Label="Due this week"
-                Value="@(summary.OrdersDueThisWeek?.ToString() ?? "0")" />
+                Value="@(summary.OrdersDueThisWeek?.ToString() ?? "0")"
+                Unit=" orders"
+                Detail="@DashboardSummaryBuilder.WeekRange(summary.WeekStart, summary.WeekEnd)"
+                Href="/order-planning" />
 
             <MetricCard
-                IconPath="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"
+                IconPath="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"
                 Label="In production"
-                Value="@(summary.UnitsInProduction?.ToString() ?? "0")" />
+                Value="@(summary.UnitsInProduction?.ToString() ?? "0")"
+                Unit=" units"
+                Detail="Across all production lines"
+                Href="/workshop" />
 
             <MetricCard
-                IconPath="M12 2L1 21h22L12 2zm0 5l7 12H5l7-12zm0 2v5m0 2v2"
-                Label="Needs review"
-                Value="@(summary.ReadyUnits?.ToString() ?? "0")" />
+                IconPath="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h.01M12 15h.01"
+                Label="Ready to advance"
+                Value="@(summary.ReadyUnits?.ToString() ?? "0")"
+                Unit=" units"
+                Detail="Completed at current stage"
+                Href="/workshop" />
         </div>
 
         <div class="dashboard-grid">

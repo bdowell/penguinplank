@@ -1,13 +1,36 @@
-﻿@* Metric card component for dashboard *@
-<div class="metric-card">
-    <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="@IconPath" />
-    </svg>
-    <div class="metric-content">
-        <div class="metric-label">@Label</div>
-        <div class="metric-value">@Value</div>
+@* Metric card component for dashboard *@
+@if (!string.IsNullOrEmpty(Href))
+{
+    <a href="@Href" class="metric-card metric-card-link">
+        <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="@IconPath" />
+        </svg>
+        <div class="metric-content">
+            <div class="metric-label">@Label</div>
+            <div class="metric-value">@Value<span class="metric-unit">@Unit</span></div>
+            @if (!string.IsNullOrEmpty(Detail))
+            {
+                <div class="metric-detail">@Detail</div>
+            }
+        </div>
+    </a>
+}
+else
+{
+    <div class="metric-card">
+        <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="@IconPath" />
+        </svg>
+        <div class="metric-content">
+            <div class="metric-label">@Label</div>
+            <div class="metric-value">@Value<span class="metric-unit">@Unit</span></div>
+            @if (!string.IsNullOrEmpty(Detail))
+            {
+                <div class="metric-detail">@Detail</div>
+            }
+        </div>
     </div>
-</div>
+}
 
 @code {
     [Parameter, EditorRequired]
@@ -18,4 +41,13 @@
 
     [Parameter, EditorRequired]
     public string Value { get; set; } = "0";
+
+    [Parameter]
+    public string Unit { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Detail { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Href { get; set; } = string.Empty;
 }
