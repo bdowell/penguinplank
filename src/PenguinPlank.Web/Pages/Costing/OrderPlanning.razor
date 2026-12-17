@@ -170,8 +170,6 @@
             </form>
         }
 
-        <p class="small mb-3 no-print"><a href="#lumber-planning" @onclick="() => _lumberOpen = true">View lumber shopping list</a></p>
-
         @if (IsSingleOrder && _batchesOpen && ShownPlanOrder is { } batchOrder)
         {
             <OrderBatchPanel Order="batchOrder" View="view" ReturnUrl="@BatchReturnUrl" OnClose="() => _batchesOpen = false" OnBatchesCreated="BatchesCreatedAsync" />
