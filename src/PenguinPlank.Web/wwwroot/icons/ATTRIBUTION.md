@@ -1,4 +1,4 @@
-﻿# Marketplace Icon Attribution
+# Marketplace Icon Attribution
 
 ## Overview
 This document records the sources for marketplace icons used in the Plank HQ Dashboard.
@@ -10,7 +10,7 @@ This document records the sources for marketplace icons used in the Plank HQ Das
 
 ## Etsy  
 - **Source**: Official Etsy brand assets (lettermark)
-- **File**: `wwwroot/icons/etsy.jpg`
+- **File**: `wwwroot/icons/etsy.jpeg`
 - **License**: Trademark of Etsy Inc. Used for identification purposes in dashboard.
 
 ## Faire
@@ -38,7 +38,7 @@ This document records the sources for marketplace icons used in the Plank HQ Das
 - **Rationale**: Internal order type icon for event fulfillment
 
 ## Usage Context
-All marketplace icons are used solely for the purpose of identifying orders from these platforms within the Plank HQ business management system. Icons are displayed at 20×20px alongside the marketplace name in the dashboard order table. All icons are marked as decorative (aria-hidden) so assistive technology announces only the visible channel label.
+All marketplace icons are used solely for the purpose of identifying orders from these platforms within the Plank HQ business management system. Icons are displayed at 20�20px alongside the marketplace name in the dashboard order table. All icons are marked as decorative (aria-hidden) so assistive technology announces only the visible channel label.
 
 ## Compliance Notes
 - Icons are used for identification purposes only
