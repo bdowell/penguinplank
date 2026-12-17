@@ -1,4 +1,4 @@
-@using System.Globalization
+﻿@using System.Globalization
 @using Microsoft.AspNetCore.Components.Forms
 @using PenguinPlank.Contracts.Catalog
 @using PenguinPlank.Contracts.Common
@@ -28,7 +28,7 @@
 @* Order planning answers three questions: what to pull from finished stock, what to make, and what lumber to buy. Finished
    stock is allocated once across every open order; the combined and single-order views read that one allocation. Opening,
    filtering and printing never change anything. *@
-<section aria-labelledby="order-heading" class="order-planning">
+<section aria-labelledby="order-heading" class="order-planning page-wrapper">
     <OwnerOnly>
         @if (!IsSingleOrder)
         {
@@ -44,14 +44,14 @@
         }
     </OwnerOnly>
 
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <div>
+    <div class="order-header">
+        <div class="order-header-content">
             @if (IsSingleOrder)
             {
                 <p class="mb-1 no-print"><a id="back-to-all" href="order-planning">&larr; All open orders</a></p>
             }
-            <h2 id="order-heading" class="mb-0">@Heading</h2>
-            <p id="plan-heading" class="text-body-secondary mb-0">@SubHeading</p>
+            <h2 id="order-heading" class="order-heading">@Heading</h2>
+            <p id="plan-heading" class="order-subheading">@SubHeading</p>
             @if (ShownOrder is { } retailerOrder)
             {
                 <div id="order-retailer" class="small mt-1 no-print">
@@ -73,7 +73,7 @@
                 </div>
             }
         </div>
-        <div class="d-flex flex-wrap gap-2 no-print">
+        <div class="order-actions no-print">
         @if (IsSingleOrder && ShownPlanOrder is { OrderId: not null } shown)
         {
             <button id="create-batches" type="button" class="btn btn-primary" @onclick="() => OpenBatches(shown)">Create batches</button>
@@ -84,7 +84,7 @@
     </div>
     @if (_showImport)
     {
-        <div id="faire-import-panel" class="border rounded p-3 mb-3 no-print">
+        <div id="faire-import-panel" class="import-panel no-print">
             <label for="faire-upload" class="form-label">Faire or Etsy packing slip PDF (text-based, maximum 5 MB)</label>
             <InputFile @key="_uploadKey" id="faire-upload" class="form-control" OnChange="ImportAsync" accept="application/pdf" disabled="@_busy" />
             <div class="form-check mt-2">
@@ -144,7 +144,7 @@
         PlanViewModel view = _view;
         @if (!IsSingleOrder)
         {
-            <form id="plan-filters" class="d-flex flex-wrap align-items-end gap-3 mb-3 no-print" aria-label="Filter the combined plan" @onsubmit:preventDefault>
+            <form id="plan-filters" class="plan-filters no-print" aria-label="Filter the combined plan" @onsubmit:preventDefault>
                 <fieldset class="mb-0">
                     <legend class="form-label small mb-1">Channel</legend>
                     @foreach (OrderSourceStatus source in OrderSources.Describe())
