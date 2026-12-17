@@ -7,7 +7,7 @@
 main {
     flex: 1;
     min-width: 0;
-    background: var(--pp-gray-100);
+    background: var(--pp-white);
 }
 
 .sidebar {

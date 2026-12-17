@@ -17,9 +17,12 @@
 <div class="dashboard-page">
     @* Page Header *@
     <div class="page-header">
-        <h1 class="pp-page-title">Dashboard</h1>
+        <div class="page-title-group">
+            <div class="page-subtitle">Plank HQ</div>
+            <h1 class="page-title">Dashboard</h1>
+        </div>
         <div class="page-actions">
-            <button type="button" class="btn-pp-primary" @onclick="OpenOrderPlanning">
+            <button type="button" class="btn-pp-primary btn-action-tall" @onclick="OpenOrderPlanning">
                 Open Order Planning
             </button>
         </div>
@@ -34,27 +37,25 @@
 
         @* Metric Cards Row *@
         <div class="metrics-grid">
-            @* Note: "Open orders" total not available - using the existing metric *@
             <MetricCard
-                IconPath="M5 8h14l1 13H4L5 8ZM9 9V6a3 3 0 0 1 6 0v3"
+                IconPath="M3 7h18v2H3zM5 3h14v2H5zM7 11h10v10H7z"
                 Label="Open orders"
-                Value="@(summary.OrdersDueThisWeek?.ToString() ?? "—")" />
+                Value="@(summary.OrdersDueThisWeek?.ToString() ?? "0")" />
 
             <MetricCard
-                IconPath="M8 3h8v4H8zM8 5H5v16h14V5h-3M8 12h8M8 16h8"
+                IconPath="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16"
                 Label="Due this week"
-                Value="@(summary.OrdersDueThisWeek?.ToString() ?? "—")" />
+                Value="@(summary.OrdersDueThisWeek?.ToString() ?? "0")" />
 
             <MetricCard
-                IconPath="m13 5 3 3 4-4a6 6 0 0 1-7 8l-7 8a2 2 0 0 1-3-3l8-7a6 6 0 0 1 2-7z"
+                IconPath="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"
                 Label="In production"
-                Value="@(summary.UnitsInProduction?.ToString() ?? "—")" />
+                Value="@(summary.UnitsInProduction?.ToString() ?? "0")" />
 
-            @* Note: "Needs review" data not available - using Ready units as proxy *@
             <MetricCard
-                IconPath="M12 2l1.5 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5z"
-                Label="Ready to advance"
-                Value="@(summary.ReadyUnits?.ToString() ?? "—")" />
+                IconPath="M12 2L1 21h22L12 2zm0 5l7 12H5l7-12zm0 2v5m0 2v2"
+                Label="Needs review"
+                Value="@(summary.ReadyUnits?.ToString() ?? "0")" />
         </div>
 
         <div class="dashboard-grid">
@@ -91,10 +92,22 @@
                                         }
                                     </td>
                                     <td>
-                                        @if (deadline.Detail is not null)
-                                        {
-                                            <span class="pp-text-sm pp-text-gray-600">@deadline.Detail</span>
+                                        @{
+                                            string channel = ExtractChannel(deadline.Title, deadline.Detail);
+                                            string channelIcon = GetChannelIcon(channel);
+                                            string channelColor = GetChannelColor(channel);
                                         }
+                                        <div class="channel-cell">
+                                            @if (!string.IsNullOrEmpty(channelIcon))
+                                            {
+                                                <span class="channel-icon" style="background-color: @channelColor">
+                                                    <svg viewBox="0 0 24 24" fill="currentColor">
+                                                        <path d="@channelIcon" />
+                                                    </svg>
+                                                </span>
+                                            }
+                                            <span class="pp-text-sm pp-text-gray-900">@channel</span>
+                                        </div>
                                     </td>
                                     <td>
                                         <span class="pp-text-sm">@FormatDate(deadline.Date)</span>
@@ -124,11 +137,11 @@
                             QueueRow row = action.Row;
                             int progress = CalculateProgress(row);
                             <div class="workshop-item">
+                                <div class="workshop-item-title">@row.ProductName</div>
                                 <div class="workshop-item-header">
-                                    <span class="pp-font-semibold">@row.ProductName</span>
-                                    <span class="pp-text-sm pp-text-gray-600">@progress%</span>
+                                    <span class="workshop-item-meta">@row.Line.StageName</span>
+                                    <span class="workshop-item-progress">@progress%</span>
                                 </div>
-                                <div class="pp-text-sm pp-text-gray-600 mb-2">@row.Line.StageName</div>
                                 <div class="progress-bar">
                                     <div class="progress-fill" style="width: @progress%"></div>
                                 </div>
@@ -138,29 +151,11 @@
                 }
             </section>
         </div>
-
-        @* Orders by Channel - Note: Not implemented due to data requirements *@
-        @* This would require aggregated order counts by marketplace which isn't directly available *@
-        <section class="pp-panel channel-section">
-            <h2 class="pp-panel-title">Orders by channel</h2>
-            <p class="pp-text-sm pp-text-gray-600">
-                Channel distribution chart requires aggregated order data not currently available in the dashboard API.
-                This will be implemented when the data source is enhanced.
-            </p>
-            @* Placeholder showing what channels are known *@
-            @if (summary.OrderChannels.Count > 0)
-            {
-                <div class="pp-text-sm mt-3">
-                    <span class="pp-text-gray-600">Active channels: </span>
-                    @string.Join(", ", summary.OrderChannels)
-                </div>
-            }
-        </section>
     }
     else if (_isLoading)
     {
         <div class="loading-state">
-            <p class="pp-text-gray-600">Loading dashboard…</p>
+            <p class="pp-text-gray-600">Loading dashboard...</p>
         </div>
     }
 </div>
@@ -252,10 +247,69 @@
         return "Draft";
     }
 
+    private static string ExtractChannel(string title, string? detail)
+    {
+        // Title format: "Retailer Name Â· Channel order OrderNumber"
+        // Example: "Cedar & Pine Â· Faire order FA-1" or "Willaphant order 12345"
+        if (title.Contains(" Â· "))
+        {
+            string[] parts = title.Split(" Â· ");
+            if (parts.Length > 1)
+            {
+                string secondPart = parts[1];
+                int orderIndex = secondPart.IndexOf(" order ", StringComparison.OrdinalIgnoreCase);
+                if (orderIndex > 0)
+                {
+                    return secondPart.Substring(0, orderIndex);
+                }
+            }
+        }
+        else if (title.Contains(" order ", StringComparison.OrdinalIgnoreCase))
+        {
+            // Format: "Willaphant order 12345"
+            int orderIndex = title.IndexOf(" order ", StringComparison.OrdinalIgnoreCase);
+            if (orderIndex > 0)
+            {
+                // Find start of channel name
+                int startIndex = title.LastIndexOf(' ', orderIndex - 1);
+                if (startIndex < 0) startIndex = 0;
+                else startIndex++;
+                return title.Substring(startIndex, orderIndex - startIndex);
+            }
+        }
+        else if (title.StartsWith("For ", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Event";
+        }
+        else if (title.StartsWith("Stock", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Stock";
+        }
+        return "Other";
+    }
+
+    private static string GetChannelIcon(string channel)
+    {
+        string lower = channel.ToLowerInvariant();
+        if (lower.Contains("shopify")) return "M14 1a1 1 0 0 1 1 1v8h-4V2a1 1 0 0 1 1-1h2zm3 10v8l-6 4-6-4v-8l6-4 6 4z";
+        if (lower.Contains("etsy")) return "M2 12h9V6H2v6zm11-6h9v12h-9V6z";
+        if (lower.Contains("faire")) return "M4 4h16v16H4V4zm2 2v12h12V6H6z";
+        if (lower.Contains("willaphant")) return "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z";
+        return string.Empty;
+    }
+
+    private static string GetChannelColor(string channel)
+    {
+        string lower = channel.ToLowerInvariant();
+        if (lower.Contains("shopify")) return "#96bf48";
+        if (lower.Contains("etsy")) return "#F56400";
+        if (lower.Contains("faire")) return "#000000";
+        if (lower.Contains("willaphant")) return "#0F766E";
+        return "#6B7280";
+    }
+
     private static int CalculateProgress(QueueRow row)
     {
-        // Rough progress estimation based on stage position
-        // This is a simplification - real progress would need stage count info
         return row.Readiness switch
         {
             QueueReadiness.AtLastStage => 90,

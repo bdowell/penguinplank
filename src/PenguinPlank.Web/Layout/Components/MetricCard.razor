@@ -1,12 +1,12 @@
 ﻿@* Metric card component for dashboard *@
 <div class="metric-card">
-    <div class="metric-header">
-        <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="@IconPath" />
-        </svg>
-        <span class="metric-label">@Label</span>
+    <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="@IconPath" />
+    </svg>
+    <div class="metric-content">
+        <div class="metric-label">@Label</div>
+        <div class="metric-value">@Value</div>
     </div>
-    <div class="metric-value">@Value</div>
 </div>
 
 @code {
