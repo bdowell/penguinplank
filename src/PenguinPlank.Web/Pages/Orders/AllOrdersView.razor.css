@@ -47,10 +47,12 @@
 
 /* Orders Table Container */
 .orders-table-container {
-    background: white;
-    border: 1px solid var(--pp-gray-200);
-    border-radius: var(--pp-radius-lg);
-    overflow: hidden;
+    margin-bottom: 1.5rem;
+}
+
+/* Ensure plan-table styles apply */
+.orders-table-container .plan-table {
+    margin-bottom: 0;
 }
 
 /* Channel Icons in Table */

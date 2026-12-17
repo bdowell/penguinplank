@@ -21,7 +21,7 @@
     {
         @* Status Metrics *@
         <div class="metrics-grid mb-4">
-            <div @onclick="() => FilterByMetric(null)" class="@(GetMetricClass(null))" style="cursor: pointer;">
+            <div @onclick="() => FilterByMetric(null)" class="@(GetMetricClass(null))">
                 <MetricCard 
                     IconPath="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"
                     Label="Open orders"
@@ -29,7 +29,7 @@
                     Unit=""
                     Detail="" />
             </div>
-            <div @onclick="() => FilterByMetric(OrderStatusFilter.NeedAttention)" class="@(GetMetricClass(OrderStatusFilter.NeedAttention))" style="cursor: pointer;">
+            <div @onclick="() => FilterByMetric(OrderStatusFilter.NeedAttention)" class="@(GetMetricClass(OrderStatusFilter.NeedAttention))">
                 <MetricCard 
                     IconPath="M12 2l9 20H3L12 2zm0 5v8m0 4h.01"
                     Label="Need attention"
@@ -37,7 +37,7 @@
                     Unit=""
                     Detail="" />
             </div>
-            <div @onclick="() => FilterByMetric(OrderStatusFilter.Overdue)" class="@(GetMetricClass(OrderStatusFilter.Overdue))" style="cursor: pointer;">
+            <div @onclick="() => FilterByMetric(OrderStatusFilter.Overdue)" class="@(GetMetricClass(OrderStatusFilter.Overdue))">
                 <MetricCard 
                     IconPath="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16"
                     Label="Overdue"
@@ -45,7 +45,7 @@
                     Unit=""
                     Detail="" />
             </div>
-            <div @onclick="() => FilterByMetric(OrderStatusFilter.DueToday)" class="@(GetMetricClass(OrderStatusFilter.DueToday))" style="cursor: pointer;">
+            <div @onclick="() => FilterByMetric(OrderStatusFilter.DueToday)" class="@(GetMetricClass(OrderStatusFilter.DueToday))">
                 <MetricCard 
                     IconPath="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16M12 15v3l2 1"
                     Label="Due today"
@@ -185,7 +185,7 @@
             var orders = new List<UnifiedOrder>();
             var today = DateOnly.FromDateTime(Clock.GetUtcNow().Date);
 
-            // Fetch Faire orders
+            // Fetch Faire/Etsy/Willaphant orders (all stored as FaireOrderResponse)
             var faireResult = await FaireApi.ListAsync();
             if (faireResult.Value is not null)
             {
@@ -193,8 +193,8 @@
                 {
                     orders.Add(new UnifiedOrder
                     {
-                        Key = $"faire-{o.Id:D}",
-                        Channel = "Faire",
+                        Key = $"{o.Source.ToLowerInvariant()}-{o.Id:D}",
+                        Channel = o.Source,
                         OrderNumber = o.OrderNumber,
                         RecipientName = o.RetailerName ?? "—",
                         OrderedDate = null, // Faire doesn't expose ordered date directly
