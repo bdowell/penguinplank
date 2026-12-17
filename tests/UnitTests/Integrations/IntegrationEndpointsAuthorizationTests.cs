@@ -40,7 +40,7 @@ public class IntegrationEndpointsAuthorizationTests
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
-        builder.Services.AddPenguinPlankServices(new ConfigurationBuilder().Build());
+        builder.Services.AddPenguinPlankServices(new ConfigurationBuilder().Build(), builder.Environment);
         await using WebApplication app = builder.Build();
 
         app.MapIntegrationEndpoints();

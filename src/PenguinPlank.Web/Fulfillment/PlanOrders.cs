@@ -112,7 +112,7 @@ public static class OrderSources
         return units;
     }
 
-    /// <summary>Converts an open imported order: a Faire order, or an Etsy order, which is never linked to a Shopify order.</summary>
+    /// <summary>Converts an open imported order: a Faire order, an Etsy order, or a Willaphant order.</summary>
     /// <param name="order">The order.</param>
     /// <param name="markedInShopify">Whether the session's legacy "already entered in Shopify" tick is set for it.</param>
     /// <returns>The plan order.</returns>
@@ -120,15 +120,17 @@ public static class OrderSources
     {
         ArgumentNullException.ThrowIfNull(order);
         bool isEtsy = IsEtsy(order);
-        string? shopifyOrder = isEtsy ? null : order.ShopifyOrderReference;
+        bool isWillaphant = string.Equals(order.Source, "Willaphant", StringComparison.OrdinalIgnoreCase);
+        string? shopifyOrder = (isEtsy || isWillaphant) ? null : order.ShopifyOrderReference;
+        OrderChannel channel = isEtsy ? OrderChannel.Etsy : isWillaphant ? OrderChannel.Willaphant : OrderChannel.Faire;
         return new PlanOrder(
             FaireKey(order.Id),
             order.Id,
-            isEtsy ? OrderChannel.Etsy : OrderChannel.Faire,
+            channel,
             order.OrderNumber,
             order.ShipDate,
             shopifyOrder,
-            !isEtsy && markedInShopify && string.IsNullOrWhiteSpace(shopifyOrder),
+            !isEtsy && !isWillaphant && markedInShopify && string.IsNullOrWhiteSpace(shopifyOrder),
             [
                 .. order.Lines.Select((line, position) => new PlanLine(
                     position,
@@ -160,8 +162,17 @@ public static class OrderSources
 
     /// <summary>Gets the channel name of an imported order, for labels such as "Etsy order 4271113729".</summary>
     /// <param name="order">The order.</param>
-    /// <returns>"Etsy" or "Faire".</returns>
-    public static string ChannelName(FaireOrderResponse order) => IsEtsy(order) ? "Etsy" : "Faire";
+    /// <returns>"Etsy", "Faire", or "Willaphant".</returns>
+    public static string ChannelName(FaireOrderResponse order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return order.Source switch
+        {
+            "Etsy" => "Etsy",
+            "Willaphant" => "Willaphant",
+            _ => "Faire"
+        };
+    }
 
     /// <summary>Converts the manual items into one undated order, planned after every dated order.</summary>
     /// <param name="items">The items.</param>

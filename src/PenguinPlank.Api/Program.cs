@@ -6,7 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 // The composition root. Application boundary interfaces are bound to their
 // Infrastructure implementations here (and only here); later Phase A tasks fill
 // this in. Wiring it now proves the single dependency-injection entry point.
-builder.Services.AddPenguinPlankServices(builder.Configuration);
+builder.Services.AddPenguinPlankServices(builder.Configuration, builder.Environment);
 
 // Registers the one-time, idempotent Owner bootstrap (requirement A2 §5.8). The service and
 // its operator-supplied options (email + initial password) are bound here; the actual guarded
@@ -83,6 +83,7 @@ app.MapCatalogEndpoints();
 app.MapLumberCostingEndpoints();
 app.MapWoodTypeEndpoints();
 app.MapFaireOrderEndpoints();
+app.MapWillaphantOrderEndpoints();
 app.MapFulfillmentStockEndpoints();
 app.MapShopifyOrderEndpoints();
 app.MapExpenseEndpoints();

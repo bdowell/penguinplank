@@ -1,0 +1,1040 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add `Willaphant = 2` to `OrderSource` enum  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468007244
+      }
+    ],
+    "1.3 Create redacted Willaphant email sample `willaphant-order-sample.html` in `tests/TestData/` based on actual notification  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468009978
+      }
+    ],
+    "2.1 Create `ParsedWillaphantOrder` and `ParsedLineItem` record types  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468012274
+      }
+    ],
+    "1.2 Add `OrderSources.ChannelName()` case for `OrderSource.Willaphant` returning \"Willaphant\"  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468014912
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468040923
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469066833
+      }
+    ],
+    "2.2 Create `IWillaphantEmailParser` interface with `ParseEmailAsync(string emailBody, CancellationToken)`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468014972
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468044651
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469067620
+      }
+    ],
+    "2.3 Implement `WillaphantEmailParser` using AngleSharp for HTML parsing  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015026
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468050572
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469067858
+      }
+    ],
+    "2.4 Extract order number from subject or body using regex matching actual Willaphant format  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015110
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468054610
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469068766
+      }
+    ],
+    "2.5 Extract dates (order date, ship date) with multiple format support and fallback logic  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015162
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468057675
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469069481
+      }
+    ],
+    "2.6 Extract line items from HTML table (position, SKU, description, quantity, price)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015208
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469080186
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469274428
+      }
+    ],
+    "2.7 Return specific parse errors for missing required fields  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015256
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469082915
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469275430
+      }
+    ],
+    "3.1 Create `MatchResult` record with `MatchedLines` and `UnmatchedReasons` dictionaries  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015347
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469086700
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469273971
+      }
+    ],
+    "3.2 Create `ICatalogSkuMatcher` interface with `MatchLinesToCatalogAsync`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015399
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469282047
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469955072
+      }
+    ],
+    "3.3 Implement `CatalogSkuMatcher` querying `EntityMappings` where `Platform=\"Willaphant\"` and `OwnerType=\"ProductVariant\"`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015459
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469292234
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469956326
+      }
+    ],
+    "3.4 Query `ProductVariants` for exact SKU matches (case-insensitive) when no EntityMapping exists  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015524
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469297515
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469956941
+      }
+    ],
+    "3.5 Identify unmatched (zero matches) and ambiguous (multiple matches) SKUs with line-specific error messages  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015581
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469301579
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469957473
+      }
+    ],
+    "4.1 Create `ImportOrderResult` record with `OrderId`, `WasNewOrder`, `LineCount`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015646
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469088914
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469275184
+      }
+    ],
+    "4.2 Create `IOrderImporter` interface with `ImportOrderAsync`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015699
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469285271
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469955746
+      }
+    ],
+    "4.3 Implement `OrderImporter` with duplicate detection by `(Source=Willaphant, OrderNumber)`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015756
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797469970127
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470431914
+      }
+    ],
+    "4.4 Insert `FaireOrder` with `Source=Willaphant`, normalized dates, `ShippedAtUtc=null`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015826
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470432483
+      }
+    ],
+    "4.5 Insert `FaireOrderLine` records with Position, Sku, Description, Quantity, UnitPrice, VariantId  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015899
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470433122
+      }
+    ],
+    "4.6 Save new SKU mappings to `EntityMappings` with `Platform=\"Willaphant\"`, `Account=\"\"`, `ExternalId=normalizedSku`, `OwnerType=\"ProductVariant\"`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468015945
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470446850
+      }
+    ],
+    "4.7 Handle unique constraint violations as duplicate detection (return `WasNewOrder=false` without error)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016025
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470434235
+      }
+    ],
+    "5.1 Add collapsible \"Paste Willaphant Email\" section at top of Order Planning page  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016083
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470463636
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470805326
+      }
+    ],
+    "5.2 Provide textarea for pasting HTML or plain text email body with \"Preview Order\" button  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016144
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470805575
+      }
+    ],
+    "5.3 Create application service method `ParseWillaphantEmailAsync` calling parser  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016199
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470806147
+      }
+    ],
+    "5.4 Display extracted order: number, dates, retailer, line items with match status badges  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016269
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470806791
+      }
+    ],
+    "5.5 For unmatched lines, provide ProductVariant picker (reuse existing picker component)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016324
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470807329
+      }
+    ],
+    "5.6 Enable \"Confirm Import\" button when all lines have VariantId (matched or manually selected)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016376
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470810372
+      }
+    ],
+    "5.7 Create application service method `ImportWillaphantOrderAsync` calling OrderImporter with selected SKU mappings  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016430
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470810988
+      }
+    ],
+    "5.8 Show \"Order WP-{number} is already imported\" message if duplicate detected (`WasNewOrder=false`)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016488
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470811742
+      }
+    ],
+    "5.9 Show success message and refresh Orders list after successful import  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016535
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470811878
+      }
+    ],
+    "6.1 Manual walkthrough: Paste redacted sample, preview extracted order, verify SKU matches for lines 1-2  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016591
+      }
+    ],
+    "6.2 Manual walkthrough: Select ProductVariant for unmatched line 3, confirm import  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016683
+      }
+    ],
+    "6.3 Manual walkthrough: Verify order appears in Orders page with Marketplace=\"Willaphant\"  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016736
+      }
+    ],
+    "6.4 Manual walkthrough: Verify order contributes demand in Order Planning exactly once  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016791
+      }
+    ],
+    "6.5 Manual walkthrough: Paste same email again, verify \"already imported\" message, verify demand unchanged  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016857
+      }
+    ],
+    "6.6 Manual walkthrough: Verify EntityMapping created with Platform=\"Willaphant\" for confirmed SKU  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468016992
+      }
+    ],
+    "6.7 Build verification: Run `dotnet build -warnaserror`, verify success  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017043
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470818296
+      },
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797470867312
+      }
+    ],
+    "7.1 Create `WillaphantImapOptions` class with server, port, credentials, folder, sender filter, subject pattern  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017089
+      }
+    ],
+    "7.2 Create `IWillaphantImapClient` interface with `ConnectAsync`, `GetUidValidityAsync`, `FetchUnreadWillaphantUidsAsync`, `FetchMessageBodyAsync`, `DisconnectAsync`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017146
+      }
+    ],
+    "7.3 Implement `MailKitWillaphantImapClient` using MailKit library for IMAP operations  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017196
+      }
+    ],
+    "7.4 Implement UIDVALIDITY change detection: compare with stored value, clear processed UIDs if changed  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017247
+      }
+    ],
+    "7.5 Add connection error handling with descriptive messages (never log credentials)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017338
+      }
+    ],
+    "8.1 Create `WillaphantOrderSyncState` entity (singleton) with sync timestamps, error message, UIDVALIDITY  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017415
+      }
+    ],
+    "8.2 Create `WillaphantProcessedMessage` entity with MailboxUidValidity, MessageUid, ProcessedAtUtc; unique index on (MailboxUidValidity, MessageUid)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017471
+      }
+    ],
+    "8.3 Create `UnparseableEmailReference` entity with MailboxUidValidity, MessageUid, SubjectLine, FailureReason, ReceivedAtUtc  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017527
+      }
+    ],
+    "8.4 Create `WillaphantOrderReview` entity with OrderNumber, dates, RetailerName, LineItemsJson, FailureReason, ReceivedAtUtc; unique index on OrderNumber  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017582
+      }
+    ],
+    "8.5 Create database migration `AddWillaphantSync` with all four entities  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017651
+      }
+    ],
+    "9.1 Create `WillaphantOrderRefreshResult` record with NewOrders, UpdatedOrders, SkippedOrders counts  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017726
+      }
+    ],
+    "9.2 Create `WillaphantOrderSyncStatus` record with last sync times and error message  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017795
+      }
+    ],
+    "9.3 Create `IWillaphantOrderSync` interface with `RefreshAsync`, `RefreshScheduledAsync`, `GetSyncStatusAsync`, `GetReviewQueueAsync`, `RetryUnparseableAsync`, `ConfirmReviewItemAsync`, `DiscardReviewItemAsync`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017872
+      }
+    ],
+    "9.4 Implement `WillaphantOrderSyncService` with SemaphoreSlim for concurrency control  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017935
+      }
+    ],
+    "9.5 Implement `RefreshAsync` with Owner authorization check  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468017990
+      }
+    ],
+    "9.6 Implement `RefreshScheduledAsync` (no authorization, for HostedService)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018042
+      }
+    ],
+    "9.7 Implement sync gate: non-blocking acquire, return \"already running\" error if held  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018118
+      }
+    ],
+    "9.8 Connect to IMAP, fetch current UIDVALIDITY, compare with stored value, clear processed UIDs if changed  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018191
+      }
+    ],
+    "9.9 Fetch unread message UIDs matching Willaphant sender/subject pattern  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018254
+      }
+    ],
+    "9.10 Filter out already-processed UIDs from `WillaphantProcessedMessage` for current UIDVALIDITY  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018312
+      }
+    ],
+    "9.11 Process each message: parse, match SKUs, import or queue for review  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018368
+      }
+    ],
+    "9.12 For unparseable emails (order number not found), insert `UnparseableEmailReference` with MessageUid and subject  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018434
+      }
+    ],
+    "9.13 For parsed orders with unmatched SKUs, insert `WillaphantOrderReview` with order data JSON and line-level errors  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018503
+      }
+    ],
+    "9.14 Mark message UID as processed in `WillaphantProcessedMessage` only after outcome (import, review, or unparseable) is committed  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018576
+      }
+    ],
+    "9.15 Update `WillaphantOrderSyncState` on success (LastSuccessfulSyncUtc, clear error) and failure (LastErrorMessage, LastErrorAtUtc)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018638
+      }
+    ],
+    "9.16 Implement `GetSyncStatusAsync` returning last sync times, error message, and review queue count  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018702
+      }
+    ],
+    "9.17 Implement `RetryUnparseableAsync` validating mailbox/UIDVALIDITY/UID match before refetching message  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018794
+      }
+    ],
+    "9.18 Implement `ConfirmReviewItemAsync` calling OrderImporter and deleting review item in same transaction  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018863
+      }
+    ],
+    "9.19 Implement `DiscardReviewItemAsync` removing review item without import  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018929
+      }
+    ],
+    "10.1 Create `WillaphantOrderSyncHostedService` background service  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468018986
+      }
+    ],
+    "10.2 Read `WillaphantOptions` from configuration (interval minutes, start delay seconds, max messages per poll)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019042
+      }
+    ],
+    "10.3 Check credential file existence at startup (`%LOCALAPPDATA%\\PenguinPlank\\willaphant-mailbox.json`), log warning and disable sync if missing  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019107
+      }
+    ],
+    "10.4 Run scheduled polling loop with configurable interval (default 15 minutes)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019169
+      }
+    ],
+    "10.5 Create service scope per poll, resolve `IWillaphantOrderSync`, call `RefreshScheduledAsync`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019238
+      }
+    ],
+    "10.6 Log sync results (new, updated, skipped counts) and errors, continue on failure (retry at next interval)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019300
+      }
+    ],
+    "10.7 Register services in Program.cs: ImapClient, EmailParser, SkuMatcher, OrderImporter, SyncService, HostedService  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019357
+      }
+    ],
+    "11.1 Create `Set-WillaphantMailbox.ps1` PowerShell script in `scripts/`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019424
+      }
+    ],
+    "11.2 Script parameters: ImapServer, Port, Username, Password, Folder (default \"INBOX\"), SenderFilter, SubjectPattern  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019495
+      }
+    ],
+    "11.3 Save credentials JSON to `%LOCALAPPDATA%\\PenguinPlank\\willaphant-mailbox.json`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019564
+      }
+    ],
+    "11.4 Set Windows file permissions: read-only to current user (ACL)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019635
+      }
+    ],
+    "11.5 Add `Willaphant` configuration section to appsettings.json with OrderSyncIntervalMinutes, OrderSyncStartDelaySeconds, MaxMessagesPerPoll  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019693
+      }
+    ],
+    "12.1 Add \"Sync Willaphant\" button to Orders page alongside Shopify and Faire buttons  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019751
+      }
+    ],
+    "12.2 Wire button to call sync service `RefreshAsync` (requires Owner authorization)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019815
+      }
+    ],
+    "12.3 Show \"Syncing...\" text and disable button while `_willaphantSyncInProgress` flag is true  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019886
+      }
+    ],
+    "12.4 Display error alert if sync fails (`_willaphantSyncError` state)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468019945
+      }
+    ],
+    "12.5 Reload Orders page after successful sync  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020004
+      }
+    ],
+    "12.6 Add Willaphant sync status row below Shopify status row  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020067
+      }
+    ],
+    "12.7 Display \"Last synced: X minutes ago\" or \"Never synced\" based on LastSuccessfulSyncUtc  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020119
+      }
+    ],
+    "12.8 Display sync error message with warning styling if LastErrorMessage is set  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020186
+      }
+    ],
+    "12.9 Show link to review queue with count: \"{count} orders awaiting review\"  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020237
+      }
+    ],
+    "13.1 Create `/willaphant-review` page (Owner-only) listing orders from `WillaphantOrderReview` and `UnparseableEmailReference`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020292
+      }
+    ],
+    "13.2 For each review item: display order number, retailer, ship date, failure reason  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020353
+      }
+    ],
+    "13.3 Display line items table with Position, SKU, Description, Qty, Price, Catalog Match status  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020476
+      }
+    ],
+    "13.4 For unmatched lines, provide ProductVariant picker (reuse existing component)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468020999
+      }
+    ],
+    "13.5 Enable \"Confirm Import\" button when all lines have VariantId  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468021260
+      }
+    ],
+    "13.6 Wire \"Confirm Import\" to call `ConfirmReviewItemAsync` with selected SKU mappings  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468021357
+      }
+    ],
+    "13.7 Show success message and redirect to Orders page after import  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468021438
+      }
+    ],
+    "13.8 Provide \"Discard\" button calling `DiscardReviewItemAsync`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468021626
+      }
+    ],
+    "13.9 For unparseable emails: display subject line and \"Retry\" button  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468021714
+      }
+    ],
+    "13.10 Wire \"Retry\" to call `RetryUnparseableAsync`, handle \"Message no longer available\" gracefully  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468021785
+      }
+    ],
+    "14.1 Configure test mailbox credentials using `Set-WillaphantMailbox.ps1`  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468021855
+      }
+    ],
+    "14.2 Manual walkthrough Step 1: Send redacted sample email to mailbox, wait for automatic sync  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022057
+      }
+    ],
+    "14.3 Manual walkthrough Step 2: Verify order queued in review (line 3 unmatched SKU)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022128
+      }
+    ],
+    "14.4 Manual walkthrough Step 3: Paste same email in Order Planning, preview, resolve SKU, confirm import  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022220
+      }
+    ],
+    "14.5 Manual walkthrough Step 4: Verify single order in `FaireOrders`, review item deleted, EntityMapping saved  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022294
+      }
+    ],
+    "14.6 Manual walkthrough Step 5: Paste email again, verify \"already imported\" message  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022381
+      }
+    ],
+    "14.7 Manual walkthrough Step 6: Send same email to mailbox, verify sync skips duplicate (0 new orders)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022469
+      }
+    ],
+    "14.8 Test unparseable email: Send malformed email, verify logged in `UnparseableEmailReference`, verify \"Retry\" button in review UI  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022558
+      }
+    ],
+    "14.9 Test UIDVALIDITY change: Clear mailbox (simulates reset), verify processed UIDs cleared, messages reprocessed safely  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022647
+      }
+    ],
+    "14.10 Test sync error handling: Stop IMAP server, verify connection error logged in sync state, verify UI shows error  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022761
+      }
+    ],
+    "14.11 Build verification: Run `dotnet build -warnaserror`, verify success  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022847
+      }
+    ],
+    "14.12 Integration test verification: Run existing test suite, verify no regressions  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468022932
+      }
+    ],
+    "15.1 Add setup instructions to PR description: credential configuration, migration steps  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468023006
+      }
+    ],
+    "15.2 Document explicit deduplication walkthrough results (Steps 1-6 with database query screenshots)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468023091
+      }
+    ],
+    "15.3 Document unparseable email handling and manual paste fallback  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468023179
+      }
+    ],
+    "15.4 Document UIDVALIDITY change handling and safe message retry  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468023274
+      }
+    ],
+    "15.5 Add migration instructions for rollout (database update, credential setup, server restart)  ": [
+      {
+        "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797468023349
+      }
+    ]
+  }
+}

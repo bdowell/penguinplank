@@ -1,0 +1,57 @@
+using PenguinPlank.Contracts.Wholesale;
+
+namespace PenguinPlank.Web.Api;
+
+/// <summary>
+/// Default <see cref="IWillaphantOrderApiClient"/> over <see cref="ApiRequestSender"/>.
+/// </summary>
+public sealed class WillaphantOrderApiClient : IWillaphantOrderApiClient
+{
+    private const string WillaphantOrders = "api/v1/willaphant-orders";
+
+    private readonly ApiRequestSender _sender;
+
+    /// <summary>Initializes the client.</summary>
+    /// <param name="sender">The request sender.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sender"/> is <see langword="null"/>.</exception>
+    public WillaphantOrderApiClient(ApiRequestSender sender)
+    {
+        ArgumentNullException.ThrowIfNull(sender);
+        _sender = sender;
+    }
+
+    /// <inheritdoc />
+    public Task<ApiResult<WillaphantOrderPreviewResponse>> ParseEmailAsync(
+        string emailBody,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(emailBody);
+        var request = new WillaphantEmailParseRequest(emailBody);
+        return _sender.SendAsync<WillaphantEmailParseRequest, WillaphantOrderPreviewResponse>(
+            HttpMethod.Post,
+            $"{WillaphantOrders}/parse",
+            request,
+            ifMatch: null,
+            idempotencyKey: null,
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ApiResult<WillaphantOrderImportResponse>> ImportOrderAsync(
+        WillaphantOrderData order,
+        IReadOnlyDictionary<int, Guid> lineVariantIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(lineVariantIds);
+
+        var request = new WillaphantOrderImportRequest(order, lineVariantIds);
+        return _sender.SendAsync<WillaphantOrderImportRequest, WillaphantOrderImportResponse>(
+            HttpMethod.Post,
+            $"{WillaphantOrders}/import",
+            request,
+            ifMatch: null,
+            idempotencyKey: null,
+            cancellationToken);
+    }
+}
