@@ -22,8 +22,22 @@ public static class WillaphantSyncServiceCollectionExtensions
             .Bind(configuration.GetSection(WillaphantImapOptions.SectionName))
             .Validate(options => options.IsValid(), "Willaphant options require a configured mailbox.");
 
-        // Register fake client only in Development; production will use real IMAP client when added.
-        if (environment.IsDevelopment())
+        // Register IMAP client based on environment and credential availability
+        // Real MailKit client is used when explicitly enabled (credential file exists and not in dev mode)
+        // Fake client is used in Development or when credentials are not configured (Requirement 16.1-16.2)
+        string credentialPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PenguinPlank",
+            "willaphant-mailbox.json");
+
+        bool hasCredentials = File.Exists(credentialPath);
+        bool useRealClient = hasCredentials && !environment.IsDevelopment();
+
+        if (useRealClient)
+        {
+            services.AddScoped<IWillaphantImapClient, MailKitWillaphantImapClient>();
+        }
+        else
         {
             services.AddScoped<IWillaphantImapClient, FakeWillaphantImapClient>();
         }

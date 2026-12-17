@@ -22,6 +22,10 @@ public static class WillaphantOrderEndpoints
         group.MapPost("/sync", RefreshAsync)
             .WithSummary("Trigger Willaphant mailbox sync and import new orders");
 
+        group.MapGet("/sync-status", GetSyncStatusAsync)
+            .WithSummary("Get current Willaphant mailbox synchronization status");
+
+
         return routes;
     }
 
@@ -170,5 +174,20 @@ public static class WillaphantOrderEndpoints
             result.Value.UnparseableEmails);
 
         return Results.Ok(response);
+    }
+    private static async Task<IResult> GetSyncStatusAsync(
+        HttpContext context,
+        IWillaphantOrderSync sync)
+    {
+        WillaphantOrderSyncStatus status = await sync.GetSyncStatusAsync(context.RequestAborted).ConfigureAwait(false);
+
+        return Results.Ok(new
+        {
+            LastSuccessfulSyncUtc = status.LastSuccessfulSyncUtc,
+            LastAttemptUtc = status.LastAttemptUtc,
+            LastErrorMessage = status.LastErrorMessage,
+            ReviewQueueCount = status.ReviewQueueCount,
+            UnparseableCount = status.UnparseableCount
+        });
     }
 }
