@@ -21,37 +21,57 @@
     {
         @* Status Metrics *@
         <div class="metrics-grid mb-4">
-            <div @onclick="() => FilterByMetric(null)" class="@(GetMetricClass(null))">
+            <div class="metric-filter-wrapper" 
+                 role="button" 
+                 tabindex="0" 
+                 aria-pressed="@(_selectedMetric is null ? "true" : "false")"
+                 @onclick="() => FilterByMetric(null)">
                 <MetricCard 
                     IconPath="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"
                     Label="Open orders"
                     Value="@_metrics.OpenOrders.ToString()"
-                    Unit=""
-                    Detail="" />
+                    Unit="@(_metrics.OpenOrders == 1 ? " order" : " orders")"
+                    Detail="Across all marketplaces"
+                    Href="" />
             </div>
-            <div @onclick="() => FilterByMetric(OrderStatusFilter.NeedAttention)" class="@(GetMetricClass(OrderStatusFilter.NeedAttention))">
+            <div class="metric-filter-wrapper" 
+                 role="button" 
+                 tabindex="0" 
+                 aria-pressed="@(_selectedMetric == OrderStatusFilter.NeedAttention ? "true" : "false")"
+                 @onclick="() => FilterByMetric(OrderStatusFilter.NeedAttention)">
                 <MetricCard 
                     IconPath="M12 2l9 20H3L12 2zm0 5v8m0 4h.01"
                     Label="Need attention"
                     Value="@_metrics.NeedAttention.ToString()"
-                    Unit=""
-                    Detail="" />
+                    Unit="@(_metrics.NeedAttention == 1 ? " order" : " orders")"
+                    Detail="Needs review or catalog match"
+                    Href="" />
             </div>
-            <div @onclick="() => FilterByMetric(OrderStatusFilter.Overdue)" class="@(GetMetricClass(OrderStatusFilter.Overdue))">
+            <div class="metric-filter-wrapper" 
+                 role="button" 
+                 tabindex="0" 
+                 aria-pressed="@(_selectedMetric == OrderStatusFilter.Overdue ? "true" : "false")"
+                 @onclick="() => FilterByMetric(OrderStatusFilter.Overdue)">
                 <MetricCard 
                     IconPath="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16"
                     Label="Overdue"
                     Value="@_metrics.Overdue.ToString()"
-                    Unit=""
-                    Detail="" />
+                    Unit="@(_metrics.Overdue == 1 ? " order" : " orders")"
+                    Detail="Ship-by date has passed"
+                    Href="" />
             </div>
-            <div @onclick="() => FilterByMetric(OrderStatusFilter.DueToday)" class="@(GetMetricClass(OrderStatusFilter.DueToday))">
+            <div class="metric-filter-wrapper" 
+                 role="button" 
+                 tabindex="0" 
+                 aria-pressed="@(_selectedMetric == OrderStatusFilter.DueToday ? "true" : "false")"
+                 @onclick="() => FilterByMetric(OrderStatusFilter.DueToday)">
                 <MetricCard 
                     IconPath="M4 6h16v14H4zM8 3v6M16 3v6M4 11h16M12 15v3l2 1"
                     Label="Due today"
                     Value="@_metrics.DueToday.ToString()"
-                    Unit=""
-                    Detail="" />
+                    Unit="@(_metrics.DueToday == 1 ? " order" : " orders")"
+                    Detail="Ships by end of today"
+                    Href="" />
             </div>
         </div>
 
@@ -130,7 +150,7 @@
                             <td><StatusPill Status="@order.ComputedStatus" /></td>
                             <td class="text-end">@order.ItemCount</td>
                             <td><StatusPill Status="@order.ProductStatus" /></td>
-                            <td><a href="/orders?tab=processing&order=@order.Key" class="btn btn-sm btn-primary">Open in Order Processing</a></td>
+                            <td><a href="/orders?tab=processing&order=@order.Key" class="action-link">Open</a></td>
                         </tr>
                     }
                 </tbody>

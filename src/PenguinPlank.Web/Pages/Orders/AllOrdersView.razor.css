@@ -13,25 +13,25 @@
     margin-bottom: 1.5rem;
 }
 
-/* Metric Filter Buttons */
-.metric-filter-button {
+/* Metric Filter Wrappers */
+.metric-filter-wrapper {
     all: unset;
     display: block;
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
-.metric-filter-button:hover {
+.metric-filter-wrapper:hover {
     transform: translateY(-2px);
 }
 
-.metric-filter-button:focus-visible {
+.metric-filter-wrapper:focus-visible {
     outline: 2px solid var(--pp-teal-primary);
     outline-offset: 2px;
     border-radius: var(--pp-radius-lg);
 }
 
-.metric-filter-button[aria-pressed="true"] .metric-card {
+.metric-filter-wrapper[aria-pressed="true"] ::deep .metric-card {
     border-color: var(--pp-teal-primary);
     box-shadow: 0 0 0 1px var(--pp-teal-primary);
 }
@@ -205,6 +205,28 @@
     outline: 2px solid var(--pp-teal-primary);
     outline-offset: 2px;
     border-radius: var(--pp-radius-sm);
+}
+
+/* Action Links */
+.orders-table-container .action-link {
+    color: var(--pp-teal-primary);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 0.375rem 0.75rem;
+    border-radius: var(--pp-radius-sm);
+    display: inline-block;
+    transition: all 0.15s ease;
+}
+
+.orders-table-container .action-link:hover {
+    background-color: var(--pp-teal-50);
+    text-decoration: none;
+}
+
+.orders-table-container .action-link:focus-visible {
+    outline: 2px solid var(--pp-teal-primary);
+    outline-offset: 2px;
 }
 
 .orders-table-container .btn {
