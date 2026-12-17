@@ -95,13 +95,12 @@
                                         @{
                                             string channel = ExtractChannel(deadline.Title, deadline.Detail);
                                             string channelIcon = GetChannelIcon(channel);
-                                            string channelColor = GetChannelColor(channel);
                                         }
                                         <div class="channel-cell">
                                             @if (!string.IsNullOrEmpty(channelIcon))
                                             {
-                                                <span class="channel-icon" style="background-color: @channelColor">
-                                                    <svg viewBox="0 0 24 24" fill="currentColor">
+                                                <span class="channel-icon" role="presentation" aria-hidden="true">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                                         <path d="@channelIcon" />
                                                     </svg>
                                                 </span>
@@ -288,25 +287,24 @@
         return "Other";
     }
 
-    private static string GetChannelIcon(string channel)
+        private static string GetChannelIcon(string channel)
     {
         string lower = channel.ToLowerInvariant();
-        if (lower.Contains("shopify")) return "M14 1a1 1 0 0 1 1 1v8h-4V2a1 1 0 0 1 1-1h2zm3 10v8l-6 4-6-4v-8l6-4 6 4z";
-        if (lower.Contains("etsy")) return "M2 12h9V6H2v6zm11-6h9v12h-9V6z";
-        if (lower.Contains("faire")) return "M4 4h16v16H4V4zm2 2v12h12V6H6z";
+        // Stock: Box outline
+        if (lower.Contains("stock")) return "M3 7h18v2H3zM5 3h14v2H5zM7 11h10v10H7z";
+        // Event: Calendar outline  
+        if (lower.Contains("event")) return "M4 6h16v14H4zM8 3v6M16 3v6M4 11h16";
+        // Shopify, Etsy, Faire: Neutral storefront (SVG marks require licensing)
+        if (lower.Contains("shopify")) return "M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7";
+        if (lower.Contains("etsy")) return "M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7";
+        if (lower.Contains("faire")) return "M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7";
+        // Willaphant: Circle outline  
         if (lower.Contains("willaphant")) return "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z";
-        return string.Empty;
+        // Default: Neutral storefront
+        return "M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7";
     }
 
-    private static string GetChannelColor(string channel)
-    {
-        string lower = channel.ToLowerInvariant();
-        if (lower.Contains("shopify")) return "#96bf48";
-        if (lower.Contains("etsy")) return "#F56400";
-        if (lower.Contains("faire")) return "#000000";
-        if (lower.Contains("willaphant")) return "#0F766E";
-        return "#6B7280";
-    }
+    
 
     private static int CalculateProgress(QueueRow row)
     {

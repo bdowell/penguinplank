@@ -1,7 +1,6 @@
 .dashboard-page {
     padding: 2rem 2rem;
     max-width: 1600px;
-    background-color: #F0F9F8;
     min-height: 100vh;
 }
 
@@ -126,17 +125,16 @@
 .channel-icon {
     width: 20px;
     height: 20px;
-    border-radius: 3px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    color: var(--pp-gray-600);
 }
 
 .channel-icon svg {
-    width: 14px;
-    height: 14px;
-    color: white;
+    width: 20px;
+    height: 20px;
 }
 
 /* Loading State */

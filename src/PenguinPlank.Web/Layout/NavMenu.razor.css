@@ -1,4 +1,4 @@
-﻿.top-row {
+.top-row {
     background-color: var(--pp-white);
     border-bottom: 1px solid var(--pp-gray-200);
     height: 4rem;
@@ -98,23 +98,15 @@
     /* Logo styling for desktop sidebar */
     .sidebar-logo {
         display: flex;
-        flex-direction: column;
         align-items: center;
-        padding: 2.5rem 1.5rem 1.75rem;
+        justify-content: center;
+        padding: 2rem 1.5rem 1.5rem;
         border-bottom: 1px solid var(--pp-gray-200);
-        gap: 0.875rem;
     }
 
     .sidebar-logo img {
         width: 120px;
         height: auto;
-    }
-
-    .sidebar-title {
-        font-size: 1.375rem;
-        font-weight: 700;
-        color: var(--pp-gray-900);
-        line-height: 1.2;
     }
 
     .nav {
