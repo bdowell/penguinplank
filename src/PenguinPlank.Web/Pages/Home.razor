@@ -94,15 +94,22 @@
                                     <td>
                                         @{
                                             string channel = ExtractChannel(deadline.Title, deadline.Detail);
-                                            string channelIcon = GetChannelIcon(channel);
+                                            (string? iconPath, bool isInline) = GetChannelIcon(channel);
                                         }
                                         <div class="channel-cell">
-                                            @if (!string.IsNullOrEmpty(channelIcon))
+                                            @if (iconPath is not null)
                                             {
                                                 <span class="channel-icon" role="presentation" aria-hidden="true">
-                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                        <path d="@channelIcon" />
-                                                    </svg>
+                                                    @if (isInline)
+                                                    {
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                            <path d="@iconPath" />
+                                                        </svg>
+                                                    }
+                                                    else
+                                                    {
+                                                        <img src="@iconPath" alt="" />
+                                                    }
                                                 </span>
                                             }
                                             <span class="pp-text-sm pp-text-gray-900">@channel</span>
@@ -287,21 +294,19 @@
         return "Other";
     }
 
-        private static string GetChannelIcon(string channel)
+        private static (string? IconPath, bool IsInline) GetChannelIcon(string channel)
     {
         string lower = channel.ToLowerInvariant();
-        // Stock: Box outline
-        if (lower.Contains("stock")) return "M3 7h18v2H3zM5 3h14v2H5zM7 11h10v10H7z";
-        // Event: Calendar outline  
-        if (lower.Contains("event")) return "M4 6h16v14H4zM8 3v6M16 3v6M4 11h16";
-        // Shopify, Etsy, Faire: Neutral storefront (SVG marks require licensing)
-        if (lower.Contains("shopify")) return "M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7";
-        if (lower.Contains("etsy")) return "M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7";
-        if (lower.Contains("faire")) return "M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7";
-        // Willaphant: Circle outline  
-        if (lower.Contains("willaphant")) return "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z";
+        // Official marketplace icons from static assets
+        if (lower.Contains("shopify")) return ("icons/shopify.svg", false);
+        if (lower.Contains("etsy")) return ("icons/etsy.svg", false);
+        if (lower.Contains("faire")) return ("icons/faire.svg", false);
+        // Inline SVGs for internal types
+        if (lower.Contains("stock")) return ("M3 7h18v2H3zM5 3h14v2H5zM7 11h10v10H7z", true);
+        if (lower.Contains("event")) return ("M4 6h16v14H4zM8 3v6M16 3v6M4 11h16", true);
+        if (lower.Contains("willaphant")) return ("M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", true);
         // Default: Neutral storefront
-        return "M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7";
+        return ("M5 10h14v11H5zM3 10l2-7h14l2 7M9 21V14h6v7", true);
     }
 
     

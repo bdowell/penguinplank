@@ -132,7 +132,8 @@
     color: var(--pp-gray-600);
 }
 
-.channel-icon svg {
+.channel-icon svg,
+.channel-icon img {
     width: 20px;
     height: 20px;
 }
