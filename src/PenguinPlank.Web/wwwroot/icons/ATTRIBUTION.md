@@ -1,37 +1,30 @@
 ﻿# Marketplace Icon Attribution
 
 ## Overview
-This document records the sources and licensing for marketplace icons used in the Plank HQ Dashboard.
+This document records the sources for marketplace icons used in the Plank HQ Dashboard.
 
 ## Shopify
-- **Source**: Shopify brand assets, simplified for dashboard use
-- **Reference**: https://cdn.brandfetch.io/idPWnhyTOp/theme/dark/logo.svg
-- **Usage**: Icon simplified from official Shopify mark
+- **Source**: Official Shopify brand assets (shopping bag glyph)
 - **File**: `wwwroot/icons/shopify.svg`
 - **License**: Trademark of Shopify Inc. Used for identification purposes in dashboard.
 
-## Etsy
-- **Source**: Etsy brand assets, letter mark
-- **Reference**: https://cdn.brandfetch.io/idAgPm7IvG/theme/dark/symbol.svg
-- **Usage**: Letter "E" mark based on official Etsy branding
-- **File**: `wwwroot/icons/etsy.svg`
+## Etsy  
+- **Source**: Official Etsy brand assets (lettermark)
+- **File**: `wwwroot/icons/etsy.jpg`
 - **License**: Trademark of Etsy Inc. Used for identification purposes in dashboard.
 
 ## Faire
-- **Source**: Faire brand assets, letter mark
-- **Reference**: Provided brand assets
-- **Usage**: Letter "F" mark based on official Faire branding
-- **File**: `wwwroot/icons/faire.svg`
+- **Source**: Official Faire brand assets  
+- **File**: `wwwroot/icons/faire.png`
 - **License**: Trademark of Faire Wholesale Inc. Used for identification purposes in dashboard.
 
 ## Willaphant
-- **Source**: Logo provided by Willaphant
-- **Usage**: Elephant outline icon based on official Willaphant branding
-- **File**: `wwwroot/icons/willaphant.svg`
-- **License**: Used for identification purposes in dashboard
+- **Source**: Logo provided by Willaphant (elephant mark)
+- **File**: `wwwroot/icons/willaphant.png`
+- **License**: Used for identification purposes in dashboard.
 
 ## Stock & Event
-- **Icons**: Box outline and Calendar outline (generic)
+- **Icons**: Box outline and Calendar outline (generic inline SVG)
 - **File**: Inline SVG in Home.razor
 - **Rationale**: Internal order types using neutral outline icons
 
