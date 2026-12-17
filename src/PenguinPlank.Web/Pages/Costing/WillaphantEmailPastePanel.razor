@@ -1,0 +1,294 @@
+@using PenguinPlank.Contracts.Wholesale
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Contracts.Catalog
+@using PenguinPlank.Web.Catalog
+@using PenguinPlank.Web.Costing
+@inject IWillaphantOrderApiClient WillaphantApi
+
+<div class="border rounded p-3 mb-3 no-print">
+    <h3 class="h6 mb-3">Paste Willaphant Email</h3>
+
+    @if (_preview is null)
+    {
+        <div class="mb-3">
+            <label for="willaphant-email-body" class="form-label">Email body (HTML or plain text)</label>
+            <textarea id="willaphant-email-body" class="form-control font-monospace" rows="8"
+                      placeholder="Paste the Willaphant order notification email here..."
+                      disabled="@Busy" @bind="_emailBody"></textarea>
+            <div class="form-text">Paste the full email body from a Willaphant order notification.</div>
+        </div>
+
+        @if (_parseError is not null)
+        {
+            <div class="alert alert-danger" role="alert">
+                <strong>Parse error:</strong> @_parseError
+            </div>
+        }
+
+        <button id="willaphant-preview-button" type="button" class="btn btn-primary"
+                disabled="@(Busy || string.IsNullOrWhiteSpace(_emailBody))"
+                @onclick="PreviewOrderAsync">
+            @if (Busy)
+            {
+                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            }
+            Preview Order
+        </button>
+        <button type="button" class="btn btn-link" @onclick="OnCancel">Cancel</button>
+    }
+    else
+    {
+        <div class="mb-3">
+            <h4 class="h6">Order @_preview.OrderNumber</h4>
+            <dl class="row mb-0">
+                @if (_preview.OrderDate is not null)
+                {
+                    <dt class="col-sm-3">Order Date</dt>
+                    <dd class="col-sm-9">@_preview.OrderDate.Value.ToString("d", System.Globalization.CultureInfo.CurrentCulture)</dd>
+                }
+                <dt class="col-sm-3">Ship By</dt>
+                <dd class="col-sm-9">@_preview.ShipDate.ToString("d", System.Globalization.CultureInfo.CurrentCulture)</dd>
+                @if (_preview.RetailerName is not null)
+                {
+                    <dt class="col-sm-3">Retailer</dt>
+                    <dd class="col-sm-9">@_preview.RetailerName</dd>
+                }
+            </dl>
+        </div>
+
+        <div class="table-responsive mb-3">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th>Line</th>
+                        <th>SKU</th>
+                        <th>Description</th>
+                        <th>Qty</th>
+                        <th>Price</th>
+                        <th>Match Status</th>
+                        <th>Catalog Variant</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in _preview.Lines)
+                    {
+                        bool isMatched = line.MatchedVariantId.HasValue;
+                        bool needsSelection = !isMatched && !_selectedVariants.ContainsKey(line.Position);
+
+                        <tr>
+                            <td>@line.Position</td>
+                            <td><code>@(line.Sku ?? "(none)")</code></td>
+                            <td>@line.Description</td>
+                            <td>@line.Quantity</td>
+                            <td>@line.UnitPrice.ToString("C")</td>
+                            <td>
+                                @if (isMatched)
+                                {
+                                    <span class="badge bg-success">✓ Matched</span>
+                                }
+                                else if (_selectedVariants.ContainsKey(line.Position))
+                                {
+                                    <span class="badge bg-info">Manually selected</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-warning text-dark">✗ @line.MatchStatus</span>
+                                }
+                            </td>
+                            <td>
+                                @if (isMatched || _selectedVariants.ContainsKey(line.Position))
+                                {
+                                    var variantId = isMatched ? line.MatchedVariantId!.Value : _selectedVariants[line.Position];
+                                    @(_variantLabels.TryGetValue(variantId, out string? label) ? label : variantId.ToString())
+                                }
+                                else
+                                {
+                                    <VariantPicker InputId="@($"willaphant-line-{line.Position}-variant")"
+                                                   Label=""
+                                                   Disabled="@Busy"
+                                                   OnSelected="@(variant => OnVariantSelected(line.Position, variant))" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (_importError is not null)
+        {
+            <div class="alert alert-danger" role="alert">
+                <strong>Import error:</strong> @_importError
+            </div>
+        }
+
+        @if (_importSuccess is not null)
+        {
+            <div class="alert alert-success" role="alert">
+                @_importSuccess
+            </div>
+        }
+
+        @if (_duplicateWarning is not null)
+        {
+            <div class="alert alert-info" role="alert">
+                <strong>Already imported:</strong> @_duplicateWarning
+            </div>
+        }
+
+        @if (_allLinesResolved && _importSuccess is null && _duplicateWarning is null)
+        {
+            <button id="willaphant-confirm-button" type="button" class="btn btn-success"
+                    disabled="@Busy"
+                    @onclick="ConfirmImportAsync">
+                @if (Busy)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                }
+                Confirm Import
+            </button>
+            <button type="button" class="btn btn-link" disabled="@Busy" @onclick="StartOver">Start Over</button>
+        }
+        else if (_importSuccess is not null || _duplicateWarning is not null)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => OnImportComplete.InvokeAsync()">Done</button>
+        }
+        else
+        {
+            <div class="alert alert-warning" role="alert">
+                <strong>Unresolved lines:</strong> Please select a catalog variant for each unmatched line before importing.
+            </div>
+            <button type="button" class="btn btn-link" disabled="@Busy" @onclick="StartOver">Start Over</button>
+        }
+    }
+</div>
+
+@code {
+    private string _emailBody = string.Empty;
+    private WillaphantOrderPreviewResponse? _preview;
+    private Dictionary<int, Guid> _selectedVariants = new();
+    private Dictionary<Guid, string> _variantLabels = new();
+    private string? _parseError;
+    private string? _importError;
+    private string? _importSuccess;
+    private string? _duplicateWarning;
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public EventCallback OnImportComplete { get; set; }
+
+    private bool _allLinesResolved =>
+        _preview is not null &&
+        _preview.Lines.All(line =>
+            line.MatchedVariantId.HasValue || _selectedVariants.ContainsKey(line.Position));
+
+    private async Task PreviewOrderAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_emailBody))
+        {
+            return;
+        }
+
+        _parseError = null;
+        _importError = null;
+        _importSuccess = null;
+        _duplicateWarning = null;
+
+        ApiResult<WillaphantOrderPreviewResponse> result = await WillaphantApi.ParseEmailAsync(_emailBody);
+
+        if (result.Error is not null)
+        {
+            _parseError = CatalogMessages.DescribeLoad(result.Error);
+            return;
+        }
+
+        _preview = result.Value!;
+        _selectedVariants.Clear();
+        _variantLabels.Clear();
+
+        // Build variant labels for matched lines
+        foreach (var line in _preview.Lines.Where(l => l.MatchedVariantId.HasValue))
+        {
+            // We'll need to fetch variant details to show the label, but for now just use a placeholder
+            _variantLabels[line.MatchedVariantId!.Value] = "Matched variant";
+        }
+    }
+
+    private void OnVariantSelected(int position, VariantResponse variant)
+    {
+        _selectedVariants[position] = variant.VariantId;
+        _variantLabels[variant.VariantId] = VariantText.Label(variant);
+    }
+
+    private async Task ConfirmImportAsync()
+    {
+        if (_preview is null || !_allLinesResolved)
+        {
+            return;
+        }
+
+        _importError = null;
+        _importSuccess = null;
+        _duplicateWarning = null;
+
+        // Build the line variant IDs dictionary (combine matched and manually selected)
+        var lineVariantIds = new Dictionary<int, Guid>();
+        foreach (var line in _preview.Lines)
+        {
+            if (line.MatchedVariantId.HasValue)
+            {
+                lineVariantIds[line.Position] = line.MatchedVariantId.Value;
+            }
+            else if (_selectedVariants.ContainsKey(line.Position))
+            {
+                lineVariantIds[line.Position] = _selectedVariants[line.Position];
+            }
+        }
+
+        // Build order data for import
+        var orderData = new WillaphantOrderData(
+            _preview.OrderNumber,
+            _preview.OrderDate,
+            _preview.ShipDate,
+            _preview.RetailerName,
+            _preview.Lines.Select(line => new WillaphantLineData(
+                line.Position,
+                line.Sku,
+                line.Description,
+                line.Quantity,
+                line.UnitPrice)).ToList());
+
+        ApiResult<WillaphantOrderImportResponse> result = await WillaphantApi.ImportOrderAsync(orderData, lineVariantIds);
+
+        if (result.Error is not null)
+        {
+            _importError = CatalogMessages.DescribeLoad(result.Error);
+            return;
+        }
+
+        if (result.Value!.WasNewOrder)
+        {
+            _importSuccess = $"Order {_preview.OrderNumber} imported successfully with {result.Value.LineCount} line(s).";
+        }
+        else
+        {
+            _duplicateWarning = $"Order {_preview.OrderNumber} is already imported.";
+        }
+    }
+
+    private void StartOver()
+    {
+        _preview = null;
+        _selectedVariants.Clear();
+        _variantLabels.Clear();
+        _parseError = null;
+        _importError = null;
+        _importSuccess = null;
+        _duplicateWarning = null;
+    }
+}

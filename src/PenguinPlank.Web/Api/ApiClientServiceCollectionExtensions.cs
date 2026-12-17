@@ -34,6 +34,7 @@ public static class ApiClientServiceCollectionExtensions
         services.AddScoped<IDashboardApiClient, DashboardApiClient>();
         services.AddScoped<ICostingApiClient, CostingApiClient>();
         services.AddScoped<IFaireOrderApiClient, FaireOrderApiClient>();
+        services.AddScoped<IWillaphantOrderApiClient, WillaphantOrderApiClient>();
         services.AddScoped<IFulfillmentApiClient, FulfillmentApiClient>();
         services.AddScoped<IShopifyOrderApiClient, ShopifyOrderApiClient>();
         services.AddScoped<IBusinessSettingsApiClient, BusinessSettingsApiClient>();

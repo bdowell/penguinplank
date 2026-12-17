@@ -38,9 +38,10 @@ public static class AuthServiceCollectionExtensions
     /// Registers the staff authentication abstraction, cookie hardening, and antiforgery services.
     /// </summary>
     /// <param name="services">The service collection to populate.</param>
+    /// <param name="isDevelopment">Whether the app is running in development mode (affects secure cookie policy).</param>
     /// <returns>The same <paramref name="services"/> instance, enabling fluent chaining.</returns>
     /// <exception cref="System.ArgumentNullException">Thrown when <paramref name="services"/> is <see langword="null"/>.</exception>
-    public static IServiceCollection AddPenguinPlankAuth(this IServiceCollection services)
+    public static IServiceCollection AddPenguinPlankAuth(this IServiceCollection services, bool isDevelopment = false)
     {
         System.ArgumentNullException.ThrowIfNull(services);
 
@@ -54,11 +55,14 @@ public static class AuthServiceCollectionExtensions
         // Harden the Identity application cookie: HttpOnly (no script access), SameSite=Strict and
         // Secure (same-origin, TLS only) so the browser session is a secure HttpOnly same-origin
         // cookie with no bearer token in browser storage (requirement A5 §7.2).
+        // In development, allow HTTP; in production, require HTTPS.
+        var cookieSecurePolicy = isDevelopment ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+        
         services.ConfigureApplicationCookie(options =>
         {
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.SecurePolicy = cookieSecurePolicy;
             options.SlidingExpiration = true;
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
         });
@@ -71,7 +75,7 @@ public static class AuthServiceCollectionExtensions
             options.HeaderName = AntiforgeryHeaderName;
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.SecurePolicy = cookieSecurePolicy;
         });
 
         return services;

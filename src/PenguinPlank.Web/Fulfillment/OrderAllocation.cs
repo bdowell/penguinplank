@@ -14,6 +14,9 @@ public enum OrderChannel
 
     /// <summary>Items added to planning by hand.</summary>
     Manual = 3,
+
+    /// <summary>A Willaphant wholesale order imported from its email.</summary>
+    Willaphant = 4,
 }
 
 /// <summary>What is known about a variant's Shopify quantity.</summary>

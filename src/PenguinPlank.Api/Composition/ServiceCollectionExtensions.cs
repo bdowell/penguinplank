@@ -41,6 +41,7 @@ public static class ServiceCollectionExtensions
     /// <see cref="DatabaseConnectionName"/>. The secret is supplied by the deployment
     /// environment (user secrets, environment variable, or secret store) — never hardcoded.
     /// </param>
+    /// <param name="environment">The hosting environment.</param>
     /// <returns>
     /// The same <paramref name="services"/> instance, enabling fluent chaining.
     /// </returns>
@@ -50,7 +51,8 @@ public static class ServiceCollectionExtensions
     /// </exception>
     public static IServiceCollection AddPenguinPlankServices(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IWebHostEnvironment environment)
     {
         System.ArgumentNullException.ThrowIfNull(services);
         System.ArgumentNullException.ThrowIfNull(configuration);
@@ -95,6 +97,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PenguinPlank.Application.Costing.IWoodTypeStore, PenguinPlank.Infrastructure.Costing.EfWoodTypeStore>();
         services.AddScoped<PenguinPlank.Application.Costing.WoodTypeService>();
         services.AddScoped<PenguinPlank.Application.Wholesale.IFaireOrderCatalog, PenguinPlank.Infrastructure.Wholesale.EfFaireOrderCatalog>();
+        services.AddScoped<PenguinPlank.Application.Wholesale.IWillaphantEmailParser, PenguinPlank.Infrastructure.Wholesale.WillaphantEmailParser>();
+        services.AddScoped<PenguinPlank.Application.Wholesale.ICatalogSkuMatcher, PenguinPlank.Infrastructure.Wholesale.CatalogSkuMatcher>();
+        services.AddScoped<PenguinPlank.Application.Wholesale.IOrderImporter, PenguinPlank.Infrastructure.Wholesale.OrderImporter>();
         services.AddScoped<PenguinPlank.Application.Fulfillment.IFulfillmentStockReader, PenguinPlank.Infrastructure.Fulfillment.EfFulfillmentStockReader>();
         services.AddScoped<PenguinPlank.Application.Fulfillment.IWorkshopShopifyLocationStore, PenguinPlank.Infrastructure.Fulfillment.EfWorkshopShopifyLocationStore>();
         services.AddScoped<PenguinPlank.Application.Fulfillment.WorkshopShopifyLocationService>();
@@ -152,7 +157,7 @@ public static class ServiceCollectionExtensions
         // A cookie implementation, application-cookie hardening, and the CSRF/antiforgery services.
         // Isolated in its own extension; the authenticator is scoped (it captures the scoped
         // Identity managers). Registered after AddIdentity so SignInManager/UserManager exist.
-        services.AddPenguinPlankAuth();
+        services.AddPenguinPlankAuth(environment.IsDevelopment());
 
         // Integration connection + credential-reference stores (task 11.1); scoped (DbContext).
         services.AddPenguinPlankIntegrationConnections();

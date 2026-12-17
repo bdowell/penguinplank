@@ -98,7 +98,7 @@
                     </div>
                 }
 
-                @* Etsy orders are not entered in Shopify, so they have no Shopify link; only Faire orders can be linked. *@
+                @* Etsy and Willaphant orders are not entered in Shopify, so they have no Shopify link; only Faire orders can be linked. *@
                 @if (order.OrderId is not null && order.ETag is not null && order.Channel == OrderChannel.Faire)
                 {
                     <div class="mt-2 small shopify-link" id="@($"order-{key}-shopify")">

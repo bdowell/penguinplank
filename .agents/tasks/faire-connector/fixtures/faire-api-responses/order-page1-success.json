@@ -1,0 +1,47 @@
+{
+  "orders": [
+    {
+      "token": "ORDER-001",
+      "created_at": "2026-12-15T10:00:00Z",
+      "state": "OPEN",
+      "shipment": {
+        "ship_date": "2026-12-28"
+      },
+      "retailer": {
+        "business_name": "Retailer One LLC"
+      },
+      "items": [
+        {
+          "product_id": "faire_prod_a",
+          "product_name": "Product A",
+          "sku": "PROD-A",
+          "quantity": 3,
+          "price_cents": 2500
+        }
+      ]
+    },
+    {
+      "token": "ORDER-002",
+      "created_at": "2026-12-15T11:00:00Z",
+      "state": "PROCESSING",
+      "shipment": {
+        "ship_date": "2026-12-29"
+      },
+      "retailer": {
+        "business_name": "Retailer Two Inc"
+      },
+      "items": [
+        {
+          "product_id": "faire_prod_b",
+          "product_name": "Product B",
+          "sku": "PROD-B",
+          "quantity": 5,
+          "price_cents": 1800
+        }
+      ]
+    }
+  ],
+  "page": 1,
+  "limit": 2,
+  "has_more": true
+}

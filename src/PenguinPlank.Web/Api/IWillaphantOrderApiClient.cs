@@ -1,0 +1,31 @@
+using PenguinPlank.Contracts.Wholesale;
+
+namespace PenguinPlank.Web.Api;
+
+/// <summary>
+/// API client for Willaphant email order operations.
+/// </summary>
+public interface IWillaphantOrderApiClient
+{
+    /// <summary>
+    /// Parses a pasted Willaphant email and returns the extracted order with SKU match status.
+    /// </summary>
+    /// <param name="emailBody">The HTML or plain text email body to parse.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Preview of the parsed order with match status for each line.</returns>
+    Task<ApiResult<WillaphantOrderPreviewResponse>> ParseEmailAsync(
+        string emailBody,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Imports a parsed Willaphant order with resolved SKU mappings.
+    /// </summary>
+    /// <param name="order">The parsed order data.</param>
+    /// <param name="lineVariantIds">Map of line position to selected ProductVariant.Id.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Import result indicating whether this was a new order or a duplicate.</returns>
+    Task<ApiResult<WillaphantOrderImportResponse>> ImportOrderAsync(
+        WillaphantOrderData order,
+        IReadOnlyDictionary<int, Guid> lineVariantIds,
+        CancellationToken cancellationToken = default);
+}
