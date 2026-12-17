@@ -67,4 +67,10 @@ public sealed class WillaphantOrderApiClient : IWillaphantOrderApiClient
             idempotencyKey: null,
             cancellationToken);
     }
+    /// <inheritdoc />
+    public Task<ApiResult<WillaphantSyncStatusResponse>> GetSyncStatusAsync(
+        CancellationToken cancellationToken = default) =>
+        _sender.GetAsync<WillaphantSyncStatusResponse>(
+            $"{WillaphantOrders}/sync-status",
+            cancellationToken);
 }

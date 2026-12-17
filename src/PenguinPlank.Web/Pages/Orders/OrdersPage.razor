@@ -48,6 +48,43 @@
             <button type="button" class="btn-close" @onclick="() => _willaphantSyncSuccess = null"></button>
         </div>
     }
+    @if (IsAllOrdersActive && _syncStatus != null)
+    {
+        <div class="sync-status-panel">
+            <h3 class="h6">Willaphant Mailbox Sync Status</h3>
+            <div class="sync-status-info">
+                @if (_syncStatus.LastSuccessfulSyncUtc.HasValue)
+                {
+                    <p class="mb-1">
+                        <strong>Last synced:</strong> @FormatLastSync(_syncStatus.LastSuccessfulSyncUtc.Value)
+                    </p>
+                }
+                else
+                {
+                    <p class="mb-1"><strong>Status:</strong> Never synced</p>
+                }
+
+                @if (!string.IsNullOrEmpty(_syncStatus.LastErrorMessage))
+                {
+                    <p class="mb-1 text-danger">
+                        <strong>Last error:</strong> @_syncStatus.LastErrorMessage
+                    </p>
+                }
+
+                @if (_syncStatus.ReviewQueueCount > 0 || _syncStatus.UnparseableCount > 0)
+                {
+                    <p class="mb-1">
+                        <a href="/willaphant-review">
+                            @(_syncStatus.ReviewQueueCount + _syncStatus.UnparseableCount) 
+                            @((_syncStatus.ReviewQueueCount + _syncStatus.UnparseableCount) == 1 ? "order" : "orders") 
+                            awaiting review
+                        </a>
+                    </p>
+                }
+            </div>
+        </div>
+    }
+
 
     <nav class="tab-navigation" role="tablist" aria-label="Orders views">
         <a href="/orders" 
@@ -157,6 +194,43 @@
         {
             _willaphantSyncInProgress = false;
         }
+    }
+    // Willaphant sync status
+    private Contracts.Wholesale.WillaphantSyncStatusResponse? _syncStatus;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSyncStatusAsync();
+    }
+
+    private async Task LoadSyncStatusAsync()
+    {
+        try
+        {
+            var result = await WillaphantApi.GetSyncStatusAsync();
+            if (result.IsSuccess && result.Value is { } status)
+            {
+                _syncStatus = status;
+            }
+        }
+        catch
+        {
+            // Silently ignore status load errors - sync status is informational only
+        }
+    }
+
+    private string FormatLastSync(DateTimeOffset lastSync)
+    {
+        var elapsed = DateTimeOffset.UtcNow - lastSync;
+        
+        if (elapsed.TotalMinutes < 1)
+            return "just now";
+        if (elapsed.TotalMinutes < 60)
+            return $"{(int)elapsed.TotalMinutes} minutes ago";
+        if (elapsed.TotalHours < 24)
+            return $"{(int)elapsed.TotalHours} hours ago";
+        
+        return lastSync.ToLocalTime().ToString("g");
     }
 }
 </OwnerOnly>

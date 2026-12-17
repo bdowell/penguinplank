@@ -122,3 +122,40 @@
         border-radius: var(--pp-radius-md);
     }
 }
+
+/* Willaphant Sync Status Panel */
+.sync-status-panel {
+    background: white;
+    border: 1px solid var(--pp-gray-200);
+    border-radius: var(--pp-radius-lg);
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.sync-status-panel .h6 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--pp-gray-700);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 0.75rem;
+}
+
+.sync-status-info {
+    font-size: 14px;
+    color: var(--pp-gray-900);
+}
+
+.sync-status-info p {
+    margin-bottom: 0.5rem;
+}
+
+.sync-status-info a {
+    color: var(--pp-teal-primary);
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.sync-status-info a:hover {
+    text-decoration: underline;
+}

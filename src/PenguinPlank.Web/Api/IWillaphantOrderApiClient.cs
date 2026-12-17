@@ -36,4 +36,11 @@ public interface IWillaphantOrderApiClient
     /// <returns>Sync result with order counts and status.</returns>
     Task<ApiResult<WillaphantOrderRefreshResponse>> RefreshAsync(
         CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Gets the current Willaphant mailbox synchronization status.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Sync status including last sync time, error message, and review queue count.</returns>
+    Task<ApiResult<WillaphantSyncStatusResponse>> GetSyncStatusAsync(
+        CancellationToken cancellationToken = default);
 }
