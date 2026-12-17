@@ -23,13 +23,22 @@ This document records the sources for marketplace icons used in the Plank HQ Das
 - **File**: `wwwroot/icons/willaphant.png`
 - **License**: Used for identification purposes in dashboard.
 
-## Stock & Event
-- **Icons**: Box outline and Calendar outline (generic inline SVG)
-- **File**: Inline SVG in Home.razor
-- **Rationale**: Internal order types using neutral outline icons
+## Stock
+- **Icon**: Package outline (custom design)
+- **File**: `wwwroot/icons/stock.svg`
+- **Description**: Package-style outline showing a closed carton with visible top seam
+- **Color**: Deep teal (#0F766E)
+- **Rationale**: Internal order type icon for stock fulfillment
+
+## Event
+- **Icon**: Calendar with date grid (custom design)
+- **File**: `wwwroot/icons/event.svg`
+- **Description**: CalendarDays-style outline with small date grid
+- **Color**: Deep teal (#0F766E)
+- **Rationale**: Internal order type icon for event fulfillment
 
 ## Usage Context
-All marketplace icons are used solely for the purpose of identifying orders from these platforms within the Plank HQ business management system. Icons are displayed at 20×20px alongside the marketplace name in the dashboard order table.
+All marketplace icons are used solely for the purpose of identifying orders from these platforms within the Plank HQ business management system. Icons are displayed at 20×20px alongside the marketplace name in the dashboard order table. All icons are marked as decorative (aria-hidden) so assistive technology announces only the visible channel label.
 
 ## Compliance Notes
 - Icons are used for identification purposes only
