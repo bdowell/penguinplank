@@ -127,6 +127,8 @@
     else
     {
         PlanViewModel view = _view;
+        <PlanSummaryCards Summary="view.Summary" List="_list" LumberStatus="@_lumberError" />
+
         @if (!IsSingleOrder)
         {
             <form id="plan-filters" class="plan-filters no-print" aria-label="Filter the combined plan" @onsubmit:preventDefault>
@@ -168,7 +170,6 @@
             </form>
         }
 
-        <PlanSummaryCards Summary="view.Summary" List="_list" LumberStatus="@_lumberError" />
         <p class="small mb-3 no-print"><a href="#lumber-planning" @onclick="() => _lumberOpen = true">View lumber shopping list</a></p>
 
         @if (IsSingleOrder && _batchesOpen && ShownPlanOrder is { } batchOrder)
@@ -216,7 +217,7 @@
                        InProgressBatches="_inProgressByOrder" />
 
         <div id="lumber-planning">
-            <button id="lumber-toggle" type="button" class="btn btn-outline-secondary mb-2 no-print" aria-expanded="@(_lumberOpen ? "true" : "false")"
+            <button id="lumber-toggle" type="button" class="btn btn-pp-secondary mb-2 no-print" aria-expanded="@(_lumberOpen ? "true" : "false")"
                     aria-controls="lumber-worksheet" @onclick="() => _lumberOpen = !_lumberOpen">
                 @(_lumberOpen ? "Hide lumber shopping list" : "Show lumber shopping list")
             </button>

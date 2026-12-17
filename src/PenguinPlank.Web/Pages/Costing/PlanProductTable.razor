@@ -1,4 +1,4 @@
-﻿@using System.Globalization
+@using System.Globalization
 @using PenguinPlank.Contracts.Fulfillment
 @using PenguinPlank.Contracts.Integrations
 @using PenguinPlank.Web.Fulfillment
@@ -12,7 +12,7 @@
     else
     {
         <div class="table-responsive">
-            <table id="fulfillment-table" class="table table-sm table-stack align-middle">
+            <table id="fulfillment-table" class="plan-table">
                 <thead>
                     <tr>
                         <th scope="col">Product</th>
@@ -53,7 +53,7 @@
                             </th>
                             <td data-label="Ordered" class="text-end">@group.Ordered</td>
                             <td data-label="Pull from available stock" class="text-end">@group.Pull</td>
-                            <td data-label="Reserved in Shopify" class="text-end">@(group.Reserved > 0 ? group.Reserved.ToString(CultureInfo.CurrentCulture) : "â€”")</td>
+                            <td data-label="Reserved in Shopify" class="text-end">@(group.Reserved > 0 ? group.Reserved.ToString(CultureInfo.CurrentCulture) : "—")</td>
                             <td data-label="Need to make" class="text-end">
                                 <span class="@(group.Make > 0 ? "fw-semibold" : string.Empty)">@group.Make</span>
                                 @if (group.Unresolved > 0)
