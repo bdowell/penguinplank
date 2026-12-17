@@ -1,0 +1,39 @@
+﻿.status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--pp-radius-2xl);
+    font-size: var(--pp-text-sm);
+    font-weight: var(--pp-font-medium);
+    white-space: nowrap;
+}
+
+.status-ready {
+    background-color: var(--pp-green-100);
+    color: var(--pp-green-700);
+}
+
+.status-in-production {
+    background-color: var(--pp-teal-light);
+    color: var(--pp-teal-primary);
+}
+
+.status-needs-review {
+    background-color: var(--pp-amber-100);
+    color: var(--pp-amber-700);
+}
+
+.status-overdue {
+    background-color: var(--pp-red-100);
+    color: var(--pp-red-700);
+}
+
+.status-draft {
+    background-color: var(--pp-gray-200);
+    color: var(--pp-gray-600);
+}
+
+.status-default {
+    background-color: var(--pp-gray-100);
+    color: var(--pp-gray-600);
+}

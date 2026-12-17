@@ -7,11 +7,12 @@
 main {
     flex: 1;
     min-width: 0;
-    background: #f7f7f4;
+    background: var(--pp-gray-100);
 }
 
 .sidebar {
-    background-color: #202322;
+    background-color: var(--pp-white);
+    border-right: 1px solid var(--pp-gray-200);
 }
 
 .top-row {
@@ -75,8 +76,8 @@ main {
     }
 
     .sidebar {
-        flex: 0 0 220px;
-        width: 220px;
+        flex: 0 0 var(--pp-sidebar-width);
+        width: var(--pp-sidebar-width);
         height: 100vh;
         position: sticky;
         top: 0;
@@ -88,12 +89,12 @@ main {
         display: block;
         flex: 0 0 auto;
         padding: 0.5rem 1rem;
-        border-top: 1px solid rgba(255, 255, 255, 0.12);
-        color: #ecf0f1;
+        border-top: 1px solid var(--pp-gray-200);
+        color: var(--pp-gray-900);
     }
 
         .sidebar-user ::deep .btn-link {
-            color: #ecf0f1;
+            color: var(--pp-gray-900);
         }
 
     .top-row {

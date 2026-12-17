@@ -1,0 +1,17 @@
+﻿@* Status pill component matching mockup design *@
+<span class="status-pill status-@StatusClass">@Status</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Status { get; set; } = string.Empty;
+
+    private string StatusClass => Status switch
+    {
+        "Ready" or "Accepted" or "Matched" => "ready",
+        "In production" => "in-production",
+        "Needs review" or "Stale" or "Waiting" => "needs-review",
+        "Overdue" or "Failed" => "overdue",
+        "Draft" or "Closed" => "draft",
+        _ => "default"
+    };
+}
