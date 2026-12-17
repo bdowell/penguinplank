@@ -1,0 +1,73 @@
+﻿## Overview
+
+Implements **Milestone 1: Manual Import** for Willaphant email order integration. Adds paste, preview, SKU resolution, and confirm workflow in Order Planning for importing wholesale orders from Willaphant HTML notification emails.
+
+## What's Included
+
+### Core Components
+- **Email Parser**: AngleSharp-based HTML parser extracting order number (from H1), dates (from time element), and line items (SKU embedded in product names)
+- **SKU Matcher**: Queries EntityMappings (Platform=Willaphant) with ProductVariants fallback
+- **Order Importer**: Creates FaireOrder/FaireOrderLine with Source=Willaphant, deduplicates by (Source, OrderNumber)
+- **Paste UI**: WillaphantEmailPastePanel in Order Planning with preview/resolve/confirm workflow
+
+### Infrastructure Reuse
+- **FaireOrder/FaireOrderLine entities**: Source field distinguishes Willaphant from Faire/Etsy
+- **EntityMapping table**: Platform=Willaphant for SKU resolution
+- **Order Planning UI**: Existing VariantPicker component for unmatched SKUs
+
+### New Enums
+- **OrderSource.Willaphant = 2**: Domain-level source identifier
+- **OrderChannel.Willaphant = 4**: UI-level channel badge
+
+## Verification
+
+✅ Order #19267 imported successfully from actual Willaphant email
+✅ Displays with Willaphant badge in Order Details
+✅ Duplicate paste returns existing order without creating new record
+✅ Build succeeds with 0 warnings
+✅ Parser handles embedded SKUs in product names
+✅ Deduplication by (Source, OrderNumber) prevents duplicates
+
+## Testing Notes
+
+- Updated antiforgery config to allow HTTP in development
+- Fixed EF Core translation: use ToUpper() in SQL query, ToUpperInvariant() client-side
+- Fixed nested TD element selection in parser
+
+## What's Not Included (Milestone 2)
+
+Milestone 2 (mailbox sync) remains in backlog:
+- IMAP polling for automatic email retrieval
+- Unparseable email tracking and retry
+- Review queue for orders requiring attention
+- Sync status and owner-only Sync Willaphant action
+
+## Files Changed
+
+**50 files changed**: 6,537 insertions, 196 deletions
+
+### Application Layer
+- ParsedWillaphantOrder, MatchResult, ImportOrderResult records
+- IWillaphantEmailParser, ICatalogSkuMatcher, IOrderImporter interfaces
+
+### Infrastructure Layer
+- WillaphantEmailParser (AngleSharp)
+- CatalogSkuMatcher (EntityMappings + ProductVariants)
+- OrderImporter (deduplication + FaireOrder creation)
+
+### API Layer
+- WillaphantOrderEndpoints (/parse, /import)
+- WillaphantEmailParseRequest/Response contracts
+
+### Web Layer
+- WillaphantEmailPastePanel.razor
+- OrderChannel.Willaphant enum
+- PlanOrders.FromFaire() updated for Willaphant
+
+### Domain Layer
+- OrderSource.Willaphant enum
+- OrderSourcePolicy.CheckShopifyLink() updated
+
+## Ready for Review
+
+This PR implements a complete, working manual import flow. Milestone 2 (automatic sync) will be a separate PR once business requirements are confirmed.

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Antiforgery;
+﻿using Microsoft.AspNetCore.Antiforgery;
 using PenguinPlank.Application.IdentityAdministration.Authorization;
 using PenguinPlank.Application.Wholesale;
 using PenguinPlank.Contracts.Wholesale;
@@ -18,6 +18,9 @@ public static class WillaphantOrderEndpoints
 
         group.MapPost("/import", ImportOrderAsync)
             .WithSummary("Import a parsed Willaphant order with resolved SKU mappings");
+
+        group.MapPost("/sync", RefreshAsync)
+            .WithSummary("Trigger Willaphant mailbox sync and import new orders");
 
         return routes;
     }
@@ -140,5 +143,32 @@ public static class WillaphantOrderEndpoints
             result.Value.OrderId,
             result.Value.WasNewOrder,
             result.Value.LineCount));
+    }
+
+        private static async Task<IResult> RefreshAsync(
+        HttpContext context,
+        IAntiforgery antiforgery,
+        IWillaphantOrderSync sync)
+    {
+        IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+        if (csrf is not null)
+        {
+            return csrf;
+        }
+
+        Result<WillaphantOrderRefreshResult> result = await sync.RefreshAsync(context.RequestAborted).ConfigureAwait(false);
+
+        if (result.IsFailure)
+        {
+            return CatalogResults.Problem(result.Error, context);
+        }
+
+        var response = new WillaphantOrderRefreshResponse(
+            "Completed",
+            result.Value.NewOrders + result.Value.SkippedOrders + result.Value.ReviewQueued,
+            result.Value.NewOrders,
+            result.Value.UnparseableEmails);
+
+        return Results.Ok(response);
     }
 }

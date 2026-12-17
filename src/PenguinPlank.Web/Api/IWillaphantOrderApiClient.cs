@@ -1,4 +1,4 @@
-using PenguinPlank.Contracts.Wholesale;
+﻿using PenguinPlank.Contracts.Wholesale;
 
 namespace PenguinPlank.Web.Api;
 
@@ -27,5 +27,13 @@ public interface IWillaphantOrderApiClient
     Task<ApiResult<WillaphantOrderImportResponse>> ImportOrderAsync(
         WillaphantOrderData order,
         IReadOnlyDictionary<int, Guid> lineVariantIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Triggers a Willaphant mailbox sync to import new orders.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Sync result with order counts and status.</returns>
+    Task<ApiResult<WillaphantOrderRefreshResponse>> RefreshAsync(
         CancellationToken cancellationToken = default);
 }

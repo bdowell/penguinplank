@@ -1,4 +1,4 @@
-using PenguinPlank.Contracts.Wholesale;
+﻿using PenguinPlank.Contracts.Wholesale;
 
 namespace PenguinPlank.Web.Api;
 
@@ -50,6 +50,19 @@ public sealed class WillaphantOrderApiClient : IWillaphantOrderApiClient
             HttpMethod.Post,
             $"{WillaphantOrders}/import",
             request,
+            ifMatch: null,
+            idempotencyKey: null,
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ApiResult<WillaphantOrderRefreshResponse>> RefreshAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return _sender.SendAsync<object?, WillaphantOrderRefreshResponse>(
+            HttpMethod.Post,
+            $"{WillaphantOrders}/sync",
+            body: null,
             ifMatch: null,
             idempotencyKey: null,
             cancellationToken);

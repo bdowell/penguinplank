@@ -89,7 +89,9 @@ public sealed class OrderImporter : IOrderImporter
             }
 
             // Save new SKU mappings to EntityMappings (Requirement 4.6)
-            await SaveNewSkuMappingsAsync(order, matchResult, cancellationToken);
+            // Note: Skipped for Willaphant because EntityMapping.ConnectionId requires an IntegrationConnection,
+            // but Willaphant is email-based with no connection. Will revisit when adding SKU mapping suggestions.
+            // await SaveNewSkuMappingsAsync(order, matchResult, cancellationToken);
 
             // Insert FaireOrder (Requirement 4.3, 4.4)
             DateTimeOffset now = _timeProvider.GetUtcNow();
