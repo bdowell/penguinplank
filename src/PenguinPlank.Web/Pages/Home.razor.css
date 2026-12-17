@@ -209,3 +209,57 @@
         gap: 0.875rem;
     }
 }
+
+/* Orders by Channel Chart */
+.orders-chart-section {
+    margin-top: 1rem;
+}
+
+.channel-chart {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.channel-bar-row {
+    display: grid;
+    grid-template-columns: 100px 1fr 60px;
+    gap: 1rem;
+    align-items: center;
+}
+
+.channel-label {
+    font-size: 14px;
+    color: var(--pp-gray-900);
+    font-weight: 500;
+    text-align: right;
+}
+
+.channel-bar-container {
+    background-color: var(--pp-gray-100);
+    border-radius: var(--pp-radius-md);
+    height: 32px;
+    overflow: hidden;
+}
+
+.channel-bar {
+    background-color: var(--pp-teal-primary);
+    height: 100%;
+    border-radius: var(--pp-radius-md);
+    transition: width 0.3s ease;
+    min-width: 2px;
+}
+
+.channel-count {
+    font-size: 14px;
+    color: var(--pp-gray-700);
+    font-weight: 600;
+    text-align: left;
+}
+
+@media (max-width: 640px) {
+    .channel-bar-row {
+        grid-template-columns: 80px 1fr 50px;
+        gap: 0.75rem;
+    }
+}

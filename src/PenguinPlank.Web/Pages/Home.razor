@@ -170,6 +170,34 @@
                 }
             </section>
         </div>
+
+        @* Orders by Channel Chart *@
+        @if (_orders is not null && _orders.Count > 0)
+        {
+            var channelCounts = _orders
+                .GroupBy(order => order.Channel)
+                .Select(g => new { Channel = g.Key, Count = g.Count() })
+                .OrderByDescending(x => x.Count)
+                .ToList();
+            int maxCount = channelCounts.Max(x => x.Count);
+
+            <section class="pp-panel orders-chart-section">
+                <h2 class="pp-panel-title">Orders by channel</h2>
+                <div class="channel-chart">
+                    @foreach (var item in channelCounts)
+                    {
+                        decimal percentage = maxCount > 0 ? ((decimal)item.Count / maxCount * 100) : 0;
+                        <div class="channel-bar-row">
+                            <div class="channel-label">@item.Channel</div>
+                            <div class="channel-bar-container">
+                                <div class="channel-bar" style="width: @percentage%"></div>
+                            </div>
+                            <div class="channel-count">@item.Count</div>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
     }
     else if (_isLoading)
     {
