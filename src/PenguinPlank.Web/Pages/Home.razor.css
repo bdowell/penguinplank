@@ -99,6 +99,32 @@
     font-weight: 600;
 }
 
+
+.workshop-item-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    transition: all 0.15s ease;
+    border-radius: var(--pp-radius-lg);
+    margin: 0 -0.5rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+}
+
+.workshop-item-link:hover {
+    background-color: var(--pp-gray-50);
+    transform: translateX(4px);
+}
+
+.workshop-item-link:focus {
+    outline: 2px solid var(--pp-teal-primary);
+    outline-offset: 2px;
+}
+
+.workshop-item-link:hover .workshop-item-title {
+    color: var(--pp-teal-primary);
+}
+
 /* Progress Bar */
 .progress-bar {
     width: 100%;

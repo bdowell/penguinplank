@@ -154,7 +154,8 @@
                         {
                             QueueRow row = action.Row;
                             int progress = CalculateProgress(row);
-                            <div class="workshop-item">
+                            string workshopHref = QueueLinks.Href(line: row.Line.LineId);
+                            <a href="@workshopHref" class="workshop-item workshop-item-link">
                                 <div class="workshop-item-title">@row.ProductName</div>
                                 <div class="workshop-item-header">
                                     <span class="workshop-item-meta">@row.Line.StageName</span>
@@ -163,7 +164,7 @@
                                 <div class="progress-bar">
                                     <div class="progress-fill" style="width: @progress%"></div>
                                 </div>
-                            </div>
+                            </a>
                         }
                     </div>
                 }
