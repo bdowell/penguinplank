@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using PenguinPlank.Contracts.Fulfillment;
 using PenguinPlank.Contracts.Wholesale;
 
@@ -129,7 +129,7 @@ public static class UnifiedOrders
         ];
     }
 
-    /// <summary>Converts the orders imported from Faire or Etsy that have not shipped.</summary>
+    /// <summary>Converts the orders imported from Faire or Etsy that have not shipped. Excluded orders are filtered out.</summary>
     /// <param name="orders">The imported orders, or <see langword="null"/> when they are not loaded.</param>
     /// <returns>The open orders.</returns>
     public static IReadOnlyList<UnifiedOrder> FromImported(IReadOnlyList<FaireOrderResponse>? orders)
@@ -142,7 +142,7 @@ public static class UnifiedOrders
         return
         [
             .. orders
-                .Where(order => order.ShippedAtUtc is null)
+                .Where(order => order.ShippedAtUtc is null && !order.IsExcluded)
                 .Select(order =>
                 {
                     UnifiedOrderLine[] lines =

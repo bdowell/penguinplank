@@ -165,7 +165,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - _Requirements: 2.6_
 
 - [ ] 8. Web layer API client
-  - [~] 8.1 Extend IFaireOrderApiClient interface
+  - [-] 8.1 Extend IFaireOrderApiClient interface
     - Add `GetRemovalInfoAsync` method
     - Add `RemoveOrderAsync` method with exclude parameter
     - Add `ExcludeOrderAsync` method with reason

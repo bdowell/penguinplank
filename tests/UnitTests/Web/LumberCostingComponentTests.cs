@@ -1,4 +1,4 @@
-using Bunit;
+﻿using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using PenguinPlank.Contracts.Administration;
 using PenguinPlank.Contracts.Catalog;
@@ -555,6 +555,16 @@ public sealed partial class LumberCostingComponentTests : IDisposable
         public Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync()
         {
             throw new NotImplementedException();
+        }
+
+        public Task<ApiResult> ExcludeOrderAsync(Guid orderId, string etag, string? reason, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<ApiResult> RestoreOrderAsync(Guid orderId, string etag, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
         }
     }
 

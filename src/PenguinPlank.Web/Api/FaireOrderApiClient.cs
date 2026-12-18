@@ -24,6 +24,12 @@ public interface IFaireOrderApiClient
 
     /// <summary>Gets the current Faire order synchronization status.</summary>
     Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync();
+
+    /// <summary>Excludes an order from production planning.</summary>
+    Task<ApiResult> ExcludeOrderAsync(Guid orderId, string etag, string? reason, CancellationToken cancellationToken);
+
+    /// <summary>Restores an excluded order back to production planning.</summary>
+    Task<ApiResult> RestoreOrderAsync(Guid orderId, string etag, CancellationToken cancellationToken);
 }
 /// <summary>Same-origin Faire order catalog client.</summary>
 public sealed class FaireOrderApiClient(ApiRequestSender sender) : IFaireOrderApiClient
@@ -63,4 +69,14 @@ public sealed class FaireOrderApiClient(ApiRequestSender sender) : IFaireOrderAp
     /// <inheritdoc />
     public Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync() =>
         sender.GetAsync<FaireOrderSyncStatusResponse>("api/v1/faire-orders/sync-status", CancellationToken.None);
+
+    /// <inheritdoc />
+    public Task<ApiResult> ExcludeOrderAsync(Guid orderId, string etag, string? reason, CancellationToken cancellationToken) =>
+        sender.SendAsync(HttpMethod.Post, $"api/v1/faire-orders/{orderId:D}/exclude",
+            new ExcludeOrderRequest(reason), etag, null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiResult> RestoreOrderAsync(Guid orderId, string etag, CancellationToken cancellationToken) =>
+        sender.SendCommandAsync(HttpMethod.Post, $"api/v1/faire-orders/{orderId:D}/restore",
+            etag, null, cancellationToken);
 }

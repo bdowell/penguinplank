@@ -1,4 +1,4 @@
-using AngleSharp.Dom;
+﻿using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -80,7 +80,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
         Assert.Equal("Faire orders due this week", page.Find("#stat-orders .dash-stat-label").TextContent);
         Assert.Equal("1 order", page.Find("#stat-orders .dash-stat-value").TextContent);
-        Assert.Equal("Ship by Feb 23–Mar 1", page.Find("#stat-orders .dash-stat-note").TextContent);
+        Assert.Equal("Ship by Feb 23â€“Mar 1", page.Find("#stat-orders .dash-stat-note").TextContent);
         Assert.Equal("order-planning?channel=Faire&shipFrom=2026-02-23&shipTo=2026-03-01", page.Find("#stat-orders").GetAttribute("href"));
         Assert.Equal("6 units", page.Find("#stat-units .dash-stat-value").TextContent);
         Assert.Equal("4 units", page.Find("#stat-ready .dash-stat-value").TextContent);
@@ -89,7 +89,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
 
         IReadOnlyList<IElement> deadlines = page.FindAll("#dash-deadlines li");
         Assert.Equal(2, deadlines.Count);
-        Assert.Contains("Cedar & Pine · Faire order FA-9", deadlines[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Cedar & Pine Â· Faire order FA-9", deadlines[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("Overdue", deadlines[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("6 units in production", deadlines[0].TextContent, StringComparison.Ordinal);
         Assert.Equal($"order-planning/faire/{s_orderId:D}", deadlines[0].QuerySelector("a")!.GetAttribute("href"));
@@ -365,8 +365,8 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         page.Find("#queue-grouped").Change(true);
 
         Assert.Equal(
-            ["Plank · Cut · 4 units", "Plank · Dry · 2 units"],
-            page.FindAll("tr.queue-group button").Select(button => button.TextContent.Replace("▾", string.Empty, StringComparison.Ordinal).Trim()));
+            ["Plank Â· Cut Â· 4 units", "Plank Â· Dry Â· 2 units"],
+            page.FindAll("tr.queue-group button").Select(button => button.TextContent.Replace("â–¾", string.Empty, StringComparison.Ordinal).Trim()));
         page.FindAll("tr.queue-group button")[0].Click();
         Assert.Equal($"queue-{s_waitingLineId:N}", Assert.Single(page.FindAll("#production-queue tr.queue-row")).Id);
         Assert.NotNull(page.Find($"#queue-{s_waitingLineId:N} .queue-action"));
@@ -414,7 +414,7 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         IElement panel = page.Find("#production-details");
         Assert.Equal("Plank Board", panel.QuerySelector("h2")!.TextContent);
         Assert.Equal($"order-planning/faire/{s_orderId:D}", page.Find("#details-order a").GetAttribute("href"));
-        Assert.Equal(["Cut · this line", "Dry"], page.FindAll("#details-stages li span.me-auto").Select(item => item.TextContent.Trim()));
+        Assert.Equal(["Cut Â· this line", "Dry"], page.FindAll("#details-stages li span.me-auto").Select(item => item.TextContent.Trim()));
         Assert.Contains("FA-9", page.Find($"#queue-{s_readyLineId:N}").TextContent, StringComparison.Ordinal);
         Assert.Contains(page.FindAll("#production-details button"), b => b.TextContent.Contains("Correct stage", StringComparison.Ordinal));
         page.Find("#production-details-close").Click();
@@ -913,6 +913,16 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
         public Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync()
         {
             throw new NotImplementedException();
+        }
+
+        public Task<ApiResult> ExcludeOrderAsync(Guid orderId, string etag, string? reason, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<ApiResult> RestoreOrderAsync(Guid orderId, string etag, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
         }
     }
 

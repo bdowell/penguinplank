@@ -1,4 +1,4 @@
-using Microsoft.Data.SqlClient;
+﻿using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PenguinPlank.Application.Abstractions;
@@ -157,7 +157,7 @@ public sealed partial class EfFaireOrderCatalog(
     public Task<Result> SetShippedAsync(Guid orderId, bool shipped, string eTag, CancellationToken cancellationToken) =>
         UpdateOrderAsync(orderId, eTag, order => order.ShippedAtUtc = shipped ? order.ShippedAtUtc ?? clock.GetUtcNow() : null, cancellationToken);
 
-    private static string VariantLabel(string sku, string? name) => sku + (name == null ? "" : " — " + name);
+    private static string VariantLabel(string sku, string? name) => sku + (name == null ? "" : " â€” " + name);
 
     private async Task<Result> UpdateOrderAsync(Guid orderId, string eTag, Action<FaireOrder> change, CancellationToken cancellationToken)
     {
