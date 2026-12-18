@@ -82,6 +82,18 @@ public sealed class OrderImporter : IOrderImporter
 
             if (existingOrder is not null)
             {
+                // Check if order is excluded from planning
+                bool isExcluded = await _context.ExcludedOrders
+                    .AnyAsync(e => e.FaireOrderId == existingOrder.Id, cancellationToken);
+
+                if (isExcluded)
+                {
+                    // Order is excluded: skip import silently
+                    await transaction.CommitAsync(cancellationToken);
+                    return Result.Failure<ImportOrderResult>(ErrorCode.ImportFileRejected,
+                        $"Order {order.OrderNumber} is excluded from planning and will not be re-imported.");
+                }
+
                 // Duplicate detected: return existing order without error (Requirement 7.3)
                 int existingLineCount = await _context.FaireOrderLines
                     .Where(l => l.FaireOrderId == existingOrder.Id)
