@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Application.Abstractions;
+using PenguinPlank.Application.Abstractions.Auditing;
 using PenguinPlank.Application.Wholesale;
 using PenguinPlank.Domain.Catalog;
 using PenguinPlank.Domain.Common;
 using PenguinPlank.Domain.Costing;
+using PenguinPlank.Domain.Production;
 using PenguinPlank.Domain.Wholesale;
+using PenguinPlank.Infrastructure.IdentityAdministration;
 using PenguinPlank.Infrastructure.Persistence;
 using PenguinPlank.Infrastructure.Persistence.Concurrency;
 using PenguinPlank.Infrastructure.Wholesale;
@@ -103,7 +106,10 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
     }
 
     private static EfFaireOrderCatalog Catalog(PenguinPlankDbContext context) =>
-        new(context, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(context));
+        Catalog(context, new TestActorContextAccessor());
+
+    private static EfFaireOrderCatalog Catalog(PenguinPlankDbContext context, IActorContextAccessor actorContext) =>
+        new(context, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(context), actorContext, Microsoft.Extensions.Logging.Abstractions.NullLogger<EfFaireOrderCatalog>.Instance);
 
     private async Task<Guid> AddVariantAsync()
     {
@@ -174,7 +180,7 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
         }
 
         await using PenguinPlankDbContext writeContext = fixture.CreateContext();
-        var catalog = new EfFaireOrderCatalog(writeContext, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(writeContext));
+        EfFaireOrderCatalog catalog = Catalog(writeContext);
         FaireOrderView order = (await catalog.ListAsync(CancellationToken.None)).Single(item => item.Id == orderId);
         string originalVersion = Assert.Single(order.Lines).ETag;
         Result first = await catalog.MapLineAsync(lineId, variantId, originalVersion, CancellationToken.None);
@@ -231,7 +237,7 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
         }
 
         await using PenguinPlankDbContext readContext = fixture.CreateContext();
-        var catalog = new EfFaireOrderCatalog(readContext, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(readContext));
+        EfFaireOrderCatalog catalog = Catalog(readContext);
         FaireOrderView order = (await catalog.ListAsync(CancellationToken.None)).Single(item => item.Id == orderId);
 
         Assert.Equal(
@@ -264,7 +270,7 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
         }
 
         await using PenguinPlankDbContext writeContext = fixture.CreateContext();
-        var catalog = new EfFaireOrderCatalog(writeContext, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(writeContext));
+        EfFaireOrderCatalog catalog = Catalog(writeContext);
         FaireOrderView order = (await catalog.ListAsync(CancellationToken.None)).Single(item => item.Id == orderId);
         FaireOrderLineView line = Assert.Single(order.Lines);
 
@@ -277,7 +283,7 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
 
         await using (PenguinPlankDbContext readContext = fixture.CreateContext())
         {
-            var reader = new EfFaireOrderCatalog(readContext, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(readContext));
+            EfFaireOrderCatalog reader = Catalog(readContext);
             FaireOrderView linked = (await reader.ListAsync(CancellationToken.None)).Single(item => item.Id == orderId);
             Assert.Equal("#1042", linked.ShopifyOrderReference);
             Assert.Null(linked.ShippedAtUtc);
@@ -299,7 +305,7 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
     {
         string number = "R" + Guid.NewGuid().ToString("N")[..10];
         await using PenguinPlankDbContext context = fixture.CreateContext();
-        var catalog = new EfFaireOrderCatalog(context, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(context));
+        EfFaireOrderCatalog catalog = Catalog(context);
 
         // A new slip stores the retailer it names.
         Result<FaireImportOutcome> first = await catalog.ImportAsync(Slip(number, "Cedar & Pine"), false, CancellationToken.None);
@@ -328,7 +334,7 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
     {
         string number = "N" + Guid.NewGuid().ToString("N")[..10];
         await using PenguinPlankDbContext context = fixture.CreateContext();
-        var catalog = new EfFaireOrderCatalog(context, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(context));
+        EfFaireOrderCatalog catalog = Catalog(context);
         Result<FaireImportOutcome> first = await catalog.ImportAsync(Slip(number, retailer: null), false, CancellationToken.None);
         FaireOrderView order = (await catalog.ListAsync(CancellationToken.None)).Single(item => item.Id == first.Value.OrderId);
         Assert.Null(order.RetailerName);
@@ -356,7 +362,7 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
         }
 
         await using PenguinPlankDbContext readContext = fixture.CreateContext();
-        var catalog = new EfFaireOrderCatalog(readContext, new GuidIdentifierGenerator(), TimeProvider.System, new EfConcurrentUpdateExecutor(readContext));
+        EfFaireOrderCatalog catalog = Catalog(readContext);
         IReadOnlyList<OrderDeadlineView> deadlines = await catalog.ListOpenDeadlinesAsync(CancellationToken.None);
 
         OrderDeadlineView listed = Assert.Single(deadlines, item => item.OrderId == open);
@@ -405,4 +411,475 @@ public sealed class EfFaireOrderCatalogTests(SqlServerDatabaseFixture fixture) :
         OrderDate = new DateOnly(2026, 12, 2),
         ShipDate = new DateOnly(2026, 12, 10),
     };
+
+    [Fact]
+    public async Task GetRemovalInfoAsync_OrderNotFound_ReturnsNotFoundAsync()
+    {
+        await using PenguinPlankDbContext context = fixture.CreateContext();
+        EfFaireOrderCatalog catalog = Catalog(context);
+
+        Result<OrderRemovalInfo> result = await catalog.GetRemovalInfoAsync(Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorCode.NotFound, result.Error.Code);
+    }
+
+    [Fact]
+    public async Task GetRemovalInfoAsync_CleanOrder_CanBeRemovedAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        Guid productId = Guid.NewGuid();
+        Guid variant1Id = Guid.NewGuid();
+        Guid variant2Id = Guid.NewGuid();
+        string sku1 = "SKU-" + Guid.NewGuid().ToString("N")[..8];
+        string sku2 = "SKU-" + Guid.NewGuid().ToString("N")[..8];
+        string orderNumber = "F-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.Products.Add(new Product { Id = productId, Name = "Board", PublicationState = PublicationState.Draft, ActiveFlag = true });
+            context.ProductVariants.Add(new ProductVariant { Id = variant1Id, ProductId = productId, Sku = sku1, Name = "Small", TrackingMode = TrackingMode.Quantity, UnitOfMeasure = "each", ActiveFlag = true });
+            context.ProductVariants.Add(new ProductVariant { Id = variant2Id, ProductId = productId, Sku = sku2, Name = "Large", TrackingMode = TrackingMode.Quantity, UnitOfMeasure = "each", ActiveFlag = true });
+            context.FaireOrders.Add(new FaireOrder { Id = orderId, Source = OrderSource.Faire, OrderNumber = orderNumber, OrderDate = new DateOnly(2026, 12, 2), ShipDate = new DateOnly(2026, 12, 10) });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = orderId, Position = 0, Description = "Small Board", Quantity = 3, VariantId = variant1Id });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = orderId, Position = 1, Description = "Large Board", Quantity = 2, VariantId = variant2Id });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext readContext = fixture.CreateContext())
+        {
+            EfFaireOrderCatalog catalog = Catalog(readContext);
+            Result<OrderRemovalInfo> result = await catalog.GetRemovalInfoAsync(orderId, CancellationToken.None);
+
+            Assert.True(result.IsSuccess);
+            OrderRemovalInfo info = result.Value;
+            Assert.True(info.CanRemove);
+            Assert.False(info.HasWorkshopHistory);
+            Assert.False(info.HasFulfillmentHistory);
+            Assert.False(info.IsExcluded);
+            Assert.Equal("Faire", info.Marketplace);
+            Assert.Equal(orderNumber, info.OrderNumber);
+            Assert.Equal(5, info.AffectedUnits);
+            Assert.Equal(2, info.AffectedVariants.Count);
+
+            VariantImpact small = Assert.Single(info.AffectedVariants, v => v.Sku == sku1);
+            Assert.Equal("Small", small.Name);
+            Assert.Equal(3, small.Units);
+
+            VariantImpact large = Assert.Single(info.AffectedVariants, v => v.Sku == sku2);
+            Assert.Equal("Large", large.Name);
+            Assert.Equal(2, large.Units);
+        }
+    }
+
+    [Fact]
+    public async Task GetRemovalInfoAsync_OrderWithProductionBatch_CannotBeRemovedAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        Guid variantId = Guid.NewGuid();
+        Guid productId = Guid.NewGuid();
+        Guid workflowId = Guid.NewGuid();
+        string sku = "SKU-" + Guid.NewGuid().ToString("N")[..8];
+        string orderNumber = "F-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.Products.Add(new Product { Id = productId, Name = "Board", PublicationState = PublicationState.Draft, ActiveFlag = true });
+            context.ProductVariants.Add(new ProductVariant { Id = variantId, ProductId = productId, Sku = sku, TrackingMode = TrackingMode.Quantity, UnitOfMeasure = "each", ActiveFlag = true });
+            context.FaireOrders.Add(new FaireOrder { Id = orderId, Source = OrderSource.Faire, OrderNumber = orderNumber, OrderDate = new DateOnly(2026, 12, 2), ShipDate = new DateOnly(2026, 12, 10) });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = orderId, Position = 0, Description = "Board", Quantity = 3, VariantId = variantId });
+            context.Set<ProductionWorkflow>().Add(new ProductionWorkflow { Id = workflowId, Name = "Standard", ActiveFlag = true });
+            context.Set<ProductionBatch>().Add(new ProductionBatch
+            {
+                Id = Guid.NewGuid(),
+                ProductionWorkflowId = workflowId,
+                VariantId = variantId,
+                PlannedQuantity = 3,
+                Priority = 1,
+                SourceOrderId = orderId,
+                SourceOrderChannel = "Faire",
+                SourceOrderNumber = orderNumber
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext readContext = fixture.CreateContext())
+        {
+            EfFaireOrderCatalog catalog = Catalog(readContext);
+            Result<OrderRemovalInfo> result = await catalog.GetRemovalInfoAsync(orderId, CancellationToken.None);
+
+            Assert.True(result.IsSuccess);
+            OrderRemovalInfo info = result.Value;
+            Assert.False(info.CanRemove);
+            Assert.True(info.HasWorkshopHistory);
+            Assert.False(info.HasFulfillmentHistory);
+            Assert.False(info.IsExcluded);
+        }
+    }
+
+    [Fact]
+    public async Task GetRemovalInfoAsync_ShippedOrder_CannotBeRemovedAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        string orderNumber = "E-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.FaireOrders.Add(new FaireOrder
+            {
+                Id = orderId,
+                Source = OrderSource.Etsy,
+                OrderNumber = orderNumber,
+                OrderDate = new DateOnly(2026, 12, 2),
+                ShipDate = new DateOnly(2026, 12, 10),
+                ShippedAtUtc = DateTimeOffset.UtcNow
+            });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = orderId, Position = 0, Description = "Item", Quantity = 1 });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext readContext = fixture.CreateContext())
+        {
+            EfFaireOrderCatalog catalog = Catalog(readContext);
+            Result<OrderRemovalInfo> result = await catalog.GetRemovalInfoAsync(orderId, CancellationToken.None);
+
+            Assert.True(result.IsSuccess);
+            OrderRemovalInfo info = result.Value;
+            Assert.False(info.CanRemove);
+            Assert.False(info.HasWorkshopHistory);
+            Assert.True(info.HasFulfillmentHistory);
+            Assert.Equal("Etsy", info.Marketplace);
+        }
+    }
+
+    [Fact]
+    public async Task GetRemovalInfoAsync_OrderWithShopifyLink_CannotBeRemovedAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        string orderNumber = "F-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.FaireOrders.Add(new FaireOrder
+            {
+                Id = orderId,
+                Source = OrderSource.Faire,
+                OrderNumber = orderNumber,
+                OrderDate = new DateOnly(2026, 12, 2),
+                ShipDate = new DateOnly(2026, 12, 10),
+                ShopifyOrderReference = "#1042"
+            });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = orderId, Position = 0, Description = "Item", Quantity = 2 });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext readContext = fixture.CreateContext())
+        {
+            EfFaireOrderCatalog catalog = Catalog(readContext);
+            Result<OrderRemovalInfo> result = await catalog.GetRemovalInfoAsync(orderId, CancellationToken.None);
+
+            Assert.True(result.IsSuccess);
+            OrderRemovalInfo info = result.Value;
+            Assert.False(info.CanRemove);
+            Assert.False(info.HasWorkshopHistory);
+            Assert.True(info.HasFulfillmentHistory);
+        }
+    }
+
+    [Fact]
+    public async Task GetRemovalInfoAsync_ExcludedOrder_IsMarkedExcludedAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        Guid userId = Guid.NewGuid();
+        string orderNumber = "W-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            // Add a minimal user for FK constraint
+            context.Users.Add(new AppUser { Id = userId, UserName = "test", Email = "test@example.com" });
+            
+            context.FaireOrders.Add(new FaireOrder
+            {
+                Id = orderId,
+                Source = OrderSource.Willaphant,
+                OrderNumber = orderNumber,
+                OrderDate = new DateOnly(2026, 12, 2),
+                ShipDate = new DateOnly(2026, 12, 10)
+            });
+            context.FaireOrderLines.Add(new FaireOrderLine { Id = Guid.NewGuid(), FaireOrderId = orderId, Position = 0, Description = "Item", Quantity = 1 });
+            context.Set<ExcludedOrder>().Add(new ExcludedOrder
+            {
+                Id = Guid.NewGuid(),
+                FaireOrderId = orderId,
+                ExcludedAtUtc = DateTimeOffset.UtcNow,
+                ExcludedByUserId = userId,
+                Reason = "Cancelled by customer"
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext readContext = fixture.CreateContext())
+        {
+            EfFaireOrderCatalog catalog = Catalog(readContext);
+            Result<OrderRemovalInfo> result = await catalog.GetRemovalInfoAsync(orderId, CancellationToken.None);
+
+            Assert.True(result.IsSuccess);
+            OrderRemovalInfo info = result.Value;
+            Assert.True(info.IsExcluded);
+            Assert.Equal("Willaphant", info.Marketplace);
+            Assert.Equal(orderNumber, info.OrderNumber);
+        }
+    }
+
+    [Fact]
+    public async Task ExcludeOrderAsync_ValidOrder_CreatesExclusionRecordAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        Guid userId = Guid.NewGuid();
+        string orderNumber = "F-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string etag;
+
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.Users.Add(new AppUser { Id = userId, UserName = "test", Email = "test@example.com" });
+            context.FaireOrders.Add(new FaireOrder
+            {
+                Id = orderId,
+                Source = OrderSource.Faire,
+                OrderNumber = orderNumber,
+                OrderDate = new DateOnly(2026, 12, 2),
+                ShipDate = new DateOnly(2026, 12, 10)
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext writeContext = fixture.CreateContext())
+        {
+            FaireOrder order = await writeContext.FaireOrders.SingleAsync(o => o.Id == orderId);
+            etag = ETag.Encode(order.RowVersion);
+
+            var actorContext = new TestActorContextAccessor();
+            actorContext.SetCurrent(new ActorContext(userId, Role.Owner));
+            EfFaireOrderCatalog catalog = Catalog(writeContext, actorContext);
+
+            Result<Guid> result = await catalog.ExcludeOrderAsync(orderId, etag, "Duplicate order", CancellationToken.None);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(orderId, result.Value);
+        }
+
+        await using (PenguinPlankDbContext readContext = fixture.CreateContext())
+        {
+            ExcludedOrder? excluded = await readContext.Set<ExcludedOrder>().SingleOrDefaultAsync(e => e.FaireOrderId == orderId);
+            Assert.NotNull(excluded);
+            Assert.Equal(orderId, excluded.FaireOrderId);
+            Assert.Equal(userId, excluded.ExcludedByUserId);
+            Assert.Equal("Duplicate order", excluded.Reason);
+        }
+    }
+
+    [Fact]
+    public async Task ExcludeOrderAsync_OrderNotFound_ReturnsNotFoundAsync()
+    {
+        Guid userId = Guid.NewGuid();
+        Guid nonExistentOrderId = Guid.NewGuid();
+
+        await using PenguinPlankDbContext context = fixture.CreateContext();
+        context.Users.Add(new AppUser { Id = userId, UserName = "test", Email = "test@example.com" });
+        await context.SaveChangesAsync();
+
+        var actorContext = new TestActorContextAccessor();
+        actorContext.SetCurrent(new ActorContext(userId, Role.Owner));
+        EfFaireOrderCatalog catalog = Catalog(context, actorContext);
+
+        Result<Guid> result = await catalog.ExcludeOrderAsync(nonExistentOrderId, ETag.Encode([1, 2, 3, 4, 5, 6, 7, 8]), null, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorCode.NotFound, result.Error.Code);
+        Assert.Contains("no longer exists", result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExcludeOrderAsync_AlreadyExcluded_ReturnsValidationErrorAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        Guid userId = Guid.NewGuid();
+        string orderNumber = "F-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string etag;
+
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.Users.Add(new AppUser { Id = userId, UserName = "test", Email = "test@example.com" });
+            context.FaireOrders.Add(new FaireOrder
+            {
+                Id = orderId,
+                Source = OrderSource.Faire,
+                OrderNumber = orderNumber,
+                OrderDate = new DateOnly(2026, 12, 2),
+                ShipDate = new DateOnly(2026, 12, 10)
+            });
+            context.Set<ExcludedOrder>().Add(new ExcludedOrder
+            {
+                Id = Guid.NewGuid(),
+                FaireOrderId = orderId,
+                ExcludedAtUtc = DateTimeOffset.UtcNow,
+                ExcludedByUserId = userId,
+                Reason = "Already excluded"
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext writeContext = fixture.CreateContext())
+        {
+            FaireOrder order = await writeContext.FaireOrders.SingleAsync(o => o.Id == orderId);
+            etag = ETag.Encode(order.RowVersion);
+
+            var actorContext = new TestActorContextAccessor();
+            actorContext.SetCurrent(new ActorContext(userId, Role.Owner));
+            EfFaireOrderCatalog catalog = Catalog(writeContext, actorContext);
+
+            Result<Guid> result = await catalog.ExcludeOrderAsync(orderId, etag, "Try again", CancellationToken.None);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(ErrorCode.Validation, result.Error.Code);
+            Assert.Contains("already excluded", result.Error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task ExcludeOrderAsync_StaleETag_ReturnsStaleVersionErrorAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        Guid userId = Guid.NewGuid();
+        string orderNumber = "F-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string staleEtag;
+
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.Users.Add(new AppUser { Id = userId, UserName = "test", Email = "test@example.com" });
+            var order = new FaireOrder
+            {
+                Id = orderId,
+                Source = OrderSource.Faire,
+                OrderNumber = orderNumber,
+                OrderDate = new DateOnly(2026, 12, 2),
+                ShipDate = new DateOnly(2026, 12, 10)
+            };
+            context.FaireOrders.Add(order);
+            await context.SaveChangesAsync();
+            staleEtag = ETag.Encode(order.RowVersion);
+        }
+
+        await using (PenguinPlankDbContext updateContext = fixture.CreateContext())
+        {
+            FaireOrder order = await updateContext.FaireOrders.SingleAsync(o => o.Id == orderId);
+            order.RetailerName = "Updated Retailer";
+            await updateContext.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext writeContext = fixture.CreateContext())
+        {
+            var actorContext = new TestActorContextAccessor();
+            actorContext.SetCurrent(new ActorContext(userId, Role.Owner));
+            EfFaireOrderCatalog catalog = Catalog(writeContext, actorContext);
+
+            Result<Guid> result = await catalog.ExcludeOrderAsync(orderId, staleEtag, "Should fail", CancellationToken.None);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(ErrorCode.StaleVersion, result.Error.Code);
+        }
+    }
+
+    [Fact]
+    public async Task ExcludeOrderAsync_NoActor_ReturnsForbiddenAsync()
+    {
+        Guid orderId = Guid.NewGuid();
+        string orderNumber = "F-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string etag;
+
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.FaireOrders.Add(new FaireOrder
+            {
+                Id = orderId,
+                Source = OrderSource.Faire,
+                OrderNumber = orderNumber,
+                OrderDate = new DateOnly(2026, 12, 2),
+                ShipDate = new DateOnly(2026, 12, 10)
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext writeContext = fixture.CreateContext())
+        {
+            FaireOrder order = await writeContext.FaireOrders.SingleAsync(o => o.Id == orderId);
+            etag = ETag.Encode(order.RowVersion);
+
+            var actorContext = new TestActorContextAccessor(); // No actor set
+            EfFaireOrderCatalog catalog = Catalog(writeContext, actorContext);
+
+            Result<Guid> result = await catalog.ExcludeOrderAsync(orderId, etag, null, CancellationToken.None);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(ErrorCode.Forbidden, result.Error.Code);
+        }
+    }
+
+    [Fact]
+    public async Task ListAsync_ExcludedAndNonExcludedOrders_IsExcludedIsPopulatedCorrectlyAsync()
+    {
+        Guid excludedOrderId = Guid.NewGuid();
+        Guid normalOrderId = Guid.NewGuid();
+        Guid userId = Guid.NewGuid();
+        string excludedOrderNumber = "E-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string normalOrderNumber = "N-" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        await using (PenguinPlankDbContext context = fixture.CreateContext())
+        {
+            context.Users.Add(new AppUser { Id = userId, UserName = "test", Email = "test@example.com" });
+            context.FaireOrders.Add(new FaireOrder
+            {
+                Id = excludedOrderId,
+                Source = OrderSource.Faire,
+                OrderNumber = excludedOrderNumber,
+                OrderDate = new DateOnly(2026, 12, 2),
+                ShipDate = new DateOnly(2026, 12, 10)
+            });
+            context.FaireOrders.Add(new FaireOrder
+            {
+                Id = normalOrderId,
+                Source = OrderSource.Faire,
+                OrderNumber = normalOrderNumber,
+                OrderDate = new DateOnly(2026, 12, 3),
+                ShipDate = new DateOnly(2026, 12, 11)
+            });
+            context.Set<ExcludedOrder>().Add(new ExcludedOrder
+            {
+                Id = Guid.NewGuid(),
+                FaireOrderId = excludedOrderId,
+                ExcludedAtUtc = DateTimeOffset.UtcNow,
+                ExcludedByUserId = userId,
+                Reason = "Test exclusion"
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (PenguinPlankDbContext readContext = fixture.CreateContext())
+        {
+            EfFaireOrderCatalog catalog = Catalog(readContext);
+            IReadOnlyList<FaireOrderView> orders = await catalog.ListAsync(CancellationToken.None);
+
+            FaireOrderView excludedOrder = Assert.Single(orders, o => o.Id == excludedOrderId);
+            FaireOrderView normalOrder = Assert.Single(orders, o => o.Id == normalOrderId);
+
+            Assert.True(excludedOrder.IsExcluded);
+            Assert.False(normalOrder.IsExcluded);
+        }
+    }
+
+    private sealed class TestActorContextAccessor : IActorContextAccessor
+    {
+        public ActorContext? Current { get; private set; }
+
+        public void SetCurrent(ActorContext actor)
+        {
+            ArgumentNullException.ThrowIfNull(actor);
+            Current = actor;
+        }
+    }
 }

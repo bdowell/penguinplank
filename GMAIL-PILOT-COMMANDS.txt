@@ -1,0 +1,161 @@
+﻿# WILLAPHANT PILOT - GMAIL QUICK COMMANDS
+
+**Gmail Account**: bret.dowell@gmail.com  
+**Generated**: 2026-12-18 06:43:34
+
+---
+
+## STEP 1: Get Gmail App Password
+
+1. Go to: https://myaccount.google.com/apppasswords
+2. Select: Mail → Windows Computer
+3. Copy the 16-character password
+4. Keep it handy for Step 2
+
+---
+
+## STEP 2: Create Test Label & Move Email
+
+1. Open Gmail: https://mail.google.com
+2. Create label: "Willaphant-Test"
+3. Find ONE real Willaphant order notification
+4. Move it to "Willaphant-Test" label
+
+---
+
+## STEP 3: Configure Mailbox (PowerShell)
+
+\\\powershell
+# Navigate to repository root
+cd C:\Users\Bret\Documents\GitHub\penguinplank
+
+# Run configuration script
+cd scripts
+.\Set-WillaphantMailbox.ps1 `
+    -ImapServer "imap.gmail.com" `
+    -Port 993 `
+    -Username "bret.dowell@gmail.com" `
+    -Password "PASTE_YOUR_APP_PASSWORD_HERE" `
+    -Folder "Willaphant-Test"
+\\\
+
+**Replace** `PASTE_YOUR_APP_PASSWORD_HERE` with your actual App Password
+
+---
+
+## STEP 4: Start Development App
+
+\\\powershell
+# From repository root
+cd src\PenguinPlank.Api
+dotnet run --environment Development
+\\\
+
+Wait for: "Now listening on: http://localhost:5256"
+
+---
+
+## STEP 5: Run Pilot Tests
+
+Open browser: http://localhost:5256
+
+### Test 1: Manual Sync
+1. Navigate to Orders page
+2. Click "Sync Willaphant Orders"
+3. Wait for completion
+4. Check All Orders tab for new Willaphant order
+
+### Test 2: Deduplication
+1. Click "Sync Willaphant Orders" again
+2. Should show "No new messages" or "0 orders processed"
+3. Verify no duplicate order created
+
+### Test 3: Verify Data (SQL)
+
+\\\sql
+-- Open SQL Server Management Studio or Azure Data Studio
+-- Connect to: (localdb)\MSSQLLocalDB
+-- Database: PenguinPlank_Dev
+
+-- Check imported order
+SELECT Id, OrderNumber, OrderDate, ShipDate, RetailerName 
+FROM FaireOrders 
+WHERE Source = 2 
+ORDER BY CreatedAtUtc DESC;
+
+-- Check line items
+SELECT Position, Sku, Description, Quantity, UnitPrice, VariantId
+FROM FaireOrderLines 
+WHERE FaireOrderId = (SELECT TOP 1 Id FROM FaireOrders WHERE Source = 2 ORDER BY CreatedAtUtc DESC)
+ORDER BY Position;
+
+-- Check no duplicates after Test 2
+SELECT COUNT(*) AS OrderCount FROM FaireOrders WHERE Source = 2;
+-- Expected: 1
+\\\
+
+---
+
+## STEP 6 (Optional): Enable Polling
+
+\\\powershell
+# Stop the app (Ctrl+C in the terminal)
+
+# Edit appsettings.Development.json
+# Change: "OrderSyncIntervalMinutes": 0
+# To:     "OrderSyncIntervalMinutes": 15
+
+# Restart app
+dotnet run --environment Development
+
+# Wait 15+ minutes for first scheduled sync
+# Check Orders page for updated sync status
+\\\
+
+---
+
+## TROUBLESHOOTING
+
+### "Authentication failed"
+→ Make sure you're using App Password, not regular Gmail password  
+→ Recreate App Password: https://myaccount.google.com/apppasswords
+
+### "Folder not found"
+→ Verify label "Willaphant-Test" exists in Gmail  
+→ Check folder name matches exactly (case-sensitive)
+
+### "IMAP is disabled"
+→ Gmail Settings → Forwarding and POP/IMAP → Enable IMAP  
+→ Wait a few minutes after enabling
+
+---
+
+## QUICK VERIFICATION CHECKLIST
+
+After Test 1 & 2:
+- [ ] One order imported (not zero)
+- [ ] Order number matches email
+- [ ] Ship date matches email
+- [ ] All SKUs matched (or in review queue if unmatched)
+- [ ] Second sync didn't create duplicate
+- [ ] Planning demand increased by order quantity
+- [ ] No errors in app logs
+
+---
+
+## PRODUCTION READINESS
+
+After successful pilot:
+1. Decide production folder: "Willaphant" label or "INBOX"
+2. Re-run Set-WillaphantMailbox.ps1 with production folder
+3. Set OrderSyncIntervalMinutes: 15 in production appsettings
+4. Merge PR #81
+5. Deploy to production
+6. Monitor first 24 hours
+
+---
+
+**PILOT EXECUTION TIME**: ~30 minutes  
+**DETAILED GUIDE**: WILLAPHANT-PILOT-QUICKSTART.md  
+**GMAIL SETUP**: WILLAPHANT-GMAIL-SETUP.md
+

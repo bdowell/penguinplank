@@ -36,7 +36,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Verify EF Core discovers the configuration
     - _Requirements: 3.1_
 
-- [ ] 3. Application layer interfaces and view models
+- [x] 3. Application layer interfaces and view models
   - [x] 3.1 Create OrderRemovalInfo view model
     - Create `OrderRemovalInfo` and `VariantImpact` records in `PenguinPlank.Application.Wholesale`
     - Define properties: CanRemove, HasWorkshopHistory, HasFulfillmentHistory, IsExcluded, AffectedUnits, AffectedVariants, Marketplace, OrderNumber
@@ -49,13 +49,13 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Add `RestoreOrderAsync` method signature
     - _Requirements: 2.1, 2.5, 2.6, 2.7, 3.3_
   
-  - [~] 3.3 Add IsExcluded to FaireOrderResponse
+  - [x] 3.3 Add IsExcluded to FaireOrderResponse
     - Extend `FaireOrderResponse` record with `bool IsExcluded = false` property
     - This simplifies filtering excluded orders in UI queries
     - _Requirements: 2.6, 3.2_
 
-- [ ] 4. Infrastructure repository implementation
-  - [~] 4.1 Implement GetRemovalInfoAsync
+- [x] 4. Infrastructure repository implementation
+  - [x] 4.1 Implement GetRemovalInfoAsync
     - Query order with lines by orderId
     - Check ProductionPlans for FaireOrderId
     - Check ProductionBatches for FaireOrderId
@@ -66,7 +66,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Return OrderRemovalInfo with all eligibility flags and impact data
     - _Requirements: 2.2, 2.3, 2.4, 5.3_
   
-  - [~] 4.2 Implement RemoveOrderAsync
+  - [x] 4.2 Implement RemoveOrderAsync
     - Begin database transaction
     - Load order by orderId
     - Verify ETag matches for concurrency control
@@ -81,7 +81,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - On exception, rollback transaction and return failure
     - _Requirements: 2.1, 2.2, 2.5, 4.1, 4.2, 4.3_
   
-  - [~] 4.3 Implement ExcludeOrderAsync
+  - [x] 4.3 Implement ExcludeOrderAsync
     - Load order by orderId
     - Verify ETag matches
     - Check if order is already excluded
@@ -91,7 +91,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Log structured exclusion event
     - _Requirements: 2.6, 4.2_
   
-  - [~] 4.4 Implement RestoreOrderAsync
+  - [x] 4.4 Implement RestoreOrderAsync
     - Load order by orderId
     - Verify ETag matches
     - Find ExcludedOrder by FaireOrderId
@@ -101,7 +101,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Log structured restoration event
     - _Requirements: 2.7, 4.2_
   
-  - [~] 4.5 Update ListAsync to include IsExcluded
+  - [x] 4.5 Update ListAsync to include IsExcluded
     - Modify the query to check ExcludedOrders table
     - Set IsExcluded = true for orders with matching exclusion
     - Return updated FaireOrderResponse records

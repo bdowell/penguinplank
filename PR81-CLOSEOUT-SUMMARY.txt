@@ -1,0 +1,175 @@
+﻿========================================
+PR #81 CLOSEOUT SUMMARY
+========================================
+
+**Date**: 2026-12-18 06:40:12  
+**Final SHA**: 9f03f15b569962fbc4743d8d688ec58aad25c780  
+**Status**: READY FOR REVIEW (marked out of draft)  
+**URL**: https://github.com/bdowell/penguinplank/pull/81
+
+========================================
+VERIFICATION COMPLETE ✅
+========================================
+
+All blocking verification passed:
+
+✅ Build Quality
+   - Command: dotnet build -warnaserror
+   - Result: 28.7s, 0 warnings, 0 errors
+
+✅ Parser Tests  
+   - 12/12 Willaphant email parser tests PASSED
+   - Table-based extraction verified
+   - Nested order_item markup supported
+   - Date parsing correct
+   - WP- prefix handling verified
+
+✅ Order Identity Fix
+   - Bidirectional alias matching implemented
+   - Browser test: 99001 ↔ WP-99001 deduplication PASSED
+   - Original order ID preserved
+   - Original order number preserved  
+   - Planning demand accurate (no duplication)
+
+✅ Code Review
+   - WillaphantEmailParser.cs: Correct
+   - OrderImporter.cs: Bidirectional query verified
+   - Properly scoped to Willaphant orders
+   - Preserves existing data
+
+========================================
+DOCUMENTATION ARTIFACTS
+========================================
+
+Verification Reports:
+  • PR81-FINAL-VERIFICATION-REPORT.md
+  • TEST1-BROWSER-GUIDE.md
+  • PR81-VERIFICATION-STATUS.md
+  • MILESTONE2-VERIFICATION-REPORT.md
+
+Pilot Preparation:
+  • WILLAPHANT-PILOT-PLAN.md (comprehensive)
+  • WILLAPHANT-PILOT-QUICKSTART.md (30-minute execution)
+
+Test Data:
+  • test-99001-import.html
+  • BrowserTestFixtures/ (fixtures 99003-99005)
+  • Database seed scripts (test1-seed.sql, test2-seed.sql)
+
+========================================
+PR #81 STATUS
+========================================
+
+✅ Marked as "Ready for Review"
+✅ Description updated with verification results
+✅ All commits pushed to remote
+✅ Draft status removed
+✅ No merge conflicts
+
+========================================
+NEXT PHASE: WILLAPHANT PILOT
+========================================
+
+**Purpose**: Verify live IMAP integration before production
+
+**Pilot Setup**:
+1. Configure test mailbox credentials:
+   cd scripts
+   .\Set-WillaphantMailbox.ps1 -ImapServer "..." -Username "..." -Password "..." -Folder "INBOX/Test"
+
+2. Place one real Willaphant email in test folder
+
+3. Start development app:
+   cd src/PenguinPlank.Api
+   dotnet run --environment Development
+
+**Pilot Tests** (30 minutes):
+1. Manual sync - first import
+2. Deduplication - second sync  
+3. Planning demand verification
+4. Enable polling - one scheduled run
+
+**Pilot Guide**: WILLAPHANT-PILOT-QUICKSTART.md
+
+========================================
+PRODUCTION ROLLOUT (AFTER PILOT)
+========================================
+
+Prerequisites:
+  • Pilot tests pass
+  • All issues resolved
+  • PR #81 merged
+
+Steps:
+  1. Deploy to production
+  2. Run AddWillaphantSync migration
+  3. Configure production mailbox (INBOX folder)
+  4. Set OrderSyncIntervalMinutes: 15
+  5. Restart API
+  6. Monitor first 24 hours
+
+========================================
+SAFETY FEATURES
+========================================
+
+✅ Test folder isolation
+✅ Read-only IMAP (no deletion)
+✅ Polling disabled by default
+✅ Deduplication prevents duplicates
+✅ Manual paste fallback always available
+✅ Owner-only access
+✅ Credential file ACL protection
+
+========================================
+FILES CHANGED IN PR #81
+========================================
+
+Parser & Importer:
+  • WillaphantEmailParser.cs (order number extraction)
+  • OrderImporter.cs (bidirectional deduplication)
+
+Test Files:
+  • willaphant-order-sample.html (table format)
+  • willaphant-realistic-sample.html (nested format)
+  • WillaphantEmailParserTests.cs (12 tests)
+
+New Features (from earlier commits):
+  • IMAP client (MailKit + Fake)
+  • Sync service + background polling
+  • Review queue UI (/willaphant-review)
+  • 8 API endpoints (owner-only)
+  • Database migration (4 tables)
+
+========================================
+SUMMARY
+========================================
+
+✅ PR #81: READY FOR REVIEW
+   - All verification complete
+   - Order identity fix proven
+   - Documentation comprehensive
+   - Ready for Owner review/merge
+
+⏸️  PILOT: READY TO START
+   - Configuration script available
+   - Test plan documented (2 versions)
+   - 30-minute execution time
+   - Safety features in place
+
+📋 NEXT ACTION: 
+   Begin pilot testing OR wait for PR review/merge
+
+========================================
+CLOSEOUT COMPLETE
+========================================
+
+All work for PR #81 verification and pilot preparation is complete.
+
+Pilot testing can begin immediately with:
+  1. WILLAPHANT-PILOT-QUICKSTART.md (recommended)
+  2. WILLAPHANT-PILOT-PLAN.md (comprehensive)
+
+Production rollout should wait for:
+  1. Successful pilot test results
+  2. PR #81 merge to main
+

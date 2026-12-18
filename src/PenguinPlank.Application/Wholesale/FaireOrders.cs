@@ -38,7 +38,8 @@ public sealed record FaireOrderView(
     DateTimeOffset? ShippedAtUtc = null,
     string? RetailerName = null,
     bool RetailerNameSetManually = false,
-    string Source = "Faire");
+    string Source = "Faire",
+    bool IsExcluded = false);
 
 /// <summary>
 /// The deadline facts of one open customer order that every signed-in role may see: no prices, line text or links that

@@ -1,6 +1,8 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using PenguinPlank.Application.Abstractions;
+using PenguinPlank.Application.Abstractions.Auditing;
 using PenguinPlank.Application.Abstractions.Concurrency;
 using PenguinPlank.Application.Wholesale;
 using PenguinPlank.Domain.Catalog;
@@ -13,13 +15,24 @@ using UglyToad.PdfPig.Exceptions;
 namespace PenguinPlank.Infrastructure.Wholesale;
 
 /// <summary>Stores Faire and Etsy packing-slip orders without changing stock or Shopify.</summary>
-public sealed class EfFaireOrderCatalog(
-    PenguinPlankDbContext context, IIdentifierGenerator ids, TimeProvider clock, IConcurrentUpdateExecutor concurrency) : IFaireOrderCatalog
+public sealed partial class EfFaireOrderCatalog(
+    PenguinPlankDbContext context,
+    IIdentifierGenerator ids,
+    TimeProvider clock,
+    IConcurrentUpdateExecutor concurrency,
+    IActorContextAccessor actorContext,
+    ILogger<EfFaireOrderCatalog> logger) : IFaireOrderCatalog
 {
     public async Task<IReadOnlyList<FaireOrderView>> ListAsync(CancellationToken cancellationToken)
     {
-        List<FaireOrder> orders = await context.FaireOrders.AsNoTracking().OrderByDescending(order => order.OrderDate)
-            .ThenBy(order => order.OrderNumber).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var orders = await (
+            from o in context.FaireOrders.AsNoTracking()
+            from exclusion in context.ExcludedOrders
+                .Where(e => e.FaireOrderId == o.Id)
+                .DefaultIfEmpty()
+            orderby o.OrderDate descending, o.OrderNumber
+            select new { Order = o, IsExcluded = exclusion != null })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
         var lines = await (
             from line in context.FaireOrderLines.AsNoTracking()
             join variant in context.ProductVariants.AsNoTracking() on line.VariantId equals variant.Id into matches
@@ -34,8 +47,8 @@ public sealed class EfFaireOrderCatalog(
         (ILookup<Guid, string> variantWoods, ILookup<Guid, string> recipeWoods) = await LoadWoodsAsync(variantIds, cancellationToken).ConfigureAwait(false);
         Dictionary<string, (Guid Id, string Label)> bySku = await LoadVariantsBySkuAsync(
             [.. lines.Select(row => row.Line.Sku).Where(sku => !string.IsNullOrWhiteSpace(sku)).Select(sku => sku!.Trim())], cancellationToken).ConfigureAwait(false);
-        return [.. orders.Select(order => new FaireOrderView(order.Id, order.OrderNumber, order.OrderDate, order.ShipDate,
-            [.. lines.Where(row => row.Line.FaireOrderId == order.Id).Select(row =>
+        return [.. orders.Select(orderRow => new FaireOrderView(orderRow.Order.Id, orderRow.Order.OrderNumber, orderRow.Order.OrderDate, orderRow.Order.ShipDate,
+            [.. lines.Where(row => row.Line.FaireOrderId == orderRow.Order.Id).Select(row =>
             {
                 (Guid Id, string Label)? skuVariant = row.Line.Sku is { } sku && bySku.TryGetValue(sku.Trim(), out var found) ? found : null;
                 return new FaireOrderLineView(
@@ -50,12 +63,13 @@ public sealed class EfFaireOrderCatalog(
                     skuVariant?.Label,
                     row.Line.MatchVerifiedAtUtc is not null);
             })],
-            ETag.Encode(order.RowVersion),
-            order.ShopifyOrderReference,
-            order.ShippedAtUtc,
-            order.RetailerName,
-            order.RetailerNameSetManually,
-            order.Source.ToString()))];
+            ETag.Encode(orderRow.Order.RowVersion),
+            orderRow.Order.ShopifyOrderReference,
+            orderRow.Order.ShippedAtUtc,
+            orderRow.Order.RetailerName,
+            orderRow.Order.RetailerNameSetManually,
+            orderRow.Order.Source.ToString(),
+            orderRow.IsExcluded))];
     }
 
     /// <inheritdoc />
@@ -376,4 +390,334 @@ public sealed class EfFaireOrderCatalog(
             match.UpdatedAtUtc = now;
         }
     }
+
+    public async Task<Result<OrderRemovalInfo>> GetRemovalInfoAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        // 1. Query order with lines by orderId (include ProductVariants for SKU/name)
+        var orderData = await (
+            from o in context.FaireOrders.AsNoTracking()
+            where o.Id == orderId
+            select new
+            {
+                Order = o,
+                Lines = context.FaireOrderLines.AsNoTracking()
+                    .Where(line => line.FaireOrderId == orderId)
+                    .Select(line => new
+                    {
+                        line.VariantId,
+                        line.Quantity,
+                        Variant = context.ProductVariants.AsNoTracking()
+                            .Where(v => v.Id == line.VariantId)
+                            .Select(v => new { v.Id, v.Sku, v.Name })
+                            .FirstOrDefault()
+                    })
+                    .ToList()
+            })
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+        // 2. If not found, return ErrorCode.NotFound
+        if (orderData is null)
+        {
+            return Result.Failure<OrderRemovalInfo>(ErrorCode.NotFound, "The order does not exist.");
+        }
+
+        FaireOrder order = orderData.Order;
+
+        // 3 & 4. Check ProductionBatches for SourceOrderId (HasWorkshopHistory)
+        bool hasWorkshopHistory = await context.Set<Domain.Production.ProductionBatch>()
+            .AsNoTracking()
+            .AnyAsync(batch => batch.SourceOrderId == orderId, cancellationToken).ConfigureAwait(false);
+
+        // 5. Check ShippedAtUtc and ShopifyOrderReference (HasFulfillmentHistory)
+        bool hasFulfillmentHistory = order.ShippedAtUtc is not null || order.ShopifyOrderReference is not null;
+
+        // 6. Check ExcludedOrders for FaireOrderId (IsExcluded)
+        bool isExcluded = await context.Set<ExcludedOrder>()
+            .AsNoTracking()
+            .AnyAsync(excluded => excluded.FaireOrderId == orderId, cancellationToken).ConfigureAwait(false);
+
+        // 7. Calculate CanRemove = !HasWorkshopHistory && !HasFulfillmentHistory
+        bool canRemove = !hasWorkshopHistory && !hasFulfillmentHistory;
+
+        // 8. Calculate total units from order lines
+        int totalUnits = orderData.Lines.Sum(line => line.Quantity);
+
+        // 9. Build VariantImpact list by grouping lines by VariantId
+        var variantImpacts = orderData.Lines
+            .Where(line => line.VariantId.HasValue && line.Variant is not null)
+            .GroupBy(line => line.VariantId!.Value)
+            .Select(group =>
+            {
+                var firstVariant = group.First().Variant!;
+                return new VariantImpact(
+                    firstVariant.Id,
+                    firstVariant.Sku,
+                    firstVariant.Name ?? string.Empty,
+                    group.Sum(line => line.Quantity));
+            })
+            .OrderBy(impact => impact.Sku)
+            .ToList();
+
+        // 10. Map OrderSource enum to string ("Faire", "Etsy", "Willaphant")
+        string marketplace = order.Source.ToString();
+
+        // 11. Return OrderRemovalInfo with all data
+        return Result.Success(new OrderRemovalInfo(
+            canRemove,
+            hasWorkshopHistory,
+            hasFulfillmentHistory,
+            isExcluded,
+            marketplace,
+            order.OrderNumber,
+            totalUnits,
+            variantImpacts));
+    }
+
+    public async Task<Result<Guid>> RemoveOrderAsync(Guid orderId, string etag, bool excludeAfterRemoval, CancellationToken cancellationToken)
+    {
+        // 1. Verify ETag format
+        if (!ETag.TryParse(etag, out byte[] version) || version.Length != 8)
+        {
+            return Result.Failure<Guid>(ErrorCode.StaleVersion, "Reload the order before removing it.");
+        }
+
+        // Begin transaction for atomicity
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // 2. Load order by orderId with tracking
+            FaireOrder? order = await context.FaireOrders
+                .SingleOrDefaultAsync(item => item.Id == orderId, cancellationToken)
+                .ConfigureAwait(false);
+
+            // 3. If not found, return ErrorCode.NotFound
+            if (order is null)
+            {
+                return Result.Failure<Guid>(ErrorCode.NotFound, "The order no longer exists.");
+            }
+
+            // 4. Verify ETag matches
+            if (!ETag.Matches(version, order.RowVersion))
+            {
+                return Result.Failure<Guid>(ErrorCode.StaleVersion, "The order was modified by another user. Reload before removing it.");
+            }
+
+            // 5. Re-check removal eligibility (double-check for race conditions)
+            var historyChecks = new List<string>();
+
+            // Check ProductionBatches for SourceOrderId
+            bool hasProductionBatches = await context.Set<Domain.Production.ProductionBatch>()
+                .AsNoTracking()
+                .AnyAsync(batch => batch.SourceOrderId == orderId, cancellationToken)
+                .ConfigureAwait(false);
+            if (hasProductionBatches)
+            {
+                historyChecks.Add("production batches reference this order");
+            }
+
+            // Check ShippedAtUtc IS NOT NULL
+            if (order.ShippedAtUtc is not null)
+            {
+                historyChecks.Add("order has been marked as shipped");
+            }
+
+            // Check ShopifyOrderReference IS NOT NULL
+            if (order.ShopifyOrderReference is not null)
+            {
+                historyChecks.Add("order is linked to Shopify order " + order.ShopifyOrderReference);
+            }
+
+            // 6. If ANY history exists, return ErrorCode.Validation with detailed message
+            if (historyChecks.Count > 0)
+            {
+                string reasons = string.Join("; ", historyChecks);
+                return Result.Failure<Guid>(ErrorCode.Validation, $"Cannot remove order: {reasons}.");
+            }
+
+            DateTimeOffset now = clock.GetUtcNow();
+
+            // 7. If excludeAfterRemoval is true, create ExcludedOrder
+            if (excludeAfterRemoval)
+            {
+                // Get current user ID from actorContext
+                ActorContext? actor = actorContext.Current;
+                if (actor is null)
+                {
+                    return Result.Failure<Guid>(ErrorCode.Forbidden, "No authenticated actor is available.");
+                }
+
+                var excludedOrder = new ExcludedOrder
+                {
+                    Id = ids.NewId(),
+                    FaireOrderId = orderId,
+                    ExcludedAtUtc = now,
+                    ExcludedByUserId = actor.UserId,
+                    Reason = "Excluded during removal",
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now,
+                };
+                context.Set<ExcludedOrder>().Add(excludedOrder);
+            }
+
+            // 8. Load and remove all FaireOrderLines (explicit removal for safety)
+            var lines = await context.FaireOrderLines
+                .Where(line => line.FaireOrderId == orderId)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            context.FaireOrderLines.RemoveRange(lines);
+
+            // 9. Remove FaireOrder
+            context.FaireOrders.Remove(order);
+
+            // 10. Save changes
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            // 11. Commit transaction
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+            // 12. Log structured removal event
+            LogOrderRemoved(orderId, order.OrderNumber, excludeAfterRemoval);
+
+            // 13. Return Result.Success(orderId)
+            return Result.Success(orderId);
+        }
+        catch (Exception)
+        {
+            // Rollback transaction on exception (happens automatically with using block, but explicit is clearer)
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<Result<Guid>> ExcludeOrderAsync(Guid orderId, string etag, string? reason, CancellationToken cancellationToken)
+    {
+        // 1. Verify ETag format
+        if (!ETag.TryParse(etag, out byte[] version) || version.Length != 8)
+        {
+            return Result.Failure<Guid>(ErrorCode.StaleVersion, "Reload the order before excluding it.");
+        }
+
+        // 2. Load order by orderId with tracking enabled
+        FaireOrder? order = await context.FaireOrders
+            .SingleOrDefaultAsync(item => item.Id == orderId, cancellationToken)
+            .ConfigureAwait(false);
+
+        // 3. If not found, return ErrorCode.NotFound
+        if (order is null)
+        {
+            return Result.Failure<Guid>(ErrorCode.NotFound, "The order no longer exists.");
+        }
+
+        // 4. Verify ETag matches for concurrency control
+        if (!ETag.Matches(version, order.RowVersion))
+        {
+            return Result.Failure<Guid>(ErrorCode.StaleVersion, "The order was modified by another user. Reload before excluding it.");
+        }
+
+        // 5. Check if order is already excluded
+        bool alreadyExcluded = await context.Set<ExcludedOrder>()
+            .AsNoTracking()
+            .AnyAsync(excluded => excluded.FaireOrderId == orderId, cancellationToken)
+            .ConfigureAwait(false);
+
+        // 6. If already excluded, return ErrorCode.Validation with message
+        if (alreadyExcluded)
+        {
+            return Result.Failure<Guid>(ErrorCode.Validation, "This order is already excluded.");
+        }
+
+        // 7. Get current user ID from actorContext
+        ActorContext? actor = actorContext.Current;
+        if (actor is null)
+        {
+            return Result.Failure<Guid>(ErrorCode.Forbidden, "No authenticated actor is available.");
+        }
+
+        // 8. Create new ExcludedOrder entity
+        DateTimeOffset now = clock.GetUtcNow();
+        var excludedOrder = new ExcludedOrder
+        {
+            Id = ids.NewId(),
+            FaireOrderId = orderId,
+            ExcludedAtUtc = now,
+            ExcludedByUserId = actor.UserId,
+            Reason = reason,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+        };
+
+        // 9. Add ExcludedOrder to context
+        context.Set<ExcludedOrder>().Add(excludedOrder);
+
+        // 10. Update order timestamp
+        order.UpdatedAtUtc = now;
+
+        // 11. Save changes
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // 12. Log structured exclusion event
+        LogOrderExcluded(orderId, order.OrderNumber, reason);
+
+        // 13. Return Result.Success(orderId)
+        return Result.Success(orderId);
+    }
+
+    public async Task<Result<Guid>> RestoreOrderAsync(Guid orderId, string etag, CancellationToken cancellationToken)
+    {
+        // 1. Verify ETag format
+        if (!ETag.TryParse(etag, out byte[] version) || version.Length != 8)
+        {
+            return Result.Failure<Guid>(ErrorCode.StaleVersion, "Reload the order before restoring it.");
+        }
+
+        // 2. Load order by orderId (no tracking needed, just for validation)
+        FaireOrder? order = await context.FaireOrders
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == orderId, cancellationToken)
+            .ConfigureAwait(false);
+
+        // 3. If not found, return ErrorCode.NotFound
+        if (order is null)
+        {
+            return Result.Failure<Guid>(ErrorCode.NotFound, "The order no longer exists.");
+        }
+
+        // 4. Verify ETag matches for concurrency control
+        if (!ETag.Matches(version, order.RowVersion))
+        {
+            return Result.Failure<Guid>(ErrorCode.StaleVersion, "The order was modified by another user. Reload before restoring it.");
+        }
+
+        // 5. Find ExcludedOrder by FaireOrderId
+        ExcludedOrder? excludedOrder = await context.Set<ExcludedOrder>()
+            .SingleOrDefaultAsync(excluded => excluded.FaireOrderId == orderId, cancellationToken)
+            .ConfigureAwait(false);
+
+        // 6. If not found (order not excluded), return ErrorCode.Validation with message
+        if (excludedOrder is null)
+        {
+            return Result.Failure<Guid>(ErrorCode.Validation, "This order is not excluded.");
+        }
+
+        // 7. Remove ExcludedOrder from context
+        context.Set<ExcludedOrder>().Remove(excludedOrder);
+
+        // 8. Save changes
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // 9. Log structured restoration event
+        LogOrderRestored(orderId, order.OrderNumber);
+
+        // 10. Return Result.Success(orderId)
+        return Result.Success(orderId);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Order excluded: OrderId={OrderId}, OrderNumber={OrderNumber}, Reason={Reason}")]
+    private partial void LogOrderExcluded(Guid orderId, string orderNumber, string? reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Order restored: OrderId={OrderId}, OrderNumber={OrderNumber}")]
+    private partial void LogOrderRestored(Guid orderId, string orderNumber);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Order removed: OrderId={OrderId}, OrderNumber={OrderNumber}, Excluded={Excluded}")]
+    private partial void LogOrderRemoved(Guid orderId, string orderNumber, bool excluded);
 }

@@ -24,7 +24,8 @@ public sealed record FaireOrderLineResponse(
 /// <summary>
 /// An imported Faire or Etsy order. <c>ETag</c> versions the order's own fields; <c>ShopifyOrderReference</c> is the Shopify
 /// order a Faire order was entered as (Etsy orders are never linked); <c>ShippedAtUtc</c> is set once it has shipped, so an
-/// order without it is open; <c>Source</c> is "Faire" or "Etsy".
+/// order without it is open; <c>Source</c> is "Faire" or "Etsy". <c>IsExcluded</c> indicates whether the order is excluded
+/// from production planning demand; excluded orders remain visible in All Orders but are hidden from planning queries.
 /// </summary>
 public sealed record FaireOrderResponse(
     Guid Id,
@@ -37,7 +38,8 @@ public sealed record FaireOrderResponse(
     DateTimeOffset? ShippedAtUtc = null,
     string? RetailerName = null,
     bool RetailerNameSetManually = false,
-    string Source = "Faire");
+    string Source = "Faire",
+    bool IsExcluded = false);
 
 /// <summary>Sets the retailer name of an order by hand; a blank name clears it so a later import can fill it.</summary>
 public sealed record FaireRetailerNameContract(string? RetailerName);

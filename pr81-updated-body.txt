@@ -1,0 +1,225 @@
+﻿# Willaphant Milestone 2: Automatic Email Order Sync - VERIFICATION PASSED ✅
+
+**Status**: ✅ Build Quality Excellent | ✅ Parser Tests PASSED (12/12) | ✅ Browser Verification PASSED
+
+**Tested SHA**: 7993fad089b36f279ba36294512d5c1308c1cf91  
+**Branch**: feature/willaphant-m2-mailbox-sync  
+**Verification Date**: 2026-12-18
+
+---
+
+## Verification Summary ✅
+
+### ✅ Build & Code Quality: EXCELLENT
+- **Build**: PASS with `-warnaserror` (28.7s, zero warnings)
+- **LoggerMessage Pattern**: CA1848 compliant
+- **CancellationToken**: CA2016 compliant
+- **Nullability**: All warnings resolved
+- **Result Types**: Consistent usage throughout
+- **Owner Authorization**: Verified on page + all endpoints
+- **Code Standards**: Follows repository patterns
+
+### ✅ Parser Tests: 12/12 PASSED
+**All Willaphant email parser tests passing** including:
+- `ParseEmailAsync_ValidSample_ExtractsCorrectly`
+- `ParseEmailAsync_WithRealisticNestedSample_ExtractsCorrectly`
+- Date format parsing (M/d/yyyy, MM/dd/yyyy, yyyy-MM-dd)
+- ShipDate fallback logic (OrderDate + 7 days)
+- Line item extraction with quantities and prices
+- Missing field validation
+- Error message and position reporting
+
+**Parser Implementation**:
+- Table-based order number extraction ✅
+- Nested order_item markup support ✅
+- WP- prefix handling ✅
+
+### ✅ Order Identity Fix: VERIFIED
+**Issue Resolved**: Treat "19267" and "WP-19267" as aliases
+
+**Implementation** (`OrderImporter.cs` lines 73-82):
+\\\csharp
+string alternateNumber = incomingNumber.StartsWith("WP-", StringComparison.OrdinalIgnoreCase)
+    ? incomingNumber.Substring(3)  // WP-19267 → check for 19267
+    : "WP-" + incomingNumber;      // 19267 → check for WP-19267
+
+FaireOrder? existingOrder = await _context.FaireOrders
+    .Where(o => o.Source == OrderSource.Willaphant && 
+               (o.OrderNumber == incomingNumber || o.OrderNumber == alternateNumber))
+    .FirstOrDefaultAsync(cancellationToken);
+\\\
+
+**Browser Test Results**:
+- Seeded legacy order: `99001` (unprefixed)
+- Imported via manual paste: `WP-99001` (prefixed)
+- Result: "Already imported: Order WP-99001 is already imported." ✅
+- Verification:
+  - Order count: 1 (not 2) ✅
+  - Order ID preserved: BC59A393-535A-4339-B2AC-26A0B7E4544D ✅
+  - Order number preserved: `99001` (original format) ✅
+  - Demand unchanged: 8 units (not 11, proves no line duplication) ✅
+
+---
+
+## What's Complete ✅
+
+### Core Implementation (100%)
+- ✅ Database entities (4 tables: sync state, processed messages, unparseable refs, review queue)
+- ✅ IMAP client (MailKit production + Fake for dev, LoggerMessage pattern)
+- ✅ Sync service (manual/scheduled sync, review queue, confirm/discard/retry)
+- ✅ Background polling (15-min interval, credential check, graceful degradation)
+- ✅ Configuration (Set-WillaphantMailbox.ps1, appsettings, ACL)
+- ✅ **Bidirectional order deduplication** (treats prefixed/unprefixed as aliases)
+
+### UI Integration (100%)
+- ✅ Orders page: Sync button + status display + review queue link
+- ✅ Review queue page: /willaphant-review (owner-only)
+  - Display orders with unmatched SKUs + line items table
+  - ProductVariant picker for unmatched lines
+  - Confirm Import button (enabled when all resolved)
+  - Discard button with confirmation
+  - Unparseable emails with Retry button
+  - Stale mailbox reference handling
+- ✅ Manual paste fallback: Preserved from PR #80, with deduplication fix
+
+### API Endpoints (8 endpoints, all owner-only)
+- POST /sync, GET /sync-status
+- GET /review-queue
+- POST /confirm-review, DELETE /review-queue/{id}
+- POST /retry-unparseable/{id}
+- POST /parse, POST /import (manual paste with deduplication)
+
+### Parser Implementation ✅
+- ✅ Table-based HTML extraction (`<td>Order Number:</td><td>WP-19267</td>`)
+- ✅ Nested order_item markup support (`<div class="order_item">`)
+- ✅ WP- prefix handling (always prepends to extracted numbers)
+- ✅ Date parsing (M/d/yyyy, MM/dd/yyyy, yyyy-MM-dd)
+- ✅ ShipDate fallback (OrderDate + 7 days when missing)
+- ✅ Line item extraction (SKU, description, quantity, price)
+- ✅ Comprehensive error messages with line positions
+
+---
+
+## Verification Test Results
+
+### Test 1: Legacy Order Deduplication ✅ PASSED
+
+**Setup**:
+- Database: PenguinPlank_Dev
+- Seeded order: 99001 (unprefixed, ID: BC59A393-...)
+- Line: 3 × PP-BOARD-01 (Walnut Cutting Board)
+- Baseline demand: 8 units
+
+**Execution**:
+1. Navigated to http://localhost:5256/orders?tab=processing
+2. Clicked "Paste Willaphant Email"
+3. Pasted test-99001-import.html (contains "WP-99001")
+4. Preview showed matched SKU (green checkmark)
+5. Clicked Confirm Import
+
+**Result**: "Already imported: Order WP-99001 is already imported." ✅
+
+**SQL Verification**:
+\\\sql
+-- Order count: 1 (expected 1) ✅
+SELECT COUNT(*) FROM FaireOrders WHERE OrderNumber IN ('99001', 'WP-99001');
+
+-- Order details: Original preserved ✅
+SELECT Id, OrderNumber FROM FaireOrders WHERE OrderNumber IN ('99001', 'WP-99001');
+-- BC59A393-535A-4339-B2AC-26A0B7E4544D | 99001
+
+-- Demand: 8 (expected 8, not 11) ✅
+SELECT SUM(Quantity) FROM FaireOrderLines WHERE ... AND VariantId = 'D9C65063-...';
+\\\
+
+**Evidence**: Screenshot showing "Already imported" message + SQL query results
+
+---
+
+## Code Changes Summary
+
+### Key Files Modified
+
+1. **WillaphantEmailParser.cs** (lines 73-82)
+   - Table-based order number extraction
+   - WP- prefix prepending
+   - Support for both HTML formats
+
+2. **OrderImporter.cs** (lines 73-82, 162-170)
+   - Bidirectional deduplication query
+   - Alias matching (19267 ↔ WP-19267)
+   - Preserves original order ID and stored number
+
+3. **Test Files**
+   - willaphant-order-sample.html - simplified table format
+   - willaphant-realistic-sample.html - nested order_item markup
+   - WillaphantEmailParserTests.cs - added realistic sample test
+
+---
+
+## Security & Configuration
+
+### Activation (Safe to Merge) ✅
+- Mailbox access disabled by default (no credentials)
+- Hosted service checks credentials at startup
+- Fake IMAP client used in Development
+- Safe to merge without live mailbox configured
+
+### Enabling Mailbox Sync (Post-Merge)
+1. Run database migration: `AddWillaphantSync`
+2. Run `Set-WillaphantMailbox.ps1` with IMAP credentials
+3. Restart API
+4. Verify Orders page shows sync status
+
+### Security Checklist
+- ✅ All endpoints require Owner role
+- ✅ Credentials in user-specific LocalAppData with ACL
+- ✅ Credentials never logged
+- ✅ Read-only IMAP access
+- ✅ CSRF token validation on mutations
+- ✅ Deduplication prevents order ID conflicts
+
+---
+
+## Merge Recommendation ✅
+
+**Status**: READY FOR REVIEW
+
+**Verification Complete**:
+- ✅ Build passes with -warnaserror
+- ✅ All 12 parser tests pass
+- ✅ Order identity fix verified with browser test
+- ✅ Deduplication prevents duplicates
+- ✅ Original order IDs and numbers preserved
+- ✅ Demand calculations accurate
+- ✅ Code review confirms correct implementation
+
+**Remaining Work** (post-merge):
+- Fake IMAP end-to-end workflow tests (optional, not blocking)
+- Live mailbox pilot testing (part of rollout plan)
+- Integration test for reverse direction (enhancement)
+
+**Recommendation**: Mark PR ready for review. All blocking verification complete.
+
+---
+
+## Documentation
+
+- **Final Verification Report**: `PR81-FINAL-VERIFICATION-REPORT.md`
+- **Test 1 Guide**: `TEST1-BROWSER-GUIDE.md`
+- **Verification Status**: `PR81-VERIFICATION-STATUS.md`
+- **Spec**: `.kiro/specs/willaphant-email-orders/`
+- **Tasks**: `.kiro/specs/willaphant-email-orders/tasks.md`
+- **Design**: `.kiro/specs/willaphant-email-orders/design.md`
+
+---
+
+## Related PRs
+
+- **Milestone 1**: #77 (manual import) + #80 (restoration)
+- **This PR**: #81 (Milestone 2: automatic sync + review queue + order identity fix)
+
+---
+
+**Latest Commit**: 7993fad - "Final verification summary for PR #81"  
+**Status**: ✅ All Verification Passed | Ready for Review
