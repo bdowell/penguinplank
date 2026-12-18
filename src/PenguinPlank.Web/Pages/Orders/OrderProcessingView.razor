@@ -1,13 +1,223 @@
 ﻿@using PenguinPlank.Web.Fulfillment
 @using PenguinPlank.Web.Pages.Costing
+@using PenguinPlank.Web.Layout.Components
 @using PenguinPlank.Contracts.Fulfillment
+@using PenguinPlank.Contracts.Wholesale
+@using PenguinPlank.Web.Api
+@inject IFaireOrderApiClient FaireApi
+@inject NavigationManager Navigation
 
-@* Order Processing View - Wraps existing OrderPlanning component *@
+@* Order Processing View - Wraps existing OrderPlanning component with order management actions *@
 <div class="order-processing-view">
+    @if (FaireOrderId.HasValue)
+    {
+        <OwnerOnly>
+            <div class="order-actions-panel mb-3">
+                @if (_loadingRemovalInfo)
+                {
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    <span class="ms-2">Loading order info...</span>
+                }
+                else if (_removalInfo is not null)
+                {
+                    @if (_removalInfo.IsExcluded)
+                    {
+                        <button type="button" class="btn btn-secondary" @onclick="ShowRestoreDialog">
+                            Restore to Planning
+                        </button>
+                    }
+                    else if (_removalInfo.CanRemove)
+                    {
+                        <button type="button" class="btn btn-danger" @onclick="ShowRemoveDialog">
+                            Remove from Plank HQ
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-warning" @onclick="ShowExcludeDialog">
+                            Exclude from Planning
+                        </button>
+                    }
+                }
+            </div>
+        </OwnerOnly>
+    }
+
     <OrderPlanning FaireOrderId="@FaireOrderId" 
                    ShopifyOrderId="@ShopifyOrderId" 
                    ShowBatches="@ShowBatches"
                    InitialFilter="@InitialFilter" />
+
+    @* Remove Order Dialog *@
+    @if (_showRemoveDialog && _removalInfo is not null)
+    {
+        <div class="modal-backdrop show"></div>
+        <div class="modal show d-block" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Remove Order from Plank HQ</h5>
+                        <button type="button" class="btn-close" @onclick="CloseDialogs"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p><strong>@_removalInfo.Marketplace Order @_removalInfo.OrderNumber</strong></p>
+                        
+                        <h6 class="mt-3">Planning Impact</h6>
+                        @if (_removalInfo.AffectedUnits > 0)
+                        {
+                            <p>Removing this order will affect <strong>@_removalInfo.AffectedUnits units</strong>:</p>
+                            <ul>
+                                @foreach (var variant in _removalInfo.AffectedVariants)
+                                {
+                                    <li>@variant.VariantLabel: @variant.Quantity units</li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <p>This order has no product lines.</p>
+                        }
+                        
+                        <div class="alert alert-warning mt-3">
+                            <strong>Re-import Behavior:</strong> This order can return on the next @_removalInfo.Marketplace sync unless you exclude it.
+                        </div>
+                        
+                        @if (!string.IsNullOrEmpty(_removeError))
+                        {
+                            <div class="alert alert-danger mt-3">@_removeError</div>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseDialogs">Cancel</button>
+                        <button type="button" class="btn btn-outline-danger" 
+                                disabled="@_removing" @onclick="() => RemoveOrderAsync(false)">
+                            @if (_removing) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                            Remove Only
+                        </button>
+                        <button type="button" class="btn btn-danger" 
+                                disabled="@_removing" @onclick="() => RemoveOrderAsync(true)">
+                            @if (_removing) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                            Remove and Exclude
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @* Exclude Order Dialog *@
+    @if (_showExcludeDialog && _removalInfo is not null)
+    {
+        <div class="modal-backdrop show"></div>
+        <div class="modal show d-block" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Exclude Order from Planning</h5>
+                        <button type="button" class="btn-close" @onclick="CloseDialogs"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p><strong>@_removalInfo.Marketplace Order @_removalInfo.OrderNumber</strong></p>
+                        
+                        @if (_removalInfo.HasWorkshopHistory)
+                        {
+                            <p class="text-warning">
+                                <strong>Note:</strong> This order has workshop history (production plans or batches) and cannot be fully removed.
+                            </p>
+                        }
+                        @if (_removalInfo.HasFulfillmentHistory)
+                        {
+                            <p class="text-warning">
+                                <strong>Note:</strong> This order has fulfillment history (shipped or linked to Shopify) and cannot be fully removed.
+                            </p>
+                        }
+                        
+                        <h6 class="mt-3">Planning Impact</h6>
+                        @if (_removalInfo.AffectedUnits > 0)
+                        {
+                            <p>Excluding this order will remove <strong>@_removalInfo.AffectedUnits units</strong> from planning:</p>
+                            <ul>
+                                @foreach (var variant in _removalInfo.AffectedVariants)
+                                {
+                                    <li>@variant.VariantLabel: @variant.Quantity units</li>
+                                }
+                            </ul>
+                        }
+                        
+                        <div class="form-group mt-3">
+                            <label for="excludeReason">Reason (optional)</label>
+                            <input type="text" class="form-control" id="excludeReason" 
+                                   maxlength="500" placeholder="Why is this order being excluded?"
+                                   @bind="_excludeReason" />
+                        </div>
+                        
+                        <p class="text-muted mt-3">
+                            <small>You can restore this order later from All Orders.</small>
+                        </p>
+                        
+                        @if (!string.IsNullOrEmpty(_excludeError))
+                        {
+                            <div class="alert alert-danger mt-3">@_excludeError</div>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseDialogs">Cancel</button>
+                        <button type="button" class="btn btn-warning" 
+                                disabled="@_excluding" @onclick="ExcludeOrderAsync">
+                            @if (_excluding) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                            Exclude from Planning
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @* Restore Order Dialog *@
+    @if (_showRestoreDialog && _removalInfo is not null)
+    {
+        <div class="modal-backdrop show"></div>
+        <div class="modal show d-block" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Restore Order to Planning</h5>
+                        <button type="button" class="btn-close" @onclick="CloseDialogs"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p><strong>@_removalInfo.Marketplace Order @_removalInfo.OrderNumber</strong></p>
+                        
+                        <p>This order is currently excluded from production planning. Restoring it will add it back to planning demand.</p>
+                        
+                        @if (_removalInfo.AffectedUnits > 0)
+                        {
+                            <h6 class="mt-3">Planning Impact</h6>
+                            <p>Restoring will add <strong>@_removalInfo.AffectedUnits units</strong> back to planning:</p>
+                            <ul>
+                                @foreach (var variant in _removalInfo.AffectedVariants)
+                                {
+                                    <li>@variant.VariantLabel: @variant.Quantity units</li>
+                                }
+                            </ul>
+                        }
+                        
+                        @if (!string.IsNullOrEmpty(_restoreError))
+                        {
+                            <div class="alert alert-danger mt-3">@_restoreError</div>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseDialogs">Cancel</button>
+                        <button type="button" class="btn btn-primary" 
+                                disabled="@_restoring" @onclick="RestoreOrderAsync">
+                            @if (_restoring) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                            Restore to Planning
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
 @code {
@@ -44,6 +254,167 @@
     }
 
     private bool ShowBatches => string.Equals(Batches, "open", StringComparison.OrdinalIgnoreCase);
+    private PlanFilter? InitialFilter => null;
 
-    private PlanFilter? InitialFilter => null; // Could parse from query parameters if needed
+    // Order management state
+    private bool _loadingRemovalInfo;
+    private OrderRemovalInfoResponse? _removalInfo;
+    private string? _currentETag;
+    
+    private bool _showRemoveDialog;
+    private bool _showExcludeDialog;
+    private bool _showRestoreDialog;
+    
+    private bool _removing;
+    private bool _excluding;
+    private bool _restoring;
+    
+    private string? _removeError;
+    private string? _excludeError;
+    private string? _restoreError;
+    private string? _excludeReason;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (FaireOrderId.HasValue)
+        {
+            await LoadRemovalInfoAsync();
+        }
+    }
+
+    private async Task LoadRemovalInfoAsync()
+    {
+        if (!FaireOrderId.HasValue) return;
+        
+        _loadingRemovalInfo = true;
+        try
+        {
+            var result = await FaireApi.GetRemovalInfoAsync(FaireOrderId.Value);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _removalInfo = result.Value;
+                
+                // Get ETag from the order list
+                var ordersResult = await FaireApi.ListAsync();
+                if (ordersResult.IsSuccess && ordersResult.Value is not null)
+                {
+                    var order = ordersResult.Value.FirstOrDefault(o => o.Id == FaireOrderId.Value);
+                    _currentETag = order?.ETag;
+                }
+            }
+        }
+        finally
+        {
+            _loadingRemovalInfo = false;
+        }
+    }
+
+    private void ShowRemoveDialog()
+    {
+        _showRemoveDialog = true;
+        _removeError = null;
+    }
+
+    private void ShowExcludeDialog()
+    {
+        _showExcludeDialog = true;
+        _excludeError = null;
+        _excludeReason = null;
+    }
+
+    private void ShowRestoreDialog()
+    {
+        _showRestoreDialog = true;
+        _restoreError = null;
+    }
+
+    private void CloseDialogs()
+    {
+        _showRemoveDialog = false;
+        _showExcludeDialog = false;
+        _showRestoreDialog = false;
+        _removeError = null;
+        _excludeError = null;
+        _restoreError = null;
+        _excludeReason = null;
+    }
+
+    private async Task RemoveOrderAsync(bool exclude)
+    {
+        if (!FaireOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
+        
+        _removing = true;
+        _removeError = null;
+        try
+        {
+            var result = await FaireApi.RemoveOrderAsync(FaireOrderId.Value, _currentETag, exclude);
+            if (result.IsSuccess)
+            {
+                // Redirect to All Orders after successful removal
+                Navigation.NavigateTo("/orders");
+            }
+            else
+            {
+                _removeError = result.Error?.Detail ?? "Failed to remove order.";
+            }
+        }
+        finally
+        {
+            _removing = false;
+        }
+    }
+
+    private async Task ExcludeOrderAsync()
+    {
+        if (!FaireOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
+        
+        _excluding = true;
+        _excludeError = null;
+        try
+        {
+            var result = await FaireApi.ExcludeOrderAsync(FaireOrderId.Value, _currentETag, _excludeReason, CancellationToken.None);
+            if (result.IsSuccess)
+            {
+                CloseDialogs();
+                await LoadRemovalInfoAsync();
+                // Optionally navigate back to All Orders
+                Navigation.NavigateTo("/orders");
+            }
+            else
+            {
+                _excludeError = result.Error?.Detail ?? "Failed to exclude order.";
+            }
+        }
+        finally
+        {
+            _excluding = false;
+        }
+    }
+
+    private async Task RestoreOrderAsync()
+    {
+        if (!FaireOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
+        
+        _restoring = true;
+        _restoreError = null;
+        try
+        {
+            var result = await FaireApi.RestoreOrderAsync(FaireOrderId.Value, _currentETag, CancellationToken.None);
+            if (result.IsSuccess)
+            {
+                CloseDialogs();
+                await LoadRemovalInfoAsync();
+                // Refresh the page to update planning demand
+                Navigation.Refresh(forceReload: true);
+            }
+            else
+            {
+                _restoreError = result.Error?.Detail ?? "Failed to restore order.";
+            }
+        }
+        finally
+        {
+            _restoring = false;
+        }
+    }
 }
