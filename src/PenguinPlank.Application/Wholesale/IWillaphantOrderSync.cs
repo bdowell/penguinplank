@@ -1,4 +1,4 @@
-﻿using PenguinPlank.Domain.Common;
+using PenguinPlank.Domain.Common;
 
 namespace PenguinPlank.Application.Wholesale;
 

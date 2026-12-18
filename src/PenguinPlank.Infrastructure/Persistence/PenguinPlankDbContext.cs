@@ -207,6 +207,8 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>The outcome of the last Faire API order synchronization.</summary>
     public DbSet<FaireOrderSyncState> FaireOrderSyncStates => Set<FaireOrderSyncState>();
 
+    /// <summary>Orders excluded from planning demand calculations while preserving historical records.</summary>
+    public DbSet<ExcludedOrder> ExcludedOrders => Set<ExcludedOrder>();
 
     /// <summary>The outcome of the last Willaphant mailbox synchronization.</summary>
     public DbSet<WillaphantOrderSyncState> WillaphantOrderSyncStates => Set<WillaphantOrderSyncState>();

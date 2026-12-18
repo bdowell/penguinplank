@@ -1,4 +1,4 @@
-﻿namespace PenguinPlank.Application.Wholesale;
+namespace PenguinPlank.Application.Wholesale;
 
 /// <summary>The outcome of a Willaphant order mailbox synchronization.</summary>
 /// <param name="NewOrders">The count of new orders imported.</param>

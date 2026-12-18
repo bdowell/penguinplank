@@ -1,0 +1,309 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Database schema and migration": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767163
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606780125
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607149037
+      }
+    ],
+    "2.1 Create ExcludedOrder entity": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767228
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607157635
+      }
+    ],
+    "2.2 Create EF Core configuration": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767453
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607160329
+      }
+    ],
+    "2.3 Register ExcludedOrder DbSet": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767516
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607166295
+      }
+    ],
+    "3.1 Create OrderRemovalInfo view model": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767588
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607177295
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607427113
+      }
+    ],
+    "3.2 Extend IFaireOrderCatalog interface": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767640
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607270893
+      },
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607430018
+      }
+    ],
+    "3.3 Add IsExcluded to FaireOrderResponse": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767701
+      }
+    ],
+    "4.1 Implement GetRemovalInfoAsync": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767764
+      }
+    ],
+    "4.2 Implement RemoveOrderAsync": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767888
+      }
+    ],
+    "4.3 Implement ExcludeOrderAsync": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606767975
+      }
+    ],
+    "4.4 Implement RestoreOrderAsync": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768034
+      }
+    ],
+    "4.5 Update ListAsync to include IsExcluded": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768224
+      }
+    ],
+    "5. Checkpoint - Verify repository layer": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768288
+      }
+    ],
+    "6.1 Add GET /api/v1/orders/{orderId}/removal-info": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768348
+      }
+    ],
+    "6.2 Add DELETE /api/v1/orders/{orderId}": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768412
+      }
+    ],
+    "6.3 Add POST /api/v1/orders/{orderId}/exclude": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768476
+      }
+    ],
+    "6.4 Add POST /api/v1/orders/{orderId}/restore": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768541
+      }
+    ],
+    "7.1 Create OrderRemovalInfoResponse contract": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768597
+      }
+    ],
+    "7.2 Create ExcludeOrderRequest contract": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768656
+      }
+    ],
+    "8.1 Extend IFaireOrderApiClient interface": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768716
+      }
+    ],
+    "8.2 Implement API client methods": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768779
+      }
+    ],
+    "9.1 Update UnifiedOrders.FromImported": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768843
+      }
+    ],
+    "9.2 Update ListOpenDeadlinesAsync": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768900
+      }
+    ],
+    "10. Checkpoint - Verify API and planning layer": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606768961
+      }
+    ],
+    "11.1 Create OrderRemovalDialog component": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769017
+      }
+    ],
+    "11.2 Create OrderExclusionDialog component": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769074
+      }
+    ],
+    "11.3 Create OrderRestorationDialog component": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769136
+      }
+    ],
+    "11.4 Add action buttons to Order Detail page": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769197
+      }
+    ],
+    "12.1 Add \"Excluded\" badge to order items": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769288
+      }
+    ],
+    "12.2 Add \"Show excluded orders\" filter checkbox": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769382
+      }
+    ],
+    "13.1 Update FaireOrderSyncService deduplication": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769437
+      }
+    ],
+    "13.2 Update EtsyOrderSyncService deduplication": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769490
+      }
+    ],
+    "13.3 Update WillaphantOrderSync deduplication": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769550
+      }
+    ],
+    "14. Checkpoint - Verify sync services": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769739
+      }
+    ],
+    "16. Checkpoint - Verify all tests pass": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769825
+      }
+    ],
+    "17. Development cleanup script (separate task)": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797606769917
+      }
+    ],
+    "2. Domain entities and EF Core configuration": [
+      {
+        "executionId": "c32887e8-eb71-41ea-9700-057090e45f42",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797607166469
+      }
+    ]
+  }
+}

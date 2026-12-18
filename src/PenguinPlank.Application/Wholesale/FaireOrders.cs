@@ -84,6 +84,149 @@ public interface IFaireOrderCatalog
 
     /// <summary>Marks the order shipped (no longer open) or reopens it.</summary>
     Task<Result> SetShippedAsync(Guid orderId, bool shipped, string eTag, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Retrieves removal eligibility and planning impact information for a wholesale order.
+    /// </summary>
+    /// <param name="orderId">The unique identifier of the wholesale order.</param>
+    /// <param name="cancellationToken">Cancellation token to cancel the asynchronous operation.</param>
+    /// <returns>
+    /// A <see cref="Result{T}"/> containing <see cref="OrderRemovalInfo"/> on success,
+    /// or a <see cref="BusinessError"/> if the order does not exist.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Returns information needed to display removal or exclusion UI, including:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>Whether the order can be safely removed (no workshop or fulfillment history).</item>
+    /// <item>Current exclusion status and marketplace details.</item>
+    /// <item>Detailed breakdown of affected product variants and unit quantities.</item>
+    /// </list>
+    /// <para>
+    /// This method is read-only and does not modify order state.
+    /// </para>
+    /// </remarks>
+    Task<Result<OrderRemovalInfo>> GetRemovalInfoAsync(
+        Guid orderId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes a wholesale order if it has no workshop or fulfillment history.
+    /// </summary>
+    /// <param name="orderId">The unique identifier of the wholesale order to remove.</param>
+    /// <param name="etag">
+    /// The concurrency token for optimistic locking. Must match the current order version.
+    /// </param>
+    /// <param name="excludeAfterRemoval">
+    /// If true and removal fails due to history, automatically excludes the order from planning
+    /// instead of returning an error.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token to cancel the asynchronous operation.</param>
+    /// <returns>
+    /// A <see cref="Result{T}"/> containing the removed order ID on success,
+    /// or a <see cref="BusinessError"/> if removal is not permitted or the etag is stale.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Removes the order and all associated line items from the database. This operation is
+    /// permanent and irreversible.
+    /// </para>
+    /// <para>
+    /// Removal is only permitted when:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>No ProductionPlans or ProductionBatches reference the order.</item>
+    /// <item>The order has not been shipped (ShippedAtUtc is null).</item>
+    /// <item>No Shopify order link exists.</item>
+    /// </list>
+    /// <para>
+    /// If <paramref name="excludeAfterRemoval"/> is true and the order has history that
+    /// prevents removal, the operation will instead exclude the order from production planning
+    /// and return success. This provides a fallback for UI workflows that want to "remove"
+    /// orders regardless of history.
+    /// </para>
+    /// <para>
+    /// Uses optimistic concurrency through the etag parameter to prevent concurrent modifications.
+    /// </para>
+    /// </remarks>
+    Task<Result<Guid>> RemoveOrderAsync(
+        Guid orderId,
+        string etag,
+        bool excludeAfterRemoval,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Excludes a wholesale order from production planning while preserving all data.
+    /// </summary>
+    /// <param name="orderId">The unique identifier of the wholesale order to exclude.</param>
+    /// <param name="etag">
+    /// The concurrency token for optimistic locking. Must match the current order version.
+    /// </param>
+    /// <param name="reason">
+    /// Optional reason for exclusion. Stored for audit and future reference.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token to cancel the asynchronous operation.</param>
+    /// <returns>
+    /// A <see cref="Result{T}"/> containing the excluded order ID on success,
+    /// or a <see cref="BusinessError"/> if the order does not exist or the etag is stale.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Sets the ExcludedFromPlanning flag to true, removing the order from active production
+    /// planning queries while retaining all order, line item, and history data.
+    /// </para>
+    /// <para>
+    /// Exclusion is appropriate when:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>An order was entered in error but has production history.</item>
+    /// <item>An order is cancelled but fulfillment records must be preserved.</item>
+    /// <item>An order should not influence future production decisions.</item>
+    /// </list>
+    /// <para>
+    /// Excluded orders can be restored using <see cref="RestoreOrderAsync"/>.
+    /// </para>
+    /// <para>
+    /// Uses optimistic concurrency through the etag parameter to prevent concurrent modifications.
+    /// </para>
+    /// </remarks>
+    Task<Result<Guid>> ExcludeOrderAsync(
+        Guid orderId,
+        string etag,
+        string? reason,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Restores a previously excluded wholesale order to active production planning.
+    /// </summary>
+    /// <param name="orderId">The unique identifier of the wholesale order to restore.</param>
+    /// <param name="etag">
+    /// The concurrency token for optimistic locking. Must match the current order version.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token to cancel the asynchronous operation.</param>
+    /// <returns>
+    /// A <see cref="Result{T}"/> containing the restored order ID on success,
+    /// or a <see cref="BusinessError"/> if the order does not exist, is not excluded,
+    /// or the etag is stale.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Sets the ExcludedFromPlanning flag to false, returning the order to active production
+    /// planning queries.
+    /// </para>
+    /// <para>
+    /// This operation is only valid for orders that are currently excluded. Attempting to
+    /// restore a non-excluded order returns an error.
+    /// </para>
+    /// <para>
+    /// Uses optimistic concurrency through the etag parameter to prevent concurrent modifications.
+    /// </para>
+    /// </remarks>
+    Task<Result<Guid>> RestoreOrderAsync(
+        Guid orderId,
+        string etag,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>Imports a packing slip using the standard mutation replay protocol.</summary>

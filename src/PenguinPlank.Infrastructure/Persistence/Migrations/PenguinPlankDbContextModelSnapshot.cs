@@ -4138,6 +4138,47 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.ToTable("EtsyListingMatches", (string)null);
                 });
 
+            modelBuilder.Entity("PenguinPlank.Domain.Wholesale.ExcludedOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ExcludedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ExcludedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("FaireOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExcludedByUserId");
+
+                    b.HasIndex("FaireOrderId")
+                        .IsUnique();
+
+                    b.ToTable("ExcludedOrders", (string)null);
+                });
+
             modelBuilder.Entity("PenguinPlank.Domain.Wholesale.FaireOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6121,6 +6162,21 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                     b.HasOne("PenguinPlank.Domain.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PenguinPlank.Domain.Wholesale.ExcludedOrder", b =>
+                {
+                    b.HasOne("PenguinPlank.Infrastructure.IdentityAdministration.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ExcludedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PenguinPlank.Domain.Wholesale.FaireOrder", null)
+                        .WithMany()
+                        .HasForeignKey("FaireOrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
