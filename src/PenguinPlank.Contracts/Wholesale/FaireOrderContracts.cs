@@ -80,3 +80,7 @@ public sealed record FaireOrderSyncStatusResponse(
     DateTimeOffset? LastSuccessfulSyncUtc,
     DateTimeOffset? LastAttemptUtc,
     string? LastErrorMessage);
+
+/// <summary>Request to exclude an order from production planning.</summary>
+/// <param name="Reason">Optional explanation for why the order is being excluded.</param>
+public sealed record ExcludeOrderRequest(string? Reason);

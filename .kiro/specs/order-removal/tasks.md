@@ -107,7 +107,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Return updated FaireOrderResponse records
     - _Requirements: 2.6, 3.2_
 
-- [~] 5. Checkpoint - Verify repository layer
+- [x] 5. Checkpoint - Verify repository layer
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 6. API endpoints with authorization
@@ -130,7 +130,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Return appropriate error codes (400, 404, 412, 500)
     - _Requirements: 2.1, 2.5, 3.3, 4.1_
   
-  - [~] 6.3 Add POST /api/v1/orders/{orderId}/exclude
+  - [x] 6.3 Add POST /api/v1/orders/{orderId}/exclude
     - Create endpoint in `FaireOrderEndpoints`
     - Require OwnerOnly authorization
     - Require If-Match header (ETag)
@@ -141,7 +141,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Return appropriate error codes (400, 404, 412)
     - _Requirements: 2.4, 2.6, 3.3, 4.1_
   
-  - [~] 6.4 Add POST /api/v1/orders/{orderId}/restore
+  - [x] 6.4 Add POST /api/v1/orders/{orderId}/restore
     - Create endpoint in `FaireOrderEndpoints`
     - Require OwnerOnly authorization
     - Require If-Match header (ETag)
@@ -158,7 +158,7 @@ This implementation adds Owner-only order removal and exclusion capabilities to 
     - Used by GET /removal-info endpoint
     - _Requirements: 2.3, 5.3_
   
-  - [~] 7.2 Create ExcludeOrderRequest contract
+  - [x] 7.2 Create ExcludeOrderRequest contract
     - Create in `PenguinPlank.Contracts.Wholesale`
     - Single property: `string? Reason`
     - Used by POST /exclude endpoint

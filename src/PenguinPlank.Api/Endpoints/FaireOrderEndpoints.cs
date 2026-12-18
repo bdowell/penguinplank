@@ -85,7 +85,54 @@ public static class FaireOrderEndpoints
             Result result = await catalog.MapLineAsync(lineId, body.VariantId, eTag, context.RequestAborted).ConfigureAwait(false);
             return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
         });
+        group.MapPost("/{orderId:guid}/exclude", ExcludeOrderAsync)
+            .WithSummary("Exclude an order from production planning");
+        group.MapPost("/{orderId:guid}/restore", RestoreOrderAsync)
+            .WithSummary("Restore an excluded order to active planning");
         return routes;
+    }
+
+    private static async Task<IResult> ExcludeOrderAsync(
+        Guid orderId,
+        ExcludeOrderRequest request,
+        HttpContext context,
+        IAntiforgery antiforgery,
+        IFaireOrderCatalog catalog)
+    {
+        IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+        if (csrf is not null)
+        {
+            return csrf;
+        }
+
+        if (!MutationHeaders.TryGetIfMatch(context, out string? eTag))
+        {
+            return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "The If-Match header is required."), context);
+        }
+
+        Result<Guid> result = await catalog.ExcludeOrderAsync(orderId, eTag, request?.Reason, context.RequestAborted).ConfigureAwait(false);
+        return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
+    }
+
+    private static async Task<IResult> RestoreOrderAsync(
+        Guid orderId,
+        HttpContext context,
+        IAntiforgery antiforgery,
+        IFaireOrderCatalog catalog)
+    {
+        IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+        if (csrf is not null)
+        {
+            return csrf;
+        }
+
+        if (!MutationHeaders.TryGetIfMatch(context, out string? eTag))
+        {
+            return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "The If-Match header is required."), context);
+        }
+
+        Result<Guid> result = await catalog.RestoreOrderAsync(orderId, eTag, context.RequestAborted).ConfigureAwait(false);
+        return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
     }
 
     // The shared shape of the order and line commands: antiforgery, a required If-Match version, then 204 or a problem.
