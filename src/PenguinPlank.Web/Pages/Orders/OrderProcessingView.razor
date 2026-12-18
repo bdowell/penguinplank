@@ -414,10 +414,8 @@
             var result = await FaireApi.RestoreOrderAsync(ImportedOrderId.Value, _currentETag, CancellationToken.None);
             if (result.IsSuccess)
             {
-                CloseDialogs();
-                await LoadRemovalInfoAsync();
-                // Refresh the page to update planning demand
-                Navigation.Refresh(forceReload: true);
+                // Redirect to All Orders after successful restore
+                Navigation.NavigateTo("/orders");
             }
             else
             {
