@@ -9,7 +9,7 @@
 
 @* Order Processing View - Wraps existing OrderPlanning component with order management actions *@
 <div class="order-processing-view">
-    @if (FaireOrderId.HasValue)
+    @if (ImportedOrderId.HasValue)
     {
         <OwnerOnly>
             <div class="order-actions-panel mb-3">
@@ -227,12 +227,24 @@
     [SupplyParameterFromQuery(Name = "batches")]
     public string? Batches { get; set; }
 
-    private Guid? FaireOrderId
+    private Guid? FaireOrderId => ImportedOrderId;
+
+    private Guid? ImportedOrderId
     {
         get
         {
             if (OrderId?.StartsWith("faire-", StringComparison.OrdinalIgnoreCase) == true &&
                 Guid.TryParse(OrderId[6..], out var id))
+            {
+                return id;
+            }
+            if (OrderId?.StartsWith("etsy-", StringComparison.OrdinalIgnoreCase) == true &&
+                Guid.TryParse(OrderId[5..], out id))
+            {
+                return id;
+            }
+            if (OrderId?.StartsWith("willaphant-", StringComparison.OrdinalIgnoreCase) == true &&
+                Guid.TryParse(OrderId[11..], out id))
             {
                 return id;
             }
@@ -276,7 +288,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (FaireOrderId.HasValue)
+        if (ImportedOrderId.HasValue)
         {
             await LoadRemovalInfoAsync();
         }
@@ -284,12 +296,12 @@
 
     private async Task LoadRemovalInfoAsync()
     {
-        if (!FaireOrderId.HasValue) return;
+        if (!ImportedOrderId.HasValue) return;
         
         _loadingRemovalInfo = true;
         try
         {
-            var result = await FaireApi.GetRemovalInfoAsync(FaireOrderId.Value);
+            var result = await FaireApi.GetRemovalInfoAsync(ImportedOrderId.Value);
             if (result.IsSuccess && result.Value is not null)
             {
                 _removalInfo = result.Value;
@@ -298,7 +310,7 @@
                 var ordersResult = await FaireApi.ListAsync();
                 if (ordersResult.IsSuccess && ordersResult.Value is not null)
                 {
-                    var order = ordersResult.Value.FirstOrDefault(o => o.Id == FaireOrderId.Value);
+                    var order = ordersResult.Value.FirstOrDefault(o => o.Id == ImportedOrderId.Value);
                     _currentETag = order?.ETag;
                 }
             }
@@ -341,13 +353,13 @@
 
     private async Task RemoveOrderAsync(bool exclude)
     {
-        if (!FaireOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
+        if (!ImportedOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
         
         _removing = true;
         _removeError = null;
         try
         {
-            var result = await FaireApi.RemoveOrderAsync(FaireOrderId.Value, _currentETag, exclude);
+            var result = await FaireApi.RemoveOrderAsync(ImportedOrderId.Value, _currentETag, exclude);
             if (result.IsSuccess)
             {
                 // Redirect to All Orders after successful removal
@@ -366,13 +378,13 @@
 
     private async Task ExcludeOrderAsync()
     {
-        if (!FaireOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
+        if (!ImportedOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
         
         _excluding = true;
         _excludeError = null;
         try
         {
-            var result = await FaireApi.ExcludeOrderAsync(FaireOrderId.Value, _currentETag, _excludeReason, CancellationToken.None);
+            var result = await FaireApi.ExcludeOrderAsync(ImportedOrderId.Value, _currentETag, _excludeReason, CancellationToken.None);
             if (result.IsSuccess)
             {
                 CloseDialogs();
@@ -393,13 +405,13 @@
 
     private async Task RestoreOrderAsync()
     {
-        if (!FaireOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
+        if (!ImportedOrderId.HasValue || string.IsNullOrEmpty(_currentETag)) return;
         
         _restoring = true;
         _restoreError = null;
         try
         {
-            var result = await FaireApi.RestoreOrderAsync(FaireOrderId.Value, _currentETag, CancellationToken.None);
+            var result = await FaireApi.RestoreOrderAsync(ImportedOrderId.Value, _currentETag, CancellationToken.None);
             if (result.IsSuccess)
             {
                 CloseDialogs();
