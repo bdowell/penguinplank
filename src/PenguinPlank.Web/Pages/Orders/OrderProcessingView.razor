@@ -9,44 +9,44 @@
 
 @* Order Processing View - Wraps existing OrderPlanning component with order management actions *@
 <div class="order-processing-view">
-    @if (ImportedOrderId.HasValue)
-    {
-        <OwnerOnly>
-            <div class="order-actions-panel mb-3">
-                @if (_loadingRemovalInfo)
-                {
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                    <span class="ms-2">Loading order info...</span>
-                }
-                else if (_removalInfo is not null)
-                {
-                    @if (_removalInfo.IsExcluded)
-                    {
-                        <button type="button" class="btn btn-secondary" @onclick="ShowRestoreDialog">
-                            Restore to Planning
-                        </button>
-                    }
-                    else if (_removalInfo.CanRemove)
-                    {
-                        <button type="button" class="btn btn-danger" @onclick="ShowRemoveDialog">
-                            Remove from Plank HQ
-                        </button>
-                    }
-                    else
-                    {
-                        <button type="button" class="btn btn-warning" @onclick="ShowExcludeDialog">
-                            Exclude from Planning
-                        </button>
-                    }
-                }
-            </div>
-        </OwnerOnly>
-    }
-
     <OrderPlanning FaireOrderId="@FaireOrderId" 
                    ShopifyOrderId="@ShopifyOrderId" 
                    ShowBatches="@ShowBatches"
-                   InitialFilter="@InitialFilter" />
+                   InitialFilter="@InitialFilter">
+        <AdditionalActions>
+            @if (ImportedOrderId.HasValue)
+            {
+                <OwnerOnly>
+                    @if (_loadingRemovalInfo)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        <span class="ms-2">Loading...</span>
+                    }
+                    else if (_removalInfo is not null)
+                    {
+                        @if (_removalInfo.IsExcluded)
+                        {
+                            <button type="button" class="btn btn-secondary" @onclick="ShowRestoreDialog">
+                                Restore to Planning
+                            </button>
+                        }
+                        else if (_removalInfo.CanRemove)
+                        {
+                            <button type="button" class="btn btn-danger" @onclick="ShowRemoveDialog">
+                                Remove from Plank HQ
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-warning" @onclick="ShowExcludeDialog">
+                                Exclude from Planning
+                            </button>
+                        }
+                    }
+                </OwnerOnly>
+            }
+        </AdditionalActions>
+    </OrderPlanning>
 
     @* Remove Order Dialog *@
     @if (_showRemoveDialog && _removalInfo is not null)
