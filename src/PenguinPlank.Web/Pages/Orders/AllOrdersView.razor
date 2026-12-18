@@ -143,7 +143,13 @@
                                     <span>@order.Channel</span>
                                 </div>
                             </td>
-                            <td><a href="/orders?tab=processing&order=@order.Key">@order.OrderNumber</a></td>
+                            <td>
+                                <a href="/orders?tab=processing&order=@order.Key">@order.OrderNumber</a>
+                                @if (order.IsExcluded)
+                                {
+                                    <span class="badge bg-secondary ms-1">Excluded</span>
+                                }
+                            </td>
                             <td>@order.RecipientName</td>
                             <td>@order.OrderedDate?.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</td>
                             <td>@(order.ShipByDate?.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) ?? "—")</td>
@@ -190,6 +196,7 @@
         public string ComputedStatus { get; init; } = string.Empty;
         public int ItemCount { get; init; }
         public string ProductStatus { get; init; } = string.Empty;
+        public bool IsExcluded { get; init; }
     }
 
     protected override async Task OnInitializedAsync()
