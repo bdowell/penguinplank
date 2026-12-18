@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Antiforgery;
+﻿using Microsoft.AspNetCore.Antiforgery;
 using PenguinPlank.Api.Composition;
 using PenguinPlank.Application.IdentityAdministration.Authorization;
 using PenguinPlank.Application.Wholesale;
@@ -22,6 +22,27 @@ public static class FaireOrderEndpoints
                     line.MatchedSku, line.SkuVariantId, line.SkuVariantLabel, line.MatchVerified))],
                 order.ETag, order.ShopifyOrderReference, order.ShippedAtUtc, order.RetailerName, order.RetailerNameSetManually, order.Source)));
         });
+        group.MapGet("/{orderId:guid}/removal-info", async (Guid orderId, IFaireOrderCatalog catalog, HttpContext context) =>
+        {
+            Result<OrderRemovalInfo> result = await catalog.GetRemovalInfoAsync(orderId, context.RequestAborted).ConfigureAwait(false);
+            if (result.IsFailure)
+            {
+                return CatalogResults.Problem(result.Error, context);
+            }
+
+            OrderRemovalInfo info = result.Value;
+            return Results.Ok(new OrderRemovalInfoResponse(
+                info.CanRemove,
+                info.HasWorkshopHistory,
+                info.HasFulfillmentHistory,
+                info.IsExcluded,
+                info.Marketplace,
+                info.OrderNumber,
+                info.AffectedUnits,
+                [.. info.AffectedVariants.Select(v => new VariantImpactResponse(v.Name, v.Units))]));
+        }).WithSummary("Get removal eligibility and planning impact for an order");
+        group.MapDelete("/{orderId:guid}", RemoveOrderAsync)
+            .WithSummary("Remove an order from Plank HQ; optionally exclude it to prevent re-import");
         group.MapPut("/{orderId:guid}/retailer", (
             Guid orderId, FaireRetailerNameContract body, HttpContext context, IAntiforgery antiforgery, IFaireOrderCatalog catalog) =>
             WithIfMatchAsync(context, antiforgery, eTag => catalog.SetRetailerNameAsync(orderId, body?.RetailerName, eTag, context.RequestAborted)))
@@ -192,5 +213,27 @@ public static class FaireOrderEndpoints
         return result.IsFailure
             ? CatalogResults.Problem(result.Error, context)
             : Results.Ok(new FaireImportResponse(result.Value.OrderId, result.Value.AlreadyCataloged, result.Value.RetailerNameUpdated));
+    }
+
+    private static async Task<IResult> RemoveOrderAsync(
+        Guid orderId,
+        HttpContext context,
+        IAntiforgery antiforgery,
+        IFaireOrderCatalog catalog)
+    {
+        IResult? csrf = await AntiforgeryGuard.ValidateAsync(context, antiforgery).ConfigureAwait(false);
+        if (csrf is not null)
+        {
+            return csrf;
+        }
+
+        if (!MutationHeaders.TryGetIfMatch(context, out string? eTag))
+        {
+            return CatalogResults.Problem(new BusinessError(ErrorCode.Validation, "The If-Match header is required."), context);
+        }
+
+        bool exclude = string.Equals(context.Request.Query["exclude"], "true", StringComparison.OrdinalIgnoreCase);
+        Result<Guid> result = await catalog.RemoveOrderAsync(orderId, eTag, exclude, context.RequestAborted).ConfigureAwait(false);
+        return result.IsFailure ? CatalogResults.Problem(result.Error, context) : Results.NoContent();
     }
 }

@@ -1,4 +1,4 @@
-using PenguinPlank.Contracts.Wholesale;
+﻿using PenguinPlank.Contracts.Wholesale;
 namespace PenguinPlank.Web.Api;
 /// <summary>Same-origin Faire order catalog boundary.</summary>
 public interface IFaireOrderApiClient
@@ -25,7 +25,12 @@ public interface IFaireOrderApiClient
     /// <summary>Gets the current Faire order synchronization status.</summary>
     Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync();
 
-    /// <summary>Excludes an order from production planning.</summary>
+/// <summary>Gets removal eligibility and planning impact for an order.</summary>
+    Task<ApiResult<OrderRemovalInfoResponse>> GetRemovalInfoAsync(Guid orderId);
+
+    /// <summary>Removes an order from Plank HQ; optionally excludes it to prevent re-import.</summary>
+    Task<ApiResult> RemoveOrderAsync(Guid orderId, string etag, bool exclude);
+        /// <summary>Excludes an order from production planning.</summary>
     Task<ApiResult> ExcludeOrderAsync(Guid orderId, string etag, string? reason, CancellationToken cancellationToken);
 
     /// <summary>Restores an excluded order back to production planning.</summary>
@@ -69,6 +74,15 @@ public sealed class FaireOrderApiClient(ApiRequestSender sender) : IFaireOrderAp
     /// <inheritdoc />
     public Task<ApiResult<FaireOrderSyncStatusResponse>> GetSyncStatusAsync() =>
         sender.GetAsync<FaireOrderSyncStatusResponse>("api/v1/faire-orders/sync-status", CancellationToken.None);
+
+/// <inheritdoc />
+    public Task<ApiResult<OrderRemovalInfoResponse>> GetRemovalInfoAsync(Guid orderId) =>
+        sender.GetAsync<OrderRemovalInfoResponse>($"api/v1/faire-orders/{orderId:D}/removal-info", CancellationToken.None);
+
+    /// <inheritdoc />
+    public Task<ApiResult> RemoveOrderAsync(Guid orderId, string etag, bool exclude) =>
+        sender.SendCommandAsync(HttpMethod.Delete, $"api/v1/faire-orders/{orderId:D}?exclude={exclude.ToString().ToLowerInvariant()}",
+            etag, null, CancellationToken.None);
 
     /// <inheritdoc />
     public Task<ApiResult> ExcludeOrderAsync(Guid orderId, string etag, string? reason, CancellationToken cancellationToken) =>

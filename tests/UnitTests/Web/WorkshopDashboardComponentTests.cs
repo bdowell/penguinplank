@@ -915,6 +915,16 @@ public sealed class WorkshopDashboardComponentTests : IDisposable
             throw new NotImplementedException();
         }
 
+        public Task<ApiResult<OrderRemovalInfoResponse>> GetRemovalInfoAsync(Guid orderId)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<ApiResult> RemoveOrderAsync(Guid orderId, string etag, bool exclude)
+        {
+            throw new NotSupportedException();
+        }
+
         public Task<ApiResult> ExcludeOrderAsync(Guid orderId, string etag, string? reason, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();

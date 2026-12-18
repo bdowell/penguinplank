@@ -1,8 +1,8 @@
-namespace PenguinPlank.Contracts.Wholesale;
+﻿namespace PenguinPlank.Contracts.Wholesale;
 
 /// <summary>
 /// One imported order line and its reviewed catalog mapping. <c>ProductDescription</c> is the matched product name and its
-/// wood, such as "Bread Board — Cherry". <c>MatchedSku</c> is the matched variant's SKU. <c>SkuVariantId</c> and
+/// wood, such as "Bread Board â€” Cherry". <c>MatchedSku</c> is the matched variant's SKU. <c>SkuVariantId</c> and
 /// <c>SkuVariantLabel</c> name the catalog variant whose SKU equals the slip SKU, when one exists. <c>MatchVerified</c> is
 /// true once the owner confirmed a match whose SKU differs from the slip.
 /// </summary>
@@ -84,3 +84,26 @@ public sealed record FaireOrderSyncStatusResponse(
 /// <summary>Request to exclude an order from production planning.</summary>
 /// <param name="Reason">Optional explanation for why the order is being excluded.</param>
 public sealed record ExcludeOrderRequest(string? Reason);
+/// <summary>Removal eligibility and planning impact for one order.</summary>
+/// <param name="CanRemove">Whether the order can be fully deleted.</param>
+/// <param name="HasWorkshopHistory">Whether the order is linked to production plans or batches.</param>
+/// <param name="HasFulfillmentHistory">Whether the order has been shipped or linked to Shopify.</param>
+/// <param name="IsExcluded">Whether the order is currently excluded from planning.</param>
+/// <param name="Marketplace">The sales channel (e.g., "Faire", "Etsy", "Willaphant").</param>
+/// <param name="OrderNumber">The marketplace order number.</param>
+/// <param name="AffectedUnits">Total units across all lines.</param>
+/// <param name="AffectedVariants">List of variants and their quantities.</param>
+public sealed record OrderRemovalInfoResponse(
+    bool CanRemove,
+    bool HasWorkshopHistory,
+    bool HasFulfillmentHistory,
+    bool IsExcluded,
+    string Marketplace,
+    string OrderNumber,
+    int AffectedUnits,
+    IReadOnlyList<VariantImpactResponse> AffectedVariants);
+
+/// <summary>Planning impact for one product variant.</summary>
+/// <param name="VariantLabel">Display label for the variant.</param>
+/// <param name="Quantity">Number of units ordered.</param>
+public sealed record VariantImpactResponse(string VariantLabel, int Quantity);
