@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -30,8 +30,8 @@ namespace PenguinPlank.Infrastructure.Persistence;
 /// </summary>
 /// <remarks>
 /// <para>
-/// EF Core lives in Infrastructure only — the Domain layer stays persistence-ignorant
-/// (coding-standards §3). The Catalog entities (R01/R10) are registered as the
+/// EF Core lives in Infrastructure only â€” the Domain layer stays persistence-ignorant
+/// (coding-standards Â§3). The Catalog entities (R01/R10) are registered as the
 /// <c>DbSet</c>s below and mapped by <see cref="IEntityTypeConfiguration{TEntity}"/> types in
 /// the Infrastructure Catalog folder, which <see cref="OnModelCreating"/> discovers from this
 /// assembly. The cross-cutting (audit, idempotency), media, integration foundation, and
@@ -52,7 +52,7 @@ namespace PenguinPlank.Infrastructure.Persistence;
 /// <para>
 /// The context does <b>not</b> migrate on startup; migrations apply as an explicit
 /// deployment step (task 3.5). Register it in the Api composition root with a connection
-/// string drawn from configuration — never a hardcoded secret.
+/// string drawn from configuration â€” never a hardcoded secret.
 /// </para>
 /// </remarks>
 public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>
@@ -148,7 +148,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     // ---------------------------------------------------------------------
-    // Integration foundation (R11) — connectors disabled in Phase A.
+    // Integration foundation (R11) â€” connectors disabled in Phase A.
     // ---------------------------------------------------------------------
 
     /// <summary>External platform connection records (disabled by default in Phase A).</summary>
@@ -207,6 +207,18 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>The outcome of the last Faire API order synchronization.</summary>
     public DbSet<FaireOrderSyncState> FaireOrderSyncStates => Set<FaireOrderSyncState>();
 
+
+    /// <summary>The outcome of the last Willaphant mailbox synchronization.</summary>
+    public DbSet<WillaphantOrderSyncState> WillaphantOrderSyncStates => Set<WillaphantOrderSyncState>();
+
+    /// <summary>Processed Willaphant email messages (prevents reprocessing after reconnection).</summary>
+    public DbSet<WillaphantProcessedMessage> WillaphantProcessedMessages => Set<WillaphantProcessedMessage>();
+
+    /// <summary>Unparseable Willaphant emails awaiting manual retry.</summary>
+    public DbSet<UnparseableEmailReference> UnparseableEmailReferences => Set<UnparseableEmailReference>();
+
+    /// <summary>Willaphant orders awaiting manual SKU resolution before import.</summary>
+    public DbSet<WillaphantOrderReview> WillaphantOrderReviews => Set<WillaphantOrderReview>();
     // ---------------------------------------------------------------------
     // Identity / Administration (A2). This context derives from
     // IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>, so the ASP.NET Core
@@ -226,7 +238,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     // IEntityTypeConfiguration types discovered from this assembly.
     // ---------------------------------------------------------------------
 
-    // Production (R02) — designed-only.
+    // Production (R02) â€” designed-only.
 
     /// <summary>Ordered production workflow templates (designed-only).</summary>
     public DbSet<ProductionWorkflow> ProductionWorkflows => Set<ProductionWorkflow>();
@@ -252,7 +264,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Append-only stage-transition history for batch lines (designed-only).</summary>
     public DbSet<StageHistory> StageHistories => Set<StageHistory>();
 
-    // Inventory (R04) — designed-only.
+    // Inventory (R04) â€” designed-only.
 
     /// <summary>Stock-holding locations (designed-only).</summary>
     public DbSet<Location> Locations => Set<Location>();
@@ -269,7 +281,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Stock allocations against events (designed-only).</summary>
     public DbSet<InventoryAllocation> InventoryAllocations => Set<InventoryAllocation>();
 
-    // Markets (R03) — designed-only.
+    // Markets (R03) â€” designed-only.
 
     /// <summary>Market/show events (designed-only).</summary>
     public DbSet<Event> Events => Set<Event>();
@@ -289,7 +301,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Explicit FK join linking media to events (designed-only).</summary>
     public DbSet<EventMedia> EventMedia => Set<EventMedia>();
 
-    // Sales & reconciliation (R04, R05) — designed-only.
+    // Sales & reconciliation (R04, R05) â€” designed-only.
 
     /// <summary>Sale headers (designed-only).</summary>
     public DbSet<Sale> Sales => Set<Sale>();
@@ -312,7 +324,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Per-variant rows of an event reconciliation.</summary>
     public DbSet<EventReconciliationLine> EventReconciliationLines => Set<EventReconciliationLine>();
 
-    // Costing (R06) — designed-only.
+    // Costing (R06) â€” designed-only.
 
     /// <summary>Versioned cost estimates (designed-only).</summary>
     public DbSet<CostEstimate> CostEstimates => Set<CostEstimate>();
@@ -329,7 +341,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Wood strip groups belonging to lumber recipes.</summary>
     public DbSet<LumberRecipeStrip> LumberRecipeStrips => Set<LumberRecipeStrip>();
 
-    // Marketing & Wholesale (R07, R08) — designed-only.
+    // Marketing & Wholesale (R07, R08) â€” designed-only.
 
     /// <summary>Marketing/listing tasks (designed-only).</summary>
     public DbSet<ListingTask> ListingTasks => Set<ListingTask>();
@@ -352,7 +364,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Follow-up tasks against accounts/contacts (designed-only).</summary>
     public DbSet<FollowUp> FollowUps => Set<FollowUp>();
 
-    // Channel stock policy (R11 later-phase) — designed-only.
+    // Channel stock policy (R11 later-phase) â€” designed-only.
 
     /// <summary>Per-channel stock sharing policies (designed-only).</summary>
     public DbSet<ChannelStockPolicy> ChannelStockPolicies => Set<ChannelStockPolicy>();
@@ -360,7 +372,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// <summary>Concrete per-channel stock allocations (designed-only).</summary>
     public DbSet<ChannelAllocation> ChannelAllocations => Set<ChannelAllocation>();
 
-    // Publishing (R07 later-phase) — designed-only.
+    // Publishing (R07 later-phase) â€” designed-only.
 
     /// <summary>Content publishing drafts (designed-only).</summary>
     public DbSet<PublishingDraft> PublishingDrafts => Set<PublishingDraft>();
@@ -406,7 +418,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
         // ApplyConfigurationsFromAssembly discovery build on the fully-formed Identity model.
         base.OnModelCreating(builder);
 
-        // Entity configurations for tasks 3.2–3.4 live in this assembly and are discovered
+        // Entity configurations for tasks 3.2â€“3.4 live in this assembly and are discovered
         // here. The Catalog (3.2) and the cross-cutting/media/integration/identity (3.3)
         // configurations are already present; task 3.4 adds the designed-only ones.
         builder.ApplyConfigurationsFromAssembly(typeof(PenguinPlankDbContext).Assembly);
@@ -417,7 +429,7 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
 
     /// <summary>
     /// Applies the shared column shape for every <see cref="Entity"/>-derived type: a GUID
-    /// primary key, <c>datetimeoffset</c> audit timestamps, and — for mutable aggregates —
+    /// primary key, <c>datetimeoffset</c> audit timestamps, and â€” for mutable aggregates â€”
     /// a <c>rowversion</c> concurrency token. Mapping this by convention keeps the base
     /// contract in one place and out of every individual configuration.
     /// </summary>
@@ -455,10 +467,10 @@ public class PenguinPlankDbContext : IdentityDbContext<AppUser, IdentityRole<Gui
     /// any cascade rather than silently inherit one.
     /// </summary>
     /// <remarks>
-    /// ASP.NET Core Identity's own foreign keys (user → claims/logins/tokens/user-roles,
-    /// role → role-claims) are left with the cascade behavior Identity configures in its own
+    /// ASP.NET Core Identity's own foreign keys (user â†’ claims/logins/tokens/user-roles,
+    /// role â†’ role-claims) are left with the cascade behavior Identity configures in its own
     /// <c>OnModelCreating</c>. Those cascades are standard Identity
-    /// housekeeping — deleting a user removes its credential rows — and carry none of the
+    /// housekeeping â€” deleting a user removes its credential rows â€” and carry none of the
     /// business-history concern this convention protects, so they are excluded rather than
     /// forced to restrict (which would orphan Identity child rows).
     /// </remarks>

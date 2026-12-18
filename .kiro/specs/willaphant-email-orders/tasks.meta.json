@@ -852,6 +852,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468020292
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797546407370
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547397327
       }
     ],
     "13.2 For each review item: display order number, retailer, ship date, failure reason  ": [
@@ -859,6 +869,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468020353
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797546409500
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547394773
       }
     ],
     "13.3 Display line items table with Position, SKU, Description, Qty, Price, Catalog Match status  ": [
@@ -866,6 +886,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468020476
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797546411999
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547396259
       }
     ],
     "13.4 For unmatched lines, provide ProductVariant picker (reuse existing component)  ": [
@@ -873,6 +903,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468020999
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797546414498
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547396853
       }
     ],
     "13.5 Enable \"Confirm Import\" button when all lines have VariantId  ": [
@@ -880,6 +920,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468021260
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797546416605
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547395653
       }
     ],
     "13.6 Wire \"Confirm Import\" to call `ConfirmReviewItemAsync` with selected SKU mappings  ": [
@@ -887,6 +937,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468021357
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547411801
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547841665
       }
     ],
     "13.7 Show success message and redirect to Orders page after import  ": [
@@ -894,6 +954,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468021438
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547413595
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547842196
       }
     ],
     "13.8 Provide \"Discard\" button calling `DiscardReviewItemAsync`  ": [
@@ -901,6 +971,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468021626
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547416093
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547842874
       }
     ],
     "13.9 For unparseable emails: display subject line and \"Retry\" button  ": [
@@ -908,6 +988,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468021714
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547418807
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547843690
       }
     ],
     "13.10 Wire \"Retry\" to call `RetryUnparseableAsync`, handle \"Message no longer available\" gracefully  ": [
@@ -915,6 +1005,16 @@
         "executionId": "2f7948a6-e5b8-4842-b9fd-8acec08f3e59",
         "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
         "timestamp": 1797468021785
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547421743
+      },
+      {
+        "executionId": "a4b96e90-dd54-4acf-a38d-25202c79e5c9",
+        "chatSessionId": "sess_9c977bca-7d9d-41a2-8e4d-4bcc8f67ff6b",
+        "timestamp": 1797547844126
       }
     ],
     "14.1 Configure test mailbox credentials using `Set-WillaphantMailbox.ps1`  ": [

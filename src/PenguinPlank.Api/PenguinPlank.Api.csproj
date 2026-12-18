@@ -1,9 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <!--
     Shared build settings come from the root Directory.Build.props. Api is the
     composition root: it references Application + Contracts + Infrastructure and
-    nothing in those projects references back (dependency rule: coding-standards §3).
+    nothing in those projects references back (dependency rule: coding-standards Â§3).
   -->
 
   <PropertyGroup>
@@ -21,7 +21,7 @@
       GHSA-47j5-f64q-w7xc (earlier patches fail NU1902/NU1903). The other ASP.NET Core and EF Core packages use the same patch.
     -->
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.16" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.0">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>

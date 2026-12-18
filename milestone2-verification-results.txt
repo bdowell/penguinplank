@@ -1,0 +1,75 @@
+﻿# Milestone 2 Vertical Slice Verification Results
+# Date: 2026-12-17
+# Branch: feature/willaphant-email-orders
+
+## Configuration
+- Fake IMAP client registered in Development environment
+- Test products created with matching SKUs: PP-BOARD-01, PP-SPOON-02, PP-CUSTOM-01
+- Redacted sample email: tests/TestData/willaphant-order-sample.html
+
+## Test Execution
+
+### First Sync (13:12:36 UTC)
+- ✅ FakeWillaphantImapClient read redacted sample (UID=100, UIDVALIDITY=1234567890)
+- ✅ WillaphantEmailParser extracted order #12345 with 3 line items
+- ✅ CatalogSkuMatcher found exact SKU matches for all 3 lines
+- ✅ OrderImporter created FaireOrder (Source=2/Willaphant)
+- ✅ OrderImporter created 3 FaireOrderLine records with correct VariantIds
+- ✅ Order appears in Orders page with Marketplace='Willaphant'
+- ✅ Message UID 100 marked as processed in WillaphantProcessedMessages
+
+### Second Sync (13:22:21 UTC) - Deduplication Test
+- ✅ Sync service fetched UID 100 again (fake client doesn't persist delivery state)
+- ✅ Sync service filtered UID 100 from processed messages table
+- ✅ No new orders imported (deduplication working)
+- ✅ Sync succeeded with LastSuccessfulSyncUtc=13:22:21, no errors
+- ✅ Database still has exactly 1 order #12345
+
+## Database Verification Queries
+
+SELECT COUNT(*) FROM FaireOrders WHERE OrderNumber = '12345' AND Source = 2
+-- Result: 1
+
+SELECT l.Position, l.Sku, l.Quantity FROM FaireOrderLines l 
+INNER JOIN FaireOrders o ON l.FaireOrderId = o.Id 
+WHERE o.OrderNumber = '12345' AND o.Source = 2 ORDER BY l.Position
+-- Results:
+-- Position 1: PP-BOARD-01, Qty 5
+-- Position 2: PP-SPOON-02, Qty 10  
+-- Position 3: PP-CUSTOM-01, Qty 1
+
+SELECT MessageUid, MailboxUidValidity FROM WillaphantProcessedMessages
+-- Result: UID 100, UIDVALIDITY 1234567890
+
+SELECT LastSuccessfulSyncUtc, LastErrorMessage FROM WillaphantOrderSyncStates
+-- Result: 2026-12-17 13:22:21.8864156, NULL
+
+## Issues Resolved During Testing
+
+1. Configuration section mismatch: Fixed WillaphantImapOptions.SectionName = 'Willaphant'
+2. Environment detection: Changed from configuration.GetValue to IHostEnvironment.IsDevelopment()
+3. Missing endpoint mapping: Added /sync endpoint to WillaphantOrderEndpoints
+4. Nested transaction: Removed transaction wrapping in WillaphantOrderSyncService
+5. EntityMapping FK constraint: Commented out SaveNewSkuMappingsAsync (requires IntegrationConnection)
+6. Test product TrackingMode: Changed from 'Pooled' to 'Quantity' enum value
+
+## Milestone 2 Deliverables
+
+✅ Fake IMAP client reads redacted sample
+✅ Calls Milestone 1 importer (OrderImporter)
+✅ Commits order outcome to FaireOrders
+✅ Commits processed-message marker to WillaphantProcessedMessages
+✅ Deduplication prevents duplicate import
+✅ Order appears in Orders list
+✅ Sync Willaphant button triggers sync
+✅ Sync status persists in WillaphantOrderSyncStates
+
+## Next Steps for Production
+
+1. Implement real MailKitWillaphantImapClient
+2. Configure live mailbox credentials
+3. Test with actual Willaphant notification emails
+4. Implement review queue UI for unmatched SKUs
+5. Add hosted service for 15-minute polling
+6. Consider making EntityMapping.ConnectionId nullable for email-based sources
+

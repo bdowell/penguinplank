@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Infrastructure.Auditing;
 using PenguinPlank.Infrastructure.IdentityAdministration;
@@ -12,14 +12,14 @@ namespace PenguinPlank.Api.Composition;
 /// <remarks>
 /// <para>
 /// This is the one place where Application boundary interfaces are bound to their
-/// Infrastructure implementations (coding-standards §2, §3). Business code must obtain
+/// Infrastructure implementations (coding-standards Â§2, Â§3). Business code must obtain
 /// its dependencies through constructor injection; it must never resolve services via
 /// <see cref="System.IServiceProvider"/>, a service locator, a global container, or
 /// ambient application state.
 /// </para>
 /// <para>
 /// Later Phase A tasks register the catalog, media, identity/administration, integration
-/// foundation, and cross-cutting implementations here (matching DI lifetimes correctly —
+/// foundation, and cross-cutting implementations here (matching DI lifetimes correctly â€”
 /// for example, a singleton must not capture a scoped <c>DbContext</c>).
 /// </para>
 /// </remarks>
@@ -39,7 +39,7 @@ public static class ServiceCollectionExtensions
     /// <param name="configuration">
     /// Application configuration, read for the database connection string under
     /// <see cref="DatabaseConnectionName"/>. The secret is supplied by the deployment
-    /// environment (user secrets, environment variable, or secret store) — never hardcoded.
+    /// environment (user secrets, environment variable, or secret store) â€” never hardcoded.
     /// </param>
     /// <param name="environment">The hosting environment.</param>
     /// <returns>
@@ -118,10 +118,14 @@ public static class ServiceCollectionExtensions
         // Read-only Shopify GraphQL sync: client, server-side token provider, store, and use case.
         services.AddShopifySync(configuration);
 
+        
         // Faire Brand API order sync: client, sync service, and automatic sync hosted service.
         services.AddFaireSync(configuration);
 
-        // Phase B inventory: the atomic stock command service (task 4.2), scoped (DbContext).
+        // Willaphant email order sync: IMAP client and sync service.
+        services.AddWillaphantSync(configuration, environment);
+
+        // Phase B inventory: the atomic stock command service (task 4.2), scoped (DbContext).: the atomic stock command service (task 4.2), scoped (DbContext).
         services.AddPenguinPlankInventory();
 
         // Phase B production: workflow template reader, store, and use case (task 6.3), scoped.
@@ -194,7 +198,7 @@ public static class ServiceCollectionExtensions
     /// rather than the full <c>AddIdentity</c>/<c>AddDefaultIdentity</c> stack. That choice is
     /// deliberate: it registers the <c>UserManager</c>/<c>RoleManager</c>/stores needed to manage
     /// staff accounts and roles, but it brings <b>no public self-registration surface and no
-    /// default Identity UI</b> (requirement A2 §5.9). Accounts are created only by the one-time
+    /// default Identity UI</b> (requirement A2 Â§5.9). Accounts are created only by the one-time
     /// Owner bootstrap (task 4.2) and owner-only administration endpoints (task 9.3). The browser
     /// authentication scheme (secure HttpOnly same-origin cookie + CSRF) is wired in task 9.3; this
     /// task is Identity configuration and schema only.
@@ -205,7 +209,7 @@ public static class ServiceCollectionExtensions
     /// configured the context is not registered (see <see cref="AddPersistence"/>); Identity's EF
     /// stores are still registered here but are never resolved in that build/lint-only path. All
     /// Identity services are scoped or transient, so no singleton captures the scoped context
-    /// (coding-standards §2; requirement A2 §5.14).
+    /// (coding-standards Â§2; requirement A2 Â§5.14).
     /// </para>
     /// </remarks>
     /// <param name="services">The service collection to populate.</param>
@@ -279,7 +283,7 @@ public static class ServiceCollectionExtensions
     /// </summary>
     /// <remarks>
     /// The context is registered scoped (EF Core's default) so no singleton can capture it
-    /// (coding-standards §2). Migrations are <b>not</b> applied here — they run as an
+    /// (coding-standards Â§2). Migrations are <b>not</b> applied here â€” they run as an
     /// explicit deployment step (task 3.5). When no connection string is present (for
     /// example in a build/lint environment with no database), registration is skipped so
     /// the host still starts; later tasks that require the database fail fast with a clear
@@ -298,7 +302,7 @@ public static class ServiceCollectionExtensions
 
         // The service-provider overload lets the scoped audit SaveChanges interceptor (task 6.7)
         // attach to the scoped context from the same scope, so no singleton captures a scoped
-        // dependency (requirement A2 §5.14). The interceptor adds AuditEntry rows to this same
+        // dependency (requirement A2 Â§5.14). The interceptor adds AuditEntry rows to this same
         // context inside the same SaveChanges transaction, so audit commits iff the mutation does.
         services.AddDbContext<PenguinPlankDbContext>((provider, options) =>
             options
@@ -306,3 +310,4 @@ public static class ServiceCollectionExtensions
                 .AddInterceptors(provider.GetRequiredService<AuditSaveChangesInterceptor>()));
     }
 }
+

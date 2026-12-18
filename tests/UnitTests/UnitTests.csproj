@@ -65,6 +65,7 @@
     <None Include="..\Fixtures\CatalogImport\shopify-products-synthetic.csv" Link="Fixtures\CatalogImport\shopify-products-synthetic.csv" CopyToOutputDirectory="PreserveNewest" />
     <!-- The redacted Willaphant order sample for email parser tests. -->
     <None Include="..\TestData\willaphant-order-sample.html" Link="TestData\willaphant-order-sample.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestData\willaphant-realistic-sample.html" Link="TestData\willaphant-realistic-sample.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

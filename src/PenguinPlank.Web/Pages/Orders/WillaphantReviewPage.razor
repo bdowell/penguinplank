@@ -1,0 +1,491 @@
+@page "/willaphant-review"
+@using PenguinPlank.Web.Layout.Components
+@using PenguinPlank.Web.Api
+@using PenguinPlank.Contracts.Wholesale
+@using PenguinPlank.Contracts.Catalog
+@using Microsoft.JSInterop
+@inject IWillaphantOrderApiClient WillaphantApi
+@inject ICatalogApiClient CatalogApi
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+<PageTitle>Willaphant Review Queue - Penguin Plank</PageTitle>
+
+<OwnerOnly>
+<section class="willaphant-review-page">
+    <div class="page-header">
+        <div class="page-header-content">
+            <h1 class="page-brand">Plank HQ</h1>
+            <h2 class="page-title">Willaphant Review Queue</h2>
+        </div>
+        <div class="page-actions">
+            <button type="button" class="btn btn-secondary" @onclick="NavigateToOrders">
+                Back to Orders
+            </button>
+        </div>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="loading-spinner">
+            <p>Loading review queue...</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            <strong>Error loading review queue:</strong> @_errorMessage
+        </div>
+    }
+    else
+    {
+        @if (_reviewItems.Count == 0 && _unparseableItems.Count == 0)
+        {
+            <div class="alert alert-info">
+                <p class="mb-0">No orders awaiting review. All Willaphant orders have been processed successfully.</p>
+            </div>
+        }
+        else
+        {
+            <div class="review-queue-summary">
+                <p class="lead">
+                    @(_reviewItems.Count + _unparseableItems.Count) 
+                    @((_reviewItems.Count + _unparseableItems.Count) == 1 ? "order" : "orders") 
+                    awaiting review
+                </p>
+            </div>
+
+            @if (_reviewItems.Count > 0)
+            {
+                <div class="review-section">
+                    <h3>Orders with Unmatched SKUs</h3>
+                    <p class="text-muted">These orders were parsed successfully but contain SKUs that could not be automatically matched to your catalog.</p>
+                    
+                    @foreach (var item in _reviewItems)
+                    {
+                        <div class="review-card">
+                            <div class="review-card-header">
+                                <h4>Order #@item.OrderNumber</h4>
+                                <div class="review-card-meta">
+                                    @if (item.RetailerName != null)
+                                    {
+                                        <span class="retailer-name">@item.RetailerName</span>
+                                    }
+                                    @if (item.ShipDate.HasValue)
+                                    {
+                                        <span class="ship-date">Ship by: @item.ShipDate.Value.ToString("MMM dd, yyyy")</span>
+                                    }
+                                </div>
+                            </div>
+                            
+                            <div class="review-card-body">
+                                <div class="failure-reason">
+                                    <strong>Issue:</strong> @item.FailureReason
+                                </div>
+                                
+                                <div class="line-items-table-container">
+                                    <table class="table table-sm line-items-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Position</th>
+                                                <th>SKU</th>
+                                                <th>Description</th>
+                                                <th>Qty</th>
+                                                <th>Price</th>
+                                                <th>Catalog Match</th>
+                                                <th>Select Variant</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var line in item.LineItems)
+                                            {
+                                                <tr>
+                                                    <td>@line.Position</td>
+                                                    <td>@(line.Sku ?? "-")</td>
+                                                    <td>@line.Description</td>
+                                                    <td>@line.Quantity</td>
+                                                    <td>@line.UnitPrice.ToString("C")</td>
+                                                    <td>
+                                                        @if (line.MatchedVariantId.HasValue)
+                                                        {
+                                                            <span class="badge bg-success">Matched</span>
+                                                        }
+                                                        else if (!string.IsNullOrEmpty(line.MatchStatus))
+                                                        {
+                                                            <span class="badge bg-warning text-dark">@line.MatchStatus</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge bg-secondary">Unmatched</span>
+                                                        }
+                                                    </td>
+                                                    <td>
+                                                        <select class="form-select form-select-sm" 
+                                                                @onchange="e => OnVariantSelected(item.Id, line.Position, e.Value?.ToString())">
+                                                            <option value="">-- Select Variant --</option>
+                                                            @if (_catalogVariants != null)
+                                                            {
+                                                                @foreach (var variant in _catalogVariants)
+                                                                {
+                                                                    var selectedVariantId = GetSelectedVariantId(item.Id, line.Position) ?? line.MatchedVariantId;
+                                                                    <option value="@variant.VariantId" selected="@(variant.VariantId == selectedVariantId)">
+                                                                        @variant.Sku
+                                                                    </option>
+                                                                }
+                                                            }
+                                                        </select>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                                
+                                <div class="review-card-actions">
+                                    @if (_confirmingItems.Contains(item.Id))
+                                    {
+                                        <div class="alert alert-info mb-2">
+                                            <span class="spinner-border spinner-border-sm me-2"></span>
+                                            Confirming and importing order...
+                                        </div>
+                                    }
+                                    else if (_errorMessages.TryGetValue(item.Id, out var errorMessage))
+                                    {
+                                        <div class="alert alert-danger mb-2">
+                                            <strong>Error:</strong> @errorMessage
+                                        </div>
+                                    }
+                                    
+                                    <button type="button" 
+                                            class="btn btn-primary" 
+                                            @onclick="() => ConfirmImportAsync(item)"
+                                            disabled="@(_confirmingItems.Contains(item.Id) || !CanConfirmImport(item))">
+                                        Confirm Import
+                                    </button>
+                                    
+                                    <button type="button" 
+                                            class="btn btn-danger ms-2" 
+                                            @onclick="() => ShowDiscardConfirmationAsync(item.Id, item.OrderNumber)"
+                                            disabled="@_confirmingItems.Contains(item.Id)">
+                                        Discard
+                                    </button>
+                                    
+                                    @if (!CanConfirmImport(item))
+                                    {
+                                        <small class="text-muted ms-2">Please select a variant for all unmatched line items.</small>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (_unparseableItems.Count > 0)
+            {
+                <div class="review-section">
+                    <h3>Unparseable Emails</h3>
+                    <p class="text-muted">These emails could not be parsed. You may need to manually paste them in Order Planning.</p>
+                    
+                    @foreach (var item in _unparseableItems)
+                    {
+                        <div class="review-card">
+                            <div class="review-card-header">
+                                <h4>@item.SubjectLine</h4>
+                                <div class="review-card-meta">
+                                    <span class="received-date">Received: @item.ReceivedAtUtc.ToString("MMM dd, yyyy h:mm tt")</span>
+                                </div>
+                            </div>
+                            
+                            <div class="review-card-body">
+                                <div class="failure-reason">
+                                    <strong>Reason:</strong> @item.FailureReason
+                                </div>
+                                
+                                <div class="unparseable-actions">
+                                    <button type="button" 
+                                            class="btn btn-primary btn-sm"
+                                            disabled="@_retryingUnparseable.Contains(item.Id)"
+                                            @onclick="() => RetryUnparseableAsync(item.Id)">
+                                        @if (_retryingUnparseable.Contains(item.Id))
+                                        {
+                                            <span>Retrying...</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Retry</span>
+                                        }
+                                    </button>
+                                    @if (!string.IsNullOrEmpty(_retryError) && _lastRetriedId == item.Id)
+                                    {
+                                        <div class="alert alert-danger mt-2 mb-0">
+                                            <small>@_retryError</small>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    }
+</section>
+</OwnerOnly>
+
+@code {
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private List<WillaphantReviewItemResponse> _reviewItems = new();
+    private List<UnparseableEmailResponse> _unparseableItems = new();
+    private List<VariantResponse>? _catalogVariants;
+    private Dictionary<(Guid ReviewItemId, int LinePosition), Guid> _variantSelections = new();
+    private HashSet<Guid> _confirmingItems = new();
+    private Dictionary<Guid, string> _errorMessages = new();
+    private HashSet<Guid> _retryingUnparseable = new();
+    private string? _retryError;
+    private Guid? _lastRetriedId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadReviewQueueAsync();
+        await LoadCatalogVariantsAsync();
+    }
+
+    private async Task LoadReviewQueueAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+
+        try
+        {
+            var queueResult = await WillaphantApi.GetReviewQueueAsync();
+            
+            if (queueResult.IsSuccess && queueResult.Value != null)
+            {
+                _reviewItems = queueResult.Value.ReviewItems.ToList();
+                _unparseableItems = queueResult.Value.UnparseableItems.ToList();
+            }
+            else
+            {
+                _errorMessage = queueResult.Error?.Detail ?? "Unable to load review queue.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"An unexpected error occurred: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadCatalogVariantsAsync()
+    {
+        try
+        {
+            var query = new VariantListQuery 
+            { 
+                Paging = new PagingOptions(Page: 1, PageSize: 1000)
+            };
+            var catalogResult = await CatalogApi.ListVariantsAsync(query, CancellationToken.None);
+            if (catalogResult.IsSuccess && catalogResult.Value != null)
+            {
+                _catalogVariants = catalogResult.Value.Items
+                    .OrderBy(v => v.Sku)
+                    .ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            // Log but don't block the page - variants can still be loaded later
+            Console.WriteLine($"Failed to load catalog variants: {ex.Message}");
+        }
+    }
+
+    private void OnVariantSelected(Guid reviewItemId, int linePosition, string? variantIdString)
+    {
+        var key = (reviewItemId, linePosition);
+        
+        if (string.IsNullOrEmpty(variantIdString) || !Guid.TryParse(variantIdString, out Guid variantId))
+        {
+            _variantSelections.Remove(key);
+        }
+        else
+        {
+            _variantSelections[key] = variantId;
+        }
+        
+        // Clear any error message for this item when user changes selection
+        _errorMessages.Remove(reviewItemId);
+    }
+
+    private Guid? GetSelectedVariantId(Guid reviewItemId, int linePosition)
+    {
+        var key = (reviewItemId, linePosition);
+        return _variantSelections.TryGetValue(key, out Guid variantId) ? variantId : null;
+    }
+
+    private bool CanConfirmImport(WillaphantReviewItemResponse item)
+    {
+        // Check that all lines either have a matched variant or a manual selection
+        foreach (var line in item.LineItems)
+        {
+            var hasMatch = line.MatchedVariantId.HasValue;
+            var hasSelection = GetSelectedVariantId(item.Id, line.Position).HasValue;
+            
+            if (!hasMatch && !hasSelection)
+            {
+                return false;
+            }
+        }
+        
+        return true;
+    }
+
+    private async Task ConfirmImportAsync(WillaphantReviewItemResponse item)
+    {
+        _confirmingItems.Add(item.Id);
+        _errorMessages.Remove(item.Id);
+
+        try
+        {
+            // Build line variant mappings from matched + manual selections
+            var lineVariantMappings = new Dictionary<int, Guid>();
+            
+            foreach (var line in item.LineItems)
+            {
+                // Prefer manual selection over automatic match
+                var variantId = GetSelectedVariantId(item.Id, line.Position) 
+                    ?? line.MatchedVariantId 
+                    ?? Guid.Empty;
+                    
+                if (variantId != Guid.Empty)
+                {
+                    lineVariantMappings[line.Position] = variantId;
+                }
+            }
+
+            var result = await WillaphantApi.ConfirmReviewItemAsync(
+                item.Id,
+                lineVariantMappings,
+                CancellationToken.None);
+
+            if (result.IsSuccess)
+            {
+                // Remove from local list
+                _reviewItems.Remove(item);
+                
+                // Clear selections for this item
+                var keysToRemove = _variantSelections.Keys
+                    .Where(k => k.ReviewItemId == item.Id)
+                    .ToList();
+                foreach (var key in keysToRemove)
+                {
+                    _variantSelections.Remove(key);
+                }
+            }
+            else
+            {
+                _errorMessages[item.Id] = result.Error?.Detail ?? "Failed to import order.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessages[item.Id] = $"An unexpected error occurred: {ex.Message}";
+        }
+        finally
+        {
+            _confirmingItems.Remove(item.Id);
+        }
+    }
+
+    private void NavigateToOrders()
+    {
+        Navigation.NavigateTo("/orders");
+    }
+
+    private async Task ShowDiscardConfirmationAsync(Guid reviewItemId, string orderNumber)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>(
+            "confirm", 
+            $"Are you sure you want to discard order {orderNumber}? This cannot be undone.");
+            
+        if (confirmed)
+        {
+            await DiscardReviewItemAsync(reviewItemId);
+        }
+    }
+
+    private async Task DiscardReviewItemAsync(Guid reviewItemId)
+    {
+        _confirmingItems.Add(reviewItemId);
+        _errorMessages.Remove(reviewItemId);
+
+        try
+        {
+            var result = await WillaphantApi.DiscardReviewItemAsync(reviewItemId, CancellationToken.None);
+
+            if (result.IsSuccess)
+            {
+                // Remove from local list
+                var item = _reviewItems.FirstOrDefault(r => r.Id == reviewItemId);
+                if (item != null)
+                {
+                    _reviewItems.Remove(item);
+                }
+                
+                // Clear selections for this item
+                var keysToRemove = _variantSelections.Keys
+                    .Where(k => k.ReviewItemId == reviewItemId)
+                    .ToList();
+                foreach (var key in keysToRemove)
+                {
+                    _variantSelections.Remove(key);
+                }
+            }
+            else
+            {
+                _errorMessages[reviewItemId] = result.Error?.Detail ?? "Failed to discard order.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessages[reviewItemId] = $"An unexpected error occurred: {ex.Message}";
+        }
+        finally
+        {
+            _confirmingItems.Remove(reviewItemId);
+        }
+    }
+
+    private async Task RetryUnparseableAsync(Guid unparseableEmailId)
+    {
+        _retryingUnparseable.Add(unparseableEmailId);
+        _retryError = null;
+        _lastRetriedId = unparseableEmailId;
+
+        try
+        {
+            var result = await WillaphantApi.RetryUnparseableAsync(unparseableEmailId);
+
+            if (result.IsSuccess)
+            {
+                // Success - reload the review queue to reflect changes
+                await LoadReviewQueueAsync();
+            }
+            else
+            {
+                _retryError = result.Error?.Detail ?? "Failed to retry parsing the email.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _retryError = $"An unexpected error occurred: {ex.Message}";
+        }
+        finally
+        {
+            _retryingUnparseable.Remove(unparseableEmailId);
+        }
+    }
+}

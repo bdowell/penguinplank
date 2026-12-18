@@ -1,4 +1,4 @@
-using Microsoft.Data.SqlClient;
+﻿using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using PenguinPlank.Application.Abstractions;
 using PenguinPlank.Application.Wholesale;
@@ -69,8 +69,15 @@ public sealed class OrderImporter : IOrderImporter
         try
         {
             // Check for duplicate order (Requirement 4.2, 7.2)
+            // Handle both legacy ("19267") and canonical ("WP-19267") formats
+            string incomingNumber = order.OrderNumber;
+            string alternateNumber = incomingNumber.StartsWith("WP-", StringComparison.OrdinalIgnoreCase)
+                ? incomingNumber.Substring(3)  // WP-19267 → check for 19267
+                : "WP-" + incomingNumber;      // 19267 → check for WP-19267
+            
             FaireOrder? existingOrder = await _context.FaireOrders
-                .Where(o => o.Source == OrderSource.Willaphant && o.OrderNumber == order.OrderNumber)
+                .Where(o => o.Source == OrderSource.Willaphant && 
+                           (o.OrderNumber == incomingNumber || o.OrderNumber == alternateNumber))
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (existingOrder is not null)
@@ -89,7 +96,9 @@ public sealed class OrderImporter : IOrderImporter
             }
 
             // Save new SKU mappings to EntityMappings (Requirement 4.6)
-            await SaveNewSkuMappingsAsync(order, matchResult, cancellationToken);
+            // Note: Skipped for Willaphant because EntityMapping.ConnectionId requires an IntegrationConnection,
+            // but Willaphant is email-based with no connection. Will revisit when adding SKU mapping suggestions.
+            // await SaveNewSkuMappingsAsync(order, matchResult, cancellationToken);
 
             // Insert FaireOrder (Requirement 4.3, 4.4)
             DateTimeOffset now = _timeProvider.GetUtcNow();
@@ -150,8 +159,13 @@ public sealed class OrderImporter : IOrderImporter
             await transaction.RollbackAsync(cancellationToken);
 
             // Re-query the existing order to return its details
+            string retryAlternate = order.OrderNumber.StartsWith("WP-", StringComparison.OrdinalIgnoreCase)
+                ? order.OrderNumber.Substring(3)
+                : "WP-" + order.OrderNumber;
+
             FaireOrder? existingOrder = await _context.FaireOrders
-                .Where(o => o.Source == OrderSource.Willaphant && o.OrderNumber == order.OrderNumber)
+                .Where(o => o.Source == OrderSource.Willaphant &&
+                           (o.OrderNumber == order.OrderNumber || o.OrderNumber == retryAlternate))
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (existingOrder is null)
