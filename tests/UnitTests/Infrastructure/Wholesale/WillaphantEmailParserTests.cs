@@ -363,4 +363,42 @@ public sealed class WillaphantEmailParserTests
         Assert.Equal(10, line3.Quantity);
         Assert.Equal(18.50m, line3.UnitPrice);
     }
+
+    [Fact]
+    public async Task ParseEmailAsync_WithRealisticNestedSample_ExtractsCorrectly()
+    {
+        // Arrange: Realistic Willaphant email with nested order_item markup
+        string samplePath = Path.Combine("TestData", "willaphant-realistic-sample.html");
+        string emailBody = await File.ReadAllTextAsync(samplePath);
+
+        // Act
+        Result<ParsedWillaphantOrder> result = await _parser.ParseEmailAsync(emailBody, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        ParsedWillaphantOrder order = result.Value;
+
+        // Verify all fields match the realistic sample
+        Assert.Equal("WP-19267", order.OrderNumber);
+        Assert.Equal(new DateOnly(2026, 12, 1), order.OrderDate);
+        Assert.Equal(new DateOnly(2026, 12, 15), order.ShipDate);
+        Assert.Equal("Mountain View Boutique", order.RetailerName);
+        Assert.Equal(2, order.LineItems.Count);
+        
+        // Line 1: PP-BOARD-01 - Walnut Cutting Board 12x18, qty 3, price $45.00
+        ParsedWillaphantLineItem line1 = order.LineItems[0];
+        Assert.Equal(1, line1.Position);
+        Assert.Equal("PP-BOARD-01", line1.Sku);
+        Assert.Equal("Walnut Cutting Board 12x18", line1.Description);
+        Assert.Equal(3, line1.Quantity);
+        Assert.Equal(45.00m, line1.UnitPrice);
+        
+        // Line 2: PP-SPOON-02 - Cherry Serving Spoon, qty 5, price $18.00
+        ParsedWillaphantLineItem line2 = order.LineItems[1];
+        Assert.Equal(2, line2.Position);
+        Assert.Equal("PP-SPOON-02", line2.Sku);
+        Assert.Equal("Cherry Serving Spoon", line2.Description);
+        Assert.Equal(5, line2.Quantity);
+        Assert.Equal(18.00m, line2.UnitPrice);
+    }
 }
