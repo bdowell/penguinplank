@@ -131,37 +131,58 @@ public sealed partial class WillaphantEmailParser : IWillaphantEmailParser
 
     private static Result<string> ExtractOrderNumber(IDocument document)
     {
-        // Look for order number in H1 with pattern "New Customer Order: #12345"
+        // Priority 1: Look for "Order Number:" label in table
+        IElement? labelCell = document.QuerySelectorAll("td")
+            .FirstOrDefault(td => td.TextContent.Contains("Order Number:", StringComparison.OrdinalIgnoreCase));
+
+        if (labelCell is not null)
+        {
+            IElement? valueCell = labelCell.NextElementSibling;
+            if (valueCell is not null)
+            {
+                string orderNum = valueCell.TextContent.Trim();
+                // Already has WP- prefix
+                if (orderNum.StartsWith("WP-", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Result.Success(orderNum.ToUpperInvariant());
+                }
+                // Extract digits and prepend WP-
+                Match match = Regex.Match(orderNum, @"(\d+)");
+                if (match.Success)
+                {
+                    return Result.Success("WP-" + match.Groups[1].Value);
+                }
+            }
+        }
+
+        // Priority 2: Look for order number in H1 with pattern "New Customer Order: #12345"
         IElement? h1 = document.QuerySelector("h1");
         if (h1 is not null)
         {
             string h1Text = h1.TextContent;
-            // Pattern: "New Customer Order: #12345" or just "#12345" or "12345"
-            Match match = Regex.Match(h1Text, @"#?(\d+)", RegexOptions.IgnoreCase);
-            if (match.Success && match.Groups.Count > 1)
+            Match match = Regex.Match(h1Text, @"WP-(\d+)", RegexOptions.IgnoreCase);
+            if (match.Success)
             {
-                return Result.Success(match.Groups[1].Value);
+                return Result.Success("WP-" + match.Groups[1].Value);
+            }
+            // Fallback: just digits
+            match = Regex.Match(h1Text, @"#?(\d{4,})");
+            if (match.Success)
+            {
+                return Result.Success("WP-" + match.Groups[1].Value);
             }
         }
 
-        // Fallback: Look for [Order #12345] pattern in H2
+        // Priority 3: Look for [Order #12345] pattern in H2
         IElement? h2 = document.QuerySelector("h2");
         if (h2 is not null)
         {
             string h2Text = h2.TextContent;
-            Match match = Regex.Match(h2Text, @"\[Order\s+#(\d+)\]", RegexOptions.IgnoreCase);
-            if (match.Success && match.Groups.Count > 1)
+            Match match = Regex.Match(h2Text, @"\[Order\s+#(WP-)?(\d+)\]", RegexOptions.IgnoreCase);
+            if (match.Success)
             {
-                return Result.Success(match.Groups[1].Value);
+                return Result.Success("WP-" + match.Groups[2].Value);
             }
-        }
-
-        // Last fallback: search entire document body for simple number pattern
-        string bodyText = document.Body?.TextContent ?? string.Empty;
-        Match bodyMatch = Regex.Match(bodyText, @"(?:Order|#)\s*#?(\d{4,})", RegexOptions.IgnoreCase);
-        if (bodyMatch.Success && bodyMatch.Groups.Count > 1)
-        {
-            return Result.Success(bodyMatch.Groups[1].Value);
         }
 
         return Result.Failure<string>(ErrorCode.Validation, "Order number not found");
