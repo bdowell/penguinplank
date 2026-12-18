@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PenguinPlank.Domain.Wholesale;
 using PenguinPlank.Infrastructure.IdentityAdministration;
@@ -22,11 +22,8 @@ internal sealed class ExcludedOrderConfiguration : IEntityTypeConfiguration<Excl
         // Index on ExcludedByUserId for audit queries
         builder.HasIndex(e => e.ExcludedByUserId);
 
-        // FK to FaireOrders (Restrict delete behavior - exclusion should not cascade delete order)
-        builder.HasOne<FaireOrder>()
-            .WithMany()
-            .HasForeignKey(e => e.FaireOrderId)
-            .OnDelete(DeleteBehavior.Restrict);
+        // No FK to FaireOrders - allow order deletion while preserving exclusion record
+        // This prevents re-import during sync while keeping the audit trail
 
         // FK to AppUser (Restrict delete - audit trail preserved even if user deleted)
         builder.HasOne<AppUser>()

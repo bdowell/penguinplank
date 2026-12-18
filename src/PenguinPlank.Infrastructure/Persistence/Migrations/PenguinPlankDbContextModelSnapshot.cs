@@ -6173,12 +6173,6 @@ namespace PenguinPlank.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ExcludedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("PenguinPlank.Domain.Wholesale.FaireOrder", null)
-                        .WithMany()
-                        .HasForeignKey("FaireOrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("PenguinPlank.Domain.Wholesale.FaireOrderLine", b =>
