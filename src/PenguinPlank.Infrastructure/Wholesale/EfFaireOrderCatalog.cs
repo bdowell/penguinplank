@@ -536,7 +536,7 @@ public sealed partial class EfFaireOrderCatalog(
 
             DateTimeOffset now = clock.GetUtcNow();
 
-            // 7. If excludeAfterRemoval is true, create ExcludedOrder
+            // 7. If excludeAfterRemoval is true, create ExcludedOrder and keep the order
             if (excludeAfterRemoval)
             {
                 // Get current user ID from actorContext
@@ -557,16 +557,24 @@ public sealed partial class EfFaireOrderCatalog(
                     UpdatedAtUtc = now,
                 };
                 context.Set<ExcludedOrder>().Add(excludedOrder);
+                
+                // Do NOT delete the order when excluding - it stays in the database
+                // Save changes to create the exclusion record
+                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                
+                LogOrderRemoved(orderId, order.OrderNumber, excluded: true);
+                return Result.Success(orderId);
             }
 
-            // 8. Load and remove all FaireOrderLines (explicit removal for safety)
+            // 8. Load and remove all FaireOrderLines (only when removing without exclusion)
             var lines = await context.FaireOrderLines
                 .Where(line => line.FaireOrderId == orderId)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
             context.FaireOrderLines.RemoveRange(lines);
 
-            // 9. Remove FaireOrder
+            // 9. Remove FaireOrder (only when removing without exclusion)
             context.FaireOrders.Remove(order);
 
             // 10. Save changes
@@ -576,7 +584,7 @@ public sealed partial class EfFaireOrderCatalog(
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             // 12. Log structured removal event
-            LogOrderRemoved(orderId, order.OrderNumber, excludeAfterRemoval);
+            LogOrderRemoved(orderId, order.OrderNumber, excluded: excludeAfterRemoval);
 
             // 13. Return Result.Success(orderId)
             return Result.Success(orderId);
