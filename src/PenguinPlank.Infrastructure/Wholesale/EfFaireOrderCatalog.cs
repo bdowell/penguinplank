@@ -534,9 +534,9 @@ public sealed partial class EfFaireOrderCatalog(
                 return Result.Failure<Guid>(ErrorCode.Validation, $"Cannot remove order: {reasons}.");
             }
 
-            DateTimeOffset now = clock.GetUtcNow();
+                        DateTimeOffset now = clock.GetUtcNow();
 
-            // 7. If excludeAfterRemoval is true, create ExcludedOrder and keep the order
+            // 7. If excludeAfterRemoval is true, create ExcludedOrder
             if (excludeAfterRemoval)
             {
                 // Get current user ID from actorContext
@@ -557,24 +557,16 @@ public sealed partial class EfFaireOrderCatalog(
                     UpdatedAtUtc = now,
                 };
                 context.Set<ExcludedOrder>().Add(excludedOrder);
-                
-                // Do NOT delete the order when excluding - it stays in the database
-                // Save changes to create the exclusion record
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                
-                LogOrderRemoved(orderId, order.OrderNumber, excluded: true);
-                return Result.Success(orderId);
             }
 
-            // 8. Load and remove all FaireOrderLines (only when removing without exclusion)
+            // 8. Load and remove all FaireOrderLines
             var lines = await context.FaireOrderLines
                 .Where(line => line.FaireOrderId == orderId)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
             context.FaireOrderLines.RemoveRange(lines);
 
-            // 9. Remove FaireOrder (only when removing without exclusion)
+            // 9. Remove FaireOrder
             context.FaireOrders.Remove(order);
 
             // 10. Save changes
